@@ -133,21 +133,34 @@ function getArgValue(argv: ReadonlyArray<string>, names: ReadonlySet<string>): s
 	return null;
 }
 
+function normalizeAppUrlOverride(value: string, source: string): string {
+	const trimmed = value.trim();
+	if (!trimmed) {
+		throw new Error(`${source} requires a URL`);
+	}
+	const candidate = /^[a-zA-Z][a-zA-Z0-9+\-.]*:\/\//.test(trimmed) ? trimmed : `https://${trimmed}`;
+	const url = new URL(candidate);
+	if (url.protocol !== 'https:' && url.protocol !== 'http:') {
+		throw new Error(`${source} must use http or https`);
+	}
+	return url.toString();
+}
+
 export function getLaunchAppUrlOverride(argv: ReadonlyArray<string>): string | null {
 	const value = getArgValue(argv, APP_URL_ARGS);
 	if (value === null) {
 		return null;
 	}
-	const trimmed = value.trim();
-	if (!trimmed) {
-		throw new Error('--fluxer-app-url requires a URL');
+	return normalizeAppUrlOverride(value, '--fluxer-app-url');
+}
+
+// Same as --fluxer-app-url, via the environment (self-hosted fork addition).
+export function getEnvAppUrlOverride(env: NodeJS.ProcessEnv = process.env): string | null {
+	const value = env.FLUXER_APP_URL;
+	if (value == null || value === '') {
+		return null;
 	}
-	const candidate = /^[a-zA-Z][a-zA-Z0-9+\-.]*:\/\//.test(trimmed) ? trimmed : `https://${trimmed}`;
-	const url = new URL(candidate);
-	if (url.protocol !== 'https:' && url.protocol !== 'http:') {
-		throw new Error('--fluxer-app-url must use http or https');
-	}
-	return url.toString();
+	return normalizeAppUrlOverride(value, 'FLUXER_APP_URL');
 }
 
 export function getLaunchNetLogPath(userDataPath: string, argv: ReadonlyArray<string>): string | null {

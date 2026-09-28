@@ -803,7 +803,15 @@ function registerManualUpdater(
 	});
 }
 
+// Baked in at build time (esbuild define). Fork builds have no update feed of
+// their own and must never pull the official one.
+const UPDATES_DISABLED = process.env.FLUXER_DISABLE_UPDATES === 'true';
+
 export function registerUpdater(getMainWindow: () => BrowserWindow | null) {
+	if (UPDATES_DISABLED) {
+		registerManualUpdater(getMainWindow, 'managed-package');
+		return;
+	}
 	if (!app.isPackaged) {
 		registerManualUpdater(getMainWindow, 'unpackaged');
 		return;

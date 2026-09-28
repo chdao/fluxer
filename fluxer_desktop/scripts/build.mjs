@@ -18,11 +18,16 @@ const isProduction =
 const skipNative = process.env.FLUXER_SKIP_NATIVE === 'true';
 const embeddedBuildVersion = process.env.PUBLIC_BUILD_VERSION || process.env.BUILD_VERSION || '';
 const embeddedReleaseChannel = process.env.PUBLIC_RELEASE_CHANNEL || process.env.RELEASE_CHANNEL || '';
+// Self-hosted fork knobs, baked into the bundle (see fluxer_desktop/SELF_HOSTING.md).
+const embeddedDefaultAppUrl = process.env.FLUXER_DEFAULT_APP_URL || '';
+const embeddedDisableUpdates = process.env.FLUXER_DISABLE_UPDATES === 'true' ? 'true' : 'false';
 const publicBuildDefines = {
 	'process.env.PUBLIC_BUILD_VERSION': JSON.stringify(embeddedBuildVersion),
 	'process.env.BUILD_VERSION': JSON.stringify(embeddedBuildVersion),
 	'process.env.PUBLIC_RELEASE_CHANNEL': JSON.stringify(embeddedReleaseChannel),
 	'process.env.RELEASE_CHANNEL': JSON.stringify(embeddedReleaseChannel),
+	'process.env.FLUXER_DEFAULT_APP_URL': JSON.stringify(embeddedDefaultAppUrl),
+	'process.env.FLUXER_DISABLE_UPDATES': JSON.stringify(embeddedDisableUpdates),
 };
 const electronExternals = [
 	'electron',

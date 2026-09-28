@@ -16,6 +16,9 @@ import log from 'electron-log';
 export type {DesktopTroubleshootingSettings, DesktopWindowBehaviorSettings} from '@electron/common/Types';
 
 const CONFIG_FILE_NAME = 'settings.json';
+// Baked in at build time (esbuild define in scripts/build.mjs). When set, this
+// fork's builds load a self-hosted instance instead of the official web app.
+const DEFAULT_APP_URL_OVERRIDE = process.env.FLUXER_DEFAULT_APP_URL || '';
 const MINIMIZE_TO_TRAY_STORAGE_KEY_V2 = 'minimizeToTrayV2';
 const CLOSE_TO_TRAY_STORAGE_KEY_V2 = 'closeToTrayV2';
 
@@ -340,6 +343,9 @@ export function getAppUrl(): string {
 	if (runtimeAppUrlOverride) {
 		return runtimeAppUrlOverride;
 	}
+	if (DEFAULT_APP_URL_OVERRIDE) {
+		return DEFAULT_APP_URL_OVERRIDE;
+	}
 	const migratedAppOrigin = getMigratedAppOrigin();
 	if (config.app_origin === migratedAppOrigin) {
 		return `${migratedAppOrigin}${MIGRATED_APP_ENTRY_PATH}`;
@@ -366,7 +372,9 @@ export function setAppOrigin(origin: string): boolean {
 }
 
 export function getCustomAppUrl(): string | null {
-	return runtimeAppUrlOverride;
+	// The baked-in default counts as a custom instance so that origin is trusted
+	// (Window.isTrustedOrigin) and shown in the debug info.
+	return runtimeAppUrlOverride ?? (DEFAULT_APP_URL_OVERRIDE || null);
 }
 
 export function setRuntimeAppUrlOverride(appUrl: string | null): void {

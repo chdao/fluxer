@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# Build the Linux x64 AppImage the same way upstream CI does
+# (.github/workflows/build-desktop.yaml, tools/ci desktop steps), inside a
+# Debian trixie + Node 26 environment (node:26-trixie). Used by the Forgejo
+# workflow and for local builds via docker.
+#
+# Env: VERSION (CalVer), BUILD_CHANNEL (stable|canary), FLUXER_DEFAULT_APP_URL,
+#      FLUXER_DISABLE_UPDATES, optional SKIP_SYSTEM_DEPS=1.
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+: "${VERSION:?set VERSION}"
+: "${BUILD_CHANNEL:=stable}"
+: "${FLUXER_DISABLE_UPDATES:=true}"
+export BUILD_CHANNEL FLUXER_DISABLE_UPDATES ELECTRON_ARCH=x64 DEBIAN_FRONTEND=noninteractive
+export RUST_TOOLCHAIN="${RUST_TOOLCHAIN:-1.98.1}" PNPM_VERSION="${PNPM_VERSION:-11.27.0}"
+
+step() { printf '\n::: %s (%s)\n' "$1" "$(date -u +%H:%M:%S)"; }
+
+if [ "${SKIP_SYSTEM_DEPS:-0}" != "1" ]; then
+  step "apt dependencies"
+  apt-get update -qq
+  apt-get install -y -qq --no-install-recommends \
+    build-essential binutils cmake meson ninja-build nasm pkg-config curl ca-certificates git python3 \
+    libx11-dev libxtst-dev libxt-dev libxinerama-dev libxkbcommon-dev libxrandr-dev \
+    desktop-file-utils appstream libpixman-1-dev libcairo2-dev libpango1.0-dev libjpeg-dev \
+    libgif-dev librsvg2-dev libpipewire-0.3-dev libspa-0.2-dev libdbus-1-dev libudev-dev \
+    libhunspell-dev libfido2-dev libcbor-dev libssl-dev zlib1g-dev libegl-dev libclang-dev clang \
+    libpulse-dev zstd file >/dev/null
+fi
+
+step "rust $RUST_TOOLCHAIN"
+if ! command -v cargo >/dev/null 2>&1 || ! rustc --version | grep -q "$RUST_TOOLCHAIN"; then
+  curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain "$RUST_TOOLCHAIN" --profile minimal >/dev/null
+fi
+export PATH="$HOME/.cargo/bin:$PATH"; rustc --version
+
+step "pnpm $PNPM_VERSION"
+npm install --global "pnpm@$PNPM_VERSION" >/dev/null; pnpm --version
+
+step "git safety"
+git config --global --add safe.directory '*'
+
+cd "$ROOT"
+step "pnpm install"
+pnpm install --frozen-lockfile 2>&1 | tail -5
+
+cd "$ROOT/fluxer_desktop"
+step "version $VERSION + channel $BUILD_CHANNEL"
+pnpm version "$VERSION" --no-git-tag-version --allow-same-version
+cargo run --locked --quiet --manifest-path ../tools/ci/Cargo.toml -- build-desktop --step set_build_channel
+
+step "build electron main (FLUXER_DEFAULT_APP_URL=${FLUXER_DEFAULT_APP_URL:-<official>} FLUXER_DISABLE_UPDATES=$FLUXER_DISABLE_UPDATES)"
+NODE_ENV=production FLUXER_DESKTOP_PRODUCTION=true pnpm build
+
+step "electron-builder AppImage"
+pnpm exec electron-builder --config electron-builder.config.cjs --linux AppImage --x64
+
+step "artifacts"
+cd dist-electron && ls -la *.AppImage && sha256sum *.AppImage | tee SHA256SUMS.linux-x64.txt

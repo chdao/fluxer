@@ -39,6 +39,7 @@ import {
 import {
 	formatDesktopDebugInfo,
 	getDesktopDebugInfo,
+	getEnvAppUrlOverride,
 	getLaunchAppUrlOverride,
 	getLaunchDesktopTroubleshootingSettings,
 	getLaunchNetLogPath,
@@ -141,10 +142,10 @@ let launchDiagnosticOptions: Record<string, unknown> = {};
 
 try {
 	launchDiagnosticOptions = describeLaunchDiagnosticOptions(process.argv);
-	const appUrlOverride = getLaunchAppUrlOverride(process.argv);
+	const appUrlOverride = getLaunchAppUrlOverride(process.argv) ?? getEnvAppUrlOverride();
 	if (appUrlOverride) {
 		setRuntimeAppUrlOverride(appUrlOverride);
-		log.info('Using one-shot app URL override from command line', {appUrl: appUrlOverride});
+		log.info('Using one-shot app URL override from command line or FLUXER_APP_URL', {appUrl: appUrlOverride});
 	}
 } catch (error) {
 	launchConfigurationError = error instanceof Error ? error : new Error(String(error));
