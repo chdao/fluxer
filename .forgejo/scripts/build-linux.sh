@@ -19,16 +19,12 @@ export RUST_TOOLCHAIN="${RUST_TOOLCHAIN:-1.98.1}" PNPM_VERSION="${PNPM_VERSION:-
 step() { printf '\n::: %s (%s)\n' "$1" "$(date -u +%H:%M:%S)"; }
 
 export NODE_VERSION="${NODE_VERSION:-26.10.0}"
+export RUNNER_TEMP="${RUNNER_TEMP:-/tmp}"
 if [ "${SKIP_SYSTEM_DEPS:-0}" != "1" ]; then
-  step "apt dependencies (upstream install_linux_deps list)"
+  step "bootstrap packages"
   apt-get update -qq
   apt-get install -y -qq --no-install-recommends \
-    build-essential binutils cmake meson ninja-build nasm pkg-config curl ca-certificates git python3 xz-utils \
-    libx11-dev libxtst-dev libxt-dev libxinerama-dev libxkbcommon-dev libxrandr-dev \
-    desktop-file-utils appstream libpixman-1-dev libcairo2-dev libpango1.0-dev libjpeg-dev \
-    libgif-dev librsvg2-dev libpipewire-0.3-dev libspa-0.2-dev libdbus-1-dev libudev-dev \
-    libhunspell-dev libcbor-dev libssl-dev zlib1g-dev libegl-dev libclang-dev clang \
-    libpulse-dev zstd file >/dev/null
+    build-essential pkg-config curl ca-certificates git python3 xz-utils sudo file zstd >/dev/null
 fi
 
 step "node $NODE_VERSION"
@@ -45,6 +41,14 @@ export PATH="$HOME/.cargo/bin:$PATH"; rustc --version
 
 step "pnpm $PNPM_VERSION"
 npm install --global "pnpm@$PNPM_VERSION" >/dev/null; pnpm --version
+
+if [ "${SKIP_SYSTEM_DEPS:-0}" != "1" ]; then
+  # Upstream's own dependency step (tools/ci desktop.rs install_linux_deps): apt
+  # packages, PipeWire 0.3.65 headers and libfido2 1.16.0 built from source into
+  # /usr/local, fpm. Same as the GitHub workflow, so the toolchain stays identical.
+  step "upstream install_linux_deps (apt, pipewire headers, libfido2 from source)"
+  cargo run --locked --quiet --manifest-path "$ROOT/tools/ci/Cargo.toml" -- build-desktop --step install_linux_deps
+fi
 
 step "git safety"
 git config --global --add safe.directory '*'
