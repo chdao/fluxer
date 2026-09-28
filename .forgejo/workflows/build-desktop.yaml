@@ -196,12 +196,21 @@ jobs:
           Add-Content $log 'bootstrap: node OK'
 
           # pnpm 11 ships no standalone exe; install it with npm from the node we just set up.
-          $npm = if (Get-Command npm.cmd -ErrorAction SilentlyContinue) { 'npm.cmd' } else { "$tools\node-v26.10.0-win-x64\npm.cmd" }
-          cmd /c "`"$npm`" install --global pnpm@11.27.0 2>&1" | Select-Object -Last 3
-          $npmPrefix = (cmd /c "`"$npm`" prefix --global 2>nul").Trim()
-          Add-Content $env:GITHUB_PATH $npmPrefix
-          cmd /c "`"$npmPrefix\pnpm.cmd`" --version" | Tee-Object -Append -FilePath $log
-          Add-Content $log "bootstrap: pnpm OK (prefix $npmPrefix)"
+          # No quotes around the paths: cmd /c strips the outer quotes of a command line that
+          # starts with a quoted path, and none of these paths contain spaces.
+          $nodeDir = "$tools\node-v26.10.0-win-x64"
+          $npm = if (Test-Path "$nodeDir\npm.cmd") { "$nodeDir\npm.cmd" } else { 'npm.cmd' }
+          try {
+            cmd /c "$npm install --global pnpm@11.27.0 2>&1" | Select-Object -Last 3 | Tee-Object -Append -FilePath $log
+            $npmPrefix = (cmd /c "$npm prefix --global 2>&1" | Select-Object -Last 1).Trim()
+            Add-Content $log "npm global prefix: $npmPrefix"
+            Add-Content $env:GITHUB_PATH $npmPrefix
+            cmd /c "$npmPrefix\pnpm.cmd --version 2>&1" | Tee-Object -Append -FilePath $log
+          } catch {
+            Add-Content $log "pnpm bootstrap failed: $($_.Exception.Message)"
+            throw
+          }
+          Add-Content $log 'bootstrap: pnpm OK'
 
           if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) {
             Invoke-WebRequest -Uri 'https://static.rust-lang.org/rustup/dist/x86_64-pc-windows-msvc/rustup-init.exe' -OutFile "$tools\rustup-init.exe"
