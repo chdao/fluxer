@@ -31,4 +31,4 @@ profile directory and the official default URL / update feed. Fork builds use
 Windows x64 Velopack Setup.exe + portable zip on Forgejo Actions. Inputs:
 `channel`, `default_app_url`, `disable_updates`, `skip_windows`, `skip_linux`.
 Toolchain follows upstream `.github/workflows/build-desktop.yaml`
-(Node 26, pnpm 11.27, Rust 1.98.1, Debian trixie).
+(Node 26, pnpm 11.27, Rust 1.98.1, Ubuntu 22.04 for the GLIBC 2.35 baseline).

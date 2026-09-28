@@ -74,7 +74,7 @@ jobs:
     needs: meta
     runs-on: docker
     container:
-      image: node:26-trixie
+      image: ubuntu:22.04
     timeout-minutes: 120
     env:
       DEBIAN_FRONTEND: noninteractive
@@ -93,8 +93,9 @@ jobs:
             git checkout --force FETCH_HEAD
           } 2>&1 | sed "s#${GITHUB_TOKEN}#***#g" | tee -a "$BUILD_LOG"
 
-      # Same script as a local docker build: apt deps, Rust 1.98.1, pnpm 11.27,
+      # Same script as a local docker build: apt deps, Node 26, Rust 1.98.1, pnpm 11.27,
       # pnpm install, version + channel, pnpm build, electron-builder AppImage.
+      # Ubuntu 22.04 because upstream enforces a GLIBC 2.35 baseline on Linux packages.
       - name: Build AppImage
         run: |
           set +e

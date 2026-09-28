@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Build the Linux x64 AppImage the same way upstream CI does
-# (.github/workflows/build-desktop.yaml, tools/ci desktop steps), inside a
-# Debian trixie + Node 26 environment (node:26-trixie). Used by the Forgejo
-# workflow and for local builds via docker.
+# (.github/workflows/build-desktop.yaml, tools/ci desktop steps) on Ubuntu
+# 22.04: upstream's electron-builder afterPack hook enforces a GLIBC 2.35
+# baseline on every shipped ELF, so a newer distro fails the pack. Installs
+# Node 26, Rust and pnpm itself. Used by the Forgejo workflow (container
+# ubuntu:22.04) and for local builds via docker.
 #
 # Env: VERSION (CalVer), BUILD_CHANNEL (stable|canary), FLUXER_DEFAULT_APP_URL,
 #      FLUXER_DISABLE_UPDATES, optional SKIP_SYSTEM_DEPS=1.
@@ -16,17 +18,24 @@ export RUST_TOOLCHAIN="${RUST_TOOLCHAIN:-1.98.1}" PNPM_VERSION="${PNPM_VERSION:-
 
 step() { printf '\n::: %s (%s)\n' "$1" "$(date -u +%H:%M:%S)"; }
 
+export NODE_VERSION="${NODE_VERSION:-26.10.0}"
 if [ "${SKIP_SYSTEM_DEPS:-0}" != "1" ]; then
-  step "apt dependencies"
+  step "apt dependencies (upstream install_linux_deps list)"
   apt-get update -qq
   apt-get install -y -qq --no-install-recommends \
-    build-essential binutils cmake meson ninja-build nasm pkg-config curl ca-certificates git python3 \
+    build-essential binutils cmake meson ninja-build nasm pkg-config curl ca-certificates git python3 xz-utils \
     libx11-dev libxtst-dev libxt-dev libxinerama-dev libxkbcommon-dev libxrandr-dev \
     desktop-file-utils appstream libpixman-1-dev libcairo2-dev libpango1.0-dev libjpeg-dev \
     libgif-dev librsvg2-dev libpipewire-0.3-dev libspa-0.2-dev libdbus-1-dev libudev-dev \
-    libhunspell-dev libfido2-dev libcbor-dev libssl-dev zlib1g-dev libegl-dev libclang-dev clang \
+    libhunspell-dev libcbor-dev libssl-dev zlib1g-dev libegl-dev libclang-dev clang \
     libpulse-dev zstd file >/dev/null
 fi
+
+step "node $NODE_VERSION"
+if ! command -v node >/dev/null 2>&1 || [ "$(node --version)" != "v$NODE_VERSION" ]; then
+  curl -fsSL "https://nodejs.org/dist/v$NODE_VERSION/node-v$NODE_VERSION-linux-x64.tar.xz" | tar -xJ -C /usr/local --strip-components=1
+fi
+node --version; npm --version
 
 step "rust $RUST_TOOLCHAIN"
 if ! command -v cargo >/dev/null 2>&1 || ! rustc --version | grep -q "$RUST_TOOLCHAIN"; then
