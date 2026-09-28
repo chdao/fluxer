@@ -312,6 +312,10 @@ jobs:
           Add-Content -Encoding utf8 $env:BUILD_LOG (Get-Content "$env:TEMP\vpk.log" -ErrorAction SilentlyContinue | Select-Object -Last $take)
           if ($rc -ne 0) { throw "velopack packaging failed (rc=$rc)" }
           Remove-Item "$out\*-Portable.zip" -ErrorAction SilentlyContinue
+          # Velopack names the installer <packId>-win-Setup.exe; publish it with the version and arch.
+          $prefix = if ($canary) { 'Fluxer-Canary' } else { 'Fluxer' }
+          Get-ChildItem $out -Filter '*-Setup.exe' | ForEach-Object { Rename-Item $_.FullName "$prefix-$($env:VERSION)-win-x64-Setup.exe" }
+          Get-ChildItem $out | ForEach-Object { Add-Content $env:BUILD_LOG "velopack output: $($_.Name)" }
           cmd /c "cargo run --locked --quiet --manifest-path ../tools/ci/Cargo.toml -- build-desktop --step create_portable_zip_windows > %TEMP%\zip.log 2>&1"
           $rc = $LASTEXITCODE
           $take = if ($rc -eq 0) { 5 } else { 100 }
