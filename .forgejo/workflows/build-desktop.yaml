@@ -81,6 +81,13 @@ jobs:
       VERSION: ${{ needs.meta.outputs.version }}
       BUILD_LOG: /tmp/build.log
     steps:
+      # ubuntu:22.04 ships neither git nor curl; the checkout and log upload need them.
+      - name: Bootstrap container
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends git curl ca-certificates >/dev/null
+          git --version && curl --version | head -1
+
       - name: Checkout source
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -173,24 +180,28 @@ jobs:
           $tools = Join-Path $env:GITHUB_WORKSPACE '_tools'
           New-Item -ItemType Directory -Force -Path $tools | Out-Null
 
+          Add-Content $log 'bootstrap: start'
           if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
             Invoke-WebRequest -Uri 'https://github.com/git-for-windows/git/releases/download/v2.47.1.windows.1/MinGit-2.47.1-64-bit.zip' -OutFile "$tools\mingit.zip"
             Expand-Archive "$tools\mingit.zip" -DestinationPath "$tools\mingit"
             Add-Content $env:GITHUB_PATH "$tools\mingit\cmd"
           }
+          Add-Content $log 'bootstrap: git OK'
 
           if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
             Invoke-WebRequest -Uri 'https://nodejs.org/dist/v26.10.0/node-v26.10.0-win-x64.zip' -OutFile "$tools\node.zip"
             Expand-Archive "$tools\node.zip" -DestinationPath $tools
             Add-Content $env:GITHUB_PATH "$tools\node-v26.10.0-win-x64"
           }
+          Add-Content $log 'bootstrap: node OK'
 
           # pnpm 11 ships no standalone exe; install it with npm from the node we just set up.
           $npm = if (Get-Command npm.cmd -ErrorAction SilentlyContinue) { 'npm.cmd' } else { "$tools\node-v26.10.0-win-x64\npm.cmd" }
           cmd /c "`"$npm`" install --global pnpm@11.27.0 2>&1" | Select-Object -Last 3
           $npmPrefix = (cmd /c "`"$npm`" prefix --global 2>nul").Trim()
           Add-Content $env:GITHUB_PATH $npmPrefix
-          cmd /c "`"$npmPrefix\pnpm.cmd`" --version"
+          cmd /c "`"$npmPrefix\pnpm.cmd`" --version" | Tee-Object -Append -FilePath $log
+          Add-Content $log "bootstrap: pnpm OK (prefix $npmPrefix)"
 
           if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) {
             Invoke-WebRequest -Uri 'https://static.rust-lang.org/rustup/dist/x86_64-pc-windows-msvc/rustup-init.exe' -OutFile "$tools\rustup-init.exe"
@@ -200,6 +211,7 @@ jobs:
             cmd /c "rustup toolchain install 1.98.1 --profile minimal 2>&1" | Select-Object -Last 2
             cmd /c "rustup default 1.98.1 2>&1" | Select-Object -Last 1
           }
+          Add-Content $log 'bootstrap: rust OK'
 
           if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
             Invoke-WebRequest -Uri 'https://dot.net/v1/dotnet-install.ps1' -OutFile "$tools\dotnet-install.ps1"
