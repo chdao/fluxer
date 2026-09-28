@@ -1,6 +1,6 @@
 {
 	"name": "fluxer_desktop",
-	"version": "0.0.0",
+	"version": "2026.928.203532",
 	"description": "Instant messaging and VoIP application",
 	"homepage": "https://fluxer.app",
 	"author": "Fluxer Platform AB <support@fluxer.app>",
@@ -54,10 +54,10 @@
 		"@fluxer/system-hunspell": "file:./native/system-hunspell",
 		"@fluxer/webauthn": "file:./native/webauthn",
 		"@fluxer/win-clipboard": "file:./native/win-clipboard",
-		"@fluxer/win-shell": "file:./native/win-shell",
-		"@fluxer/win-toast": "file:./native/win-toast",
 		"@fluxer/win-game-capture": "file:./native/win-game-capture",
 		"@fluxer/win-process-loopback": "file:./native/win-process-loopback",
+		"@fluxer/win-shell": "file:./native/win-shell",
+		"@fluxer/win-toast": "file:./native/win-toast",
 		"@fluxer/windows-input-hook": "file:./native/windows-input-hook",
 		"electron-log": "5.4.4"
 	}

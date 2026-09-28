@@ -184,13 +184,20 @@ jobs:
             Add-Content $env:GITHUB_PATH "$tools\node-v26.10.0-win-x64"
           }
 
-          Invoke-WebRequest -Uri 'https://github.com/pnpm/pnpm/releases/download/v10.29.3/pnpm-win-x64.exe' -OutFile "$tools\pnpm.exe"
-          Add-Content $env:GITHUB_PATH $tools
+          # pnpm 11 ships no standalone exe; install it with npm from the node we just set up.
+          $npm = if (Get-Command npm.cmd -ErrorAction SilentlyContinue) { 'npm.cmd' } else { "$tools\node-v26.10.0-win-x64\npm.cmd" }
+          cmd /c "`"$npm`" install --global pnpm@11.27.0 2>&1" | Select-Object -Last 3
+          $npmPrefix = (cmd /c "`"$npm`" prefix --global 2>nul").Trim()
+          Add-Content $env:GITHUB_PATH $npmPrefix
+          cmd /c "`"$npmPrefix\pnpm.cmd`" --version"
 
           if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) {
             Invoke-WebRequest -Uri 'https://static.rust-lang.org/rustup/dist/x86_64-pc-windows-msvc/rustup-init.exe' -OutFile "$tools\rustup-init.exe"
             & "$tools\rustup-init.exe" -y --default-toolchain 1.98.1 --profile minimal
             Add-Content $env:GITHUB_PATH "$env:USERPROFILE\.cargo\bin"
+          } else {
+            cmd /c "rustup toolchain install 1.98.1 --profile minimal 2>&1" | Select-Object -Last 2
+            cmd /c "rustup default 1.98.1 2>&1" | Select-Object -Last 1
           }
 
           if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
@@ -266,11 +273,23 @@ jobs:
           $rc = $LASTEXITCODE
           Add-Content -Encoding utf8 $env:BUILD_LOG (Get-Content "$env:TEMP\vpki.log" -ErrorAction SilentlyContinue | Select-Object -Last ($(if ($rc -eq 0) { 3 } else { 100 })))
           if ($rc -ne 0) { throw "velopack cli install failed (rc=$rc)" }
-          cmd /c "cargo run --locked --quiet --manifest-path ../tools/ci/Cargo.toml -- build-desktop --step package_app_windows_velopack > %TEMP%\vpk.log 2>&1"
+          # Unsigned pack: upstream's package_app_windows_velopack step requires Azure Trusted
+          # Signing, so run vpk with the same arguments (tools/ci desktop.rs) minus the signing flag.
+          $canary = $env:BUILD_CHANNEL -eq 'canary'
+          $packId = if ($canary) { 'fluxer_desktop_canary' } else { 'fluxer_desktop' }
+          $title = if ($canary) { 'Fluxer Canary' } else { 'Fluxer' }
+          $iconDir = if ($canary) { 'icons-canary' } else { 'icons-stable' }
+          $packDir = (Get-ChildItem 'dist-electron' -Directory | Where-Object { Test-Path (Join-Path $_.FullName "$title.exe") } | Select-Object -First 1).FullName
+          if (-not $packDir) { throw "no unpacked Windows app containing $title.exe under dist-electron" }
+          $vpk = Join-Path (Get-Location) '.velopack\vpk.exe'
+          $out = 'dist-electron\velopack-windows-x64'
+          Remove-Item -Recurse -Force $out -ErrorAction SilentlyContinue
+          cmd /c "`"$vpk`" --yes pack --packId $packId --packVersion $env:VERSION --packDir `"$packDir`" --mainExe `"$title.exe`" --packTitle `"$title`" --packAuthors `"Fluxer Platform AB`" --shortcuts Desktop,StartMenu --runtime win-x64 --icon build_resources/$iconDir/icon.ico --outputDir $out --delta None > %TEMP%\vpk.log 2>&1"
           $rc = $LASTEXITCODE
           $take = if ($rc -eq 0) { 10 } else { 200 }
           Add-Content -Encoding utf8 $env:BUILD_LOG (Get-Content "$env:TEMP\vpk.log" -ErrorAction SilentlyContinue | Select-Object -Last $take)
           if ($rc -ne 0) { throw "velopack packaging failed (rc=$rc)" }
+          Remove-Item "$out\*-Portable.zip" -ErrorAction SilentlyContinue
           cmd /c "cargo run --locked --quiet --manifest-path ../tools/ci/Cargo.toml -- build-desktop --step create_portable_zip_windows > %TEMP%\zip.log 2>&1"
           $rc = $LASTEXITCODE
           $take = if ($rc -eq 0) { 5 } else { 100 }
