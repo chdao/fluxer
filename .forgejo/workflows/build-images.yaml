@@ -78,6 +78,12 @@ jobs:
         run: |
           set -euo pipefail
           exec > >(tee -a "$BUILD_LOG") 2>&1
+          # The DinD storage is an emptyDir on the build node; on 2026-10-30 these builds plus a
+          # desktop build filled the node disk and the runner pod was evicted mid-job. Keep the
+          # BuildKit cache bounded (newest layers survive) and drop old images first.
+          docker image prune -af --filter until=12h >/dev/null
+          docker builder prune -af --keep-storage 20gb >/dev/null
+          docker system df
           echo "$REGISTRY_TOKEN" | docker login "$REGISTRY" -u "$GITHUB_REPOSITORY_OWNER" --password-stdin
           UPSTREAM_VERSION=$(cat .forgejo/upstream-version)
           SHORT_SHA=$(git rev-parse --short=9 HEAD)
