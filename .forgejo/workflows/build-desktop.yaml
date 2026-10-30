@@ -1,0 +1,402 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Forgejo Actions workflow: build the Fluxer desktop app for Linux (AppImage)
+# and Windows (Velopack Setup.exe + portable ZIP), and attach the binaries to
+# a Forgejo release (tag desktop-<version>) so they are downloadable from the
+# repo page.
+#
+# The renderer is built from this tree's fluxer_app and bundled into the shell
+# (no FLUXER_MODULES), so fork features such as the soundboard ship with the
+# app. See fluxer_desktop/SELF_HOSTING.md for the build knobs.
+#
+# Runner quirks this workflow works around:
+#   - actions/* cannot be fetched, so no external actions are used at all
+#     (manual authenticated git fetch instead of actions/checkout).
+#   - The runner's server URL is internal (http://forgejo:3000); URLs are
+#     built scheme-agnostically from GITHUB_SERVER_URL.
+#   - This Forgejo exposes no job-log or artifact API, so each job tees its
+#     output to a log that a final always() step publishes as a release
+#     asset (tag ci-log-<run>-<job>).
+
+name: build desktop
+
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: Release channel label (stable or canary).
+        required: false
+        type: choice
+        options:
+          - canary
+          - stable
+        default: stable
+      default_instance:
+        description: Instance preselected on the login screen (empty = none).
+        required: false
+        default: "https://fluxer.forked.io"
+        type: string
+      disable_updates:
+        description: Disable all shell and renderer updates (true/false).
+        required: false
+        default: "true"
+        type: string
+      skip_windows:
+        description: Skip the Windows job (true/false).
+        required: false
+        default: "false"
+        type: string
+      skip_linux:
+        description: Skip the Linux job (true/false).
+        required: false
+        default: "false"
+        type: string
+
+env:
+  BUILD_CHANNEL: ${{ github.event.inputs.channel || 'stable' }}
+  FLUXER_DEFAULT_INSTANCE: ${{ github.event.inputs.default_instance }}
+  FLUXER_DISABLE_UPDATES: ${{ github.event.inputs.disable_updates || 'true' }}
+
+jobs:
+  meta:
+    name: Resolve build version
+    runs-on: docker
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      - name: Compute CalVer build version
+        id: meta
+        run: |
+          VERSION="$(date -u +%Y).$(date -u +%-m%d).$(date -u +%-H%M%S)"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Build version: $VERSION"
+
+  linux-appimage:
+    name: Linux AppImage (x64)
+    # Also runs when only Windows is wanted: it builds the renderer the
+    # Windows job bundles (fluxer_app's build scripts are POSIX-only, which is
+    # why upstream builds the renderer once on Linux as "shared assets" too).
+    if: ${{ github.event.inputs.skip_linux != 'true' || github.event.inputs.skip_windows != 'true' }}
+    needs: meta
+    runs-on: docker
+    container:
+      image: ubuntu:22.04
+    timeout-minutes: 120
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      BUILD_VERSION: ${{ needs.meta.outputs.version }}
+      SKIP_APPIMAGE: ${{ github.event.inputs.skip_linux == 'true' && '1' || '0' }}
+      BUILD_LOG: /tmp/build.log
+    steps:
+      # ubuntu:22.04 ships neither git nor curl; the checkout and log upload need them.
+      - name: Bootstrap container
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends git curl ca-certificates >/dev/null
+          git --version && curl --version | head -1
+
+      - name: Checkout source
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          {
+            git config --global --add safe.directory '*'
+            git init .
+            AUTH_URL=$(printf '%s/%s.git' "${GITHUB_SERVER_URL%/}" "$GITHUB_REPOSITORY" | sed "s#://#://oauth2:${GITHUB_TOKEN}@#")
+            git fetch --depth 1 "$AUTH_URL" "$GITHUB_SHA"
+            git checkout --force FETCH_HEAD
+          } 2>&1 | sed "s#${GITHUB_TOKEN}#***#g" | tee -a "$BUILD_LOG"
+
+      # Same script as a local docker build: apt deps, Node 26, Rust 1.98.1, pnpm 11.27,
+      # pnpm install, pnpm build (renderer from this tree), electron-builder AppImage.
+      # Ubuntu 22.04 because upstream enforces a GLIBC 2.35 baseline on Linux packages.
+      - name: Build AppImage
+        run: |
+          set +e
+          bash .forgejo/scripts/build-linux.sh > /tmp/full-build.log 2>&1
+          rc=$?
+          tail -$([ $rc -eq 0 ] && echo 40 || echo 300) /tmp/full-build.log | tee -a "$BUILD_LOG"
+          exit $rc
+
+      - name: Attach renderer for the Windows job
+        if: ${{ github.event.inputs.skip_windows != 'true' }}
+        env:
+          RELEASE_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          {
+            tar -C fluxer_desktop/dist -czf "/tmp/renderer-$BUILD_VERSION.tar.gz" renderer
+            bash "$GITHUB_WORKSPACE/.forgejo/scripts/attach-release.sh" \
+              "$BUILD_VERSION" "/tmp/renderer-$BUILD_VERSION.tar.gz"
+          } 2>&1 | tee -a "$BUILD_LOG"
+
+      - name: Attach AppImage to release
+        if: ${{ github.event.inputs.skip_linux != 'true' }}
+        env:
+          RELEASE_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          {
+            cd fluxer_desktop/dist-electron
+            bash "$GITHUB_WORKSPACE/.forgejo/scripts/attach-release.sh" \
+              "$BUILD_VERSION" *.AppImage SHA256SUMS.linux-x64.txt
+          } 2>&1 | tee -a "$BUILD_LOG"
+
+      - name: Publish build log
+        if: ${{ always() }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          API="${GITHUB_SERVER_URL%/}/api/v1/repos/${GITHUB_REPOSITORY}"
+          TAG="ci-log-${GITHUB_RUN_NUMBER}-linux"
+          rid=$(curl -s -X POST -H "Authorization: token $GITHUB_TOKEN" -H 'Content-Type: application/json' \
+            -d "{\"tag_name\":\"$TAG\",\"name\":\"$TAG\",\"prerelease\":true,\"body\":\"Build log for run ${GITHUB_RUN_NUMBER} (linux).\"}" \
+            "$API/releases" | sed -n 's/.*"id": *\([0-9][0-9]*\).*/\1/p' | head -1)
+          touch "$BUILD_LOG"
+          curl -s -X POST -H "Authorization: token $GITHUB_TOKEN" -F "attachment=@$BUILD_LOG" \
+            "$API/releases/$rid/assets?name=build-linux.log" >/dev/null && echo "log published: $TAG"
+
+  windows:
+    name: Windows (x64)
+    if: ${{ github.event.inputs.skip_windows != 'true' }}
+    # The renderer comes from the Linux job (release asset renderer-<version>.tar.gz).
+    needs: [meta, linux-appimage]
+    runs-on: windows
+    timeout-minutes: 120
+    env:
+      ELECTRON_ARCH: x64
+      ARCH: x64
+      DESKTOP_VARIANT: default
+      FLUXER_DESKTOP_BUILD_VARIANT: default
+      BUILD_VERSION: ${{ needs.meta.outputs.version }}
+    steps:
+      - name: Prune stale runner workspaces
+        shell: powershell
+        run: |
+          # Each run leaves a multi-GB workspace under the act cache; keep
+          # only the current one or the disk fills up after a few runs.
+          $actCache = 'C:\rh\.cache\act'
+          if (Test-Path $actCache) {
+            Get-ChildItem $actCache -Directory | Where-Object { -not $env:GITHUB_WORKSPACE.StartsWith($_.FullName) } | ForEach-Object {
+              Write-Host "removing stale workspace $($_.FullName)"
+              Remove-Item -Recurse -Force $_.FullName -ErrorAction SilentlyContinue
+            }
+          }
+          Remove-Item -Recurse -Force 'C:\WINDOWS\SystemTemp\Velopack' -ErrorAction SilentlyContinue
+          # Per-workspace shared cargo target dirs (short path to dodge
+          # MAX_PATH); pure caches, safe to clear.
+          if (Test-Path 'C:\fcargo') {
+            Get-ChildItem 'C:\fcargo' -Directory | ForEach-Object {
+              Write-Host "removing cargo target cache $($_.FullName)"
+              Remove-Item -Recurse -Force $_.FullName -ErrorAction SilentlyContinue
+            }
+          }
+          Get-PSDrive C | Format-Table -AutoSize
+
+      - name: Bootstrap toolchain (git, node, pnpm, rust, dotnet)
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $log = Join-Path $env:GITHUB_WORKSPACE 'build-win.log'
+          Add-Content $env:GITHUB_ENV "BUILD_LOG=$log"
+          $tools = Join-Path $env:GITHUB_WORKSPACE '_tools'
+          New-Item -ItemType Directory -Force -Path $tools | Out-Null
+
+          Add-Content $log 'bootstrap: start'
+          if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
+            Invoke-WebRequest -Uri 'https://github.com/git-for-windows/git/releases/download/v2.47.1.windows.1/MinGit-2.47.1-64-bit.zip' -OutFile "$tools\mingit.zip"
+            Expand-Archive "$tools\mingit.zip" -DestinationPath "$tools\mingit"
+            Add-Content $env:GITHUB_PATH "$tools\mingit\cmd"
+          }
+          Add-Content $log 'bootstrap: git OK'
+
+          if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
+            Invoke-WebRequest -Uri 'https://nodejs.org/dist/v26.10.0/node-v26.10.0-win-x64.zip' -OutFile "$tools\node.zip"
+            Expand-Archive "$tools\node.zip" -DestinationPath $tools
+            Add-Content $env:GITHUB_PATH "$tools\node-v26.10.0-win-x64"
+          }
+          Add-Content $log 'bootstrap: node OK'
+
+          # pnpm 11 ships no standalone exe; install it with npm from the node we just set up.
+          # No quotes around the paths: cmd /c strips the outer quotes of a command line that
+          # starts with a quoted path, and none of these paths contain spaces.
+          $nodeDir = "$tools\node-v26.10.0-win-x64"
+          $npm = if (Test-Path "$nodeDir\npm.cmd") { "$nodeDir\npm.cmd" } else { 'npm.cmd' }
+          try {
+            cmd /c "$npm install --global pnpm@11.27.0 2>&1" | Select-Object -Last 3 | Tee-Object -Append -FilePath $log
+            $npmPrefix = (cmd /c "$npm prefix --global 2>&1" | Select-Object -Last 1).Trim()
+            Add-Content $log "npm global prefix: $npmPrefix"
+            Add-Content $env:GITHUB_PATH $npmPrefix
+            cmd /c "$npmPrefix\pnpm.cmd --version 2>&1" | Tee-Object -Append -FilePath $log
+          } catch {
+            Add-Content $log "pnpm bootstrap failed: $($_.Exception.Message)"
+            throw
+          }
+          Add-Content $log 'bootstrap: pnpm OK'
+
+          if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) {
+            Invoke-WebRequest -Uri 'https://static.rust-lang.org/rustup/dist/x86_64-pc-windows-msvc/rustup-init.exe' -OutFile "$tools\rustup-init.exe"
+            & "$tools\rustup-init.exe" -y --default-toolchain 1.98.1 --profile minimal
+            Add-Content $env:GITHUB_PATH "$env:USERPROFILE\.cargo\bin"
+          } else {
+            cmd /c "rustup toolchain install 1.98.1 --profile minimal 2>&1" | Select-Object -Last 2
+            cmd /c "rustup default 1.98.1 2>&1" | Select-Object -Last 1
+          }
+          Add-Content $log 'bootstrap: rust OK'
+
+          if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
+            Invoke-WebRequest -Uri 'https://dot.net/v1/dotnet-install.ps1' -OutFile "$tools\dotnet-install.ps1"
+            & "$tools\dotnet-install.ps1" -Channel 8.0 -InstallDir "$tools\dotnet"
+            Add-Content $env:GITHUB_PATH "$tools\dotnet"
+            # .NET apphosts (e.g. Velopack's vpk.exe) resolve the runtime via
+            # DOTNET_ROOT, not PATH.
+            Add-Content $env:GITHUB_ENV "DOTNET_ROOT=$tools\dotnet"
+          }
+          Add-Content $log 'bootstrap: OK'
+
+      - name: Checkout source
+        shell: powershell
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $authUrl = "$($env:GITHUB_SERVER_URL.TrimEnd('/'))/$($env:GITHUB_REPOSITORY).git" -replace '://', "://oauth2:$($env:GITHUB_TOKEN)@"
+          # git writes progress to stderr; run via cmd so PowerShell's
+          # ErrorActionPreference=Stop does not turn that into a failure.
+          cmd /c "git init . 2>&1" | Tee-Object -Append -FilePath $env:BUILD_LOG
+          cmd /c "git fetch --depth 1 `"$authUrl`" $env:GITHUB_SHA 2>&1" | ForEach-Object { $_ -replace [regex]::Escape($env:GITHUB_TOKEN), '***' } | Tee-Object -Append -FilePath $env:BUILD_LOG
+          if ($LASTEXITCODE -ne 0) { throw "git fetch failed" }
+          cmd /c "git checkout --force FETCH_HEAD 2>&1" | Tee-Object -Append -FilePath $env:BUILD_LOG
+
+      - name: Install workspace dependencies
+        shell: powershell
+        run: |
+          pnpm install --frozen-lockfile 2>&1 | Select-Object -Last 8 | Tee-Object -Append -FilePath $env:BUILD_LOG
+          if ($LASTEXITCODE -ne 0) { throw "pnpm install failed" }
+
+      - name: Fetch the renderer built by the Linux job
+        shell: powershell
+        working-directory: fluxer_desktop
+        env:
+          RELEASE_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $url = "$($env:GITHUB_SERVER_URL.TrimEnd('/'))/$($env:GITHUB_REPOSITORY)/releases/download/desktop-$($env:BUILD_VERSION)/renderer-$($env:BUILD_VERSION).tar.gz"
+          curl.exe -sSfL -H "Authorization: token $($env:RELEASE_TOKEN)" -o "$env:TEMP\renderer.tar.gz" $url
+          if ($LASTEXITCODE -ne 0) { throw "renderer download failed: $url" }
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Remove-Item -Recurse -Force dist\renderer -ErrorAction SilentlyContinue
+          tar.exe -xzf "$env:TEMP\renderer.tar.gz" -C dist
+          if (-not (Test-Path dist\renderer\index.html)) { throw 'renderer archive has no index.html' }
+          Add-Content $env:BUILD_LOG "renderer: $((Get-Content dist\renderer\version.json -Raw))"
+
+      # build.mjs sets the build channel itself and takes the version from
+      # BUILD_VERSION; --use-shared-renderer keeps the renderer fetched above
+      # (this tree's fluxer_app, built on Linux) instead of rebuilding it.
+      - name: Build Electron main process
+        shell: powershell
+        working-directory: fluxer_desktop
+        env:
+          NODE_ENV: production
+          FLUXER_DESKTOP_PRODUCTION: "true"
+        run: |
+          # cmd-level redirection: PS pipelines drop child-process output from
+          # node's inherited stdio and mangle encodings.
+          cmd /c "pnpm build --use-shared-renderer > %TEMP%\full-build.log 2>&1"
+          $rc = $LASTEXITCODE
+          $lines = Get-Content "$env:TEMP\full-build.log" -ErrorAction SilentlyContinue
+          $take = if ($rc -eq 0) { 15 } else { 200 }
+          Add-Content -Encoding utf8 $env:BUILD_LOG ($lines | Select-Object -Last $take)
+          if ($rc -ne 0) { throw "pnpm build failed (rc=$rc)" }
+
+      - name: Build Electron app (dir target)
+        shell: powershell
+        working-directory: fluxer_desktop
+        run: |
+          cmd /c "pnpm exec electron-builder --config electron-builder.config.cjs --win --x64 > %TEMP%\full-eb.log 2>&1"
+          $rc = $LASTEXITCODE
+          $lines = Get-Content "$env:TEMP\full-eb.log" -ErrorAction SilentlyContinue
+          $take = if ($rc -eq 0) { 15 } else { 200 }
+          Add-Content -Encoding utf8 $env:BUILD_LOG ($lines | Select-Object -Last $take)
+          if ($rc -ne 0) { throw "electron-builder failed (rc=$rc)" }
+
+      - name: Package with Velopack (Setup.exe)
+        shell: powershell
+        working-directory: fluxer_desktop
+        run: |
+          cmd /c "cargo run --locked --quiet --manifest-path ../tools/ci/Cargo.toml -- build-desktop --step install_velopack_cli > %TEMP%\vpki.log 2>&1"
+          $rc = $LASTEXITCODE
+          Add-Content -Encoding utf8 $env:BUILD_LOG (Get-Content "$env:TEMP\vpki.log" -ErrorAction SilentlyContinue | Select-Object -Last ($(if ($rc -eq 0) { 3 } else { 100 })))
+          if ($rc -ne 0) { throw "velopack cli install failed (rc=$rc)" }
+          # Unsigned pack: upstream's package_app_windows_velopack step requires Azure Trusted
+          # Signing, so run vpk with the same arguments (tools/ci desktop.rs) minus the signing flag.
+          $canary = $env:BUILD_CHANNEL -eq 'canary'
+          $packId = if ($canary) { 'fluxer_desktop_canary' } else { 'fluxer_desktop' }
+          $title = if ($canary) { 'Fluxer Canary' } else { 'Fluxer' }
+          $iconDir = if ($canary) { 'icons-canary' } else { 'icons-stable' }
+          $packDir = (Get-ChildItem 'dist-electron' -Directory | Where-Object { Test-Path (Join-Path $_.FullName "$title.exe") } | Select-Object -First 1).FullName
+          if (-not $packDir) { throw "no unpacked Windows app containing $title.exe under dist-electron" }
+          $vpk = Join-Path (Get-Location) '.velopack\vpk.exe'
+          $out = 'dist-electron\velopack-windows-x64'
+          Remove-Item -Recurse -Force $out -ErrorAction SilentlyContinue
+          cmd /c "`"$vpk`" --yes pack --packId $packId --packVersion $env:BUILD_VERSION --packDir `"$packDir`" --mainExe `"$title.exe`" --packTitle `"$title`" --packAuthors `"Fluxer Platform AB`" --shortcuts Desktop,StartMenu --runtime win-x64 --icon build_resources/$iconDir/icon.ico --outputDir $out --delta None > %TEMP%\vpk.log 2>&1"
+          $rc = $LASTEXITCODE
+          $take = if ($rc -eq 0) { 10 } else { 200 }
+          Add-Content -Encoding utf8 $env:BUILD_LOG (Get-Content "$env:TEMP\vpk.log" -ErrorAction SilentlyContinue | Select-Object -Last $take)
+          if ($rc -ne 0) { throw "velopack packaging failed (rc=$rc)" }
+          Remove-Item "$out\*-Portable.zip" -ErrorAction SilentlyContinue
+          # Velopack names the installer <packId>-win-Setup.exe; publish it with the version and arch.
+          $prefix = if ($canary) { 'Fluxer-Canary' } else { 'Fluxer' }
+          Get-ChildItem $out -Filter '*-Setup.exe' | ForEach-Object { Rename-Item $_.FullName "$prefix-$($env:BUILD_VERSION)-win-x64-Setup.exe" }
+          Get-ChildItem $out | ForEach-Object { Add-Content $env:BUILD_LOG "velopack output: $($_.Name)" }
+          cmd /c "cargo run --locked --quiet --manifest-path ../tools/ci/Cargo.toml -- build-desktop --step create_portable_zip_windows > %TEMP%\zip.log 2>&1"
+          $rc = $LASTEXITCODE
+          $take = if ($rc -eq 0) { 5 } else { 100 }
+          Add-Content -Encoding utf8 $env:BUILD_LOG (Get-Content "$env:TEMP\zip.log" -ErrorAction SilentlyContinue | Select-Object -Last $take)
+          if ($rc -ne 0) { throw "portable zip failed (rc=$rc)" }
+
+      - name: Attach installer to release
+        shell: powershell
+        working-directory: fluxer_desktop
+        env:
+          RELEASE_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $api = "$($env:GITHUB_SERVER_URL.TrimEnd('/'))/api/v1/repos/$($env:GITHUB_REPOSITORY)"
+          $tag = "desktop-$($env:BUILD_VERSION)"
+          $hdr = "Authorization: token $($env:RELEASE_TOKEN)"
+          $rid = ([regex]::Match((curl.exe -s -H $hdr "$api/releases/tags/$tag" | Out-String), '"id": *(\d+)')).Groups[1].Value
+          if (-not $rid) {
+            $payload = @{ tag_name = $tag; name = "Fluxer Desktop $($env:BUILD_VERSION)"; prerelease = $true } | ConvertTo-Json
+            [IO.File]::WriteAllText("$env:TEMP\rel.json", $payload, [Text.UTF8Encoding]::new($false))
+            $rid = ([regex]::Match((curl.exe -s -X POST -H $hdr -H "Content-Type: application/json" --data-binary "@$env:TEMP\rel.json" "$api/releases" | Out-String), '"id": *(\d+)')).Groups[1].Value
+          }
+          if (-not $rid) { throw 'could not resolve release id' }
+          $files = @()
+          $files += Get-ChildItem "dist-electron\velopack-windows-x64" -Filter *.exe | ForEach-Object { $_.FullName }
+          $files += Get-ChildItem "dist-electron" -Filter *-portable-win-x64.zip -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName }
+          if ($files.Count -eq 0) { throw 'No Windows artifacts found to attach.' }
+          foreach ($f in $files) {
+            $n = Split-Path $f -Leaf
+            $enc = [uri]::EscapeDataString($n)
+            Add-Content $env:BUILD_LOG "Uploading $n"
+            $resp = curl.exe -sS -X POST -H $hdr -F "attachment=@$f" -w '\nHTTP:%{http_code}' "$api/releases/$rid/assets?name=$enc" 2>&1 | Out-String
+            Add-Content $env:BUILD_LOG ($resp | Select-String 'HTTP:' | Out-String)
+            if ($resp -notmatch 'HTTP:201') { throw "upload of $n failed: $($resp.Substring(0, [Math]::Min(300, $resp.Length)))" }
+          }
+
+      - name: Publish build log
+        if: ${{ always() }}
+        shell: powershell
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $api = "$($env:GITHUB_SERVER_URL.TrimEnd('/'))/api/v1/repos/$($env:GITHUB_REPOSITORY)"
+          $tag = "ci-log-$($env:GITHUB_RUN_NUMBER)-windows"
+          $hdr = "Authorization: token $($env:GITHUB_TOKEN)"
+          $payload = @{ tag_name = $tag; name = $tag; prerelease = $true; body = "Build log (windows)." } | ConvertTo-Json
+          [IO.File]::WriteAllText("$env:TEMP\log-rel.json", $payload, [Text.UTF8Encoding]::new($false))
+          $rid = ([regex]::Match((curl.exe -s -X POST -H $hdr -H "Content-Type: application/json" --data-binary "@$env:TEMP\log-rel.json" "$api/releases" | Out-String), '"id": *(\d+)')).Groups[1].Value
+          if (-not $env:BUILD_LOG) { Add-Content $env:GITHUB_ENV "BUILD_LOG=$(Join-Path $env:GITHUB_WORKSPACE 'build-win.log')"; $env:BUILD_LOG = Join-Path $env:GITHUB_WORKSPACE 'build-win.log' }
+          if (-not (Test-Path $env:BUILD_LOG)) { New-Item -ItemType File -Path $env:BUILD_LOG | Out-Null }
+          curl.exe -s -X POST -H $hdr -F "attachment=@$($env:BUILD_LOG)" "$api/releases/$rid/assets?name=build-windows.log" | Out-Null
+          Write-Host "log published: $tag"
