@@ -64,6 +64,11 @@ jobs:
           git fetch -q --depth 1 "$AUTH_URL" "$GITHUB_SHA" 2>&1 | sed "s#${GITHUB_TOKEN}#***#g"
           git checkout -q --force FETCH_HEAD
           git log -1 --format='%H %s'
+          # A fresh checkout gives every file a new mtime. When the app-proxy build reuses its
+          # cached `pnpm install` layer, pnpm then sees the package.json files as newer than its
+          # install state, re-installs inside `pnpm build`, and aborts on ERR_PNPM_UNUSED_PATCH.
+          # BuildKit caches by content, so a fixed old mtime keeps that check quiet.
+          git ls-files -z | xargs -0 touch -h -d '2000-01-01T00:00:00Z'
 
       - name: Build and push
         shell: bash
