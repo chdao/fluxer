@@ -8,7 +8,7 @@ export {
 	entranceSoundExtensionFromMime as soundboardSoundExtensionFromMime,
 } from '@fluxer/constants/src/EntranceSoundConstants';
 
-export const SOUNDBOARD_SOUND_MAX_BYTES = 4 * 1024 * 1024;
+export const SOUNDBOARD_SOUND_MAX_BYTES = 20 * 1024 * 1024;
 export const SOUNDBOARD_SOUND_MIN_DURATION_MS = 100;
 export const SOUNDBOARD_SOUND_MAX_DURATION_MS = 30_000;
 export const SOUNDBOARD_SOUND_NAME_MIN_LENGTH = 2;

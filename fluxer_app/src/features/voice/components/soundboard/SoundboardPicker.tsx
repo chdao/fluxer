@@ -4,9 +4,18 @@ import {GuildSettingsModal} from '@app/features/guild/components/modals/GuildSet
 import {GuildIcon} from '@app/features/guild/components/popouts/GuildIcon';
 import GuildList from '@app/features/guild/state/GuildList';
 import Guilds from '@app/features/guild/state/Guilds';
-import {TRY_AGAIN_DESCRIPTOR} from '@app/features/i18n/utils/CommonMessageDescriptors';
+import {
+	ADD_TO_FAVORITES_DESCRIPTOR,
+	FAVORITES_DESCRIPTOR,
+	REMOVE_FROM_FAVORITES_DESCRIPTOR,
+	TRY_AGAIN_DESCRIPTOR,
+} from '@app/features/i18n/utils/CommonMessageDescriptors';
 import Permission from '@app/features/permissions/state/Permission';
 import {remFromPx} from '@app/features/theme/layout/RemFromPx';
+import menuItemStyles from '@app/features/ui/action_menu/items/MenuItems.module.css';
+import {MenuGroup} from '@app/features/ui/action_menu/MenuGroup';
+import {MenuItem} from '@app/features/ui/action_menu/MenuItem';
+import * as ContextMenuCommands from '@app/features/ui/commands/ContextMenuCommands';
 import * as ModalCommands from '@app/features/ui/commands/ModalCommands';
 import {modal} from '@app/features/ui/commands/ModalCommands';
 import * as ToastCommands from '@app/features/ui/commands/ToastCommands';
@@ -20,13 +29,21 @@ import {SoundboardEmoji} from '@app/features/voice/components/soundboard/Soundbo
 import styles from '@app/features/voice/components/soundboard/SoundboardPicker.module.css';
 import {getEffectiveAudioState} from '@app/features/voice/engine/VoiceEffectiveAudioState';
 import GuildSoundboard from '@app/features/voice/state/GuildSoundboard';
+import SoundboardFavorites from '@app/features/voice/state/SoundboardFavorites';
 import VoiceSettings from '@app/features/voice/state/VoiceSettings';
 import type {SoundboardSound} from '@app/features/voice/utils/SoundboardSounds';
 import {Permissions} from '@fluxer/constants/src/ChannelConstants';
 import type {I18n, MessageDescriptor} from '@lingui/core';
 import {msg} from '@lingui/core/macro';
 import {useLingui} from '@lingui/react/macro';
-import {MagnifyingGlassIcon, PlayIcon, PlusIcon, SpeakerSlashIcon, WarningCircleIcon} from '@phosphor-icons/react';
+import {
+	MagnifyingGlassIcon,
+	PlayIcon,
+	PlusIcon,
+	SpeakerSlashIcon,
+	StarIcon,
+	WarningCircleIcon,
+} from '@phosphor-icons/react';
 import {clsx} from 'clsx';
 import {observer} from 'mobx-react-lite';
 import type React from 'react';
@@ -165,9 +182,34 @@ const SoundboardSoundTile = observer(function SoundboardSoundTile({
 	const {i18n} = useLingui();
 	const unavailable = !sound.available;
 	const sendDisabled = disabled || unavailable;
+	const isFavorite = SoundboardFavorites.isFavorite(sound);
+	const favoriteLabel = i18n._(isFavorite ? REMOVE_FROM_FAVORITES_DESCRIPTOR : ADD_TO_FAVORITES_DESCRIPTOR);
+	const handleToggleFavorite = () => SoundboardFavorites.toggleFavorite(sound);
+	const handleContextMenu = (event: React.MouseEvent) => {
+		ContextMenuCommands.openFromEvent(event, () => (
+			<MenuGroup data-flx="voice.soundboard.soundboard-picker.sound-tile.context-menu.menu-group">
+				<MenuItem
+					icon={
+						<StarIcon
+							className={menuItemStyles.iconSmall}
+							weight={isFavorite ? 'fill' : 'bold'}
+							data-flx="voice.soundboard.soundboard-picker.sound-tile.context-menu.star-icon"
+						/>
+					}
+					onClick={handleToggleFavorite}
+					data-flx="voice.soundboard.soundboard-picker.sound-tile.context-menu.menu-item.toggle-favorite"
+				>
+					{favoriteLabel}
+				</MenuItem>
+			</MenuGroup>
+		));
+	};
 	const tile = (
 		<div
 			className={clsx(styles.soundTile, sendDisabled && styles.soundTileDisabled)}
+			role="group"
+			aria-label={sound.name}
+			onContextMenu={handleContextMenu}
 			data-flx="voice.soundboard.soundboard-picker.sound-tile"
 		>
 			<FocusRing offset={-2} data-flx="voice.soundboard.soundboard-picker.sound-tile.focus-ring">
@@ -190,28 +232,48 @@ const SoundboardSoundTile = observer(function SoundboardSoundTile({
 					</span>
 				</button>
 			</FocusRing>
-			{!unavailable && (
-				<Tooltip
-					text={i18n._(PREVIEW_SOUND_DESCRIPTOR, {name: sound.name})}
-					data-flx="voice.soundboard.soundboard-picker.sound-tile.preview-tooltip"
-				>
-					<FocusRing offset={-2} data-flx="voice.soundboard.soundboard-picker.sound-tile.preview-focus-ring">
+			<div className={styles.tileActions} data-flx="voice.soundboard.soundboard-picker.sound-tile.actions">
+				{!unavailable && (
+					<Tooltip
+						text={i18n._(PREVIEW_SOUND_DESCRIPTOR, {name: sound.name})}
+						data-flx="voice.soundboard.soundboard-picker.sound-tile.preview-tooltip"
+					>
+						<FocusRing offset={-2} data-flx="voice.soundboard.soundboard-picker.sound-tile.preview-focus-ring">
+							<button
+								type="button"
+								className={styles.tileActionButton}
+								onClick={() => onPreview(sound)}
+								aria-label={i18n._(PREVIEW_SOUND_DESCRIPTOR, {name: sound.name})}
+								data-flx="voice.soundboard.soundboard-picker.sound-tile.preview-button.preview"
+							>
+								<PlayIcon
+									weight="fill"
+									size={remFromPx(12)}
+									data-flx="voice.soundboard.soundboard-picker.sound-tile.play-icon"
+								/>
+							</button>
+						</FocusRing>
+					</Tooltip>
+				)}
+				<Tooltip text={favoriteLabel} data-flx="voice.soundboard.soundboard-picker.sound-tile.favorite-tooltip">
+					<FocusRing offset={-2} data-flx="voice.soundboard.soundboard-picker.sound-tile.favorite-focus-ring">
 						<button
 							type="button"
-							className={styles.previewButton}
-							onClick={() => onPreview(sound)}
-							aria-label={i18n._(PREVIEW_SOUND_DESCRIPTOR, {name: sound.name})}
-							data-flx="voice.soundboard.soundboard-picker.sound-tile.preview-button.preview"
+							className={clsx(styles.tileActionButton, isFavorite && styles.tileActionButtonActive)}
+							onClick={handleToggleFavorite}
+							aria-label={favoriteLabel}
+							aria-pressed={isFavorite}
+							data-flx="voice.soundboard.soundboard-picker.sound-tile.favorite-button.toggle"
 						>
-							<PlayIcon
-								weight="fill"
+							<StarIcon
+								weight={isFavorite ? 'fill' : 'bold'}
 								size={remFromPx(12)}
-								data-flx="voice.soundboard.soundboard-picker.sound-tile.play-icon"
+								data-flx="voice.soundboard.soundboard-picker.sound-tile.star-icon"
 							/>
 						</button>
 					</FocusRing>
 				</Tooltip>
-			)}
+			</div>
 		</div>
 	);
 	if (!unavailable) return tile;
@@ -254,9 +316,22 @@ export const SoundboardPicker = observer(function SoundboardPicker({
 		[canUseExternalSounds, guildId, GuildList.guilds],
 	);
 	const currentGuildStatus = GuildSoundboard.getGuildLoadStatus(guildId);
-	const otherGuildIdsToLoad = otherGuilds
-		.filter((guild) => GuildSoundboard.getGuildLoadStatus(guild.id) == null)
-		.map((guild) => guild.id)
+	// Favorites from communities the user left are skipped; ones from other communities need Use external sounds.
+	const favoriteKeys = SoundboardFavorites.getFavoriteKeys().filter(
+		(favorite) =>
+			favorite.guildId == null ||
+			favorite.guildId === guildId ||
+			(canUseExternalSounds && Guilds.getGuild(favorite.guildId) != null),
+	);
+	const otherGuildIdsToLoad = [
+		...new Set([
+			...otherGuilds.map((guild) => guild.id),
+			...favoriteKeys.flatMap((favorite) =>
+				favorite.guildId != null && favorite.guildId !== guildId ? [favorite.guildId] : [],
+			),
+		]),
+	]
+		.filter((id) => GuildSoundboard.getGuildLoadStatus(id) == null)
 		.join(',');
 
 	useEffect(() => {
@@ -305,6 +380,26 @@ export const SoundboardPicker = observer(function SoundboardPicker({
 	}, [guildId, onClose]);
 
 	const sections: Array<SoundboardSection> = [];
+	const favoriteSounds: Array<SoundboardSound> = [];
+	for (const favorite of favoriteKeys) {
+		const sound = GuildSoundboard.getSound(favorite.guildId, favorite.soundId);
+		if (sound && matchesQuery(sound, normalizedQuery)) favoriteSounds.push(sound);
+	}
+	sections.push({
+		key: 'favorites',
+		guildId: null,
+		title: i18n._(FAVORITES_DESCRIPTOR),
+		icon: (
+			<StarIcon
+				size={remFromPx(16)}
+				weight="fill"
+				aria-hidden="true"
+				className={styles.sectionGuildIcon}
+				data-flx="voice.soundboard.soundboard-picker.favorites-icon"
+			/>
+		),
+		sounds: favoriteSounds,
+	});
 	const currentGuild = Guilds.getGuild(guildId);
 	if (currentGuild) {
 		sections.push({

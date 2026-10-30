@@ -4,10 +4,12 @@ import {createEmojiID, createGuildID, createSoundboardSoundID} from '@app/api/Br
 import type {SoundboardService} from '@app/api/guild/soundboard/SoundboardService';
 import {LoginRequired} from '@app/api/middleware/AuthMiddleware';
 import {RateLimitMiddleware} from '@app/api/middleware/RateLimitMiddleware';
+import {RequestBodyLimit} from '@app/api/middleware/RequestBodyLimitMiddleware';
 import {OpenAPI} from '@app/api/middleware/ResponseTypeMiddleware';
 import {RateLimitConfigs} from '@app/api/RateLimitConfig';
 import type {HonoApp} from '@app/api/types/HonoEnv';
 import {Validator} from '@app/api/Validator';
+import {SOUNDBOARD_SOUND_MAX_BYTES} from '@fluxer/constants/src/SoundboardConstants';
 import {GuildIdParam} from '@fluxer/schema/src/domains/common/CommonParamSchemas';
 import {
 	GuildIdSoundIdParam,
@@ -22,6 +24,9 @@ function optionalEmojiId(value: bigint | null | undefined) {
 	if (value === undefined) return undefined;
 	return value === null ? null : createEmojiID(value);
 }
+
+// The audio arrives base64-encoded in JSON: 4/3 of the raw cap plus room for the other fields.
+const SOUNDBOARD_SOUND_CREATE_MAX_BODY_BYTES = 4 * Math.ceil(SOUNDBOARD_SOUND_MAX_BYTES / 3) + 64 * 1024;
 
 export function SoundboardController(app: HonoApp) {
 	app.get(
@@ -90,6 +95,7 @@ export function SoundboardController(app: HonoApp) {
 	);
 	app.post(
 		'/guilds/:guild_id/soundboard-sounds',
+		RequestBodyLimit(SOUNDBOARD_SOUND_CREATE_MAX_BODY_BYTES),
 		RateLimitMiddleware(RateLimitConfigs.GUILD_SOUNDBOARD_SOUND_CREATE),
 		LoginRequired,
 		Validator('param', GuildIdParam),

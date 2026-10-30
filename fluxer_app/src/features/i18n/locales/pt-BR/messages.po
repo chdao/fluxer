@@ -32075,7 +32075,7 @@ msgid "Selection: {0}"
 msgstr "Seleção: {0}"
 
 #. placeholder {0}: formatSeconds(selectionDuration)
-#. placeholder {1}: formatSeconds(MAX_DURATION_SECONDS)
+#. placeholder {1}: formatSeconds(maxDurationSeconds)
 #: src/features/voice/components/EntranceSoundTrimmerModal.tsx
 msgid "Selection: {0} (max {1})"
 msgstr "Seleção: {0} (máx. {1})"

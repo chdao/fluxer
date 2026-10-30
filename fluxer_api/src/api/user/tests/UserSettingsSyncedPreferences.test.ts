@@ -20,6 +20,7 @@ import {
 	SyncedPreferencesSchema,
 } from '@fluxer/schema/src/domains/user/SyncedPreferencesCodec';
 import {AccessibilitySettingsSchema} from '@fluxer/schema/src/gen/fluxer/user/preferences/v1/accessibility_pb';
+import {SoundboardPickerStateSchema} from '@fluxer/schema/src/gen/fluxer/user/preferences/v1/pickers_pb';
 import {
 	LocalUserSpamOverridesSchema,
 	SearchEngineSettingsSchema,
@@ -58,6 +59,18 @@ describe('User Settings synced_preferences', () => {
 		expect(typeof json.synced_preferences).toBe('string');
 		expect(json.synced_preferences.length).toBeGreaterThan(0);
 		expect(equals(SyncedPreferencesSchema, decodeSyncedPreferences(json.synced_preferences), snapshot)).toBe(true);
+	});
+	test('round-trips soundboard favorites', async () => {
+		const account = await createTestAccount(harness);
+		const favoriteSoundKeys = ['1234567890:9876543210', 'default:1'];
+		const snapshot = create(SyncedPreferencesSchema, {
+			soundboardPicker: create(SoundboardPickerStateSchema, {favoriteSoundKeys}),
+		});
+		await updateUserSettings(harness, account.token, {synced_preferences: encodeSyncedPreferences(snapshot)});
+		const {json} = await fetchUserSettings(harness, account.token);
+		const decoded = decodeSyncedPreferences(json.synced_preferences);
+		expect(equals(SyncedPreferencesSchema, decoded, snapshot)).toBe(true);
+		expect(decoded.soundboardPicker?.favoriteSoundKeys).toEqual(favoriteSoundKeys);
 	});
 	test('full-snapshot replacement removes prior fields', async () => {
 		const account = await createTestAccount(harness);
