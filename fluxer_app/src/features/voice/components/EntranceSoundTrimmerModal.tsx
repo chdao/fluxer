@@ -89,6 +89,7 @@ const EntranceSoundTrimmerModal: React.FC<EntranceSoundTrimmerModalProps> = obse
 		title,
 		maxDurationMs = ENTRANCE_SOUND_MAX_DURATION_MS,
 		maxBytes = ENTRANCE_SOUND_MAX_BYTES,
+		downmixToMono = true,
 	}) => {
 		const {i18n} = useLingui();
 		const maxDurationSeconds = maxDurationMs / 1000;
