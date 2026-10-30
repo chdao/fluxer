@@ -52,6 +52,7 @@ import {
 	ParticipantVolumeSlider,
 	SelfDeafenMenuItem,
 	SelfMuteMenuItem,
+	SoundboardListenerMuteMenuItem,
 } from '@app/features/ui/action_menu/items/VoiceParticipantMenuItems';
 import {
 	POP_OUT_CAMERA_DESCRIPTOR,
@@ -685,6 +686,10 @@ export const UserContextMenu: React.FC<UserContextMenuProps> = observer(
 							<EntranceSoundListenerSubmenu
 								userId={user.id}
 								data-flx="ui.action-menu.user-context-menu.render-default-menu.entrance-sound-submenu"
+							/>
+							<SoundboardListenerMuteMenuItem
+								userId={user.id}
+								data-flx="ui.action-menu.user-context-menu.render-default-menu.soundboard-mute-menu-item"
 							/>
 						</MenuGroup>
 					)}

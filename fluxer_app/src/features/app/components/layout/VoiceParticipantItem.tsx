@@ -22,6 +22,7 @@ import * as NicknameUtils from '@app/features/user/utils/NicknameUtils';
 import {VoiceParticipantBottomSheet} from '@app/features/voice/components/bottomsheets/VoiceParticipantBottomSheet';
 import {getStreamKey} from '@app/features/voice/components/StreamKeys';
 import {StreamWatchHoverPopout} from '@app/features/voice/components/StreamWatchHoverPopout';
+import {SoundboardEffectEmoji} from '@app/features/voice/components/soundboard/SoundboardEffectEmoji';
 import {useStreamWatchState} from '@app/features/voice/components/useStreamWatchState';
 import {resolveVoiceParticipantDisplayState} from '@app/features/voice/components/VoiceParticipantDisplayState';
 import MediaEngine, {useMediaEngineVersion} from '@app/features/voice/engine/MediaEngineFacade';
@@ -284,6 +285,14 @@ export const VoiceParticipantItem = observer(function VoiceParticipantItem({
 					>
 						{displayName}
 					</span>
+				)}
+				{!isGroupedItem && (
+					<SoundboardEffectEmoji
+						userId={user.id}
+						channelId={currentChannelId}
+						variant="inline"
+						data-flx="app.voice-participant-item.soundboard-effect-emoji"
+					/>
 				)}
 				{hasVoiceStateIcons && (
 					<div className={styles.iconsContainer} data-flx="app.voice-participant-item.icons-container">

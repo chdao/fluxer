@@ -48,6 +48,7 @@ import UserPinnedDM from '@app/features/user/state/UserPinnedDM';
 import UserSettings from '@app/features/user/state/UserSettings';
 import Users from '@app/features/user/state/Users';
 import WebAuthnCredentials, {type WebAuthnCredential} from '@app/features/user/state/WebAuthnCredentials';
+import GuildSoundboard from '@app/features/voice/state/GuildSoundboard';
 import RtcRegions from '@app/features/voice/state/RtcRegions';
 import {seedVoiceStatesFromReady} from '@app/features/voice/VoiceGatewayLifecycle';
 import type {RtcRegionResponse, Channel as WireChannel} from '@fluxer/schema/src/domains/channel/ChannelSchemas';
@@ -168,6 +169,7 @@ function handleReadyInternal(data: ReadyPayload, context: GatewayHandlerContext,
 	AuthSession.handleGatewayReady(data.auth_session_id_hash ?? null);
 	MessageReactions.handleGatewayReady();
 	Sticker.handleGatewayReady(guilds);
+	GuildSoundboard.handleGatewayReady();
 	Emoji.handleGatewayReady({guilds});
 	Permission.handleGatewayReady();
 	MemberSearch.handleGatewayReady();

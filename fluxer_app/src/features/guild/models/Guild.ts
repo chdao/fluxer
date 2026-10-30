@@ -15,6 +15,7 @@ import {
 	STICKER_MAX_SIZE,
 } from '@fluxer/constants/src/LimitConstants';
 import {MessageNotifications} from '@fluxer/constants/src/NotificationConstants';
+import {MAX_GUILD_SOUNDBOARD_SOUNDS} from '@fluxer/constants/src/SoundboardConstants';
 import {resolveLimit} from '@fluxer/limits/src/LimitResolver';
 import type {Guild as WireGuild} from '@fluxer/schema/src/domains/guild/GuildResponseSchemas';
 import type {GuildRole as WireGuildRole} from '@fluxer/schema/src/domains/guild/GuildRoleSchemas';
@@ -358,6 +359,10 @@ export class Guild {
 			return Number.POSITIVE_INFINITY;
 		}
 		return this.resolveGuildLimit('max_guild_stickers', MAX_GUILD_STICKERS);
+	}
+
+	get maxSoundboardSounds(): number {
+		return this.resolveGuildLimit('max_guild_soundboard_sounds', MAX_GUILD_SOUNDBOARD_SOUNDS);
 	}
 
 	get maxEmojiSize(): number {

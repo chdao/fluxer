@@ -40,6 +40,7 @@ import {
 	MAX_WEBHOOKS_PER_GUILD,
 	STICKER_MAX_SIZE,
 } from '@fluxer/constants/src/LimitConstants';
+import {MAX_GUILD_SOUNDBOARD_SOUNDS} from '@fluxer/constants/src/SoundboardConstants';
 
 export const DEFAULT_RESTRICTED_LIMITS: Record<LimitKey, number> = {
 	avatar_max_size: AVATAR_MAX_SIZE,
@@ -75,6 +76,7 @@ export const DEFAULT_RESTRICTED_LIMITS: Record<LimitKey, number> = {
 	max_guild_invites: MAX_GUILD_INVITES,
 	max_guild_members: MAX_GUILD_MEMBERS,
 	max_guild_roles: MAX_GUILD_ROLES,
+	max_guild_soundboard_sounds: MAX_GUILD_SOUNDBOARD_SOUNDS,
 	max_guild_stickers_more: MAX_GUILD_STICKERS_MORE_STICKERS,
 	max_guild_stickers: MAX_GUILD_STICKERS,
 	max_guild_visits: 10,

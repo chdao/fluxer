@@ -23,8 +23,11 @@ export type EntranceSoundFileValidationResult =
 	| {valid: true}
 	| {valid: false; reason: EntranceSoundFileValidationFailure};
 
-export function isValidEntranceSoundFile(file: File): EntranceSoundFileValidationResult {
-	if (file.size > ENTRANCE_SOUND_MAX_BYTES) {
+export function isValidEntranceSoundFile(
+	file: File,
+	maxBytes: number = ENTRANCE_SOUND_MAX_BYTES,
+): EntranceSoundFileValidationResult {
+	if (file.size > maxBytes) {
 		return {valid: false, reason: 'too_large'};
 	}
 	const lastDot = file.name.lastIndexOf('.');

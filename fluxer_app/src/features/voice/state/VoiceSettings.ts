@@ -61,6 +61,7 @@ export const WINDOWS_DEFAULT_PLAYBACK_DEVICE = 'default';
 const DEFAULT_WINDOWS_DESKTOP_AUDIO_DEVICES: ReadonlyArray<string> = [WINDOWS_DEFAULT_PLAYBACK_DEVICE];
 export const MAX_WINDOWS_DESKTOP_AUDIO_DEVICES = 16;
 const MAX_WINDOWS_DESKTOP_AUDIO_DEVICE_ID_LENGTH = 512;
+export const SOUNDBOARD_VOLUME_DEFAULT = 100;
 
 export type VoiceSettingsUpdate = Partial<{
 	inputDeviceId: string;
@@ -140,6 +141,13 @@ function clampVideoFrameRate(value: unknown): number {
 		return VIDEO_FRAME_RATE_DEFAULT;
 	}
 	return Math.max(VIDEO_FRAME_RATE_MIN, Math.min(VIDEO_FRAME_RATE_MAX, value));
+}
+
+function clampSoundboardVolume(value: unknown): number {
+	if (typeof value !== 'number' || !Number.isFinite(value)) {
+		return SOUNDBOARD_VOLUME_DEFAULT;
+	}
+	return Math.max(0, Math.min(100, Math.round(value)));
 }
 
 function clampCameraEffectStrength(value: unknown): number {
@@ -494,6 +502,8 @@ class VoiceSettings {
 	screenShareDeviceAudioUsesMicrophone = false;
 
 	prioritizeSpeakingParticipants = false;
+	soundboardSoundsEnabled = true;
+	soundboardVolume = SOUNDBOARD_VOLUME_DEFAULT;
 	private listeners = new Set<() => void>();
 
 	constructor() {
@@ -551,6 +561,8 @@ class VoiceSettings {
 				getScreenShareAudioIncludeSources: false,
 				getScreenShareAudioExcludeSources: false,
 				getScreenShareDeviceAudioUsesMicrophone: false,
+				getSoundboardSoundsEnabled: false,
+				getSoundboardVolume: false,
 				notifyListeners: false,
 			},
 			{autoBind: true},
@@ -671,6 +683,8 @@ class VoiceSettings {
 				'screenShareDeviceAudioUsesMicrophone',
 
 				'prioritizeSpeakingParticipants',
+				'soundboardSoundsEnabled',
+				'soundboardVolume',
 			]),
 		);
 	}
@@ -985,6 +999,24 @@ class VoiceSettings {
 
 	setPrioritizeSpeakingParticipants(enabled: boolean): void {
 		this.prioritizeSpeakingParticipants = enabled;
+		this.notifyListeners();
+	}
+
+	getSoundboardSoundsEnabled(): boolean {
+		return this.soundboardSoundsEnabled;
+	}
+
+	setSoundboardSoundsEnabled(enabled: boolean): void {
+		this.soundboardSoundsEnabled = enabled;
+		this.notifyListeners();
+	}
+
+	getSoundboardVolume(): number {
+		return clampSoundboardVolume(this.soundboardVolume);
+	}
+
+	setSoundboardVolume(volume: number): void {
+		this.soundboardVolume = clampSoundboardVolume(volume);
 		this.notifyListeners();
 	}
 

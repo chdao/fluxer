@@ -3,6 +3,7 @@
 import type {Channel} from '@app/api/models/Channel';
 import type {Guild} from '@app/api/models/Guild';
 import type {GuildEmoji} from '@app/api/models/GuildEmoji';
+import type {GuildSoundboardSound} from '@app/api/models/GuildSoundboardSound';
 import type {GuildSticker} from '@app/api/models/GuildSticker';
 import {ChannelTypes} from '@fluxer/constants/src/ChannelConstants';
 
@@ -80,5 +81,16 @@ export function serializeStickerForAudit(sticker: GuildSticker): Record<string, 
 		description: sticker.description,
 		animated: sticker.animated,
 		creator_id: sticker.creatorId.toString(),
+	};
+}
+
+export function serializeSoundboardSoundForAudit(sound: GuildSoundboardSound): Record<string, unknown> {
+	return {
+		sound_id: sound.id.toString(),
+		name: sound.name,
+		volume: sound.volume,
+		emoji_id: sound.emojiId?.toString() ?? null,
+		emoji_name: sound.emojiName,
+		creator_id: sound.userId.toString(),
 	};
 }

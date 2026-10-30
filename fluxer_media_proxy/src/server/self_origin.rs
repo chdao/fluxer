@@ -6,8 +6,8 @@ use crate::{
     public_net_policy,
     server::{
         asset_path::{
-            ParsedAssetPath, decode_storage_key, parse_entrance_sound_path,
-            parse_guild_member_asset_path, parse_simple_asset_path, parse_standard_asset_path,
+            ParsedAssetPath, decode_storage_key, parse_guild_member_asset_path,
+            parse_simple_asset_path, parse_sound_path, parse_standard_asset_path,
         },
         params::requests_transform,
         routes::dispatch::without_signature_parameters,
@@ -70,7 +70,7 @@ pub(in crate::server) fn resolve(app: &AppState, url: &str) -> Option<SelfOrigin
     if path.starts_with("/themes/") && path.ends_with(".css") {
         return stored(cdn, decode_storage_key(path).ok()?);
     }
-    if let Some(key) = parse_entrance_sound_path(path) {
+    if let Some(key) = parse_sound_path(path) {
         return stored(cdn, key);
     }
     let asset = parse_asset_path(path)?;
@@ -106,7 +106,7 @@ pub(in crate::server) fn served_variant(app: &AppState, url: &str) -> Option<Ser
             params,
         });
     }
-    if path.starts_with("/themes/") || parse_entrance_sound_path(path).is_some() {
+    if path.starts_with("/themes/") || parse_sound_path(path).is_some() {
         return None;
     }
     Some(ServedVariant {

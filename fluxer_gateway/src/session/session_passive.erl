@@ -79,6 +79,12 @@ bypasses_passive_filter(channel_delete, _EventData, _SessionData) ->
     true;
 bypasses_passive_filter(guild_member_update, EventData, SessionData) ->
     is_session_user_event(EventData, SessionData);
+bypasses_passive_filter(guild_soundboard_sound_create, _EventData, _SessionData) ->
+    true;
+bypasses_passive_filter(guild_soundboard_sound_update, _EventData, _SessionData) ->
+    true;
+bypasses_passive_filter(guild_soundboard_sound_delete, _EventData, _SessionData) ->
+    true;
 bypasses_passive_filter(_, _, _) ->
     false.
 

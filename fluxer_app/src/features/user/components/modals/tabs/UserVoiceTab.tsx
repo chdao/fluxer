@@ -27,6 +27,7 @@ import {WarningAlert} from '@app/features/ui/warning_alert/WarningAlert';
 import {CompactComboboxRow} from '@app/features/user/components/modals/tabs/components/CompactComboboxRow';
 import {EntranceSoundSection} from '@app/features/user/components/modals/tabs/components/EntranceSoundSection';
 import {MicTestSection} from '@app/features/user/components/modals/tabs/components/MicTestSection';
+import {SoundboardSettingsSection} from '@app/features/user/components/modals/tabs/components/SoundboardSettingsSection';
 import {SystemShortcutsPushToTalkAlert} from '@app/features/user/components/modals/tabs/components/SystemShortcutsSection';
 import {useMediaPermission} from '@app/features/user/components/modals/tabs/hooks/useMediaPermission';
 import {SystemShortcutRowHint} from '@app/features/user/components/modals/tabs/keybinds_tab/SystemShortcutRowHint';
@@ -71,6 +72,7 @@ import {
 	VOICE_NOISE_SUPPRESSION_DESCRIPTOR,
 	VOICE_OUTPUT_DEVICE_DESCRIPTOR,
 	VOICE_OUTPUT_VOLUME_DESCRIPTOR,
+	VOICE_SOUNDBOARD_DESCRIPTOR,
 } from '@app/features/voice/utils/VoiceMessageDescriptors';
 import type {VoiceProcessingMode} from '@app/features/voice/utils/VoiceProcessingProfile';
 import {VOICE_VOLUME_MAX_PERCENT} from '@app/features/voice/utils/VoiceVolumeUtils';
@@ -729,6 +731,12 @@ export const VoiceTab: React.FC<VoiceTabProps> = observer(({voiceSettings}) => {
 				data-flx="user.voice-tab.entrance-sound-section-wrapper"
 			>
 				<EntranceSoundSection data-flx="user.voice-tab.entrance-sound-section" />
+			</SettingsTabSection>
+			<SettingsTabSection
+				title={i18n._(VOICE_SOUNDBOARD_DESCRIPTOR)}
+				data-flx="user.voice-tab.soundboard-section-wrapper"
+			>
+				<SoundboardSettingsSection data-flx="user.voice-tab.soundboard-section" />
 			</SettingsTabSection>
 			<SettingsTabSection title={<Trans>Voice channels</Trans>} data-flx="user.voice-tab.voice-channels-section">
 				<Switch

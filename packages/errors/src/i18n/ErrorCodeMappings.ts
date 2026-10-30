@@ -232,6 +232,7 @@ export const ErrorCodeToI18nKey = {
 	[APIErrorCodes.MAX_GUILDS]: 'channels_and_guilds.max_guilds_reached',
 	[APIErrorCodes.MAX_INVITES]: 'misc_limits.max_invites_reached',
 	[APIErrorCodes.MAX_REACTIONS]: 'stickers_and_emojis.max_reactions_reached',
+	[APIErrorCodes.MAX_SOUNDBOARD_SOUNDS]: 'soundboard.max_sounds_reached',
 	[APIErrorCodes.MAX_STICKERS]: 'stickers_and_emojis.max_stickers_reached',
 	[APIErrorCodes.MAX_WEBHOOKS_PER_CHANNEL]: 'webhooks.max_webhooks_per_channel_reached',
 	[APIErrorCodes.MAX_WEBHOOKS_PER_GUILD]: 'webhooks.max_webhooks_per_guild_reached',
@@ -373,6 +374,7 @@ export const ErrorCodeToI18nKey = {
 	[APIErrorCodes.UNKNOWN_PASSKEY_MIGRATION]: 'auth_and_oauth.unknown_passkey_migration',
 	[APIErrorCodes.UNKNOWN_REPORT]: 'moderation_and_reports.unknown_report',
 	[APIErrorCodes.UNKNOWN_ROLE]: 'unknown_entities.unknown_role',
+	[APIErrorCodes.UNKNOWN_SOUNDBOARD_SOUND]: 'soundboard.unknown_sound',
 	[APIErrorCodes.UNKNOWN_STICKER]: 'stickers_and_emojis.unknown_sticker',
 	[APIErrorCodes.UNKNOWN_STORE_PURCHASE]: 'store_billing.unknown_purchase',
 	[APIErrorCodes.UNKNOWN_USER_FLAG]: 'unknown_entities.unknown_user_flag',
@@ -687,4 +689,7 @@ export const ErrorCodeToI18nKey = {
 	[ValidationErrorCodes.ENTRANCE_SOUND_NAME_LENGTH_INVALID]: 'entrance_sounds.name_length_invalid',
 	[ValidationErrorCodes.ENTRANCE_SOUND_NOT_FOUND]: 'entrance_sounds.not_found',
 	[ValidationErrorCodes.ENTRANCE_SOUND_INVALID_SCOPE]: 'entrance_sounds.invalid_scope',
+	[ValidationErrorCodes.SOUNDBOARD_SOUND_INVALID_FORMAT]: 'soundboard.invalid_format',
+	[ValidationErrorCodes.SOUNDBOARD_SOUND_DURATION_OUT_OF_RANGE]: 'soundboard.duration_out_of_range',
+	[ValidationErrorCodes.SOUNDBOARD_SOUND_SIZE_EXCEEDS_LIMIT]: 'soundboard.size_exceeds_limit',
 } as const satisfies Record<AllErrorCodes, ErrorI18nKey>;

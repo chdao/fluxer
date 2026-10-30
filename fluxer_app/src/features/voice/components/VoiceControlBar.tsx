@@ -20,6 +20,7 @@ import MobileLayout from '@app/features/ui/state/MobileLayout';
 import {Tooltip} from '@app/features/ui/tooltip/Tooltip';
 import {isDesktop} from '@app/features/ui/utils/NativeUtils';
 import {ActiveScreenShareMenu} from '@app/features/voice/components/ActiveScreenShareMenu';
+import {SoundboardBottomSheet} from '@app/features/voice/components/bottomsheets/SoundboardBottomSheet';
 import {
 	VoiceAudioSettingsBottomSheet,
 	VoiceCameraSettingsBottomSheet,
@@ -35,6 +36,7 @@ import {
 } from '@app/features/voice/components/modals/ScreenSharePickerModal';
 import {getStreamKey} from '@app/features/voice/components/StreamKeys';
 import {StreamSettingsMenuContent} from '@app/features/voice/components/StreamSettingsMenuContent';
+import {SoundboardPopoutTrigger} from '@app/features/voice/components/soundboard/SoundboardPopoutTrigger';
 import styles from '@app/features/voice/components/VoiceControlBar.module.css';
 import {
 	transitionVoiceControlBarState,
@@ -76,6 +78,7 @@ import {
 	VOICE_OUTPUT_SETTINGS_DESCRIPTOR,
 	VOICE_SCREEN_SHARE_SETTINGS_DESCRIPTOR,
 	VOICE_SHARE_SCREEN_DESCRIPTOR,
+	VOICE_SOUNDBOARD_DESCRIPTOR,
 	VOICE_TURN_ON_CAMERA_DESCRIPTOR,
 	VOICE_UNDEAFEN_DESCRIPTOR,
 } from '@app/features/voice/utils/VoiceMessageDescriptors';
@@ -104,6 +107,7 @@ import {
 	PhoneXIcon,
 	SpeakerHighIcon,
 	SpeakerSlashIcon,
+	WaveformIcon,
 } from '@phosphor-icons/react';
 import {clsx} from 'clsx';
 import {type LocalParticipant, type Room, RoomEvent} from 'livekit-client';
@@ -225,6 +229,7 @@ const VoiceControlBarInner = observer(function VoiceControlBarInner() {
 	const [audioSettingsOpen, setAudioSettingsOpen] = useState(false);
 	const [cameraSettingsOpen, setCameraSettingsOpen] = useState(false);
 	const [moreOptionsOpen, setMoreOptionsOpen] = useState(false);
+	const [soundboardSheetOpen, setSoundboardSheetOpen] = useState(false);
 	const isMuted = localSelfMute;
 	const isDeafened = localSelfDeaf;
 	const isGuildMuted = voiceState?.mute ?? false;
@@ -640,6 +645,26 @@ const VoiceControlBarInner = observer(function VoiceControlBarInner() {
 	const outputSettingsLabel = isMobile ? i18n._(AUDIO_SETTINGS_DESCRIPTOR) : i18n._(VOICE_OUTPUT_SETTINGS_DESCRIPTOR);
 	const cameraSettingsLabel = i18n._(VOICE_CAMERA_SETTINGS_DESCRIPTOR);
 	const screenShareSettingsLabel = i18n._(VOICE_SCREEN_SHARE_SETTINGS_DESCRIPTOR);
+	const soundboardLabel = i18n._(VOICE_SOUNDBOARD_DESCRIPTOR);
+	const soundboardChannelId = guildId && channelId ? channelId : null;
+	const renderSoundboardButton = (onClick?: () => void) => (
+		<FocusRing offset={-2} data-flx="voice.voice-control-bar.voice-control-bar-inner.focus-ring.soundboard">
+			<button
+				type="button"
+				className={clsx(styles.button, styles.buttonSoundboard)}
+				onClick={onClick}
+				aria-label={soundboardLabel}
+				aria-haspopup="dialog"
+				data-flx="voice.voice-control-bar.voice-control-bar-inner.button.soundboard"
+			>
+				<WaveformIcon
+					weight="fill"
+					className={styles.icon}
+					data-flx="voice.voice-control-bar.voice-control-bar-inner.icon.soundboard"
+				/>
+			</button>
+		</FocusRing>
+	);
 	return (
 		<div
 			className={styles.container}
@@ -889,6 +914,30 @@ const VoiceControlBarInner = observer(function VoiceControlBarInner() {
 					</FocusRing>
 				</Tooltip>
 			</div>
+			{soundboardChannelId &&
+				guildId &&
+				(isMobile ? (
+					<Tooltip text={soundboardLabel} data-flx="voice.voice-control-bar.voice-control-bar-inner.tooltip.soundboard">
+						{renderSoundboardButton(() => setSoundboardSheetOpen(true))}
+					</Tooltip>
+				) : (
+					<SoundboardPopoutTrigger
+						anchor="call"
+						channelId={soundboardChannelId}
+						guildId={guildId}
+						position="top"
+						tooltip={() => (
+							<TooltipWithKeybind
+								label={soundboardLabel}
+								action="voice_toggle_soundboard"
+								data-flx="voice.voice-control-bar.voice-control-bar-inner.tooltip-with-keybind.soundboard"
+							/>
+						)}
+						data-flx="voice.voice-control-bar.voice-control-bar-inner.soundboard-popout-trigger"
+					>
+						{renderSoundboardButton()}
+					</SoundboardPopoutTrigger>
+				))}
 			<Tooltip
 				text={i18n._(MORE_OPTIONS_DESCRIPTOR)}
 				data-flx="voice.voice-control-bar.voice-control-bar-inner.tooltip--7"
@@ -971,6 +1020,15 @@ const VoiceControlBarInner = observer(function VoiceControlBarInner() {
 						onClose={() => setMoreOptionsOpen(false)}
 						data-flx="voice.voice-control-bar.voice-control-bar-inner.voice-more-options-bottom-sheet"
 					/>
+					{soundboardChannelId && guildId && (
+						<SoundboardBottomSheet
+							isOpen={soundboardSheetOpen}
+							onClose={() => setSoundboardSheetOpen(false)}
+							channelId={soundboardChannelId}
+							guildId={guildId}
+							data-flx="voice.voice-control-bar.voice-control-bar-inner.soundboard-bottom-sheet"
+						/>
+					)}
 				</>
 			)}
 		</div>

@@ -25,6 +25,8 @@ import type {GatewayRequestService} from '@app/api/gateway/GatewayRequestService
 import type {NatsGifProvider} from '@app/api/gif/NatsGifProvider';
 import type {GuildDiscoveryService} from '@app/api/guild/services/GuildDiscoveryService';
 import type {GuildService} from '@app/api/guild/services/GuildService';
+import type {SoundboardSendService} from '@app/api/guild/soundboard/SoundboardSendService';
+import type {SoundboardService} from '@app/api/guild/soundboard/SoundboardService';
 import type {GuildVisitService} from '@app/api/guild/visits/GuildVisitService';
 import type {EntityAssetService} from '@app/api/infrastructure/EntityAssetService';
 import type {ErrorI18nService} from '@app/api/infrastructure/ErrorI18nService';
@@ -133,6 +135,8 @@ export interface HonoEnv {
 		entityAssetService: EntityAssetService;
 		entranceSoundService: EntranceSoundService;
 		entranceSoundPlayService: EntranceSoundPlayService;
+		soundboardService: SoundboardService;
+		soundboardSendService: SoundboardSendService;
 		favoriteMemeService: FavoriteMemeService;
 		favoriteMemeRequestService: FavoriteMemeRequestService;
 		gatewayService: IGatewayService;

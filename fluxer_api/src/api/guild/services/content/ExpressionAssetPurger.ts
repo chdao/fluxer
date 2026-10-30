@@ -17,6 +17,16 @@ export class ExpressionAssetPurger {
 		await this.queueAsset('stickers', id, this.buildStickerCdnUrls(id));
 	}
 
+	async purgeSoundboardSound(params: {guildId: string; hash: string; extension: string}): Promise<void> {
+		const {guildId, hash, extension} = params;
+		const s3Key = `soundboard-sounds/${guildId}/${hash}.${extension}`;
+		await this.assetDeletionQueue.queueDeletion({
+			s3Key,
+			cdnUrl: `${Config.endpoints.media}/${s3Key}`,
+			reason: 'asset_purge',
+		});
+	}
+
 	private async queueAsset(prefix: string, id: string, cdnUrls: Array<string>): Promise<void> {
 		const uniqueUrls = Array.from(new Set(cdnUrls));
 		const [primaryUrl, ...additionalUrls] = uniqueUrls;

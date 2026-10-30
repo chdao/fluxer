@@ -103,6 +103,11 @@ msgstr "{actor} a adăugat o suprascriere de permisiuni pentru @everyone în {ch
 msgid "{actor} added a permission override for the role {role} in {channel}"
 msgstr "{actor} a adăugat o suprascriere de permisiuni pentru rolul {role} în {channel}"
 
+#. Activity log summary for a soundboard sound that was added to the community when its name was not recorded. {actor} is the member who added it, shown as a clickable user chip, or the word System.
+#: src/features/guild/utils/guild_tabs/audit_log/AuditLogExpressionMessageMessages.ts
+msgid "{actor} added a soundboard sound"
+msgstr "{actor} a adăugat un sunet pe soundboard"
+
 #. Activity log summary for a sticker that was added to the community when its name was not recorded. {actor} is the member who added it, shown as a clickable user chip, or the word System.
 #: src/features/guild/utils/guild_tabs/audit_log/AuditLogExpressionMessageMessages.ts
 msgid "{actor} added a sticker"
@@ -127,6 +132,11 @@ msgstr "{actor} a adăugat botul {target} ca membru temporar"
 #: src/features/guild/utils/guild_tabs/audit_log/AuditLogExpressionMessageMessages.ts
 msgid "{actor} added the emoji {emoji}"
 msgstr "{actor} a adăugat emoji-ul {emoji}"
+
+#. Activity log summary for a soundboard sound that was uploaded to the community. A soundboard sound is a short audio clip members can play in voice channels. {actor} is the member who added it, shown as a clickable user chip, or the word System. {name} is the sound name, shown in bold. The app adds the bold, so do not add ** or <b>.
+#: src/features/guild/utils/guild_tabs/audit_log/AuditLogExpressionMessageMessages.ts
+msgid "{actor} added the soundboard sound {name}"
+msgstr "{actor} a adăugat sunetul {name} pe soundboard"
 
 #. Activity log summary for a sticker that was uploaded or copied to the community. {actor} is the member who added it, shown as a clickable user chip, or the word System. {name} is the sticker name, shown in bold. The app adds the bold, so do not add ** or <b>.
 #: src/features/guild/utils/guild_tabs/audit_log/AuditLogExpressionMessageMessages.ts
@@ -343,6 +353,11 @@ msgstr "{actor} a șters un mesaj"
 msgid "{actor} deleted a message in {channel}"
 msgstr "{actor} a șters un mesaj în {channel}"
 
+#. Activity log summary for a soundboard sound that was deleted when its name was not recorded. {actor} is the member who deleted it, shown as a clickable user chip, or the word System.
+#: src/features/guild/utils/guild_tabs/audit_log/AuditLogExpressionMessageMessages.ts
+msgid "{actor} deleted a soundboard sound"
+msgstr "{actor} a șters un sunet de pe soundboard"
+
 #. Activity log summary for a sticker that was deleted when its name was not recorded. {actor} is the member who deleted it, shown as a clickable user chip, or the word System.
 #: src/features/guild/utils/guild_tabs/audit_log/AuditLogExpressionMessageMessages.ts
 msgid "{actor} deleted a sticker"
@@ -417,6 +432,11 @@ msgstr "{actor} a șters canalul media {channel}"
 #: src/features/guild/utils/guild_tabs/audit_log/AuditLogRoleMessages.ts
 msgid "{actor} deleted the role {role}"
 msgstr "{actor} a șters rolul {role}"
+
+#. Activity log summary for a soundboard sound that was deleted from the community. {actor} is the member who deleted it, shown as a clickable user chip, or the word System. {name} is the name of the deleted sound, shown in bold. The app adds the bold, so do not add ** or <b>.
+#: src/features/guild/utils/guild_tabs/audit_log/AuditLogExpressionMessageMessages.ts
+msgid "{actor} deleted the soundboard sound {name}"
+msgstr "{actor} a șters sunetul {name} de pe soundboard"
 
 #. Activity log summary for a sticker that was deleted from the community. {actor} is the member who deleted it, shown as a clickable user chip, or the word System. {name} is the name of the deleted sticker, shown in bold. The app adds the bold, so do not add ** or <b>.
 #: src/features/guild/utils/guild_tabs/audit_log/AuditLogExpressionMessageMessages.ts
@@ -673,6 +693,11 @@ msgstr "{actor} a redenumit canalul media {oldName} în {newName}"
 msgid "{actor} renamed the role {oldName} to {newName}"
 msgstr "{actor} a redenumit rolul {oldName} în {newName}"
 
+#. Activity log summary for a soundboard sound that got a new name and no other change. Only the name changed. The audio was not replaced. {actor} is the member who renamed it, shown as a clickable user chip, or the word System. {oldName} is the previous sound name and {newName} is the new one, both shown in bold. The app adds the bold, so do not add ** or <b>.
+#: src/features/guild/utils/guild_tabs/audit_log/AuditLogExpressionMessageMessages.ts
+msgid "{actor} renamed the soundboard sound {oldName} to {newName}"
+msgstr "{actor} a redenumit sunetul de pe soundboard {oldName} în {newName}"
+
 #. Activity log summary for a sticker that got a new name and no other change. Only the name changed. The sticker was not replaced with a different one. {actor} is the member who renamed it, shown as a clickable user chip, or the word System. {oldName} is the previous sticker name and {newName} is the new one, both shown in bold. The app adds the bold, so do not add ** or <b>.
 #: src/features/guild/utils/guild_tabs/audit_log/AuditLogExpressionMessageMessages.ts
 msgid "{actor} renamed the sticker {oldName} to {newName}"
@@ -803,6 +828,11 @@ msgstr "{actor} a desfixat un mesaj în {channel}"
 msgid "{actor} updated {target}"
 msgstr "{actor} a actualizat {target}"
 
+#. Activity log summary for a soundboard sound that was edited when the sound name is not known. The changes are listed as detail lines below it. {actor} is the member who edited it, shown as a clickable user chip, or the word System.
+#: src/features/guild/utils/guild_tabs/audit_log/AuditLogExpressionMessageMessages.ts
+msgid "{actor} updated a soundboard sound"
+msgstr "{actor} a actualizat un sunet de pe soundboard"
+
 #. Activity log summary for a sticker that was edited when the sticker name is not known. The changes are listed as detail lines below it. {actor} is the member who edited it, shown as a clickable user chip, or the word System.
 #: src/features/guild/utils/guild_tabs/audit_log/AuditLogExpressionMessageMessages.ts
 msgid "{actor} updated a sticker"
@@ -887,6 +917,11 @@ msgstr "{actor} a actualizat rolul {role}"
 #: src/features/guild/utils/guild_tabs/audit_log/AuditLogMemberMessages.ts
 msgid "{actor} updated the roles of {target}"
 msgstr "{actor} a actualizat rolurile lui {target}"
+
+#. Activity log summary for a soundboard sound that was edited. The changes are listed as detail lines below it. {actor} is the member who edited it, shown as a clickable user chip, or the word System. {name} is the sound name, shown in bold. The app adds the bold, so do not add ** or <b>.
+#: src/features/guild/utils/guild_tabs/audit_log/AuditLogExpressionMessageMessages.ts
+msgid "{actor} updated the soundboard sound {name}"
+msgstr "{actor} a actualizat sunetul {name} de pe soundboard"
 
 #. Activity log summary for a sticker that was edited. The changes are listed as detail lines below it. {actor} is the member who edited it, shown as a clickable user chip, or the word System. {name} is the sticker name, shown in bold. The app adds the bold, so do not add ** or <b>.
 #: src/features/guild/utils/guild_tabs/audit_log/AuditLogExpressionMessageMessages.ts
@@ -1498,6 +1533,11 @@ msgstr "{displayName} ți-a trimis o cerere de prietenie"
 #: src/features/auth/flow/instance_selector/InstanceDiscoveryFailure.ts
 msgid "{domain} runs a newer version of Fluxer than this app. Update Fluxer, then try again."
 msgstr "{domain} rulează o versiune mai nouă de Fluxer decât această aplicație. Actualizează Fluxer, apoi încearcă din nou."
+
+#. Secondary line under a soundboard sound name in community settings. {duration} is the formatted length (e.g. 1.5 s), {volume} the formatted volume percentage.
+#: src/features/guild/components/modals/guild_tabs/GuildSoundboardTab.tsx
+msgid "{duration} · {volume} volume"
+msgstr "{duration} · volum {volume}"
 
 #. Profile timezone difference text. duration is a localized hours/minutes phrase for how far ahead the target user's local time is.
 #: src/features/user/components/popouts/UserProfileShared.tsx
@@ -3831,6 +3871,11 @@ msgstr "Adaugă scurtătură"
 msgid "Add some CSS before sharing."
 msgstr "Adaugă niște CSS înainte de a distribui."
 
+#. Title of the modal that uploads a new soundboard sound to a community.
+#: src/features/expressions/components/modals/GuildSoundboardSoundModal.tsx
+msgid "Add sound"
+msgstr "Adaugă sunet"
+
 #. Action that opens the add-sticker modal.
 #: src/features/expressions/components/modals/AddGuildStickerModal.tsx
 msgid "Add sticker"
@@ -4088,6 +4133,11 @@ msgstr "După autentificare, încearcă din nou acțiunea."
 #: src/features/auth/components/modals/AccountDeleteModal.tsx
 msgid "After your account is deleted, you will not be able to delete the messages you sent"
 msgstr "După ștergerea contului, nu vei mai putea șterge mesajele pe care le-ai trimis"
+
+#. Example placeholder for the soundboard sound name field.
+#: src/features/expressions/components/modals/GuildSoundboardSoundModal.tsx
+msgid "Air horn"
+msgstr "Claxon"
 
 #. US state name, shown next to the country name in the mature content gate.
 #: src/features/user/utils/UserGeo.ts
@@ -5502,6 +5552,11 @@ msgstr "Dispozitiv audio"
 #: src/features/user/components/settings_utils/search_index/VoiceVideoIndex.ts
 msgid "Audio device alerts"
 msgstr "Alerte dispozitiv audio"
+
+#. Error modal body when the picked soundboard source file is too large to process.
+#: src/features/guild/components/modals/guild_tabs/GuildSoundboardTab.tsx
+msgid "Audio files must be {limit} or smaller."
+msgstr "Fișierele audio trebuie să aibă cel mult {limit}."
 
 #. Settings search synonym. Used to match this term when the user types it in the settings search bar.
 #: src/features/user/components/settings_utils/section_registry/VoiceVideoSections.ts
@@ -7152,6 +7207,7 @@ msgstr "Nu se pot încărca fișiere aici"
 #: src/features/expressions/components/modals/AddGuildStickerModal.tsx
 #: src/features/expressions/components/modals/EditFavoriteMemeModal.tsx
 #: src/features/expressions/components/modals/EditGuildStickerModal.tsx
+#: src/features/expressions/components/modals/GuildSoundboardSoundModal.tsx
 #: src/features/guild/components/modals/TransferOwnershipModal.tsx
 #: src/features/i18n/utils/CommonMessageDescriptors.ts
 #: src/features/input/state/input_keybind/shared.ts
@@ -7731,6 +7787,11 @@ msgstr "A ordinea implicită de sortare a fost modificată la {order}"
 msgid "Changed the description from {oldText} to {newText}"
 msgstr "A modificat descrierea din {oldText} în {newText}"
 
+#. Activity log detail line under an edited soundboard sound, for a sound whose emoji was replaced. It continues the entry summary, so it has no subject. It is a past tense record of a change the actor in the summary already made, never an instruction to the reader. Do not write it as a command, a button label or in first or second person. {oldEmoji} is the previous emoji and {newEmoji} is the new one, each shown as the emoji itself or as its name between colons.
+#: src/features/guild/utils/guild_tabs/audit_log/AuditLogExpressionMessageMessages.ts
+msgid "Changed the emoji from {oldEmoji} to {newEmoji}"
+msgstr "A modificat emojiul din {oldEmoji} în {newEmoji}"
+
 #. Activity log detail line under a community settings update, shown when the explicit content filter setting changed. It continues the entry summary, so it has no subject. It is a past tense record of a change the actor in the summary already made, never an instruction to the reader. Do not write it as a command, a button label or in first or second person. {oldFilter} is the previous setting and {newFilter} is the new setting, each shown as Off, Filter members without roles or Filter everyone.
 #: src/features/guild/utils/guild_tabs/audit_log/AuditLogGuildMessages.ts
 msgid "Changed the explicit content filter from {oldFilter} to {newFilter}"
@@ -7778,6 +7839,7 @@ msgid "Changed the message history threshold from {oldDate} to {newDate}"
 msgstr "A modificat pragul istoricului mesajelor de la {oldDate} la {newDate}"
 
 #. Activity log detail line under an edited role that got a new name along with other changes. It continues the entry summary, so it has no subject. It is a past tense record of a change the actor in the summary already made, never an instruction to the reader. Do not write it as a command, a button label or in first or second person. {oldName} is the role name before the change and {newName} is the role name after it. Do not swap them. The app shows both in bold, so do not add ** or <b> around them.
+#. Activity log detail line under an edited soundboard sound, for a sound that got a new name. It continues the entry summary, so it has no subject. It is a past tense record of a change the actor in the summary already made, never an instruction to the reader. Do not write it as a command, a button label or in first or second person. Keep the word name so the line says what changed. {oldName} is the previous sound name and {newName} is the new one, both shown in bold. The app adds the bold, so do not add ** or <b>.
 #. Activity log detail line under an edited sticker, for a sticker that got a new name. It continues the entry summary, so it has no subject. It is a past tense record of a change the actor in the summary already made, never an instruction to the reader. Do not write it as a command, a button label or in first or second person. Keep the word name so the line says what changed. {oldName} is the previous sticker name and {newName} is the new one, both shown in bold. The app adds the bold, so do not add ** or <b>.
 #. Activity log detail row under an updated channel whose name changed along with other settings. It continues the entry summary, so it has no subject. It is a past tense record of a change the actor in the summary already made, never an instruction to the reader. Do not write it as a command, a button label or in first or second person. {oldName} is the name before the change and {newName} the name after, both shown in bold. The app adds the bold, so do not add ** or <b>.
 #. Activity log detail row under an updated thread whose name changed. It is a past tense record, never an instruction. {oldName} and {newName} are shown in bold by the app.
@@ -7834,6 +7896,11 @@ msgstr "A modificat nivelul de verificare de la {oldLevel} la {newLevel}"
 #: src/features/guild/utils/guild_tabs/audit_log/AuditLogChannelMessages.ts
 msgid "Changed the voice region from {oldRegion} to {newRegion}"
 msgstr "A modificat regiunea vocală de la {oldRegion} la {newRegion}"
+
+#. Activity log detail line under an edited soundboard sound, for a sound whose playback volume changed. It continues the entry summary, so it has no subject. It is a past tense record of a change the actor in the summary already made, never an instruction to the reader. Do not write it as a command, a button label or in first or second person. {oldVolume} and {newVolume} are whole-number percentages from 0 to 100, already formatted for the locale. Keep or move the % sign as your language writes percentages.
+#: src/features/guild/utils/guild_tabs/audit_log/AuditLogExpressionMessageMessages.ts
+msgid "Changed the volume from {oldVolume}% to {newVolume}%"
+msgstr "A modificat volumul de la {oldVolume}% la {newVolume}%"
 
 #. Shown at the bottom of the quick CSS editor window while it edits quick CSS.
 #: src/features/theme_settings/components/QuickCssFiles.tsx
@@ -8383,6 +8450,8 @@ msgid "Choose either guild_id or channel_id, not both."
 msgstr "Alege fie guild_id, fie channel_id, nu ambele."
 
 #. Button in the role icon field that opens the emoji picker. Keep it short.
+#. Button that opens the emoji picker to pick the emoji of a soundboard sound.
+#: src/features/expressions/components/modals/GuildSoundboardSoundModal.tsx
 #: src/features/guild/components/modals/guild_tabs/guild_roles_tab/RoleIconField.tsx
 msgid "Choose emoji"
 msgstr "Alege emoji"
@@ -10957,6 +11026,11 @@ msgstr "Nu s-a putut șterge acest canal"
 msgid "Couldn't delete this emoji"
 msgstr "Nu s-a putut șterge acest emoji"
 
+#. Title of the error modal shown when deleting a soundboard sound fails.
+#: src/features/guild/components/modals/guild_tabs/GuildSoundboardTab.tsx
+msgid "Couldn't delete this sound"
+msgstr "Nu s-a putut șterge acest sunet"
+
 #. Toast shown when deleting a webhook fails.
 #: src/features/webhook/components/WebhookListItem.tsx
 msgid "Couldn't delete this webhook"
@@ -11062,6 +11136,11 @@ msgstr "Nu am putut încărca mesajele. Încearcă din nou mai târziu."
 msgid "Couldn't load settings"
 msgstr "Nu s-au putut încărca setările"
 
+#. Error text in a soundboard panel section when the community sounds failed to load.
+#: src/features/voice/components/soundboard/SoundboardPicker.tsx
+msgid "Couldn't load sounds."
+msgstr "Nu s-au putut încărca sunetele."
+
 #. Notice when the incoming Operator Pass offer could not be loaded.
 #: src/features/premium/components/operator_pass/OperatorPassOfferModal.tsx
 msgid "Couldn't load the offer. Try again later."
@@ -11115,6 +11194,11 @@ msgstr "Nu s-a putut deschide rezultatul căutării"
 #: src/features/premium/utils/PremiumMessageDescriptors.ts
 msgid "Couldn't open the billing portal"
 msgstr "Nu s-a putut deschide portalul de facturare"
+
+#. Error toast when sending a soundboard sound to the voice channel fails.
+#: src/features/voice/components/soundboard/SoundboardPicker.tsx
+msgid "Couldn't play that sound. Try again."
+msgstr "Nu s-a putut reda sunetul. Încearcă din nou."
 
 #. Title of the error modal shown when a cropped group icon cannot be processed.
 #: src/features/channel/components/modals/EditGroupModal.tsx
@@ -11232,6 +11316,11 @@ msgstr "Nu s-a putut salva sunetul de intrare"
 #: src/features/forum/utils/ForumMessageDescriptors.ts
 msgid "Couldn't save the tag: {detail}"
 msgstr "Nu am putut salva eticheta: {detail}"
+
+#. Title of the error modal shown when creating or updating a soundboard sound fails.
+#: src/features/expressions/components/modals/GuildSoundboardSoundModal.tsx
+msgid "Couldn't save this sound"
+msgstr "Nu s-a putut salva acest sunet"
 
 #. Toast when saving the Operators' wall settings failed.
 #: src/features/user/components/modals/tabs/my_profile_tab/OperatorPassWallSettings.tsx
@@ -12591,6 +12680,11 @@ msgstr "Nuanță de piele implicită"
 msgid "Default sort order"
 msgstr "Ordine implicită de sortare"
 
+#. Section heading in the soundboard panel for the built-in sounds that ship with the app.
+#: src/features/voice/components/soundboard/SoundboardPicker.tsx
+msgid "Default sounds"
+msgstr "Sunete implicite"
+
 #. Label of the slowmode copied onto new threads in a text channel.
 #: src/features/threads/utils/ThreadMessageDescriptors.ts
 msgid "Default thread slowmode"
@@ -12628,6 +12722,7 @@ msgstr "Delaware"
 #. Danger button label that confirms deleting a custom emoji.
 #. Destructive action label. Surface varies, see surrounding code for the specific object being deleted.
 #. Native Edit menu item that deletes the current selection. Imperative verb.
+#. Primary button of the confirmation modal that deletes a soundboard sound.
 #. Settings search synonym. Used to match this term when the user types it in the settings search bar.
 #. Tooltip for the custom emoji delete button.
 #: src/features/channel/components/embeds/media/EmbedAudio.tsx
@@ -12635,6 +12730,7 @@ msgstr "Delaware"
 #: src/features/channel/components/pickers/memes/DeleteMemeConfirmation.tsx
 #: src/features/emoji/components/emojis/EmojiListItem.tsx
 #: src/features/emoji/components/stickers/StickerGridItem.tsx
+#: src/features/guild/components/modals/guild_tabs/GuildSoundboardTab.tsx
 #: src/features/messaging/commands/MessageCommands.tsx
 #: src/features/platform/utils/DesktopLocaleBridge.ts
 #: src/features/user/components/modals/tabs/account_security_tab/SecurityTab.tsx
@@ -12682,6 +12778,16 @@ msgstr "Șterge {channelType}"
 #: src/features/theme_settings/components/AssetsSection.tsx
 msgid "Delete {fileName}"
 msgstr "Șterge {fileName}"
+
+#. Accessible label of the button that deletes a soundboard sound. {name} is the sound name.
+#: src/features/guild/components/modals/guild_tabs/GuildSoundboardTab.tsx
+msgid "Delete {name}"
+msgstr "Șterge {name}"
+
+#. Body of the confirmation modal before deleting a soundboard sound. {name} is the sound name.
+#: src/features/guild/components/modals/guild_tabs/GuildSoundboardTab.tsx
+msgid "Delete {name}? Members will no longer be able to play it."
+msgstr "Ștergi {name}? Membrii nu îl vor mai putea reda."
 
 #. Destructive action or section label for permanently deleting the current account.
 #: src/features/i18n/utils/CommonMessageDescriptors.ts
@@ -12843,6 +12949,11 @@ msgstr "Șterge media salvată"
 #: src/features/user/components/modals/tabs/keybinds_tab/CustomKeybindRow.tsx
 msgid "Delete shortcut"
 msgstr "Șterge scurtătura"
+
+#. Title of the confirmation modal before deleting a soundboard sound.
+#: src/features/guild/components/modals/guild_tabs/GuildSoundboardTab.tsx
+msgid "Delete sound"
+msgstr "Șterge sunetul"
 
 #. Destructive action that deletes the selected sticker.
 #: src/features/emoji/components/stickers/StickerGridItem.tsx
@@ -14147,6 +14258,11 @@ msgstr "Trage și plasează"
 msgid "Drag and drop a sticker file here (one at a time)"
 msgstr "Trage și plasează un fișier sticker aici (unul pe rând)"
 
+#. Hint in the drop zone of the community soundboard settings.
+#: src/features/guild/components/modals/guild_tabs/GuildSoundboardTab.tsx
+msgid "Drag and drop an audio file here (one at a time)"
+msgstr "Trage și plasează un fișier audio aici (unul pe rând)"
+
 #. Label in the community upload drop zone.
 #: src/features/guild/components/UploadDropZone.tsx
 msgid "Drag and drop area for file upload"
@@ -14376,6 +14492,11 @@ msgstr "Editează „{0}”"
 msgid "Edit {engineName}"
 msgstr "Editează {engineName}"
 
+#. Accessible label of the button that edits a soundboard sound. {name} is the sound name.
+#: src/features/guild/components/modals/guild_tabs/GuildSoundboardTab.tsx
+msgid "Edit {name}"
+msgstr "Editează {name}"
+
 #. Title of the modal in Settings > Themes for changing the name, author, version, tags and description of a theme.
 #: src/features/theme_settings/components/ThemeDetailsModal.tsx
 msgid "Edit {themeName}"
@@ -14562,6 +14683,11 @@ msgstr "Editează motorul de căutare"
 #: src/features/input/components/KeybindRecorder.tsx
 msgid "Edit shortcut"
 msgstr "Editează scurtătura"
+
+#. Title of the modal that edits an existing soundboard sound.
+#: src/features/expressions/components/modals/GuildSoundboardSoundModal.tsx
+msgid "Edit sound"
+msgstr "Editează sunetul"
 
 #. Action that opens the edit-sticker modal.
 #: src/features/expressions/components/modals/EditGuildStickerModal.tsx
@@ -16187,6 +16313,11 @@ msgstr "Nu s-au putut încărca invitațiile. Încearcă din nou."
 #: src/features/voice/components/modals/ScreenSharePickerModal.tsx
 msgid "Failed to load shareable sources."
 msgstr "Nu s-au putut încărca sursele partajabile."
+
+#. Error title in the community soundboard settings.
+#: src/features/guild/components/modals/guild_tabs/GuildSoundboardTab.tsx
+msgid "Failed to load sounds"
+msgstr "Nu s-au putut încărca sunetele"
 
 #. Error message in the guild stickers tab.
 #: src/features/guild/components/modals/guild_tabs/GuildStickersTab.tsx
@@ -18442,6 +18573,11 @@ msgstr "Titluri"
 #: src/features/user/components/settings_utils/section_registry/VoiceVideoSections.ts
 msgid "Headphones"
 msgstr "Căști"
+
+#. Description under the "Play soundboard sounds" switch in Voice & Video settings.
+#: src/features/user/components/modals/tabs/components/SoundboardSettingsSection.tsx
+msgid "Hear sounds that people play from the soundboard in your voice channel."
+msgstr "Auzi sunetele pe care alții le redau de pe soundboard în canalul tău vocal."
 
 #. Description text in the accessibility tab.
 #: src/features/user/components/modals/tabs/AccessibilityTab.tsx
@@ -23561,6 +23697,13 @@ msgstr "Dezactivează microfonul altor membri în canalele vocale, pentru toată
 msgid "Mute shortcut"
 msgstr "Comandă rapidă pentru dezactivarea microfonului"
 
+#. Voice menu checkbox label. Locally silences soundboard sounds this user plays in voice channels, only for the current user.
+#. Voice menu checkbox label. Locally silences soundboard sounds this user plays in voice channels, only for the current user.
+#: src/features/ui/action_menu/items/VoiceParticipantMenuData.tsx
+#: src/features/ui/action_menu/items/VoiceParticipantMenuItems.tsx
+msgid "Mute soundboard"
+msgstr "Dezactivează soundboardul"
+
 #. Settings search synonym. Used to match this term when the user types it in the settings search bar.
 #: src/features/user/components/settings_utils/section_registry/AppearanceSections.ts
 msgid "Mute sounds"
@@ -23768,6 +23911,8 @@ msgstr "Nume"
 
 #. Form validation error shown when the name field is empty.
 #. Form validation error shown when the name field is empty.
+#. Form validation error shown when the name field is empty.
+#: src/features/expressions/components/modals/GuildSoundboardSoundModal.tsx
 #: src/features/expressions/components/modals/meme_form/MemeFormFields.tsx
 #: src/features/expressions/components/modals/sticker_form/StickerFormFields.tsx
 msgid "Name is required"
@@ -23778,6 +23923,11 @@ msgstr "Numele este obligatoriu"
 msgid "Name is required."
 msgstr "Numele este obligatoriu."
 
+#. Form validation error for a soundboard sound name that is too long. {max} is the maximum length.
+#: src/features/expressions/components/modals/GuildSoundboardSoundModal.tsx
+msgid "Name must be {max} characters or fewer"
+msgstr "Numele trebuie să aibă maximum {max} caractere"
+
 #. Form validation error for a name that exceeds 100 characters.
 #: src/features/expressions/components/modals/meme_form/MemeFormFields.tsx
 msgid "Name must be 100 characters or fewer"
@@ -23787,6 +23937,11 @@ msgstr "Numele trebuie să aibă maximum 100 de caractere"
 #: src/features/expressions/components/modals/sticker_form/StickerFormFields.tsx
 msgid "Name must be 30 characters or fewer"
 msgstr "Numele trebuie să aibă maximum 30 de caractere"
+
+#. Form validation error for a soundboard sound name that is too short. {min} is the minimum length.
+#: src/features/expressions/components/modals/GuildSoundboardSoundModal.tsx
+msgid "Name must be at least {min} characters"
+msgstr "Numele trebuie să aibă cel puțin {min} caractere"
 
 #. Form validation error for a name that is too short.
 #: src/features/expressions/components/modals/sticker_form/StickerFormFields.tsx
@@ -24705,6 +24860,31 @@ msgstr "Nicio comandă rapidă setată"
 #: src/features/user/components/modals/tabs/keybinds_tab/DefaultKeybindsList.tsx
 msgid "No shortcuts match that search."
 msgstr "Nicio comandă rapidă nu corespunde căutării."
+
+#. Title of the error modal when the community has reached its soundboard sound limit.
+#: src/features/guild/components/modals/guild_tabs/GuildSoundboardTab.tsx
+msgid "No sound slots available"
+msgstr "Nu sunt sloturi disponibile pentru sunete"
+
+#. Empty-state title in the community soundboard settings when the search matches nothing.
+#: src/features/guild/components/modals/guild_tabs/GuildSoundboardTab.tsx
+msgid "No sounds found"
+msgstr "Nu s-au găsit sunete"
+
+#. Empty-state description in the community soundboard settings when the search matches nothing.
+#: src/features/guild/components/modals/guild_tabs/GuildSoundboardTab.tsx
+msgid "No sounds found matching your search."
+msgstr "Nu s-au găsit sunete care să se potrivească căutării tale."
+
+#. Empty-state text in the soundboard panel when the search query matches nothing.
+#: src/features/voice/components/soundboard/SoundboardPicker.tsx
+msgid "No sounds match your search."
+msgstr "Niciun sunet nu se potrivește căutării tale."
+
+#. Empty-state title in the community soundboard settings.
+#: src/features/guild/components/modals/guild_tabs/GuildSoundboardTab.tsx
+msgid "No sounds yet"
+msgstr "Încă nu există sunete"
 
 #: src/features/auth/components/pages/oauth_authorize_page/OAuthScopesStep.tsx
 msgid "No specific scopes requested."
@@ -27428,6 +27608,11 @@ msgstr "Administrator platformă"
 msgid "Play"
 msgstr "Redă"
 
+#. Accessible label of a soundboard sound button that plays it for everyone in the voice channel.
+#: src/features/voice/components/soundboard/SoundboardPicker.tsx
+msgid "Play {name}"
+msgstr "Redă {name}"
+
 #. Short label in the animation tab. Keep it concise.
 #: src/features/user/components/modals/tabs/accessibility_tab/AnimationTab.tsx
 msgid "Play animated emojis"
@@ -27442,6 +27627,31 @@ msgstr "Redă exemplu"
 #: src/features/voice/components/EntranceSoundTrimmerModal.tsx
 msgid "Play selection"
 msgstr "Redă selecția"
+
+#. Switch label in Voice & Video settings. When off, the user no longer hears soundboard sounds other people play in voice channels.
+#: src/features/user/components/modals/tabs/components/SoundboardSettingsSection.tsx
+msgid "Play soundboard sounds"
+msgstr "Redă sunetele de pe soundboard"
+
+#. Permission description in the channel-scoped permissions editor for the Use External Sounds permission. "Other communities" means soundboard sounds uploaded in a different Fluxer community.
+#: src/features/permissions/utils/PermissionLabelDescriptors.ts
+msgid "Play soundboard sounds from other communities in this voice channel."
+msgstr "Redă sunete de pe soundboard din alte comunități în acest canal vocal."
+
+#. Permission description in the role/permission editor for the Use External Sounds permission at community scope. "Other communities" means soundboard sounds uploaded in a different Fluxer community.
+#: src/features/permissions/utils/PermissionLabelDescriptors.ts
+msgid "Play soundboard sounds from other communities."
+msgstr "Redă sunete de pe soundboard din alte comunități."
+
+#. Permission description in the channel-scoped permissions editor for the Use Soundboard permission. The soundboard is a panel of short sound clips members can play for everyone in a voice channel.
+#: src/features/permissions/utils/PermissionLabelDescriptors.ts
+msgid "Play sounds from the soundboard in this voice channel."
+msgstr "Redă sunete de pe soundboard în acest canal vocal."
+
+#. Permission description in the role/permission editor for the Use Soundboard permission at community scope. The soundboard is a panel of short sound clips members can play for everyone in a voice channel.
+#: src/features/permissions/utils/PermissionLabelDescriptors.ts
+msgid "Play sounds from the soundboard in voice channels."
+msgstr "Redă sunete de pe soundboard în canalele vocale."
 
 #. Play-button label on the inline video player thumbnail before playback starts.
 #. Short label in the channel and chat embed video. Keep it concise.
@@ -27784,8 +27994,10 @@ msgid "Prevent members from sending messages, reacting, and joining voice for a 
 msgstr "Împiedică membrii să trimită mesaje, să reacționeze și să se alăture canalelor vocale pentru o anumită perioadă."
 
 #. Accessible label for the tabs that switch between branding previews in the setup wizard.
+#. Button that plays the soundboard sound only for the current user.
 #. Tooltip and label of the toggle that previews a new forum post.
 #: src/features/app/components/setup/SetupBrandingPreview.tsx
+#: src/features/expressions/components/modals/GuildSoundboardSoundModal.tsx
 #: src/features/expressions/components/modals/sticker_form/StickerPreview.tsx
 #: src/features/forum/utils/ForumMessageDescriptors.ts
 #: src/features/guild/components/modals/guild_tabs/guild_overview_tab/fields/GuildInviteSplashSettingsField.tsx
@@ -27803,6 +28015,13 @@ msgstr "Previzualizare"
 #: src/features/discovery/discovery/DiscoveryGuildCard.tsx
 msgid "Preview {communityName}"
 msgstr "Previzualizare {communityName}"
+
+#. Accessible label of the button that plays a soundboard sound only for the current user. {name} is the sound name.
+#. Accessible label of the button that plays a soundboard sound only for the current user. {name} is the sound name.
+#: src/features/guild/components/modals/guild_tabs/GuildSoundboardTab.tsx
+#: src/features/voice/components/soundboard/SoundboardPicker.tsx
+msgid "Preview {name}"
+msgstr "Previzualizează {name}"
 
 #. Short label in the accessibility tab. Keep it concise.
 #: src/features/user/components/modals/tabs/AccessibilityTab.tsx
@@ -29036,6 +29255,11 @@ msgstr "Refuză"
 msgid "Rejected"
 msgstr "Respins"
 
+#. Form field label for the emoji shown next to a soundboard sound and when someone plays it.
+#: src/features/expressions/components/modals/GuildSoundboardSoundModal.tsx
+msgid "Related emoji"
+msgstr "Emoji asociat"
+
 #. Short label in the markdown tab. Keep it concise.
 #: src/features/user/components/modals/tabs/component_gallery_tab/MarkdownTab.tsx
 msgid "Relative"
@@ -29217,6 +29441,11 @@ msgstr "Elimină conexiunea"
 #: src/features/user/components/modals/tabs/notifications_tab/NotificationsTabSounds.tsx
 msgid "Remove custom sound for {label}"
 msgstr "Elimină sunetul personalizat pentru {label}"
+
+#. Button that clears the emoji of a soundboard sound.
+#: src/features/expressions/components/modals/GuildSoundboardSoundModal.tsx
+msgid "Remove emoji"
+msgstr "Elimină emojiul"
 
 #. Button or menu action label in the search search filter chip. Keep it concise. Keep the tone plain and specific.
 #: src/features/search/components/search/SearchFilterChip.tsx
@@ -29454,6 +29683,11 @@ msgstr "A eliminat reacția implicită"
 #: src/features/guild/utils/guild_tabs/audit_log/AuditLogExpressionMessageMessages.ts
 msgid "Removed the description {text}"
 msgstr "A eliminat descrierea {text}"
+
+#. Activity log detail line under an edited soundboard sound, for an emoji that was removed from the sound. It continues the entry summary, so it has no subject. It is a past tense record of a change the actor in the summary already made, never an instruction to the reader. Do not write it as a command, a button label or in first or second person. {emoji} is the removed emoji, shown as the emoji itself or as its name between colons.
+#: src/features/guild/utils/guild_tabs/audit_log/AuditLogExpressionMessageMessages.ts
+msgid "Removed the emoji {emoji}"
+msgstr "A eliminat emojiul {emoji}"
 
 #. Activity log detail line under a community settings update, shown when the invite background, the image behind the invite page of the community, was removed. It continues the entry summary, so it has no subject. It is a past tense record of a change the actor in the summary already made, never an instruction to the reader. Do not write it as a command, a button label or in first or second person.
 #: src/features/guild/utils/guild_tabs/audit_log/AuditLogGuildMessages.ts
@@ -30766,6 +31000,7 @@ msgstr "Saturație"
 #: src/features/expressions/components/modals/AddFavoriteMemeModal.tsx
 #: src/features/expressions/components/modals/EditFavoriteMemeModal.tsx
 #: src/features/expressions/components/modals/EditGuildStickerModal.tsx
+#: src/features/expressions/components/modals/GuildSoundboardSoundModal.tsx
 #: src/features/guild/components/modals/guild_tabs/GuildDiscoveryTab.tsx
 #: src/features/guild/components/modals/guild_tabs/GuildVanityURLTab.tsx
 #: src/features/guild/components/modals/GuildFolderSettingsModal.tsx
@@ -31431,6 +31666,13 @@ msgstr "Caută scurtături"
 #: src/features/user/components/modals/tabs/KeybindsTab.tsx
 msgid "Search shortcuts…"
 msgstr "Caută scurtături…"
+
+#. Placeholder and accessible label of the search box in the community soundboard settings.
+#. Placeholder and accessible label of the search box in the soundboard panel.
+#: src/features/guild/components/modals/guild_tabs/GuildSoundboardTab.tsx
+#: src/features/voice/components/soundboard/SoundboardPicker.tsx
+msgid "Search sounds"
+msgstr "Caută sunete"
 
 #. Button or menu action label in the guild stickers tab. Keep it concise.
 #: src/features/guild/components/modals/guild_tabs/GuildStickersTab.tsx
@@ -32524,6 +32766,11 @@ msgstr "Afișează reacția implicită ca {emoji}"
 #: src/features/guild/utils/guild_tabs/audit_log/AuditLogExpressionMessageMessages.ts
 msgid "Set the description to {text}"
 msgstr "Descrierea a fost setată la {text}"
+
+#. Activity log detail line under an added or edited soundboard sound, for an emoji that was attached to the sound where there was none. It continues the entry summary, so it has no subject. It is a past tense record of a change the actor in the summary already made, never an instruction to the reader. Do not write it as a command, a button label or in first or second person. Set is past tense here. {emoji} is the emoji, shown as the emoji itself or as its name between colons.
+#: src/features/guild/utils/guild_tabs/audit_log/AuditLogExpressionMessageMessages.ts
+msgid "Set the emoji to {emoji}"
+msgstr "A setat emojiul la {emoji}"
 
 #. Activity log detail row under a created or updated link channel, saying which web address the channel opens. It continues the entry summary, so it has no subject. It is a past tense record of a change the actor in the summary already made, never an instruction to the reader. Do not write it as a command, a button label or in first or second person. Set is past tense here. {url} is the web address, shown as boxed text.
 #: src/features/guild/utils/guild_tabs/audit_log/AuditLogChannelMessages.ts
@@ -33892,6 +34139,11 @@ msgstr "Slovenia"
 msgid "Slow down — wait a moment before trying again."
 msgstr "Mai încet — așteaptă un moment înainte de a încerca din nou."
 
+#. Notice in the soundboard panel after the user hit the soundboard rate limit. {seconds} counts down.
+#: src/features/voice/components/soundboard/SoundboardPicker.tsx
+msgid "Slow down! You can play another sound in {seconds, plural, one {# second} other {# seconds}}."
+msgstr "Mai încet! Poți reda un alt sunet în {seconds, plural, one {# secundă} few {# secunde} other {# de secunde}}."
+
 #. Developer option label for simulating slow message loading.
 #. Developer tools debug menu label. Internal-only surface for developers; translators may keep this terse.
 #: src/features/channel/components/channel_header_components/developer_tools/DeveloperOptionLabels.ts
@@ -34183,6 +34435,11 @@ msgstr "A apărut o eroare la reintrarea în comunitate. Te rugăm să încerci 
 msgid "Something went wrong while saving this setting. Please try again in a moment."
 msgstr "A apărut o eroare la salvarea acestei setări. Te rugăm să încerci din nou mai târziu."
 
+#. Body of the error modal shown when creating or updating a soundboard sound fails.
+#: src/features/expressions/components/modals/GuildSoundboardSoundModal.tsx
+msgid "Something went wrong while saving this sound. Try again in a moment."
+msgstr "A apărut o eroare la salvarea acestui sunet. Încearcă din nou peste câteva momente."
+
 #. Body of the error modal shown when sending the verification email fails unexpectedly.
 #: src/features/auth/hooks/useVerifyEmailAction.tsx
 msgid "Something went wrong while sending your verification email. Please try again in a moment."
@@ -34279,10 +34536,58 @@ msgstr "Efect sonor"
 msgid "Sound for this scope"
 msgstr "Sunet pentru această selecție"
 
+#. Form field label for the name of a soundboard sound.
+#: src/features/expressions/components/modals/GuildSoundboardSoundModal.tsx
+msgid "Sound name"
+msgstr "Numele sunetului"
+
+#. Heading of the slot counter in the community soundboard settings, shown as "n / limit".
+#: src/features/guild/components/modals/guild_tabs/GuildSoundboardTab.tsx
+msgid "Sound slots"
+msgstr "Sloturi pentru sunete"
+
 #. Settings search synonym. Used to match this term when the user types it in the settings search bar.
 #: src/features/user/components/settings_utils/section_registry/SharedDescriptors.ts
 msgid "Sound volume"
 msgstr "Volum sunet"
+
+#. Name of the soundboard: a panel of short sound clips members can play for everyone in a voice channel. Used as a button label, panel title and settings heading.
+#: src/features/voice/utils/VoiceMessageDescriptors.ts
+msgid "Soundboard"
+msgstr "Soundboard"
+
+#. Community settings tab for managing soundboard sounds members can play in voice channels.
+#: src/features/user/components/settings_utils/GuildSettingsConstants.ts
+msgctxt "community-settings-tab"
+msgid "Soundboard"
+msgstr "Soundboard"
+
+#. Audit log entry label. A soundboard sound was added to the community.
+#: src/features/app/config/AuditLogConstants.ts
+msgid "Soundboard sound created"
+msgstr "Sunet de soundboard creat"
+
+#. Audit log entry label. A soundboard sound was removed from the community.
+#: src/features/app/config/AuditLogConstants.ts
+msgid "Soundboard sound deleted"
+msgstr "Sunet de soundboard șters"
+
+#. Audit log entry label. A soundboard sound was renamed or edited.
+#: src/features/app/config/AuditLogConstants.ts
+msgid "Soundboard sound updated"
+msgstr "Sunet de soundboard actualizat"
+
+#. Hint in the soundboard panel when the user disabled hearing soundboard sounds in Voice & Video settings. They can still play sounds for others.
+#: src/features/voice/components/soundboard/SoundboardPicker.tsx
+msgid "Soundboard sounds are turned off, so you won't hear sounds others play."
+msgstr "Sunetele de pe soundboard sunt dezactivate, așa că nu vei auzi sunetele redate de alții."
+
+#. Settings search synonym. Used to match this term when the user types it in the settings search bar.
+#. Slider label in Voice & Video settings adjusting how loud soundboard sounds play for the current user.
+#: src/features/user/components/modals/tabs/components/SoundboardSettingsSection.tsx
+#: src/features/user/components/settings_utils/section_registry/VoiceVideoSections.ts
+msgid "Soundboard volume"
+msgstr "Volum soundboard"
 
 #. Section heading / tab label for the notification-sounds area.
 #. Settings search synonym. Used to match this term when the user types it in the settings search bar.
@@ -34296,6 +34601,11 @@ msgstr "Sunete"
 msgctxt "notifications-settings-section"
 msgid "Sounds"
 msgstr "Sunete"
+
+#. Description in the community soundboard upload section. {maxSeconds} is the maximum length in seconds, {maxSize} the formatted size limit.
+#: src/features/guild/components/modals/guild_tabs/GuildSoundboardTab.tsx
+msgid "Sounds can be up to {maxSeconds} seconds long and must be {maxSize} or smaller. MP3, OGG, M4A, and WAV files work. You can trim longer files before uploading."
+msgstr "Sunetele pot avea maximum {maxSeconds} secunde și cel mult {maxSize}. Sunt acceptate fișiere MP3, OGG, M4A și WAV. Poți tăia fișierele mai lungi înainte de încărcare."
 
 #. Screen share resolution token in the stream info pill on the sharing tile, used when the person asked for the original source resolution and the app does not know the source size. Matches the Source option in the stream settings menu.
 #. Short label in the video tab for the native source resolution option. Keep it concise.
@@ -36545,6 +36855,11 @@ msgstr "Dimensiunea unui avatar în pixeli."
 msgid "The small image in the browser tab. Use a square PNG, at least 64 by 64 pixels and up to {size}."
 msgstr "Imaginea mică din fila browserului. Folosește un PNG pătrat, de cel puțin 64 pe 64 de pixeli și de cel mult {size}."
 
+#. Activity log detail line under a deleted soundboard sound, shown only when someone other than the person who deleted it had uploaded it. {user} is the user who uploaded the sound, shown as a clickable user chip.
+#: src/features/guild/utils/guild_tabs/audit_log/AuditLogExpressionMessageMessages.ts
+msgid "The sound was uploaded by {user}"
+msgstr "Sunetul a fost încărcat de {user}"
+
 #. Describes a CSS attribute in the "Reference" tab of the quick CSS editor.
 #: src/features/theme_settings/editor/AppSelectors.ts
 msgid "The status shown on an avatar, such as online or idle."
@@ -36773,6 +37088,11 @@ msgstr "A apărut o eroare la încărcarea linkurilor de invitație pentru acest
 #: src/features/guild/components/modals/guild_tabs/GuildInvitesTab.tsx
 msgid "There was an error loading the invites. Try again."
 msgstr "A apărut o eroare la încărcarea invitațiilor. Încearcă din nou."
+
+#. Error description in the community soundboard settings.
+#: src/features/guild/components/modals/guild_tabs/GuildSoundboardTab.tsx
+msgid "There was an error loading the sounds. Try again."
+msgstr "A apărut o eroare la încărcarea sunetelor. Încearcă din nou."
 
 #. Error message in the guild stickers tab.
 #: src/features/guild/components/modals/guild_tabs/GuildStickersTab.tsx
@@ -37099,6 +37419,11 @@ msgstr "Această comunitate nu are încă linkuri de invitație. Accesează un c
 #: src/features/guild/components/modals/guild_tabs/GuildWebhooksTab.tsx
 msgid "This community doesn't have any webhooks yet. Go to {channelWebhooksSettingsPath} to create one."
 msgstr "Această comunitate nu are încă niciun webhook. Accesează {channelWebhooksSettingsPath} pentru a crea unul."
+
+#. Empty-state text in the soundboard panel when the current community has not uploaded any sounds.
+#: src/features/voice/components/soundboard/SoundboardPicker.tsx
+msgid "This community has no sounds yet."
+msgstr "Această comunitate nu are încă sunete."
 
 #. Invite page notice shown when community admins have paused invites.
 #: src/features/invite/utils/InviteMessageDescriptors.ts
@@ -37764,6 +38089,11 @@ msgstr "Acest link de autentificare a expirat sau a fost deja folosit."
 #: src/features/auth/flow/auth_login_core/useDesktopHandoffFlow.ts
 msgid "This sign-in request expired or was cancelled in the {productName} app. Start again from the app."
 msgstr "Această cerere de conectare a expirat sau a fost anulată în aplicația {productName}. Încearcă din nou din aplicație."
+
+#. Tooltip on a soundboard sound that can no longer be played.
+#: src/features/voice/components/soundboard/SoundboardPicker.tsx
+msgid "This sound is unavailable."
+msgstr "Acest sunet nu este disponibil."
 
 #. Label above the community a sticker comes from in the sticker info card.
 #: src/features/expressions/components/ExpressionInfoCard.tsx
@@ -38492,6 +38822,11 @@ msgstr "Declanșează o eroare React"
 msgid "Trim entrance sound"
 msgstr "Decupează sunetul de intrare"
 
+#. Title of the modal that crops an audio file down to the soundboard length cap.
+#: src/features/guild/components/modals/guild_tabs/GuildSoundboardTab.tsx
+msgid "Trim sound"
+msgstr "Taie sunetul"
+
 #. Error displayed when the encoded trimmed audio exceeds the entrance sound size cap.
 #: src/features/voice/components/EntranceSoundTrimmerModal.tsx
 msgid "Trimmed clip is over the {limit} size limit. Try a shorter selection."
@@ -39146,6 +39481,11 @@ msgstr "Activează sunetul"
 msgid "Undeafen all devices"
 msgstr "Activează sunetul pe toate dispozitivele"
 
+#. Notice in the soundboard panel while the user is deafened (by themselves or by a moderator).
+#: src/features/voice/components/soundboard/SoundboardPicker.tsx
+msgid "Undeafen to play sounds."
+msgstr "Activează sunetul pentru a reda sunete."
+
 #. Voice control label. Restores what the current user hears in voice chat. Distinct from microphone unmute.
 #: src/features/voice/utils/VoiceMessageDescriptors.ts
 msgid "Undeafen yourself"
@@ -39552,6 +39892,11 @@ msgstr "Activează microfonul"
 msgid "Unmute thread"
 msgstr "Reactivați firul"
 
+#. Notice in the soundboard panel while the user is muted (by themselves or by a moderator).
+#: src/features/voice/components/soundboard/SoundboardPicker.tsx
+msgid "Unmute to play sounds."
+msgstr "Activează microfonul pentru a reda sunete."
+
 #. Short label in the channel and chat use message search autocomplete. Keep it concise.
 #: src/features/channel/components/message_search_bar/useMessageSearchAutocomplete.ts
 msgid "Unnamed"
@@ -39743,6 +40088,8 @@ msgid "Unsaved changes"
 msgstr "Modificări nesalvate"
 
 #. Error modal body shown when an entrance sound upload has an unsupported audio format.
+#. Error modal body when the picked soundboard file has an unsupported audio format.
+#: src/features/guild/components/modals/guild_tabs/GuildSoundboardTab.tsx
 #: src/features/user/components/modals/tabs/hooks/useEntranceSound.ts
 msgid "Unsupported audio file."
 msgstr "Fișier audio neacceptat."
@@ -39969,6 +40316,11 @@ msgstr "Încarcă un sunet personalizat care se va reda automat când te alătur
 msgid "Upload a file"
 msgstr "Încarcă un fișier"
 
+#. Link in the empty soundboard section that opens the community soundboard settings.
+#: src/features/voice/components/soundboard/SoundboardPicker.tsx
+msgid "Upload a sound"
+msgstr "Încarcă un sunet"
+
 #. Helper text under the role icon label in the community role editor.
 #: src/features/guild/components/modals/guild_tabs/guild_roles_tab/RoleIconField.tsx
 msgid "Upload an image or pick an emoji. Members get the icon of their highest role that has one."
@@ -40065,7 +40417,14 @@ msgstr "Încarcă cadrele de previzualizare pentru partajarea ecranului."
 msgid "Upload role icon"
 msgstr "Încarcă pictograma rolului"
 
+#. Empty-state description in the community soundboard settings.
+#: src/features/guild/components/modals/guild_tabs/GuildSoundboardTab.tsx
+msgid "Upload short clips that members can play for everyone in voice channels."
+msgstr "Încarcă clipuri scurte pe care membrii le pot reda pentru toți în canalele vocale."
+
+#. Button in the community soundboard settings that picks an audio file to add as a sound.
 #. Settings search synonym. Used to match this term when the user types it in the settings search bar.
+#: src/features/guild/components/modals/guild_tabs/GuildSoundboardTab.tsx
 #: src/features/user/components/settings_utils/section_registry/NotificationsSections.ts
 msgid "Upload sound"
 msgstr "Încarcă sunet"
@@ -40105,6 +40464,11 @@ msgstr "Doar fișiere audio încărcate"
 #: src/features/emoji/components/emojis/EmojiListItem.tsx
 msgid "Uploaded by"
 msgstr "Încărcat de"
+
+#. Secondary line under a soundboard sound in community settings naming who uploaded it.
+#: src/features/guild/components/modals/guild_tabs/GuildSoundboardTab.tsx
+msgid "Uploaded by {name}"
+msgstr "Încărcat de {name}"
 
 #. Description text under the has:image option in the mobile content-type filter sheet.
 #: src/features/search/components/search/HasFilterSheet.tsx
@@ -40364,6 +40728,11 @@ msgstr "Folosește emoji din alte comunități."
 msgid "Use external emoji"
 msgstr "Folosește emoji externe"
 
+#. Permission name: allows playing soundboard sounds from other communities.
+#: src/features/permissions/utils/PermissionLabelDescriptors.ts
+msgid "Use external sounds"
+msgstr "Folosește sunete externe"
+
 #. Permission name: allows using stickers from other communities.
 #: src/features/permissions/utils/PermissionLabelDescriptors.ts
 msgid "Use external stickers"
@@ -40418,6 +40787,11 @@ msgstr "Folosește chei de acces pentru a te conecta fără parolă"
 #: src/features/voice/components/EntranceSoundTrimmerModal.tsx
 msgid "Use selection"
 msgstr "Folosește selecția"
+
+#. Permission name: allows playing soundboard sounds in voice channels.
+#: src/features/permissions/utils/PermissionLabelDescriptors.ts
+msgid "Use soundboard"
+msgstr "Folosește soundboardul"
 
 #. Permission description in the channel-scoped permissions editor for the Use External Stickers permission. "Other communities" means stickers uploaded in a different Fluxer community.
 #: src/features/permissions/utils/PermissionLabelDescriptors.ts
@@ -41578,6 +41952,12 @@ msgstr "Anulată"
 #. Settings search synonym. Used to match this term when the user types it in the settings search bar.
 #: src/features/i18n/utils/CommonMessageDescriptors.ts
 #: src/features/user/components/settings_utils/section_registry/SharedDescriptors.ts
+msgid "Volume"
+msgstr "Volum"
+
+#. Slider label for the playback volume of a soundboard sound, applied for everyone who hears it.
+#: src/features/expressions/components/modals/GuildSoundboardSoundModal.tsx
+msgctxt "soundboard-sound"
 msgid "Volume"
 msgstr "Volum"
 
@@ -42948,6 +43328,11 @@ msgstr "Nu poți trimite mesaje acestui utilizator"
 msgid "You can't message yourself"
 msgstr "Nu îți poți trimite mesaje"
 
+#. Notice in the soundboard panel when the user lacks the Speak permission in the voice channel.
+#: src/features/voice/components/soundboard/SoundboardPicker.tsx
+msgid "You can't play sounds because you don't have permission to speak in this channel."
+msgstr "Nu poți reda sunete deoarece nu ai permisiunea de a vorbi în acest canal."
+
 #. Inline tooltip on a disabled permission checkbox when removing it would lock the editor out of further permission changes.
 #: src/features/channel/components/modals/channel_tabs/ChannelPermissionsTab.tsx
 msgid "You can't remove this permission because it would remove it from you."
@@ -43114,6 +43499,11 @@ msgstr "Nu ai permisiunea de a te alătura acestui canal vocal"
 #: src/features/emoji/components/emojis/EmojiListItem.tsx
 msgid "You don't have permission to rename this emoji. The name was reverted to what it was before."
 msgstr "Nu ai permisiunea de a redenumi acest emoji. Numele a revenit la cel anterior."
+
+#. Notice in the soundboard panel when the user lacks the Use soundboard permission in the voice channel.
+#: src/features/voice/components/soundboard/SoundboardPicker.tsx
+msgid "You don't have permission to use the soundboard in this channel."
+msgstr "Nu ai permisiunea de a folosi soundboardul în acest canal."
 
 #. Sentence in the Brazil cancel dialog. "Cancel" means using the Brazilian right to withdraw from one Operator Pass within 7 days for a full refund (pt-BR: desistir, desistência).
 #: src/features/premium/components/operator_pass/OperatorPassWithdrawModal.tsx
@@ -43598,6 +43988,11 @@ msgstr "Ai atins limita de DM-uri de grup"
 #: src/features/guild/components/modals/guild_tabs/GuildEmojiTab.tsx
 msgid "You've reached the maximum number of emojis. Delete some existing emojis to make room."
 msgstr "Ai atins numărul maxim de emoji-uri. Șterge câteva emoji-uri existente pentru a face loc."
+
+#. Body of the error modal when the community has reached its soundboard sound limit. Do not suggest that communities can be upgraded.
+#: src/features/guild/components/modals/guild_tabs/GuildSoundboardTab.tsx
+msgid "You've reached the maximum number of sounds. Delete some existing sounds to make room."
+msgstr "Ai atins numărul maxim de sunete. Șterge câteva sunete existente pentru a face loc."
 
 #. Sticker upload limit message in community sticker settings. Do not suggest that communities can be upgraded.
 #: src/features/guild/components/modals/guild_tabs/GuildStickersTab.tsx

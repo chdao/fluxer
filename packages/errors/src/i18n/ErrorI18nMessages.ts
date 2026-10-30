@@ -759,6 +759,13 @@ export const ERROR_I18N_MESSAGES = {
 	'entrance_sounds.name_length_invalid': 'Entrance sound names must be between 1 and {max, number} characters.',
 	'entrance_sounds.not_found': 'Entrance sound not found.',
 	'entrance_sounds.invalid_scope': 'Invalid entrance sound scope.',
+	'soundboard.duration_out_of_range':
+		'Soundboard sounds must be between {min_ms, number}ms and {max_ms, number}ms long.',
+	'soundboard.invalid_format': 'Soundboard sounds must be MP3, OGG, M4A, or WAV audio.',
+	'soundboard.max_sounds_reached':
+		"You've reached the maximum of {count, plural, one {# soundboard sound} other {# soundboard sounds}}.",
+	'soundboard.size_exceeds_limit': 'Soundboard sounds can be at most {max_bytes, number} bytes.',
+	'soundboard.unknown_sound': 'Unknown soundboard sound.',
 } as const;
 
 export type ErrorI18nCatalog = typeof ERROR_I18N_MESSAGES;

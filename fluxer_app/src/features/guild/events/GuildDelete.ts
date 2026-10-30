@@ -26,6 +26,7 @@ import QuickSwitcher from '@app/features/search/state/QuickSwitcher';
 import ThreadGuilds from '@app/features/threads/state/ThreadGuilds';
 import UserProfile from '@app/features/user/state/UserProfile';
 import MediaEngine from '@app/features/voice/engine/MediaEngineFacade';
+import GuildSoundboard from '@app/features/voice/state/GuildSoundboard';
 import Webhooks from '@app/features/webhook/state/Webhooks';
 import type {Guild} from '@fluxer/schema/src/domains/guild/GuildResponseSchemas';
 
@@ -50,6 +51,7 @@ export function handleGuildDelete(data: GuildDeletePayload, _context: GatewayHan
 	ThreadGuilds.handleGuildDelete(data.id, data.unavailable ?? false);
 	Channels.handleGuildDelete({guildId: data.id});
 	Sticker.handleGuildDelete(data.id);
+	GuildSoundboard.handleGuildDelete(data.id);
 	Emoji.handleGuildDelete({guildId: data.id});
 	Permission.handleGuild();
 	Invites.handleGuildDelete(data.id, currentInstanceTarget());

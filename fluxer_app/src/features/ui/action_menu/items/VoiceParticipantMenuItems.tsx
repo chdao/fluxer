@@ -7,6 +7,7 @@ import {MenuItemSlider} from '@app/features/ui/action_menu/MenuItemSlider';
 import MediaEngine from '@app/features/voice/engine/MediaEngineFacade';
 import EntranceSoundListenerPrefs from '@app/features/voice/state/EntranceSoundListenerPrefs';
 import ParticipantVolume from '@app/features/voice/state/ParticipantVolume';
+import SoundboardListenerPrefs from '@app/features/voice/state/SoundboardListenerPrefs';
 import {VOICE_DEAFEN_DESCRIPTOR, VOICE_USER_VOLUME_DESCRIPTOR} from '@app/features/voice/utils/VoiceMessageDescriptors';
 import {msg} from '@lingui/core/macro';
 import {useLingui} from '@lingui/react/macro';
@@ -187,6 +188,36 @@ export const EntranceSoundListenerSubmenu: React.FC<EntranceSoundListenerSubmenu
 			)}
 			data-flx="ui.action-menu.items.voice-participant-menu-items.entrance-sound-submenu"
 		/>
+	);
+});
+
+const MUTE_SOUNDBOARD_DESCRIPTOR = msg({
+	message: 'Mute soundboard',
+	comment:
+		'Voice menu checkbox label. Locally silences soundboard sounds this user plays in voice channels, only for the current user.',
+});
+
+interface SoundboardListenerMuteMenuItemProps {
+	userId: string;
+}
+
+export const SoundboardListenerMuteMenuItem: React.FC<SoundboardListenerMuteMenuItemProps> = observer(({userId}) => {
+	const {i18n} = useLingui();
+	const isMuted = SoundboardListenerPrefs.isMuted(userId);
+	const handleToggle = useCallback(
+		(checked: boolean) => {
+			SoundboardListenerPrefs.setMuted(userId, checked);
+		},
+		[userId],
+	);
+	return (
+		<CheckboxItem
+			checked={isMuted}
+			onCheckedChange={handleToggle}
+			data-flx="ui.action-menu.items.voice-participant-menu-items.soundboard-mute-checkbox"
+		>
+			{i18n._(MUTE_SOUNDBOARD_DESCRIPTOR)}
+		</CheckboxItem>
 	);
 });
 

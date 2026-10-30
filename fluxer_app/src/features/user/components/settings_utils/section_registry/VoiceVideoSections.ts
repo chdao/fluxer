@@ -30,6 +30,7 @@ import {
 	VOICE_NOISE_SUPPRESSION_DESCRIPTOR,
 	VOICE_OUTPUT_DEVICE_DESCRIPTOR,
 	VOICE_OUTPUT_VOLUME_DESCRIPTOR,
+	VOICE_SOUNDBOARD_DESCRIPTOR,
 } from '@app/features/voice/utils/VoiceMessageDescriptors';
 import {msg} from '@lingui/core/macro';
 
@@ -152,6 +153,10 @@ const MICROPHONE_TEST_DESCRIPTOR = msg({
 
 const VOICE_ENTRANCE_SOUND_DESCRIPTOR = msg({
 	message: 'Voice entrance sound',
+	comment: 'Settings search synonym. Used to match this term when the user types it in the settings search bar.',
+});
+const SOUNDBOARD_VOLUME_DESCRIPTOR = msg({
+	message: 'Soundboard volume',
 	comment: 'Settings search synonym. Used to match this term when the user types it in the settings search bar.',
 });
 const CONFIGURE_YOUR_CAMERA_SCREEN_SHARING_QUALITY_PREVIEWS_AND_DESCRIPTOR = msg({
@@ -292,6 +297,8 @@ export const voiceVideoSections = [
 			MICROPHONE_TEST_DESCRIPTOR,
 			ENTRANCE_SOUND_DESCRIPTOR,
 			VOICE_ENTRANCE_SOUND_DESCRIPTOR,
+			VOICE_SOUNDBOARD_DESCRIPTOR,
+			SOUNDBOARD_VOLUME_DESCRIPTOR,
 		],
 		isAdvanced: false,
 	},

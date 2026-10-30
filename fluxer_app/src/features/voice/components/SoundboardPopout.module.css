@@ -1,0 +1,19 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+.container {
+	display: flex;
+	flex-direction: column;
+	box-sizing: border-box;
+	width: 27rem;
+	height: 26rem;
+	max-width: calc(100dvw - 1rem);
+	max-height: calc(100dvh - 1rem);
+	overflow: hidden;
+	border-radius: 0.5rem;
+	border: 0.0625rem solid var(--background-modifier-accent);
+	background-color: var(--form-surface-background);
+}
+
+.picker {
+	flex: 1 1 auto;
+}

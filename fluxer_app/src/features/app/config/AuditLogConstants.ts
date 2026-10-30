@@ -122,6 +122,18 @@ const STICKER_DELETED_DESCRIPTOR = msg({
 	message: 'Sticker deleted',
 	comment: 'Audit log entry label. A custom sticker was removed from the community.',
 });
+const SOUNDBOARD_SOUND_CREATED_DESCRIPTOR = msg({
+	message: 'Soundboard sound created',
+	comment: 'Audit log entry label. A soundboard sound was added to the community.',
+});
+const SOUNDBOARD_SOUND_UPDATED_DESCRIPTOR = msg({
+	message: 'Soundboard sound updated',
+	comment: 'Audit log entry label. A soundboard sound was renamed or edited.',
+});
+const SOUNDBOARD_SOUND_DELETED_DESCRIPTOR = msg({
+	message: 'Soundboard sound deleted',
+	comment: 'Audit log entry label. A soundboard sound was removed from the community.',
+});
 const MESSAGE_DELETED_DESCRIPTOR = msg({
 	message: 'Message deleted',
 	comment: 'Audit log entry label. A single message was deleted by a moderator.',
@@ -147,6 +159,7 @@ export const AUDIT_LOG_TARGET_TYPES = {
 	CHANNEL: 'channel',
 	EMOJI: 'emoji',
 	STICKER: 'sticker',
+	SOUNDBOARD_SOUND: 'soundboard_sound',
 	INVITE: 'invite',
 	WEBHOOK: 'webhook',
 	MESSAGE: 'message',
@@ -305,6 +318,21 @@ export const AUDIT_LOG_ACTIONS: ReadonlyArray<AuditLogActionDefinition> = [
 		value: AuditLogActionType.STICKER_DELETE,
 		label: STICKER_DELETED_DESCRIPTOR,
 		targetType: AUDIT_LOG_TARGET_TYPES.STICKER,
+	},
+	{
+		value: AuditLogActionType.SOUNDBOARD_SOUND_CREATE,
+		label: SOUNDBOARD_SOUND_CREATED_DESCRIPTOR,
+		targetType: AUDIT_LOG_TARGET_TYPES.SOUNDBOARD_SOUND,
+	},
+	{
+		value: AuditLogActionType.SOUNDBOARD_SOUND_UPDATE,
+		label: SOUNDBOARD_SOUND_UPDATED_DESCRIPTOR,
+		targetType: AUDIT_LOG_TARGET_TYPES.SOUNDBOARD_SOUND,
+	},
+	{
+		value: AuditLogActionType.SOUNDBOARD_SOUND_DELETE,
+		label: SOUNDBOARD_SOUND_DELETED_DESCRIPTOR,
+		targetType: AUDIT_LOG_TARGET_TYPES.SOUNDBOARD_SOUND,
 	},
 	{
 		value: AuditLogActionType.MESSAGE_DELETE,

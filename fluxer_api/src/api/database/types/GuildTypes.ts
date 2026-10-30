@@ -6,6 +6,7 @@ import type {
 	GuildID,
 	InviteCode,
 	RoleID,
+	SoundboardSoundID,
 	StickerID,
 	UserID,
 	VanityURLCode,
@@ -291,6 +292,42 @@ export const GUILD_STICKER_BY_STICKER_ID_COLUMNS = [
 	'tags',
 	'creator_id',
 ] as const satisfies ReadonlyArray<keyof GuildStickerRow>;
+
+export interface GuildSoundboardSoundRow {
+	guild_id: GuildID;
+	sound_id: SoundboardSoundID;
+	name: string;
+	volume: number;
+	emoji_id: EmojiID | null;
+	emoji_name: string | null;
+	hash: string;
+	extension: string;
+	content_type: string;
+	duration_ms: number;
+	size_bytes: number;
+	user_id: UserID;
+	available: boolean;
+	created_at: Date;
+	version: number;
+}
+
+export const GUILD_SOUNDBOARD_SOUND_COLUMNS = [
+	'guild_id',
+	'sound_id',
+	'name',
+	'volume',
+	'emoji_id',
+	'emoji_name',
+	'hash',
+	'extension',
+	'content_type',
+	'duration_ms',
+	'size_bytes',
+	'user_id',
+	'available',
+	'created_at',
+	'version',
+] as const satisfies ReadonlyArray<keyof GuildSoundboardSoundRow>;
 
 export interface GuildMembershipMetadataRow {
 	guild_id: GuildID;

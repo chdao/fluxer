@@ -104,6 +104,8 @@ import {
 	getReadStateRequestService,
 	getReadStateService,
 	getReportRepository,
+	getSoundboardSendService,
+	getSoundboardService,
 	getStorageService,
 	getStoreBillingRepository,
 	getStreamPreviewService,
@@ -411,6 +413,14 @@ class RequestServices implements RequestScopedServices {
 
 	get entranceSoundPlayService() {
 		return getEntranceSoundPlayService();
+	}
+
+	get soundboardService() {
+		return getSoundboardService();
+	}
+
+	get soundboardSendService() {
+		return getSoundboardSendService();
 	}
 
 	get errorI18nService() {

@@ -143,6 +143,7 @@ import PopoutWindowManager, {
 	isVoicePopoutSupported,
 	type VoiceTilePopoutSource,
 } from '@app/features/voice/state/PopoutWindowManager';
+import SoundboardListenerPrefs from '@app/features/voice/state/SoundboardListenerPrefs';
 import StreamAudioPrefs from '@app/features/voice/state/StreamAudioPrefs';
 import VoiceCallLayout from '@app/features/voice/state/VoiceCallLayout';
 import VoiceSettings from '@app/features/voice/state/VoiceSettings';
@@ -174,6 +175,11 @@ import {useCallback, useMemo} from 'react';
 
 const logger = new Logger('VoiceParticipantMenuData');
 
+const MUTE_SOUNDBOARD_DESCRIPTOR = msg({
+	message: 'Mute soundboard',
+	comment:
+		'Voice menu checkbox label. Locally silences soundboard sounds this user plays in voice channels, only for the current user.',
+});
 const ENTRANCE_SOUND_SUBMENU_DESCRIPTOR = msg({
 	message: 'Entrance sound',
 	comment: 'Voice menu submenu label for per-user entrance sound controls.',
@@ -308,6 +314,7 @@ export function useVoiceParticipantMenuData(options: VoiceParticipantMenuDataOpt
 	const isParticipantLocallyMuted = ParticipantVolume.isLocalMuted(user.id);
 	const entranceSoundMuted = EntranceSoundListenerPrefs.isMuted(user.id);
 	const entranceSoundVolume = EntranceSoundListenerPrefs.getVolume(user.id);
+	const soundboardMuted = SoundboardListenerPrefs.isMuted(user.id);
 	const connectionVolume = connectionId ? ParticipantVolume.getConnectionVolume(connectionId) : 100;
 	const streamVolume = streamKey ? StreamAudioPrefs.getVolume(streamKey) : 100;
 	const isStreamMuted = streamKey ? StreamAudioPrefs.isMuted(streamKey) : false;
@@ -878,6 +885,13 @@ export function useVoiceParticipantMenuData(options: VoiceParticipantMenuDataOpt
 				},
 				buildEntranceSoundControls(),
 			);
+			if (guildId) {
+				voiceActions.push({
+					label: i18n._(MUTE_SOUNDBOARD_DESCRIPTOR),
+					checked: soundboardMuted,
+					onChange: (checked: boolean) => SoundboardListenerPrefs.setMuted(user.id, checked),
+				});
+			}
 			if (isTargetInLocalVoiceRoom && connectionId && source.kind === 'camera') {
 				mediaActions.push({
 					icon: (

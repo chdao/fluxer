@@ -7,6 +7,7 @@ import * as ContextMenuCommands from '@app/features/ui/commands/ContextMenuComma
 import * as ModalCommands from '@app/features/ui/commands/ModalCommands';
 import {modal} from '@app/features/ui/commands/ModalCommands';
 import FocusRing from '@app/features/ui/focus_ring/FocusRing';
+import {TooltipWithKeybind} from '@app/features/ui/keybind_hint/KeybindHint';
 import {Tooltip} from '@app/features/ui/tooltip/Tooltip';
 import {isDesktop} from '@app/features/ui/utils/NativeUtils';
 import {ActiveScreenShareMenu} from '@app/features/voice/components/ActiveScreenShareMenu';
@@ -18,6 +19,7 @@ import {
 	openScreenSharePickerModal,
 	preloadScreenSharePickerSources,
 } from '@app/features/voice/components/modals/ScreenSharePickerModal';
+import {SoundboardPopoutTrigger} from '@app/features/voice/components/soundboard/SoundboardPopoutTrigger';
 import styles from '@app/features/voice/components/VoiceConnectionStatus.module.css';
 import {VoiceCameraSettingsMenu} from '@app/features/voice/components/VoiceSettingsMenus';
 import {selectLocalParticipantControlsViewState} from '@app/features/voice/components/voice_connection_status/LocalParticipantControlsStateMachine';
@@ -31,6 +33,7 @@ import ActiveScreenShareSource from '@app/features/voice/state/ActiveScreenShare
 import {resolveDisplayShareEnvironment} from '@app/features/voice/utils/ScreenShareEnvironment';
 import {
 	VOICE_SHARE_SCREEN_DESCRIPTOR,
+	VOICE_SOUNDBOARD_DESCRIPTOR,
 	VOICE_TURN_ON_CAMERA_DESCRIPTOR,
 } from '@app/features/voice/utils/VoiceMessageDescriptors';
 import {
@@ -41,7 +44,7 @@ import {Permissions} from '@fluxer/constants/src/ChannelConstants';
 import {VOICE_CHANNEL_CAMERA_USER_LIMIT} from '@fluxer/constants/src/LimitConstants';
 import {msg} from '@lingui/core/macro';
 import {useLingui} from '@lingui/react/macro';
-import {CameraIcon, CameraSlashIcon, MonitorPlayIcon} from '@phosphor-icons/react';
+import {CameraIcon, CameraSlashIcon, MonitorPlayIcon, WaveformIcon} from '@phosphor-icons/react';
 import {clsx} from 'clsx';
 import {observer} from 'mobx-react-lite';
 import {type MouseEvent as ReactMouseEvent, useCallback} from 'react';
@@ -87,6 +90,7 @@ export const LocalParticipantControls = observer(() => {
 		isScreenShareEnabled,
 	});
 	const cameraControlState = controlState.camera;
+	const soundboardLabel = i18n._(VOICE_SOUNDBOARD_DESCRIPTOR);
 	const screenShareControlState = controlState.screenShare;
 	const handleToggleCamera = useCallback(async () => {
 		if (!isConnected) return;
@@ -264,6 +268,41 @@ export const LocalParticipantControls = observer(() => {
 					</button>
 				</FocusRing>
 			</Tooltip>
+			{isConnected && guildId && channelId && (
+				<SoundboardPopoutTrigger
+					anchor="sidebar"
+					channelId={channelId}
+					guildId={guildId}
+					position="top-start"
+					tooltip={() => (
+						<TooltipWithKeybind
+							label={soundboardLabel}
+							action="voice_toggle_soundboard"
+							data-flx="voice.voice-connection-status.local-participant-controls.tooltip-with-keybind.soundboard"
+						/>
+					)}
+					data-flx="voice.voice-connection-status.local-participant-controls.soundboard-popout-trigger"
+				>
+					<FocusRing
+						offset={-2}
+						data-flx="voice.voice-connection-status.local-participant-controls.focus-ring.soundboard"
+					>
+						<button
+							type="button"
+							className={styles.mediaButton}
+							aria-label={soundboardLabel}
+							aria-haspopup="dialog"
+							data-flx="voice.voice-connection-status.local-participant-controls.media-button.soundboard"
+						>
+							<WaveformIcon
+								weight="fill"
+								className={styles.mediaIcon}
+								data-flx="voice.voice-connection-status.local-participant-controls.media-icon.soundboard"
+							/>
+						</button>
+					</FocusRing>
+				</SoundboardPopoutTrigger>
+			)}
 		</>
 	);
 });

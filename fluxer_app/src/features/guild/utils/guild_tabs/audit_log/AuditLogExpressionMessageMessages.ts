@@ -102,6 +102,71 @@ export const STICKER_UPLOADER_ROW = msg({
 	comment:
 		'Activity log detail line under a deleted sticker, shown only when someone other than the person who deleted it had uploaded it. {user} is the user who uploaded the sticker, shown as a clickable user chip.',
 });
+export const SOUNDBOARD_SOUND_CREATE_SUMMARY = msg({
+	message: '{actor} added the soundboard sound {name}',
+	comment:
+		'Activity log summary for a soundboard sound that was uploaded to the community. A soundboard sound is a short audio clip members can play in voice channels. {actor} is the member who added it, shown as a clickable user chip, or the word System. {name} is the sound name, shown in bold. The app adds the bold, so do not add ** or <b>.',
+});
+export const SOUNDBOARD_SOUND_CREATE_UNNAMED_SUMMARY = msg({
+	message: '{actor} added a soundboard sound',
+	comment:
+		'Activity log summary for a soundboard sound that was added to the community when its name was not recorded. {actor} is the member who added it, shown as a clickable user chip, or the word System.',
+});
+export const SOUNDBOARD_SOUND_RENAME_SUMMARY = msg({
+	message: '{actor} renamed the soundboard sound {oldName} to {newName}',
+	comment:
+		'Activity log summary for a soundboard sound that got a new name and no other change. Only the name changed. The audio was not replaced. {actor} is the member who renamed it, shown as a clickable user chip, or the word System. {oldName} is the previous sound name and {newName} is the new one, both shown in bold. The app adds the bold, so do not add ** or <b>.',
+});
+export const SOUNDBOARD_SOUND_UPDATE_SUMMARY = msg({
+	message: '{actor} updated the soundboard sound {name}',
+	comment:
+		'Activity log summary for a soundboard sound that was edited. The changes are listed as detail lines below it. {actor} is the member who edited it, shown as a clickable user chip, or the word System. {name} is the sound name, shown in bold. The app adds the bold, so do not add ** or <b>.',
+});
+export const SOUNDBOARD_SOUND_UPDATE_UNNAMED_SUMMARY = msg({
+	message: '{actor} updated a soundboard sound',
+	comment:
+		'Activity log summary for a soundboard sound that was edited when the sound name is not known. The changes are listed as detail lines below it. {actor} is the member who edited it, shown as a clickable user chip, or the word System.',
+});
+export const SOUNDBOARD_SOUND_NAME_CHANGED_ROW = msg({
+	message: 'Changed the name from {oldName} to {newName}',
+	comment:
+		'Activity log detail line under an edited soundboard sound, for a sound that got a new name. It continues the entry summary, so it has no subject. It is a past tense record of a change the actor in the summary already made, never an instruction to the reader. Do not write it as a command, a button label or in first or second person. Keep the word name so the line says what changed. {oldName} is the previous sound name and {newName} is the new one, both shown in bold. The app adds the bold, so do not add ** or <b>.',
+});
+export const SOUNDBOARD_SOUND_VOLUME_CHANGED_ROW = msg({
+	message: 'Changed the volume from {oldVolume}% to {newVolume}%',
+	comment:
+		'Activity log detail line under an edited soundboard sound, for a sound whose playback volume changed. It continues the entry summary, so it has no subject. It is a past tense record of a change the actor in the summary already made, never an instruction to the reader. Do not write it as a command, a button label or in first or second person. {oldVolume} and {newVolume} are whole-number percentages from 0 to 100, already formatted for the locale. Keep or move the % sign as your language writes percentages.',
+});
+export const SOUNDBOARD_SOUND_EMOJI_SET_ROW = msg({
+	message: 'Set the emoji to {emoji}',
+	comment:
+		'Activity log detail line under an added or edited soundboard sound, for an emoji that was attached to the sound where there was none. It continues the entry summary, so it has no subject. It is a past tense record of a change the actor in the summary already made, never an instruction to the reader. Do not write it as a command, a button label or in first or second person. Set is past tense here. {emoji} is the emoji, shown as the emoji itself or as its name between colons.',
+});
+export const SOUNDBOARD_SOUND_EMOJI_REMOVED_ROW = msg({
+	message: 'Removed the emoji {emoji}',
+	comment:
+		'Activity log detail line under an edited soundboard sound, for an emoji that was removed from the sound. It continues the entry summary, so it has no subject. It is a past tense record of a change the actor in the summary already made, never an instruction to the reader. Do not write it as a command, a button label or in first or second person. {emoji} is the removed emoji, shown as the emoji itself or as its name between colons.',
+});
+export const SOUNDBOARD_SOUND_EMOJI_CHANGED_ROW = msg({
+	message: 'Changed the emoji from {oldEmoji} to {newEmoji}',
+	comment:
+		'Activity log detail line under an edited soundboard sound, for a sound whose emoji was replaced. It continues the entry summary, so it has no subject. It is a past tense record of a change the actor in the summary already made, never an instruction to the reader. Do not write it as a command, a button label or in first or second person. {oldEmoji} is the previous emoji and {newEmoji} is the new one, each shown as the emoji itself or as its name between colons.',
+});
+export const SOUNDBOARD_SOUND_DELETE_SUMMARY = msg({
+	message: '{actor} deleted the soundboard sound {name}',
+	comment:
+		'Activity log summary for a soundboard sound that was deleted from the community. {actor} is the member who deleted it, shown as a clickable user chip, or the word System. {name} is the name of the deleted sound, shown in bold. The app adds the bold, so do not add ** or <b>.',
+});
+export const SOUNDBOARD_SOUND_DELETE_UNNAMED_SUMMARY = msg({
+	message: '{actor} deleted a soundboard sound',
+	comment:
+		'Activity log summary for a soundboard sound that was deleted when its name was not recorded. {actor} is the member who deleted it, shown as a clickable user chip, or the word System.',
+});
+export const SOUNDBOARD_SOUND_UPLOADER_ROW = msg({
+	message: 'The sound was uploaded by {user}',
+	comment:
+		'Activity log detail line under a deleted soundboard sound, shown only when someone other than the person who deleted it had uploaded it. {user} is the user who uploaded the sound, shown as a clickable user chip.',
+});
 export const MESSAGE_DELETE_IN_CHANNEL_SUMMARY = msg({
 	message: '{actor} deleted a message in {channel}',
 	comment:

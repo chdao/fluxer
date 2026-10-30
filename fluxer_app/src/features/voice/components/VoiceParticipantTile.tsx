@@ -44,6 +44,7 @@ import {StreamInfoPill, type StreamInfoPillQuality} from '@app/features/voice/co
 import {getStreamKey} from '@app/features/voice/components/StreamKeys';
 import {StreamSpectatorsPopout} from '@app/features/voice/components/StreamSpectatorsPopout';
 import {StreamWatchHoverCard} from '@app/features/voice/components/StreamWatchHoverCard';
+import {SoundboardEffectEmoji} from '@app/features/voice/components/soundboard/SoundboardEffectEmoji';
 import {useScreenShareWatchFailure} from '@app/features/voice/components/useScreenShareWatchFailure';
 import {useStreamPreview} from '@app/features/voice/components/useStreamPreview';
 import {useStreamSpectators} from '@app/features/voice/components/useStreamSpectators';
@@ -1048,6 +1049,14 @@ const VoiceParticipantTileInner = observer(function VoiceParticipantTileInner({
 					tabIndex={isInsideTilePopout ? undefined : 0}
 				>
 					{mediaNode}
+					{!isScreenShare && (
+						<SoundboardEffectEmoji
+							userId={userId}
+							channelId={channelId}
+							variant="tile"
+							data-flx="voice.voice-participant-tile.voice-participant-tile-inner.soundboard-effect-emoji"
+						/>
+					)}
 					{isScreenShareBuffering &&
 						!isFocusedPlaceholderTile &&
 						screenShareBufferingPresentation === 'last-frame' &&

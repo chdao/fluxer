@@ -23,6 +23,7 @@ export interface ModerationContext {
 		| 'guild_banner'
 		| 'emoji'
 		| 'sticker'
+		| 'soundboard_sound'
 		| 'app_asset'
 		| 'profile_field'
 		| 'webhook'

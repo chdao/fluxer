@@ -19,6 +19,19 @@ import {
 	MESSAGE_PIN_SUMMARY,
 	MESSAGE_UNPIN_IN_CHANNEL_SUMMARY,
 	MESSAGE_UNPIN_SUMMARY,
+	SOUNDBOARD_SOUND_CREATE_SUMMARY,
+	SOUNDBOARD_SOUND_CREATE_UNNAMED_SUMMARY,
+	SOUNDBOARD_SOUND_DELETE_SUMMARY,
+	SOUNDBOARD_SOUND_DELETE_UNNAMED_SUMMARY,
+	SOUNDBOARD_SOUND_EMOJI_CHANGED_ROW,
+	SOUNDBOARD_SOUND_EMOJI_REMOVED_ROW,
+	SOUNDBOARD_SOUND_EMOJI_SET_ROW,
+	SOUNDBOARD_SOUND_NAME_CHANGED_ROW,
+	SOUNDBOARD_SOUND_RENAME_SUMMARY,
+	SOUNDBOARD_SOUND_UPDATE_SUMMARY,
+	SOUNDBOARD_SOUND_UPDATE_UNNAMED_SUMMARY,
+	SOUNDBOARD_SOUND_UPLOADER_ROW,
+	SOUNDBOARD_SOUND_VOLUME_CHANGED_ROW,
 	STICKER_CREATE_SUMMARY,
 	STICKER_CREATE_UNNAMED_SUMMARY,
 	STICKER_DELETE_SUMMARY,
@@ -251,6 +264,118 @@ export function presentStickerDelete(entry: GuildAuditLogEntryResponse): AuditLo
 				? {descriptor: STICKER_DELETE_UNNAMED_SUMMARY, values: {actor}}
 				: {descriptor: STICKER_DELETE_SUMMARY, values: {actor, name: namePlaceholder(name)}},
 		rows: uploaderRows(entry, STICKER_UPLOADER_ROW),
+		blocks: [],
+	};
+}
+
+function soundboardEmojiPlaceholder(emojiId: string | null, emojiName: string | null): AuditLogPlaceholder | null {
+	if (emojiName === null) return null;
+	return emojiId === null ? namePlaceholder(emojiName) : {kind: 'emoji', id: emojiId, name: emojiName};
+}
+
+function readSoundboardEmojiRow(entry: GuildAuditLogEntryResponse): AuditLogDetailRow | null {
+	const idChange = readChange(entry, 'emoji_id');
+	const nameChange = readChange(entry, 'emoji_name');
+	if (idChange === null && nameChange === null) return null;
+	const oldEmoji = soundboardEmojiPlaceholder(readSnowflake(idChange?.oldValue), readString(nameChange?.oldValue));
+	const newEmoji = soundboardEmojiPlaceholder(readSnowflake(idChange?.newValue), readString(nameChange?.newValue));
+	if (oldEmoji === null) {
+		if (newEmoji === null) return null;
+		return {
+			id: 'emoji',
+			tone: 'add',
+			sentence: {descriptor: SOUNDBOARD_SOUND_EMOJI_SET_ROW, values: {emoji: newEmoji}},
+		};
+	}
+	if (newEmoji === null) {
+		return {
+			id: 'emoji',
+			tone: 'remove',
+			sentence: {descriptor: SOUNDBOARD_SOUND_EMOJI_REMOVED_ROW, values: {emoji: oldEmoji}},
+		};
+	}
+	return {
+		id: 'emoji',
+		tone: 'neutral',
+		sentence: {descriptor: SOUNDBOARD_SOUND_EMOJI_CHANGED_ROW, values: {oldEmoji, newEmoji}},
+	};
+}
+
+function readSoundboardVolumePercent(value: unknown): number | null {
+	const volume = readNumber(value);
+	return volume === null ? null : Math.round(Math.max(0, Math.min(1, volume)) * 100);
+}
+
+function readSoundboardVolumeRow(entry: GuildAuditLogEntryResponse): AuditLogDetailRow | null {
+	const change = readChange(entry, 'volume');
+	const oldVolume = readSoundboardVolumePercent(change?.oldValue);
+	const newVolume = readSoundboardVolumePercent(change?.newValue);
+	if (oldVolume === null || newVolume === null || oldVolume === newVolume) return null;
+	return {
+		id: 'volume',
+		tone: 'neutral',
+		sentence: {descriptor: SOUNDBOARD_SOUND_VOLUME_CHANGED_ROW, values: {oldVolume, newVolume}},
+	};
+}
+
+export function presentSoundboardSoundCreate(entry: GuildAuditLogEntryResponse): AuditLogDomainResult {
+	const actor = actorPlaceholder(entry);
+	const name = readNewString(entry, 'name');
+	const emojiRow = readSoundboardEmojiRow(entry);
+	return {
+		summary:
+			name === null
+				? {descriptor: SOUNDBOARD_SOUND_CREATE_UNNAMED_SUMMARY, values: {actor}}
+				: {descriptor: SOUNDBOARD_SOUND_CREATE_SUMMARY, values: {actor, name: namePlaceholder(name)}},
+		rows: emojiRow === null ? [] : [emojiRow],
+		blocks: [],
+	};
+}
+
+export function presentSoundboardSoundUpdate(entry: GuildAuditLogEntryResponse): AuditLogDomainResult {
+	const actor = actorPlaceholder(entry);
+	const nameChange = readNameChange(entry);
+	const otherRows = [readSoundboardVolumeRow(entry), readSoundboardEmojiRow(entry)].filter(
+		(row): row is AuditLogDetailRow => row !== null,
+	);
+	if (nameChange !== null && otherRows.length === 0) {
+		return summaryOnly({
+			descriptor: SOUNDBOARD_SOUND_RENAME_SUMMARY,
+			values: {actor, oldName: namePlaceholder(nameChange.oldName), newName: namePlaceholder(nameChange.newName)},
+		});
+	}
+	const name = readNewString(entry, 'name');
+	const rows: Array<AuditLogDetailRow> = [];
+	if (nameChange !== null) {
+		rows.push({
+			id: 'name',
+			tone: 'neutral',
+			sentence: {
+				descriptor: SOUNDBOARD_SOUND_NAME_CHANGED_ROW,
+				values: {oldName: namePlaceholder(nameChange.oldName), newName: namePlaceholder(nameChange.newName)},
+			},
+		});
+	}
+	rows.push(...otherRows);
+	return {
+		summary:
+			name === null
+				? {descriptor: SOUNDBOARD_SOUND_UPDATE_UNNAMED_SUMMARY, values: {actor}}
+				: {descriptor: SOUNDBOARD_SOUND_UPDATE_SUMMARY, values: {actor, name: namePlaceholder(name)}},
+		rows,
+		blocks: [],
+	};
+}
+
+export function presentSoundboardSoundDelete(entry: GuildAuditLogEntryResponse): AuditLogDomainResult {
+	const actor = actorPlaceholder(entry);
+	const name = readOldString(entry, 'name');
+	return {
+		summary:
+			name === null
+				? {descriptor: SOUNDBOARD_SOUND_DELETE_UNNAMED_SUMMARY, values: {actor}}
+				: {descriptor: SOUNDBOARD_SOUND_DELETE_SUMMARY, values: {actor, name: namePlaceholder(name)}},
+		rows: uploaderRows(entry, SOUNDBOARD_SOUND_UPLOADER_ROW),
 		blocks: [],
 	};
 }

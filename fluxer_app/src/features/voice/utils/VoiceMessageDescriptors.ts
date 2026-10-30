@@ -218,6 +218,11 @@ export const VOICE_SHARE_SCREEN_DESCRIPTOR = msg({
 	message: 'Share your screen',
 	comment: 'Voice control button or tooltip label for starting screen sharing.',
 });
+export const VOICE_SOUNDBOARD_DESCRIPTOR = msg({
+	message: 'Soundboard',
+	comment:
+		'Name of the soundboard: a panel of short sound clips members can play for everyone in a voice channel. Used as a button label, panel title and settings heading.',
+});
 export const VOICE_INPUT_SETTINGS_DESCRIPTOR = msg({
 	message: 'Input settings',
 	comment: 'Voice control dropdown label or menu item for microphone input settings.',

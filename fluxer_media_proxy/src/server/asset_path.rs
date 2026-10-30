@@ -108,17 +108,22 @@ pub(in crate::server) fn parse_simple_asset_path(
     })
 }
 
-pub(in crate::server) fn parse_entrance_sound_path(path: &str) -> Option<String> {
+/// Raw stored audio served verbatim: `entrance-sounds/{user_id}/…` and
+/// `soundboard-sounds/{guild_id}/…`.
+const SOUND_PATH_PREFIXES: [&str; 2] = ["entrance-sounds", "soundboard-sounds"];
+
+pub(in crate::server) fn parse_sound_path(path: &str) -> Option<String> {
     let mut parts = canonical_public_path(path)?.split('/');
-    if parts.next()? != "entrance-sounds" {
+    let prefix = parts.next()?;
+    if !SOUND_PATH_PREFIXES.contains(&prefix) {
         return None;
     }
-    let user_id = parts.next()?;
+    let owner_id = parts.next()?;
     let filename = parts.next()?;
     if parts.next().is_some() {
         return None;
     }
-    if user_id.is_empty() || !user_id.bytes().all(|b| b.is_ascii_digit()) {
+    if owner_id.is_empty() || !owner_id.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }
     let (hash, ext) = filename.split_once('.')?;
@@ -128,7 +133,7 @@ pub(in crate::server) fn parse_entrance_sound_path(path: &str) -> Option<String>
     if !matches!(ext, "mp3" | "ogg" | "m4a" | "wav") {
         return None;
     }
-    Some(format!("entrance-sounds/{user_id}/{filename}"))
+    Some(format!("{prefix}/{owner_id}/{filename}"))
 }
 
 const OPERATOR_WALL_AVATAR_SIZES: [u16; 7] = [48, 60, 72, 96, 120, 144, 192];
@@ -267,5 +272,34 @@ mod tests {
             Err(StorageKeyDecodeError::InvalidKey)
         ));
         assert!(decode_storage_key("/").is_err());
+    }
+
+    #[test]
+    fn sound_paths_accept_entrance_and_soundboard_prefixes() {
+        for prefix in SOUND_PATH_PREFIXES {
+            for ext in ["mp3", "ogg", "m4a", "wav"] {
+                assert_eq!(
+                    Some(format!("{prefix}/42/abc123def456.{ext}")),
+                    parse_sound_path(&format!("/{prefix}/42/abc123def456.{ext}")),
+                    "{prefix} {ext}"
+                );
+            }
+            for bad in [
+                format!("/{prefix}/42/abc123def456.png"),
+                format!("/{prefix}/42/abc123def456"),
+                format!("/{prefix}/42/abc123def456.wav.png"),
+                format!("/{prefix}/not-an-id/abc123def456.wav"),
+                format!("/{prefix}//abc123def456.wav"),
+                format!("/{prefix}/42/abc-123.wav"),
+                format!("/{prefix}/42/.wav"),
+                format!("/{prefix}/42/extra/abc123def456.wav"),
+                format!("/{prefix}/42"),
+                format!("//{prefix}/42/abc123def456.wav"),
+            ] {
+                assert!(parse_sound_path(&bad).is_none(), "{bad}");
+            }
+        }
+        assert!(parse_sound_path("/other-sounds/42/abc123def456.wav").is_none());
+        assert!(parse_sound_path("/soundboard/42/abc123def456.wav").is_none());
     }
 }

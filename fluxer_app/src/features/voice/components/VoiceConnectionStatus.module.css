@@ -220,7 +220,8 @@
 
 .mediaSection {
 	display: grid;
-	grid-template-columns: repeat(2, 1fr);
+	grid-auto-columns: 1fr;
+	grid-auto-flow: column;
 	gap: var(--spacing-1);
 }
 
@@ -242,6 +243,12 @@
 :global(:where(html.window-focused, html.unfocused-fully-interactive):not(.window-focus-activation-guard))
 	.mediaButton:hover:not(:disabled),
 .mediaButton[data-context-menu-open='true']:not(:disabled) {
+	background-color: color-mix(in srgb, var(--control-button-normal-text) 10%, transparent);
+	color: var(--control-button-hover-text);
+	border-color: var(--background-modifier-selected);
+}
+
+.mediaButton[aria-expanded='true']:not(:disabled) {
 	background-color: color-mix(in srgb, var(--control-button-normal-text) 10%, transparent);
 	color: var(--control-button-hover-text);
 	border-color: var(--background-modifier-selected);

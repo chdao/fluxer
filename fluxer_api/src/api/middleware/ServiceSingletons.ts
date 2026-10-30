@@ -21,7 +21,12 @@ import {createNatsGifProvider} from '@app/api/gif/NatsGifProvider';
 import {GuildAuditLogService} from '@app/api/guild/GuildAuditLogService';
 import {GuildDiscoveryRepository} from '@app/api/guild/repositories/GuildDiscoveryRepository';
 import {GuildRepository} from '@app/api/guild/repositories/GuildRepository';
+import {ContentHelpers} from '@app/api/guild/services/content/ContentHelpers';
+import {ExpressionAssetPurger} from '@app/api/guild/services/content/ExpressionAssetPurger';
 import {GuildDiscoveryService} from '@app/api/guild/services/GuildDiscoveryService';
+import {SoundboardRepository} from '@app/api/guild/soundboard/SoundboardRepository';
+import {SoundboardSendService} from '@app/api/guild/soundboard/SoundboardSendService';
+import {SoundboardService} from '@app/api/guild/soundboard/SoundboardService';
 import {AssetDeletionQueue} from '@app/api/infrastructure/AssetDeletionQueue';
 import {AvatarService} from '@app/api/infrastructure/AvatarService';
 import {CachePurgeQueue, type IPurgeQueue, NoopPurgeQueue} from '@app/api/infrastructure/CachePurgeQueue';
@@ -431,6 +436,23 @@ export const getEntranceSoundService = singleton(
 );
 export const getEntranceSoundPlayService = singleton(
 	() => new EntranceSoundPlayService(getEntranceSoundService(), getGatewayService(), getChannelRepository()),
+);
+const getSoundboardRepository = singleton(() => new SoundboardRepository());
+export const getSoundboardService = singleton(
+	() =>
+		new SoundboardService(
+			getSoundboardRepository(),
+			getGatewayService(),
+			getStorageService(),
+			getMediaService(),
+			getSnowflakeService(),
+			new ContentHelpers(getGatewayService(), getGuildAuditLogService()),
+			new ExpressionAssetPurger(getAssetDeletionQueue()),
+			getLimitConfigService(),
+		),
+);
+export const getSoundboardSendService = singleton(
+	() => new SoundboardSendService(getSoundboardService(), getGatewayService(), getChannelRepository()),
 );
 export const getGatewayRequestService = singleton(() => new GatewayRequestService(getBotAuthService()));
 export const getGuildDiscoveryService = singleton(

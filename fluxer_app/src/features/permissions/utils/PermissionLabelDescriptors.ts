@@ -180,6 +180,16 @@ const PRIORITY_SPEAKER_GUILD_PERMISSION_DESCRIPTION_DESCRIPTOR = msg({
 	comment:
 		'Permission description in the role/permission editor for the Priority Speaker permission at community scope. "Push to talk (priority)" is the name of a keybind in the keybind settings, so match the wording used there.',
 });
+const USE_SOUNDBOARD_GUILD_PERMISSION_DESCRIPTION_DESCRIPTOR = msg({
+	message: 'Play sounds from the soundboard in voice channels.',
+	comment:
+		'Permission description in the role/permission editor for the Use Soundboard permission at community scope. The soundboard is a panel of short sound clips members can play for everyone in a voice channel.',
+});
+const USE_EXTERNAL_SOUNDS_GUILD_PERMISSION_DESCRIPTION_DESCRIPTOR = msg({
+	message: 'Play soundboard sounds from other communities.',
+	comment:
+		'Permission description in the role/permission editor for the Use External Sounds permission at community scope. "Other communities" means soundboard sounds uploaded in a different Fluxer community.',
+});
 const MUTE_MEMBERS_GUILD_PERMISSION_DESCRIPTION_DESCRIPTOR = msg({
 	message: 'Mute other members in voice channels for everyone.',
 	comment:
@@ -304,6 +314,16 @@ const PRIORITY_SPEAKER_CHANNEL_PERMISSION_DESCRIPTION_DESCRIPTOR = msg({
 	message: 'Be heard over other members in this channel while holding the push to talk (priority) keybind.',
 	comment:
 		'Permission description in the channel-scoped permissions editor for the Priority Speaker permission. "Push to talk (priority)" is the name of a keybind in the keybind settings, so match the wording used there.',
+});
+const USE_SOUNDBOARD_CHANNEL_PERMISSION_DESCRIPTION_DESCRIPTOR = msg({
+	message: 'Play sounds from the soundboard in this voice channel.',
+	comment:
+		'Permission description in the channel-scoped permissions editor for the Use Soundboard permission. The soundboard is a panel of short sound clips members can play for everyone in a voice channel.',
+});
+const USE_EXTERNAL_SOUNDS_CHANNEL_PERMISSION_DESCRIPTION_DESCRIPTOR = msg({
+	message: 'Play soundboard sounds from other communities in this voice channel.',
+	comment:
+		'Permission description in the channel-scoped permissions editor for the Use External Sounds permission. "Other communities" means soundboard sounds uploaded in a different Fluxer community.',
 });
 const MUTE_MEMBERS_CHANNEL_PERMISSION_DESCRIPTION_DESCRIPTOR = msg({
 	message: 'Mute other members in this voice channel for everyone.',
@@ -477,6 +497,14 @@ const PRIORITY_SPEAKER_DESCRIPTOR = msg({
 	message: 'Priority speaker',
 	comment: 'Permission name: allows a voice participant to be heard over others.',
 });
+const USE_SOUNDBOARD_DESCRIPTOR = msg({
+	message: 'Use soundboard',
+	comment: 'Permission name: allows playing soundboard sounds in voice channels.',
+});
+const USE_EXTERNAL_SOUNDS_DESCRIPTOR = msg({
+	message: 'Use external sounds',
+	comment: 'Permission name: allows playing soundboard sounds from other communities.',
+});
 const MUTE_MEMBERS_DESCRIPTOR = msg({
 	message: 'Mute members',
 	comment: 'Permission name: allows moderators to mute other voice participants.',
@@ -595,6 +623,8 @@ const PERMISSION_TITLE_DESCRIPTORS = new Map<bigint, MessageDescriptor>([
 	[Permissions.STREAM, STREAM_VIDEO_DESCRIPTOR],
 	[Permissions.USE_VAD, USE_VOICE_ACTIVITY_DESCRIPTOR],
 	[Permissions.PRIORITY_SPEAKER, PRIORITY_SPEAKER_DESCRIPTOR],
+	[Permissions.USE_SOUNDBOARD, USE_SOUNDBOARD_DESCRIPTOR],
+	[Permissions.USE_EXTERNAL_SOUNDS, USE_EXTERNAL_SOUNDS_DESCRIPTOR],
 	[Permissions.MUTE_MEMBERS, MUTE_MEMBERS_DESCRIPTOR],
 	[Permissions.DEAFEN_MEMBERS, DEAFEN_MEMBERS_DESCRIPTOR],
 	[Permissions.MOVE_MEMBERS, MOVE_MEMBERS_DESCRIPTOR],
@@ -638,6 +668,8 @@ const PERMISSION_DESCRIPTION_DESCRIPTORS = new Map<bigint, MessageDescriptor>([
 	[Permissions.STREAM, STREAM_VIDEO_GUILD_PERMISSION_DESCRIPTION_DESCRIPTOR],
 	[Permissions.USE_VAD, USE_VOICE_ACTIVITY_PERMISSION_DESCRIPTION_DESCRIPTOR],
 	[Permissions.PRIORITY_SPEAKER, PRIORITY_SPEAKER_GUILD_PERMISSION_DESCRIPTION_DESCRIPTOR],
+	[Permissions.USE_SOUNDBOARD, USE_SOUNDBOARD_GUILD_PERMISSION_DESCRIPTION_DESCRIPTOR],
+	[Permissions.USE_EXTERNAL_SOUNDS, USE_EXTERNAL_SOUNDS_GUILD_PERMISSION_DESCRIPTION_DESCRIPTOR],
 	[Permissions.MUTE_MEMBERS, MUTE_MEMBERS_GUILD_PERMISSION_DESCRIPTION_DESCRIPTOR],
 	[Permissions.DEAFEN_MEMBERS, DEAFEN_MEMBERS_GUILD_PERMISSION_DESCRIPTION_DESCRIPTOR],
 	[Permissions.MOVE_MEMBERS, MOVE_MEMBERS_PERMISSION_DESCRIPTION_DESCRIPTOR],
@@ -676,6 +708,8 @@ const CHANNEL_PERMISSION_DESCRIPTION_OVERRIDES = new Map<bigint, MessageDescript
 	[Permissions.STREAM, STREAM_VIDEO_CHANNEL_PERMISSION_DESCRIPTION_DESCRIPTOR],
 	[Permissions.USE_VAD, USE_VOICE_ACTIVITY_CHANNEL_PERMISSION_DESCRIPTION_DESCRIPTOR],
 	[Permissions.PRIORITY_SPEAKER, PRIORITY_SPEAKER_CHANNEL_PERMISSION_DESCRIPTION_DESCRIPTOR],
+	[Permissions.USE_SOUNDBOARD, USE_SOUNDBOARD_CHANNEL_PERMISSION_DESCRIPTION_DESCRIPTOR],
+	[Permissions.USE_EXTERNAL_SOUNDS, USE_EXTERNAL_SOUNDS_CHANNEL_PERMISSION_DESCRIPTION_DESCRIPTOR],
 	[Permissions.MUTE_MEMBERS, MUTE_MEMBERS_CHANNEL_PERMISSION_DESCRIPTION_DESCRIPTOR],
 	[Permissions.DEAFEN_MEMBERS, DEAFEN_MEMBERS_CHANNEL_PERMISSION_DESCRIPTION_DESCRIPTOR],
 	[Permissions.MOVE_MEMBERS, MOVE_MEMBERS_CHANNEL_PERMISSION_DESCRIPTION_DESCRIPTOR],

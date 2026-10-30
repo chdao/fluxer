@@ -6,9 +6,9 @@ use crate::{
     request_log::RequestId,
     server::{
         asset_path::{
-            StorageKeyDecodeError, decode_storage_key, parse_entrance_sound_path,
-            parse_guild_member_asset_path, parse_operator_wall_avatar_path,
-            parse_simple_asset_path, parse_standard_asset_path,
+            StorageKeyDecodeError, decode_storage_key, parse_guild_member_asset_path,
+            parse_operator_wall_avatar_path, parse_simple_asset_path, parse_sound_path,
+            parse_standard_asset_path,
         },
         attachment_signature,
         cors::{self, OriginCheck},
@@ -172,7 +172,7 @@ async fn serve_public_read(app: &Arc<AppState>, read: PublicRead<'_>) -> Respons
     if let Some(key) = parse_operator_wall_avatar_path(path) {
         return serve_operator_wall_avatar(app, method, &key, headers).await;
     }
-    if let Some(key) = parse_entrance_sound_path(path) {
+    if let Some(key) = parse_sound_path(path) {
         return stored::serve_stored_raw(app, method, &app.cfg.storage.bucket_cdn, &key, headers)
             .await;
     }
@@ -266,6 +266,7 @@ mod tests {
     const ATTACHMENT_PATH: &str = "/attachments/1/2/file.bin";
     const THEME_PATH: &str = "/themes/dark.css";
     const ENTRANCE_SOUND_PATH: &str = "/entrance-sounds/42/abc123def456.wav";
+    const SOUNDBOARD_SOUND_PATH: &str = "/soundboard-sounds/43/abc123def456.mp3";
     const ASSET_PATH: &str = "/avatars/123456789012345678/a1b2c3d4e5f6.png";
     const BAD_SIGNATURE_PATH: &str = "/external/badsig/https/example.test/a.png";
     const ENFORCE: &[(&str, &str)] = &[
@@ -391,6 +392,12 @@ mod tests {
             "entrance-sounds/42/abc123def456.wav",
             STORED_BYTES,
         );
+        write_object(
+            root,
+            "cdn",
+            "soundboard-sounds/43/abc123def456.mp3",
+            STORED_BYTES,
+        );
         let asset = parse_standard_asset_path(ASSET_PATH).expect("asset path");
         write_object(
             root,
@@ -404,6 +411,7 @@ mod tests {
                 ATTACHMENT_PATH,
                 THEME_PATH,
                 ENTRANCE_SOUND_PATH,
+                SOUNDBOARD_SOUND_PATH,
                 ASSET_PATH,
                 BAD_SIGNATURE_PATH,
                 "/nothing/here",
@@ -880,6 +888,51 @@ mod tests {
         for uri in [
             "/role-icons/not-a-snowflake/a1b2c3d4.webp",
             "/role-icons/123456789012345678/a1b2c3d4.webp?size=32",
+        ] {
+            let response = dispatch_uri(&app, Method::GET, uri, &[], None).await;
+            assert_eq!(StatusCode::NOT_FOUND, response.status(), "{uri}");
+        }
+    }
+
+    #[tokio::test]
+    async fn entrance_and_soundboard_sounds_are_served_raw_from_the_cdn_bucket() {
+        let tmp = tempfile::tempdir().expect("storage root");
+        let root = tmp.path().canonicalize().expect("canonical storage root");
+        let root = root.as_path();
+        for path in [ENTRANCE_SOUND_PATH, SOUNDBOARD_SOUND_PATH] {
+            write_object(root, "cdn", &path[1..], STORED_BYTES);
+        }
+        let app = dispatch_app("mp", root, &[]);
+        for path in [ENTRANCE_SOUND_PATH, SOUNDBOARD_SOUND_PATH] {
+            let response = dispatch_uri(&app, Method::GET, path, &[], None).await;
+            assert_eq!(StatusCode::OK, response.status(), "{path}");
+            assert_eq!(STORED_BYTES, body_of(response).await.as_ref(), "{path}");
+        }
+    }
+
+    #[tokio::test]
+    async fn sounds_return_not_found_for_a_bad_owner_extension_or_missing_object() {
+        let tmp = tempfile::tempdir().expect("storage root");
+        let root = tmp.path().canonicalize().expect("canonical storage root");
+        let root = root.as_path();
+        write_object(
+            root,
+            "cdn",
+            "soundboard-sounds/43/abc123def456.png",
+            STORED_BYTES,
+        );
+        write_object(
+            root,
+            "cdn",
+            "soundboard-sounds/not-a-guild/abc123def456.mp3",
+            STORED_BYTES,
+        );
+        let app = dispatch_app("mp", root, &[]);
+        for uri in [
+            "/soundboard-sounds/43/abc123def456.png",
+            "/soundboard-sounds/not-a-guild/abc123def456.mp3",
+            "/soundboard-sounds/43/missing.mp3",
+            "/entrance-sounds/42/abc123def456.png",
         ] {
             let response = dispatch_uri(&app, Method::GET, uri, &[], None).await;
             assert_eq!(StatusCode::NOT_FOUND, response.status(), "{uri}");
