@@ -172,10 +172,10 @@ export const ChannelRateLimitConfigs = {
 		bucket: 'voice:entrance_sound:play::user_id::channel_id',
 		config: {limit: 3, windowMs: ms('30 seconds')},
 	} as RouteRateLimitConfig,
-	// No cooldown by design (instance choice): only a ceiling against runaway clients/scripts.
+	// Instance choice: 10 sounds per 10 s per user, across all channels.
 	VOICE_SOUNDBOARD_SEND: {
-		bucket: 'voice:soundboard:send::user_id::channel_id',
-		config: {limit: 20, windowMs: ms('1 second')},
+		bucket: 'voice:soundboard:send::user_id',
+		config: {limit: 10, windowMs: ms('10 seconds')},
 	} as RouteRateLimitConfig,
 	VOICE_P2P_CONNECTION_REPORTS: {
 		bucket: 'voice:p2p:connection_reports',
