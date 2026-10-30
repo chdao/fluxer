@@ -60,7 +60,7 @@ import type React from 'react';
 import {useCallback, useEffect, useMemo, useState} from 'react';
 
 // Larger sources are fine because the trimmer re-encodes only the selected clip, which is then held to the upload cap.
-const SOUND_SOURCE_FILE_MAX_BYTES = 25 * 1024 * 1024;
+const SOUND_SOURCE_FILE_MAX_BYTES = 50 * 1024 * 1024;
 
 const SEARCH_SOUNDS_DESCRIPTOR = msg({
 	message: 'Search sounds',
