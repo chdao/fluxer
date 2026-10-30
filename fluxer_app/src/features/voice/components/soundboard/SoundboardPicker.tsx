@@ -26,7 +26,7 @@ import {Permissions} from '@fluxer/constants/src/ChannelConstants';
 import type {I18n, MessageDescriptor} from '@lingui/core';
 import {msg} from '@lingui/core/macro';
 import {useLingui} from '@lingui/react/macro';
-import {MagnifyingGlassIcon, PlayIcon, SpeakerSlashIcon, WarningCircleIcon} from '@phosphor-icons/react';
+import {MagnifyingGlassIcon, PlayIcon, PlusIcon, SpeakerSlashIcon, WarningCircleIcon} from '@phosphor-icons/react';
 import {clsx} from 'clsx';
 import {observer} from 'mobx-react-lite';
 import type React from 'react';
@@ -460,6 +460,28 @@ export const SoundboardPicker = observer(function SoundboardPicker({
 									>
 										{section.title}
 									</span>
+									{isCurrentGuild && canCreateExpressions && section.sounds.length > 0 && (
+										<Tooltip
+											text={i18n._(UPLOAD_SOUND_DESCRIPTOR)}
+											data-flx="voice.soundboard.soundboard-picker.section-upload-tooltip"
+										>
+											<FocusRing offset={-2} data-flx="voice.soundboard.soundboard-picker.section-upload-focus-ring">
+												<button
+													type="button"
+													className={styles.sectionAction}
+													onClick={openSoundboardSettings}
+													aria-label={i18n._(UPLOAD_SOUND_DESCRIPTOR)}
+													data-flx="voice.soundboard.soundboard-picker.section-action.upload"
+												>
+													<PlusIcon
+														size={remFromPx(14)}
+														weight="bold"
+														data-flx="voice.soundboard.soundboard-picker.plus-icon"
+													/>
+												</button>
+											</FocusRing>
+										</Tooltip>
+									)}
 								</h3>
 								{section.sounds.length > 0 ? (
 									<div className={styles.grid} data-flx="voice.soundboard.soundboard-picker.grid">

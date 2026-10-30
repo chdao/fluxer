@@ -19,6 +19,7 @@ import {
 	MAX_GUILD_SOUNDBOARD_SOUNDS,
 	SOUNDBOARD_DEFAULT_SOUNDS,
 	SOUNDBOARD_SOUND_MAX_BYTES,
+	SOUNDBOARD_SOUND_MAX_DURATION_MS,
 } from '@fluxer/constants/src/SoundboardConstants';
 import {ValidationErrorCodes} from '@fluxer/constants/src/ValidationErrorCodes';
 import {InputValidationError} from '@fluxer/errors/src/domains/core/InputValidationError';
@@ -187,7 +188,7 @@ describe('SoundboardService', () => {
 
 	test.each([
 		['too short', 0.05],
-		['too long', 5.3],
+		['too long', SOUNDBOARD_SOUND_MAX_DURATION_MS / 1000 + 0.1],
 	])('rejects audio that is %s', async (_label, durationSeconds) => {
 		const {service, storage} = createHarness({durationSeconds});
 		await expectValidationCode(

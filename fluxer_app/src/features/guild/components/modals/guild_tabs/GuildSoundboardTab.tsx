@@ -389,6 +389,8 @@ const GuildSoundboardTab: React.FC<{guildId: string}> = observer(function GuildS
 			openEntranceSoundTrimmerModal({
 				sourceFile: file,
 				title: i18n._(TRIM_SOUND_DESCRIPTOR),
+				maxDurationMs: SOUNDBOARD_SOUND_MAX_DURATION_MS,
+				maxBytes: SOUNDBOARD_SOUND_MAX_BYTES,
 				onConfirm: (trimmed) => {
 					ModalCommands.push(
 						modal(() => (

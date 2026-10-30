@@ -60,7 +60,6 @@ const COULD_NOT_DECODE_DESCRIPTOR = msg({
 
 const logger = new Logger('EntranceSoundTrimmerModal');
 
-const MAX_DURATION_SECONDS = ENTRANCE_SOUND_MAX_DURATION_MS / 1000;
 const MIN_DURATION_SECONDS = ENTRANCE_SOUND_MIN_DURATION_MS / 1000;
 const PEAK_BIN_COUNT = 600;
 
@@ -76,15 +75,25 @@ interface EntranceSoundTrimmerModalProps {
 	sourceFile: File;
 	onConfirm: (result: TrimmedAudioResult) => Promise<void> | void;
 	title?: string;
+	// Defaults to the entrance sound limits; the soundboard passes its own.
+	maxDurationMs?: number;
+	maxBytes?: number;
 }
 
 const EntranceSoundTrimmerModal: React.FC<EntranceSoundTrimmerModalProps> = observer(
-	({sourceFile, onConfirm, title}) => {
+	({
+		sourceFile,
+		onConfirm,
+		title,
+		maxDurationMs = ENTRANCE_SOUND_MAX_DURATION_MS,
+		maxBytes = ENTRANCE_SOUND_MAX_BYTES,
+	}) => {
 		const {i18n} = useLingui();
+		const maxDurationSeconds = maxDurationMs / 1000;
 		const [audioBuffer, setAudioBuffer] = useState<AudioBuffer | null>(null);
 		const [decodeError, setDecodeError] = useState<string | null>(null);
 		const [startSeconds, setStartSeconds] = useState(0);
-		const [endSeconds, setEndSeconds] = useState(MAX_DURATION_SECONDS);
+		const [endSeconds, setEndSeconds] = useState(maxDurationSeconds);
 		const [playheadSeconds, setPlayheadSeconds] = useState<number | null>(null);
 		const [isPlaying, setIsPlaying] = useState(false);
 		const [submitting, setSubmitting] = useState(false);
@@ -112,7 +121,7 @@ const EntranceSoundTrimmerModal: React.FC<EntranceSoundTrimmerModalProps> = obse
 					const decoded = await ctx.decodeAudioData(buf.slice(0));
 					if (cancelled) return;
 					setAudioBuffer(decoded);
-					const initialEnd = Math.min(decoded.duration, MAX_DURATION_SECONDS);
+					const initialEnd = Math.min(decoded.duration, maxDurationSeconds);
 					setStartSeconds(0);
 					setEndSeconds(initialEnd);
 				} catch (decodeErr) {
@@ -127,7 +136,7 @@ const EntranceSoundTrimmerModal: React.FC<EntranceSoundTrimmerModalProps> = obse
 					void decodeContext.close().catch(() => {});
 				}
 			};
-		}, [i18n, sourceFile]);
+		}, [i18n, sourceFile, maxDurationSeconds]);
 
 		const peaks = useMemo(() => (audioBuffer ? computePeaks(audioBuffer, PEAK_BIN_COUNT) : null), [audioBuffer]);
 		const totalDuration = audioBuffer?.duration ?? 0;
@@ -253,10 +262,8 @@ const EntranceSoundTrimmerModal: React.FC<EntranceSoundTrimmerModalProps> = obse
 					endSeconds,
 					downmixToMono: true,
 				});
-				if (blob.size > ENTRANCE_SOUND_MAX_BYTES) {
-					setError(
-						i18n._(ENCODED_TOO_LARGE_DESCRIPTOR, {limit: formatFileSize(i18n.locale, ENTRANCE_SOUND_MAX_BYTES)}),
-					);
+				if (blob.size > maxBytes) {
+					setError(i18n._(ENCODED_TOO_LARGE_DESCRIPTOR, {limit: formatFileSize(i18n.locale, maxBytes)}));
 					setSubmitting(false);
 					return;
 				}
@@ -273,10 +280,10 @@ const EntranceSoundTrimmerModal: React.FC<EntranceSoundTrimmerModalProps> = obse
 				logger.error('Failed to confirm trimmed entrance sound', error);
 				setSubmitting(false);
 			}
-		}, [audioBuffer, selectionDuration, startSeconds, endSeconds, onConfirm, stopPlayback, i18n]);
+		}, [audioBuffer, selectionDuration, startSeconds, endSeconds, onConfirm, stopPlayback, i18n, maxBytes]);
 
 		const selectionTooShort = selectionDuration < MIN_DURATION_SECONDS;
-		const selectionTooLong = selectionDuration > MAX_DURATION_SECONDS + 0.001;
+		const selectionTooLong = selectionDuration > maxDurationSeconds + 0.001;
 
 		let trimmerBody: React.ReactNode;
 		if (decodeError) {
@@ -300,7 +307,7 @@ const EntranceSoundTrimmerModal: React.FC<EntranceSoundTrimmerModalProps> = obse
 						startSeconds={startSeconds}
 						endSeconds={endSeconds}
 						minSelectionSeconds={MIN_DURATION_SECONDS}
-						maxSelectionSeconds={MAX_DURATION_SECONDS}
+						maxSelectionSeconds={maxDurationSeconds}
 						playheadSeconds={playheadSeconds}
 						onSelectionChange={handleSelectionChange}
 						data-flx="voice.entrance-sound-trimmer-modal.waveform"
@@ -311,7 +318,7 @@ const EntranceSoundTrimmerModal: React.FC<EntranceSoundTrimmerModalProps> = obse
 							data-flx="voice.entrance-sound-trimmer-modal.selection-meta"
 						>
 							<Trans>
-								Selection: {formatSeconds(selectionDuration)} (max {formatSeconds(MAX_DURATION_SECONDS)})
+								Selection: {formatSeconds(selectionDuration)} (max {formatSeconds(maxDurationSeconds)})
 							</Trans>
 						</span>
 						<span data-flx="voice.entrance-sound-trimmer-modal.range-meta">
@@ -357,9 +364,12 @@ const EntranceSoundTrimmerModal: React.FC<EntranceSoundTrimmerModalProps> = obse
 						<div className={styles.fileName} data-flx="voice.entrance-sound-trimmer-modal.file-name">
 							{sourceFile.name}
 						</div>
-						<p className={styles.helpText} data-flx="voice.entrance-sound-trimmer-modal.help-text">
-							{i18n._(TRIMMER_HELP_DESCRIPTOR)}
-						</p>
+						{/* The help text names the entrance sound cap; the selection readout covers custom caps. */}
+						{maxDurationMs === ENTRANCE_SOUND_MAX_DURATION_MS && (
+							<p className={styles.helpText} data-flx="voice.entrance-sound-trimmer-modal.help-text">
+								{i18n._(TRIMMER_HELP_DESCRIPTOR)}
+							</p>
+						)}
 						{trimmerBody}
 					</div>
 				</Modal.Content>

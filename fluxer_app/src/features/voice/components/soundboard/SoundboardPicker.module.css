@@ -66,6 +66,7 @@
 }
 
 .sectionTitleText {
+	flex: 1;
 	min-width: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -84,6 +85,25 @@
 	min-height: 2.25rem;
 	font-size: 0.8125rem;
 	color: var(--text-tertiary);
+}
+
+.sectionAction {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 1.5rem;
+	height: 1.5rem;
+	padding: 0;
+	border: none;
+	border-radius: 0.25rem;
+	background: none;
+	color: var(--text-primary-muted);
+	cursor: pointer;
+}
+
+.sectionAction:hover {
+	background-color: var(--background-modifier-hover);
+	color: var(--text-primary);
 }
 
 .linkButton {
