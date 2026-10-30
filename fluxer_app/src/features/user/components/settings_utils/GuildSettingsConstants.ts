@@ -16,13 +16,13 @@ import {
 	type Icon,
 	type IconWeight,
 	LinkIcon,
+	MusicNotesIcon,
 	ProhibitIcon,
 	ShieldIcon,
 	SmileyIcon,
 	StickerIcon,
 	TicketIcon,
 	UserIcon,
-	WaveformIcon,
 	WebhooksLogoIcon,
 } from '@phosphor-icons/react';
 
@@ -183,7 +183,7 @@ const GUILD_SETTINGS_TABS_DESCRIPTORS: Array<GuildSettingsTabDescriptor> = [
 		type: 'soundboard',
 		category: 'expressions',
 		label: SOUNDBOARD_DESCRIPTOR,
-		icon: WaveformIcon,
+		icon: MusicNotesIcon,
 		permission: [Permissions.CREATE_EXPRESSIONS, Permissions.MANAGE_EXPRESSIONS],
 	},
 	{

@@ -24,17 +24,10 @@ export interface SoundboardDefaultSound {
 	readonly file: string;
 }
 
-// Bundled with the app under fluxer_app/src/media/sounds/soundboard/; ids mirror Discord's small integer ids.
-export const SOUNDBOARD_DEFAULT_SOUNDS: ReadonlyArray<SoundboardDefaultSound> = Object.freeze([
-	{sound_id: '1', name: 'quack', emoji_name: '🦆', duration_ms: 800, file: 'quack.mp3'},
-	{sound_id: '2', name: 'airhorn', emoji_name: '📯', duration_ms: 1750, file: 'airhorn.mp3'},
-	{sound_id: '3', name: 'cricket', emoji_name: '🦗', duration_ms: 2100, file: 'cricket.mp3'},
-	{sound_id: '4', name: 'golf clap', emoji_name: '👏', duration_ms: 2441, file: 'golf-clap.mp3'},
-	{sound_id: '5', name: 'sad horn', emoji_name: '🎺', duration_ms: 2850, file: 'sad-horn.mp3'},
-	{sound_id: '6', name: 'ba dum tss', emoji_name: '🥁', duration_ms: 1800, file: 'ba-dum-tss.mp3'},
-	{sound_id: '7', name: 'ding', emoji_name: '🔔', duration_ms: 1600, file: 'ding.mp3'},
-	{sound_id: '8', name: 'boing', emoji_name: '🌀', duration_ms: 1050, file: 'boing.mp3'},
-]);
+// Built-in sounds bundled with the app under fluxer_app/src/media/sounds/soundboard/, with
+// Discord-style small integer ids. Empty: the synthesised placeholders were removed; guilds
+// upload their own sounds.
+export const SOUNDBOARD_DEFAULT_SOUNDS: ReadonlyArray<SoundboardDefaultSound> = Object.freeze([]);
 
 export function findSoundboardDefaultSound(soundId: string): SoundboardDefaultSound | null {
 	return SOUNDBOARD_DEFAULT_SOUNDS.find((sound) => sound.sound_id === soundId) ?? null;

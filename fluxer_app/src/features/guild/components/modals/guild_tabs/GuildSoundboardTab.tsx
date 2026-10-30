@@ -48,11 +48,11 @@ import {msg} from '@lingui/core/macro';
 import {useLingui} from '@lingui/react/macro';
 import {
 	MagnifyingGlassIcon,
+	MusicNotesIcon,
 	PencilSimpleIcon,
 	PlayIcon,
 	TrashIcon,
 	WarningCircleIcon,
-	WaveformIcon,
 } from '@phosphor-icons/react';
 import {matchSorter} from 'match-sorter';
 import {observer} from 'mobx-react-lite';
@@ -490,7 +490,7 @@ const GuildSoundboardTab: React.FC<{guildId: string}> = observer(function GuildS
 			)}
 			{loadStatus === 'loaded' && sounds.length === 0 && (
 				<StatusSlate
-					Icon={WaveformIcon}
+					Icon={MusicNotesIcon}
 					title={i18n._(NO_SOUNDS_DESCRIPTOR)}
 					description={i18n._(NO_SOUNDS_BODY_DESCRIPTOR)}
 					fullHeight={true}

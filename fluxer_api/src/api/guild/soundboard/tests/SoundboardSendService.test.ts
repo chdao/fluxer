@@ -15,7 +15,6 @@ import type {SoundboardService} from '@app/api/guild/soundboard/SoundboardServic
 import type {IGatewayService} from '@app/api/infrastructure/IGatewayService';
 import {GuildSoundboardSound} from '@app/api/models/GuildSoundboardSound';
 import {ChannelTypes, Permissions} from '@fluxer/constants/src/ChannelConstants';
-import {SOUNDBOARD_DEFAULT_SOUNDS} from '@fluxer/constants/src/SoundboardConstants';
 import {ValidationErrorCodes} from '@fluxer/constants/src/ValidationErrorCodes';
 import {UnknownChannelError} from '@fluxer/errors/src/domains/channel/UnknownChannelError';
 import {InputValidationError} from '@fluxer/errors/src/domains/core/InputValidationError';
@@ -107,30 +106,23 @@ function send(
 }
 
 describe('SoundboardSendService', () => {
-	test('fans a default sound out to everyone in the channel, including the sender', async () => {
-		const {service, gateway} = createHarness({voiceUserIds: [SENDER_ID, LISTENER_ID, LISTENER_ID]});
-		const defaultSound = SOUNDBOARD_DEFAULT_SOUNDS[0]!;
-		await send(service, {soundId: BigInt(defaultSound.sound_id)});
+	test('fans a sound out to everyone in the channel once each, including the sender', async () => {
+		const {service, gateway} = createHarness({
+			voiceUserIds: [SENDER_ID, LISTENER_ID, LISTENER_ID],
+			sounds: [makeSound(GUILD_ID)],
+		});
+		await send(service);
 		expect(gateway.dispatchPresence).toHaveBeenCalledTimes(2);
 		const recipients = gateway.dispatchPresence.mock.calls.map(([call]) => call.userId);
 		expect(recipients).toEqual([SENDER_ID, LISTENER_ID]);
-		expect(gateway.dispatchPresence).toHaveBeenCalledWith({
-			userId: SENDER_ID,
-			event: 'VOICE_CHANNEL_EFFECT_SEND',
-			data: {
+		for (const [call] of gateway.dispatchPresence.mock.calls) {
+			expect(call.event).toBe('VOICE_CHANNEL_EFFECT_SEND');
+			expect(call.data).toMatchObject({
 				channel_id: CHANNEL_ID.toString(),
 				guild_id: GUILD_ID.toString(),
 				user_id: SENDER_ID.toString(),
-				sound_id: defaultSound.sound_id,
-				source_guild_id: null,
-				sound_volume: 1,
-				emoji_id: null,
-				emoji_name: defaultSound.emoji_name,
-				url: null,
-				duration_ms: defaultSound.duration_ms,
-				content_type: 'audio/mpeg',
-			},
-		});
+			});
+		}
 	});
 
 	test('plays a sound from the channel guild when no source guild is given', async () => {
@@ -230,9 +222,9 @@ describe('SoundboardSendService', () => {
 	});
 
 	test('keeps delivering when one recipient fails', async () => {
-		const {service, gateway} = createHarness();
+		const {service, gateway} = createHarness({sounds: [makeSound(GUILD_ID)]});
 		gateway.dispatchPresence.mockRejectedValueOnce(new Error('gateway down'));
-		await send(service, {soundId: 1n});
+		await send(service);
 		expect(gateway.dispatchPresence).toHaveBeenCalledTimes(2);
 	});
 });

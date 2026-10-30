@@ -3,14 +3,6 @@
 import * as EmojiUtils from '@app/features/expressions/utils/EmojiUtils';
 import UnicodeEmojis from '@app/features/expressions/utils/UnicodeEmojis';
 import * as AvatarUtils from '@app/features/user/utils/AvatarUtils';
-import airhornSound from '@app/media/sounds/soundboard/airhorn.mp3';
-import baDumTssSound from '@app/media/sounds/soundboard/ba-dum-tss.mp3';
-import boingSound from '@app/media/sounds/soundboard/boing.mp3';
-import cricketSound from '@app/media/sounds/soundboard/cricket.mp3';
-import dingSound from '@app/media/sounds/soundboard/ding.mp3';
-import golfClapSound from '@app/media/sounds/soundboard/golf-clap.mp3';
-import quackSound from '@app/media/sounds/soundboard/quack.mp3';
-import sadHornSound from '@app/media/sounds/soundboard/sad-horn.mp3';
 import {
 	findSoundboardDefaultSound,
 	SOUNDBOARD_DEFAULT_SOUNDS,
@@ -46,16 +38,8 @@ export interface SoundboardSound {
 	url: string | null;
 }
 
-const BUNDLED_DEFAULT_SOUND_URLS: Readonly<Record<string, string>> = {
-	'quack.mp3': quackSound,
-	'airhorn.mp3': airhornSound,
-	'cricket.mp3': cricketSound,
-	'golf-clap.mp3': golfClapSound,
-	'sad-horn.mp3': sadHornSound,
-	'ba-dum-tss.mp3': baDumTssSound,
-	'ding.mp3': dingSound,
-	'boing.mp3': boingSound,
-};
+// File name -> bundled asset URL for SOUNDBOARD_DEFAULT_SOUNDS (currently none).
+const BUNDLED_DEFAULT_SOUND_URLS: Readonly<Record<string, string>> = {};
 
 function clampSoundVolume(volume: unknown): number {
 	if (typeof volume !== 'number' || !Number.isFinite(volume)) return SOUNDBOARD_SOUND_DEFAULT_VOLUME;

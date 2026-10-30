@@ -44,7 +44,7 @@ import {Permissions} from '@fluxer/constants/src/ChannelConstants';
 import {VOICE_CHANNEL_CAMERA_USER_LIMIT} from '@fluxer/constants/src/LimitConstants';
 import {msg} from '@lingui/core/macro';
 import {useLingui} from '@lingui/react/macro';
-import {CameraIcon, CameraSlashIcon, MonitorPlayIcon, WaveformIcon} from '@phosphor-icons/react';
+import {CameraIcon, CameraSlashIcon, MonitorPlayIcon, MusicNotesIcon} from '@phosphor-icons/react';
 import {clsx} from 'clsx';
 import {observer} from 'mobx-react-lite';
 import {type MouseEvent as ReactMouseEvent, useCallback} from 'react';
@@ -294,7 +294,7 @@ export const LocalParticipantControls = observer(() => {
 							aria-haspopup="dialog"
 							data-flx="voice.voice-connection-status.local-participant-controls.media-button.soundboard"
 						>
-							<WaveformIcon
+							<MusicNotesIcon
 								weight="fill"
 								className={styles.mediaIcon}
 								data-flx="voice.voice-connection-status.local-participant-controls.media-icon.soundboard"

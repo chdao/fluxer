@@ -92,12 +92,12 @@ describe('Soundboard routes', () => {
 		expect(textChannel).toBeDefined();
 		await createBuilder(harness, owner.token)
 			.post(`/channels/${voiceChannel!.id}/send-soundboard-sound`)
-			.body({sound_id: SOUNDBOARD_DEFAULT_SOUNDS[0]!.sound_id})
+			.body({sound_id: '1'})
 			.expect(HTTP_STATUS.BAD_REQUEST, APIErrorCodes.USER_NOT_IN_VOICE)
 			.execute();
 		await createBuilder(harness, owner.token)
 			.post(`/channels/${textChannel!.id}/send-soundboard-sound`)
-			.body({sound_id: SOUNDBOARD_DEFAULT_SOUNDS[0]!.sound_id})
+			.body({sound_id: '1'})
 			.expect(HTTP_STATUS.BAD_REQUEST, APIErrorCodes.INVALID_FORM_BODY)
 			.execute();
 	});

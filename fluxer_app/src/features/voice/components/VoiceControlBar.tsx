@@ -104,10 +104,10 @@ import {
 	MicrophoneIcon,
 	MicrophoneSlashIcon,
 	MonitorPlayIcon,
+	MusicNotesIcon,
 	PhoneXIcon,
 	SpeakerHighIcon,
 	SpeakerSlashIcon,
-	WaveformIcon,
 } from '@phosphor-icons/react';
 import {clsx} from 'clsx';
 import {type LocalParticipant, type Room, RoomEvent} from 'livekit-client';
@@ -657,7 +657,7 @@ const VoiceControlBarInner = observer(function VoiceControlBarInner() {
 				aria-haspopup="dialog"
 				data-flx="voice.voice-control-bar.voice-control-bar-inner.button.soundboard"
 			>
-				<WaveformIcon
+				<MusicNotesIcon
 					weight="fill"
 					className={styles.icon}
 					data-flx="voice.voice-control-bar.voice-control-bar-inner.icon.soundboard"
