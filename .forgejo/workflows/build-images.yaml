@@ -1,0 +1,124 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Forgejo Actions workflow: build the images this fork changes (soundboard) and
+# push them to registry.forked.io/<owner>/fluxer-<image>. Everything else keeps
+# running upstream's ghcr.io images pinned to the same upstream release.
+#
+# Runs on the dedicated build node (k8s2-build-01), never on the
+# shared k8s runner. Images build sequentially on the runner's DinD daemon so
+# the local layer cache is reused between runs.
+#
+# Tags: <upstream calver>-sb.<short sha> (immutable, what k8s pins) and
+# `soundboard` (moving).
+
+name: build images
+
+on:
+  push:
+    branches: [soundboard]
+  workflow_dispatch:
+    inputs:
+      images:
+        description: Space-separated subset of api gateway media-proxy app-proxy-self-hosted (empty = all).
+        required: false
+        default: ""
+        type: string
+
+env:
+  REGISTRY: registry.forked.io
+  ALL_IMAGES: api gateway media-proxy app-proxy-self-hosted
+
+jobs:
+  build:
+    name: Build and push images
+    # The build node's runner only advertises this label (node:22-bookworm job image).
+    runs-on: eqemu-build
+    timeout-minutes: 240
+    env:
+      BUILD_LOG: /tmp/build.log
+    steps:
+      - name: Bootstrap container
+        run: |
+          if ! command -v docker >/dev/null 2>&1; then
+            curl -fsSL https://download.docker.com/linux/static/stable/x86_64/docker-27.3.1.tgz -o /tmp/d.tgz
+            tar -xzf /tmp/d.tgz -C /tmp
+            install /tmp/docker/docker /usr/local/bin/docker
+            mkdir -p ~/.docker/cli-plugins
+            curl -fsSL -o ~/.docker/cli-plugins/docker-buildx \
+              https://github.com/docker/buildx/releases/download/v0.17.1/buildx-v0.17.1.linux-amd64
+            chmod +x ~/.docker/cli-plugins/docker-buildx
+          fi
+          docker --version
+          for H in tcp://172.17.0.1:2375 tcp://localhost:2375 tcp://host.docker.internal:2375; do
+            if DOCKER_HOST=$H docker version >/dev/null 2>&1; then echo "DOCKER_HOST=$H" >>"$GITHUB_ENV"; echo "using $H"; exit 0; fi
+          done
+          echo "no docker daemon reachable"; exit 1
+
+      - name: Checkout source
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git config --global --add safe.directory '*'
+          git init -q .
+          AUTH_URL=$(printf '%s/%s.git' "${GITHUB_SERVER_URL%/}" "$GITHUB_REPOSITORY" | sed "s#://#://oauth2:${GITHUB_TOKEN}@#")
+          git fetch -q --depth 1 "$AUTH_URL" "$GITHUB_SHA" 2>&1 | sed "s#${GITHUB_TOKEN}#***#g"
+          git checkout -q --force FETCH_HEAD
+          git log -1 --format='%H %s'
+
+      - name: Build and push
+        shell: bash
+        env:
+          REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
+          IMAGES_INPUT: ${{ github.event.inputs.images || '' }}
+        run: |
+          set -euo pipefail
+          exec > >(tee -a "$BUILD_LOG") 2>&1
+          echo "$REGISTRY_TOKEN" | docker login "$REGISTRY" -u "$GITHUB_REPOSITORY_OWNER" --password-stdin
+          UPSTREAM_VERSION=$(cat .forgejo/upstream-version)
+          SHORT_SHA=$(git rev-parse --short=9 HEAD)
+          VERSION="${UPSTREAM_VERSION}-sb.${SHORT_SHA}"
+          SOURCE_DATE=$(TZ=UTC git log -1 --pretty=%cd --date=format-local:%Y-%m-%dT%H:%M:%SZ)
+          IMAGES="${IMAGES_INPUT:-$ALL_IMAGES}"
+          for image in $IMAGES; do
+            case "$image" in
+              api) dockerfile=fluxer_api/Dockerfile; extra=() ;;
+              gateway) dockerfile=fluxer_gateway/Dockerfile; extra=() ;;
+              media-proxy) dockerfile=fluxer_media_proxy/Dockerfile; extra=() ;;
+              app-proxy-self-hosted) dockerfile=fluxer_app_proxy/Dockerfile; extra=(--build-arg FLUXER_SELF_HOSTED=true) ;;
+              *) echo "unknown image: $image"; exit 1 ;;
+            esac
+            ref="$REGISTRY/$GITHUB_REPOSITORY_OWNER/fluxer-$image"
+            echo "::group::$ref:$VERSION"
+            start=$(date +%s)
+            DOCKER_BUILDKIT=1 docker build \
+              --platform linux/amd64 \
+              -f "$dockerfile" \
+              --build-arg BUILD_VERSION="$UPSTREAM_VERSION" \
+              --build-arg SOURCE_SHA="$GITHUB_SHA" \
+              --build-arg SOURCE_DATE="$SOURCE_DATE" \
+              "${extra[@]}" \
+              --label org.opencontainers.image.revision="$GITHUB_SHA" \
+              -t "$ref:$VERSION" -t "$ref:soundboard" \
+              .
+            docker push -q "$ref:$VERSION"
+            docker push -q "$ref:soundboard"
+            echo "pushed $ref:$VERSION in $(( $(date +%s) - start ))s"
+            echo "::endgroup::"
+          done
+          echo "VERSION=$VERSION"
+
+      # This Forgejo has no job-log API; publish the log as a prerelease asset.
+      - name: Publish build log
+        if: ${{ always() }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          API="${GITHUB_SERVER_URL%/}/api/v1/repos/${GITHUB_REPOSITORY}"
+          TAG="ci-log-${GITHUB_RUN_NUMBER}-images"
+          rid=$(curl -s -X POST -H "Authorization: token $GITHUB_TOKEN" -H 'Content-Type: application/json' \
+            -d "{\"tag_name\":\"$TAG\",\"target_commitish\":\"$GITHUB_SHA\",\"name\":\"$TAG\",\"prerelease\":true,\"body\":\"Build log for run ${GITHUB_RUN_NUMBER} (images).\"}" \
+            "$API/releases" | sed -n 's/.*"id": *\([0-9][0-9]*\).*/\1/p' | head -1)
+          touch "$BUILD_LOG"
+          tail -c 4000000 "$BUILD_LOG" > /tmp/build-tail.log
+          curl -s -X POST -H "Authorization: token $GITHUB_TOKEN" -F "attachment=@/tmp/build-tail.log" \
+            "$API/releases/$rid/assets?name=build-images.log" >/dev/null && echo "log published: $TAG"
