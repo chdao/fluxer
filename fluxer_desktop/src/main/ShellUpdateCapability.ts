@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {BUILD_CHANNEL, type BuildChannel} from '@electron/common/BuildChannel';
+import {ARE_UPDATES_DISABLED_BY_BUILD} from '@electron/common/OfflineBuild';
 import {isPortableMode} from '@electron/common/UserDataPath';
 import {type AppImageTarget, isRunningFromAppImage, resolveAppImageTarget} from '@electron/main/AppImageUpdate';
 import {isFlatpakFromFluxerRepository, isFlatpakRuntime} from '@electron/main/LinuxSandbox';
@@ -26,6 +27,7 @@ export type ShellUpdatePlan =
 
 interface ShellUpdateRuntime {
 	readonly channel: BuildChannel;
+	readonly updatesDisabled: boolean;
 	readonly packaged: boolean;
 	readonly portable: boolean;
 	readonly flatpak: boolean;
@@ -35,7 +37,7 @@ interface ShellUpdateRuntime {
 }
 
 function decideShellUpdatePlan(runtime: ShellUpdateRuntime): ShellUpdatePlan {
-	if (!runtime.packaged || runtime.channel === 'development') {
+	if (runtime.updatesDisabled || !runtime.packaged || runtime.channel === 'development') {
 		return {capability: ShellUpdateCapability.MANUAL_DOWNLOAD, reason: 'unpackaged'};
 	}
 	if (runtime.flatpak) {
@@ -73,6 +75,7 @@ function resolveRunningAppImage(): AppImageTarget | null {
 export function resolveShellUpdatePlan(): ShellUpdatePlan {
 	return decideShellUpdatePlan({
 		channel: BUILD_CHANNEL,
+		updatesDisabled: ARE_UPDATES_DISABLED_BY_BUILD,
 		packaged: app.isPackaged,
 		portable: isPortableMode(),
 		flatpak: isFlatpakRuntime(),

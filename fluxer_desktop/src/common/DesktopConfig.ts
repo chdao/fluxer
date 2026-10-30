@@ -491,7 +491,24 @@ export function loadDesktopConfig(userDataPath: string): void {
 	}
 }
 
+export function getDefaultInstanceEndpoint(): string | null {
+	const raw = process.env.FLUXER_DEFAULT_INSTANCE?.trim() ?? '';
+	if (raw === '') {
+		return null;
+	}
+	const endpoint = normalizeInstanceEndpoint(raw, InstanceEndpointKind.API);
+	if (endpoint == null || !endpoint.includes('://')) {
+		log.error('Ignoring the default instance baked into this build, it is not an absolute http(s) endpoint', {raw});
+		return null;
+	}
+	return endpoint;
+}
+
 export function getLegacyAppOrigin(): string {
+	const defaultInstanceEndpoint = getDefaultInstanceEndpoint();
+	if (defaultInstanceEndpoint !== null) {
+		return new URL(defaultInstanceEndpoint).origin;
+	}
 	const migratedAppOrigin = getMigratedAppOrigin();
 	return config.app_origin === migratedAppOrigin ? migratedAppOrigin : getLegacyWebAppOrigin();
 }

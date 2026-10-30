@@ -48,6 +48,7 @@ const RENAMED_BUILD_ENV = {
 	PUBLIC_BUILD_VERSION: 'BUILD_VERSION',
 	PUBLIC_RELEASE_CHANNEL: 'BUILD_CHANNEL',
 	RELEASE_CHANNEL: 'BUILD_CHANNEL',
+	FLUXER_DEFAULT_APP_URL: 'FLUXER_DEFAULT_INSTANCE',
 };
 for (const [oldName, newName] of Object.entries(RENAMED_BUILD_ENV)) {
 	if (process.env[oldName] && !process.env[newName]) {
@@ -57,13 +58,38 @@ for (const [oldName, newName] of Object.entries(RENAMED_BUILD_ENV)) {
 let embeddedBuildVersion = process.env.BUILD_VERSION || '';
 const embeddedBuildChannel = process.env.BUILD_CHANNEL || '';
 const modulesEnabled = process.env.FLUXER_MODULES === '1' || process.env.FLUXER_MODULES === 'true';
-const offlineBuild = process.env.FLUXER_OFFLINE === '1' || process.env.FLUXER_OFFLINE === 'true';
+const updatesDisabled = process.env.FLUXER_DISABLE_UPDATES === '1' || process.env.FLUXER_DISABLE_UPDATES === 'true';
+if (updatesDisabled && modulesEnabled) {
+	throw new Error(
+		'FLUXER_DISABLE_UPDATES cannot be combined with FLUXER_MODULES, because the module system replaces the bundled renderer with the published one.',
+	);
+}
+const offlineBuild = process.env.FLUXER_OFFLINE === '1' || process.env.FLUXER_OFFLINE === 'true' || updatesDisabled;
+const defaultInstance = resolveDefaultInstance(process.env.FLUXER_DEFAULT_INSTANCE);
+function resolveDefaultInstance(value) {
+	const trimmed = value?.trim() ?? '';
+	if (trimmed === '') {
+		return '';
+	}
+	let url;
+	try {
+		url = new URL(trimmed);
+	} catch {
+		throw new Error(`FLUXER_DEFAULT_INSTANCE must be an absolute http(s) URL, received ${JSON.stringify(value)}`);
+	}
+	if (url.protocol !== 'https:' && url.protocol !== 'http:') {
+		throw new Error(`FLUXER_DEFAULT_INSTANCE must use http or https, received ${JSON.stringify(value)}`);
+	}
+	return trimmed.replace(/\/+$/u, '');
+}
 function buildInfoDefines() {
 	return {
 		'process.env.BUILD_VERSION': JSON.stringify(embeddedBuildVersion),
 		'process.env.BUILD_CHANNEL': JSON.stringify(embeddedBuildChannel),
 		'process.env.FLUXER_MODULES': JSON.stringify(modulesEnabled ? '1' : ''),
 		'process.env.FLUXER_OFFLINE': JSON.stringify(offlineBuild ? '1' : ''),
+		'process.env.FLUXER_DISABLE_UPDATES': JSON.stringify(updatesDisabled ? '1' : ''),
+		'process.env.FLUXER_DEFAULT_INSTANCE': JSON.stringify(defaultInstance),
 	};
 }
 const electronExternals = [
@@ -1025,6 +1051,8 @@ function writeBuildInfo() {
 				buildChannel: compiledBuildChannel,
 				offlineBuild,
 				modulesEnabled,
+				updatesDisabled,
+				defaultInstance,
 			},
 			null,
 			'\t',
