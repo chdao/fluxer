@@ -79,7 +79,8 @@ jobs:
     # why upstream builds the renderer once on Linux as "shared assets" too).
     if: ${{ github.event.inputs.skip_linux != 'true' || github.event.inputs.skip_windows != 'true' }}
     needs: meta
-    runs-on: docker
+    # Heavy build: dedicated build node, not the shared k8s runner (label `docker`).
+    runs-on: eqemu-build
     container:
       image: ubuntu:22.04
     timeout-minutes: 120
