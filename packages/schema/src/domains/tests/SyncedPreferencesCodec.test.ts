@@ -16,6 +16,7 @@ import {
 import {AccessibilitySettingsSchema} from '@fluxer/schema/src/gen/fluxer/user/preferences/v1/accessibility_pb';
 import {
 	FavoriteGifSettingsSchema,
+	SoundboardPickerStateSchema,
 	SoundSettingsSchema,
 } from '@fluxer/schema/src/gen/fluxer/user/preferences/v1/pickers_pb';
 import {
@@ -87,6 +88,20 @@ describe('SyncedPreferencesCodec', () => {
 		const decoded = decodeSyncedPreferences(encodeSyncedPreferences(original));
 		expect(equals(SyncedPreferencesSchema, decoded, original)).toBe(true);
 		expect(decoded.chatInput?.convertEmoticons).toBe(true);
+	});
+	it('round-trips soundboard favorites in order', () => {
+		const original = create(SyncedPreferencesSchema, {
+			soundboardPicker: create(SoundboardPickerStateSchema, {
+				favoriteSoundKeys: ['1234567890:9876543210', 'default:1', '1234567890:1111111111'],
+			}),
+		});
+		const decoded = decodeSyncedPreferences(encodeSyncedPreferences(original));
+		expect(equals(SyncedPreferencesSchema, decoded, original)).toBe(true);
+		expect(decoded.soundboardPicker?.favoriteSoundKeys).toEqual([
+			'1234567890:9876543210',
+			'default:1',
+			'1234567890:1111111111',
+		]);
 	});
 	it('round-trips a unicode and a custom double tap reaction', () => {
 		const unicode = create(SyncedPreferencesSchema, {

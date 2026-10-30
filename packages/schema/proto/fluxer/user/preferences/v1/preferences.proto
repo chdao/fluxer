@@ -18,6 +18,7 @@ message SyncedPreferences {
   EmojiState emoji = 23;
   EmojiStickerLayoutSettings emoji_sticker_layout = 24;
   FavoriteGifSettings favorite_gifs = 25;
+  SoundboardPickerState soundboard_picker = 26;
 
   FavoritesState favorites = 40;
   RecentMentionsSettings recent_mentions = 41;

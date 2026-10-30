@@ -27,6 +27,10 @@ message MemesPickerState {
   repeated string collapsed_category_ids = 3;
 }
 
+message SoundboardPickerState {
+  repeated string favorite_sound_keys = 1;
+}
+
 message EmojiState {
   string skin_tone = 1;
 }

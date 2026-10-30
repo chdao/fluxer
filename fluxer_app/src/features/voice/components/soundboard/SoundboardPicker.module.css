@@ -121,8 +121,15 @@
 
 .grid {
 	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+	grid-template-columns: repeat(3, minmax(0, 1fr));
 	gap: var(--spacing-2);
+}
+
+/* Touch devices always show the tile actions, so narrow screens fall back to two columns to keep names readable. */
+@media (hover: none) and (max-width: 30rem) {
+	.grid {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
 }
 
 .soundTile {
@@ -174,34 +181,52 @@
 	white-space: nowrap;
 }
 
-.previewButton {
+/* Collapsed (but still focusable) until the tile is hovered or focused, so names get the full tile width. */
+.tileActions {
+	display: flex;
+	flex-shrink: 0;
+	align-items: stretch;
+	max-width: 0;
+	overflow: hidden;
+	opacity: 0;
+	transition: opacity 0.1s ease;
+}
+
+.soundTile:hover .tileActions,
+.soundTile:focus-within .tileActions {
+	max-width: 4rem;
+	padding-right: var(--spacing-1);
+	opacity: 1;
+}
+
+.tileActionButton {
 	display: flex;
 	flex-shrink: 0;
 	align-items: center;
 	justify-content: center;
-	width: 1.75rem;
-	margin: var(--spacing-1);
+	width: 1.5rem;
+	margin: var(--spacing-1) 0;
 	border: none;
 	border-radius: var(--radius-sm);
 	background: none;
 	color: var(--text-tertiary);
 	cursor: pointer;
-	opacity: 0;
-	transition: opacity 0.1s ease;
 }
 
-.soundTile:hover .previewButton,
-.soundTile:focus-within .previewButton {
-	opacity: 1;
-}
-
-.previewButton:hover {
+.tileActionButton:hover {
 	background-color: var(--background-modifier-accent);
 	color: var(--text-primary);
 }
 
+.tileActionButtonActive,
+.tileActionButtonActive:hover {
+	color: var(--status-warning);
+}
+
 @media (hover: none) {
-	.previewButton {
+	.tileActions {
+		max-width: 4rem;
+		padding-right: var(--spacing-1);
 		opacity: 1;
 	}
 }
