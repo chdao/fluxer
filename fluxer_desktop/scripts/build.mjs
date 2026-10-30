@@ -66,6 +66,49 @@ if (updatesDisabled && modulesEnabled) {
 }
 const offlineBuild = process.env.FLUXER_OFFLINE === '1' || process.env.FLUXER_OFFLINE === 'true' || updatesDisabled;
 const defaultInstance = resolveDefaultInstance(process.env.FLUXER_DEFAULT_INSTANCE);
+// Self-hosted shell update feed (see SELF_HOSTING.md). Disabling updates wins:
+// an offline build carries no feed.
+const requestedUpdateBaseUrl = resolveUpdateBaseUrl(process.env.FLUXER_UPDATE_BASE_URL);
+const updateBaseUrl = offlineBuild ? '' : requestedUpdateBaseUrl;
+if (requestedUpdateBaseUrl !== '' && offlineBuild) {
+	console.warn('FLUXER_UPDATE_BASE_URL is ignored because this build has updates disabled (offline).');
+}
+if (updateBaseUrl !== '' && modulesEnabled) {
+	throw new Error(
+		'FLUXER_UPDATE_BASE_URL cannot be combined with FLUXER_MODULES, because the module system replaces the bundled renderer with the published one and updates it from the official servers.',
+	);
+}
+const releaseBuildChannels = new Set(['stable', 'canary']);
+if (
+	isProduction &&
+	releaseBuildChannels.has(embeddedBuildChannel) &&
+	!modulesEnabled &&
+	!offlineBuild &&
+	updateBaseUrl === ''
+) {
+	throw new Error(
+		'A release build with a bundled renderer needs FLUXER_UPDATE_BASE_URL (self-hosted update feed) or FLUXER_DISABLE_UPDATES=true; otherwise it would ask the official update server for shells it must not install.',
+	);
+}
+function resolveUpdateBaseUrl(value) {
+	const trimmed = value?.trim() ?? '';
+	if (trimmed === '') {
+		return '';
+	}
+	let url;
+	try {
+		url = new URL(trimmed);
+	} catch {
+		throw new Error(`FLUXER_UPDATE_BASE_URL must be an absolute http(s) URL, received ${JSON.stringify(value)}`);
+	}
+	if (url.protocol !== 'https:' && url.protocol !== 'http:') {
+		throw new Error(`FLUXER_UPDATE_BASE_URL must use http or https, received ${JSON.stringify(value)}`);
+	}
+	if (url.search !== '' || url.hash !== '') {
+		throw new Error(`FLUXER_UPDATE_BASE_URL must not carry a query or fragment, received ${JSON.stringify(value)}`);
+	}
+	return trimmed.replace(/\/+$/u, '');
+}
 function resolveDefaultInstance(value) {
 	const trimmed = value?.trim() ?? '';
 	if (trimmed === '') {
@@ -90,6 +133,7 @@ function buildInfoDefines() {
 		'process.env.FLUXER_OFFLINE': JSON.stringify(offlineBuild ? '1' : ''),
 		'process.env.FLUXER_DISABLE_UPDATES': JSON.stringify(updatesDisabled ? '1' : ''),
 		'process.env.FLUXER_DEFAULT_INSTANCE': JSON.stringify(defaultInstance),
+		'process.env.FLUXER_UPDATE_BASE_URL': JSON.stringify(updateBaseUrl),
 	};
 }
 const electronExternals = [
@@ -1052,6 +1096,7 @@ function writeBuildInfo() {
 				offlineBuild,
 				modulesEnabled,
 				updatesDisabled,
+				updateBaseUrl,
 				defaultInstance,
 			},
 			null,

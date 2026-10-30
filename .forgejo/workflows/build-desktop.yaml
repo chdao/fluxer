@@ -9,6 +9,11 @@
 # (no FLUXER_MODULES), so fork features such as the soundboard ship with the
 # app. See fluxer_desktop/SELF_HOSTING.md for the build knobs.
 #
+# Auto-update: the apps poll FLUXER_UPDATE_BASE_URL (input update_base_url,
+# default: this repo's release desktop-latest). Once the platform jobs
+# succeeded, the publish-feed job copies the build's feed files (Velopack
+# nupkg + releases.win.json, latest-<platform>-x64.json) into that release.
+#
 # Runner quirks this workflow works around:
 #   - actions/* cannot be fetched, so no external actions are used at all
 #     (manual authenticated git fetch instead of actions/checkout).
@@ -36,10 +41,15 @@ on:
         required: false
         default: "https://fluxer.forked.io"
         type: string
-      disable_updates:
-        description: Disable all shell and renderer updates (true/false).
+      update_base_url:
+        description: Self-hosted update feed the apps update from (a release of this repo; published after the build).
         required: false
-        default: "true"
+        default: "https://git.forked.io/charles/fluxer/releases/download/desktop-latest"
+        type: string
+      disable_updates:
+        description: Build without any updater and do not publish the feed (true/false).
+        required: false
+        default: "false"
         type: string
       skip_windows:
         description: Skip the Windows job (true/false).
@@ -55,7 +65,9 @@ on:
 env:
   BUILD_CHANNEL: ${{ github.event.inputs.channel || 'stable' }}
   FLUXER_DEFAULT_INSTANCE: ${{ github.event.inputs.default_instance }}
-  FLUXER_DISABLE_UPDATES: ${{ github.event.inputs.disable_updates || 'true' }}
+  FLUXER_DISABLE_UPDATES: ${{ github.event.inputs.disable_updates || 'false' }}
+  # build.mjs ignores the feed when FLUXER_DISABLE_UPDATES=true.
+  FLUXER_UPDATE_BASE_URL: ${{ github.event.inputs.update_base_url || 'https://git.forked.io/charles/fluxer/releases/download/desktop-latest' }}
 
 jobs:
   meta:
@@ -65,10 +77,16 @@ jobs:
     outputs:
       version: ${{ steps.meta.outputs.version }}
     steps:
+      # YYYY.MDD.HHMMSS as plain semver: no leading zeros (hours 00-09 would
+      # give e.g. 00512 for 00:05:12, which semver rejects; strip them to 512),
+      # one date call so the parts agree. Velopack and the AppImage updater
+      # compare these as semver.
       - name: Compute CalVer build version
         id: meta
         run: |
-          VERSION="$(date -u +%Y).$(date -u +%-m%d).$(date -u +%-H%M%S)"
+          set -- $(date -u '+%Y %-m%d %H%M%S')
+          TIME=$(printf '%s' "$3" | sed 's/^0*//')
+          VERSION="$1.$2.${TIME:-0}"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "Build version: $VERSION"
 
@@ -375,6 +393,15 @@ jobs:
           $files = @()
           $files += Get-ChildItem "dist-electron\velopack-windows-x64" -Filter *.exe | ForEach-Object { $_.FullName }
           $files += Get-ChildItem "dist-electron" -Filter *-portable-win-x64.zip -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName }
+          # Velopack feed files (releases.win.json + full nupkg); the
+          # publish-feed job copies them into the update feed release.
+          if ($env:FLUXER_DISABLE_UPDATES -ne 'true') {
+            $feedFiles = @()
+            $feedFiles += Get-ChildItem "dist-electron\velopack-windows-x64" -Filter 'releases.*.json' | ForEach-Object { $_.FullName }
+            $feedFiles += Get-ChildItem "dist-electron\velopack-windows-x64" -Filter '*-full.nupkg' | ForEach-Object { $_.FullName }
+            if ($feedFiles.Count -lt 2) { throw 'Velopack produced no releases.*.json / full nupkg for the update feed.' }
+            $files += $feedFiles
+          }
           if ($files.Count -eq 0) { throw 'No Windows artifacts found to attach.' }
           foreach ($f in $files) {
             $n = Split-Path $f -Leaf
@@ -401,3 +428,57 @@ jobs:
           if (-not (Test-Path $env:BUILD_LOG)) { New-Item -ItemType File -Path $env:BUILD_LOG | Out-Null }
           curl.exe -s -X POST -H $hdr -F "attachment=@$($env:BUILD_LOG)" "$api/releases/$rid/assets?name=build-windows.log" | Out-Null
           Write-Host "log published: $tag"
+
+  publish-feed:
+    name: Publish the update feed
+    # Only after every requested platform built and attached its files, so the
+    # feed never points at something missing; a skipped Windows job is fine.
+    if: >-
+      ${{ always() && github.event.inputs.disable_updates != 'true'
+      && needs.linux-appimage.result == 'success'
+      && (needs.windows.result == 'success' || needs.windows.result == 'skipped') }}
+    needs: [meta, linux-appimage, windows]
+    runs-on: eqemu-build
+    container:
+      image: ubuntu:22.04
+    timeout-minutes: 30
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      BUILD_VERSION: ${{ needs.meta.outputs.version }}
+      BUILD_LOG: /tmp/build.log
+    steps:
+      - name: Bootstrap container
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends git curl ca-certificates python3 >/dev/null
+
+      - name: Checkout source
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git config --global --add safe.directory '*'
+          git init -q .
+          AUTH_URL=$(printf '%s/%s.git' "${GITHUB_SERVER_URL%/}" "$GITHUB_REPOSITORY" | sed "s#://#://oauth2:${GITHUB_TOKEN}@#")
+          git fetch -q --depth 1 "$AUTH_URL" "$GITHUB_SHA" 2>&1 | sed "s#${GITHUB_TOKEN}#***#g"
+          git checkout -q --force FETCH_HEAD
+
+      - name: Promote this build to the update feed
+        env:
+          RELEASE_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -o pipefail
+          python3 .forgejo/scripts/publish-update-feed.py "$BUILD_VERSION" 2>&1 | tee -a "$BUILD_LOG"
+
+      - name: Publish build log
+        if: ${{ always() }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          API="${GITHUB_SERVER_URL%/}/api/v1/repos/${GITHUB_REPOSITORY}"
+          TAG="ci-log-${GITHUB_RUN_NUMBER}-feed"
+          rid=$(curl -s -X POST -H "Authorization: token $GITHUB_TOKEN" -H 'Content-Type: application/json' \
+            -d "{\"tag_name\":\"$TAG\",\"name\":\"$TAG\",\"prerelease\":true,\"body\":\"Build log for run ${GITHUB_RUN_NUMBER} (update feed).\"}" \
+            "$API/releases" | sed -n 's/.*"id": *\([0-9][0-9]*\).*/\1/p' | head -1)
+          touch "$BUILD_LOG"
+          curl -s -X POST -H "Authorization: token $GITHUB_TOKEN" -F "attachment=@$BUILD_LOG" \
+            "$API/releases/$rid/assets?name=build-feed.log" >/dev/null && echo "log published: $TAG"

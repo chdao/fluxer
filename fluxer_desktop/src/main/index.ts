@@ -616,6 +616,10 @@ if (launchConfigurationError) {
 					const {registerUpdater} = await import('@electron/main/Updater');
 					stopStartupIfQuitting();
 					registerUpdater(getMainWindow);
+					const {armFeedShellUpdate} = await import('@electron/main/FeedShellUpdate');
+					await armFeedShellUpdate().catch((error: unknown) => {
+						log.error('[Updater] Failed to arm the self-hosted shell updates:', error);
+					});
 				}
 				app.on('activate', () => {
 					if (hasQuitStarted()) return;

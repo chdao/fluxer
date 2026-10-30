@@ -2,10 +2,12 @@
 
 import {BUILD_CHANNEL} from '@electron/common/BuildChannel';
 import {DOWNLOAD_PAGE_URLS} from '@electron/common/Constants';
-import {getUpdateBaseUrl, type ManualDesktopFormat} from '@electron/main/ShellDownloadFormats';
+import {updateFeedReleasesPage} from '@electron/common/UpdateFeed';
+import {type ManualDesktopFormat, SELF_HOSTED_UPDATE_FEED_URL} from '@electron/main/ShellDownloadFormats';
 
-export const UPDATE_BASE_URL = getUpdateBaseUrl();
-export const DOWNLOAD_PAGE_URL = DOWNLOAD_PAGE_URLS[BUILD_CHANNEL];
+export const DOWNLOAD_PAGE_URL =
+	(SELF_HOSTED_UPDATE_FEED_URL == null ? null : updateFeedReleasesPage(SELF_HOSTED_UPDATE_FEED_URL)) ??
+	DOWNLOAD_PAGE_URLS[BUILD_CHANNEL];
 
 export type ManualLatestFile = {url: string; sha256: string | null};
 

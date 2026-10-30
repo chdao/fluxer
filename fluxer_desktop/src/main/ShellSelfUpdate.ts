@@ -3,6 +3,7 @@
 import {createRequire} from 'node:module';
 import {errorMessage as errorDetail} from '@electron/common/ErrorMessage';
 import {createChildLogger} from '@electron/common/Logger';
+import {parseUpdateFeedManifest} from '@electron/common/UpdateFeed';
 import {
 	type AppImageTarget,
 	applyStagedAppImageUpdate,
@@ -12,7 +13,7 @@ import {
 import {relaunchStableLaunchPath} from '@electron/main/LinuxLaunchPath';
 import {moduleNetworkFetch} from '@electron/main/ModuleNetworkFetch';
 import {compareShellVersions} from '@electron/main/ModuleVersion';
-import {getUpdateBaseUrl} from '@electron/main/ShellDownloadFormats';
+import {getAppImageDownloadUrl, getLatestShellManifestUrl, getUpdateBaseUrl} from '@electron/main/ShellDownloadFormats';
 import type {ShellUpdateCapability, ShellUpdatePlan} from '@electron/main/ShellUpdateCapability';
 import {
 	clearVelopackApplyAttempt,
@@ -181,39 +182,47 @@ async function runVelopackSelfUpdate(control: SelfUpdateControl, hooks: ShellSel
 	app.quit();
 }
 
-async function fetchPublishedAppImage(): Promise<{version: string; sha256: string | null}> {
-	const response = await net.fetch(`${getUpdateBaseUrl()}/latest`, {
+interface PublishedAppImage {
+	readonly version: string;
+	readonly sha256: string | null;
+	readonly url: string;
+}
+
+async function fetchPublishedAppImage(): Promise<PublishedAppImage> {
+	const response = await net.fetch(getLatestShellManifestUrl(), {
 		cache: 'no-store',
 		headers: {Accept: 'application/json', 'Cache-Control': 'no-cache'},
 	});
 	if (!response.ok) {
 		throw new Error(`Latest version request failed: ${response.status}`);
 	}
-	const payload = (await response.json()) as {version?: unknown; files?: {appimage?: {sha256?: unknown}}};
-	if (typeof payload.version !== 'string' || payload.version.length === 0) {
-		throw new Error('Latest version response missing version string');
-	}
-	const sha256 = payload.files?.appimage?.sha256;
-	return {version: payload.version, sha256: typeof sha256 === 'string' ? sha256 : null};
+	const manifest = parseUpdateFeedManifest(await response.json());
+	return {
+		version: manifest.version,
+		sha256: manifest.files.appimage?.sha256 ?? null,
+		url: getAppImageDownloadUrl(manifest),
+	};
 }
 
 let appImageStaging: {
 	readonly version: string;
 	readonly staged: Promise<StagedAppImageUpdate>;
 	readonly observers: Set<(percent: number) => void>;
+	ready: StagedAppImageUpdate | null;
 } | null = null;
 
 async function stageAppImageUpdateOnce(
 	target: AppImageTarget,
-	version: string,
+	published: PublishedAppImage,
 	expectedSha256: string,
 	onProgress: (percent: number) => void,
 ): Promise<StagedAppImageUpdate> {
+	const {version} = published;
 	if (appImageStaging == null || appImageStaging.version !== version) {
 		const observers = new Set<(percent: number) => void>();
 		const staged = stageAppImageUpdate({
 			target,
-			url: `${getUpdateBaseUrl()}/${version}/appimage`,
+			url: published.url,
 			expectedSha256,
 			fetchImpl: moduleNetworkFetch,
 			onProgress: ({transferred, total}) => {
@@ -222,11 +231,16 @@ async function stageAppImageUpdateOnce(
 				for (const observer of Array.from(observers)) observer(percent);
 			},
 		});
-		const staging = {version, staged, observers};
+		const staging: NonNullable<typeof appImageStaging> = {version, staged, observers, ready: null};
 		appImageStaging = staging;
-		staged.catch(() => {
-			if (appImageStaging === staging) appImageStaging = null;
-		});
+		staged.then(
+			(result) => {
+				staging.ready = result;
+			},
+			() => {
+				if (appImageStaging === staging) appImageStaging = null;
+			},
+		);
 	}
 	const staging = appImageStaging;
 	staging.observers.add(onProgress);
@@ -242,7 +256,7 @@ async function runAppImageSelfUpdate(
 	hooks: ShellSelfUpdateHooks,
 	target: AppImageTarget,
 ): Promise<void> {
-	let published: {version: string; sha256: string | null};
+	let published: PublishedAppImage;
 	try {
 		published = await fetchPublishedAppImage();
 	} catch (error) {
@@ -269,7 +283,7 @@ async function runAppImageSelfUpdate(
 	hooks.onDownloading(0);
 	let staged: StagedAppImageUpdate;
 	try {
-		staged = await stageAppImageUpdateOnce(target, published.version, published.sha256, (percent) => {
+		staged = await stageAppImageUpdateOnce(target, published, published.sha256, (percent) => {
 			if (control.isSettled()) return;
 			hooks.onDownloading(percent);
 		});
@@ -492,4 +506,81 @@ export function runShellSelfUpdate(
 			settle({reason: 'check-failed', detail: errorDetail(error)});
 		}
 	});
+}
+
+export interface ShellFeedCheck {
+	readonly latestVersion: string | null;
+	readonly newer: boolean;
+}
+
+function logPrefetchFailure(updater: string): (error: unknown) => void {
+	return (error) => {
+		logger.warn('Downloading the shell update in the background failed, the next check retries', {
+			updater,
+			detail: errorDetail(error),
+		});
+	};
+}
+
+async function checkVelopackFeed(): Promise<ShellFeedCheck> {
+	const {UpdateManager} = requireModule('velopack') as typeof import('velopack');
+	const manager = new UpdateManager(getUpdateBaseUrl());
+	const pending = manager.getUpdatePendingRestart();
+	if (pending != null) {
+		return {latestVersion: getStagedVelopackVersion(pending), newer: true};
+	}
+	const available = await manager.checkForUpdatesAsync();
+	if (available == null) {
+		return {latestVersion: null, newer: false};
+	}
+	const latestVersion = getStagedVelopackVersion(available);
+	if (velopackDownload == null || velopackDownload.version !== latestVersion) {
+		logger.info('A newer shell is on the update feed, downloading it in the background', {latestVersion});
+	}
+	downloadVelopackUpdateOnce(manager, available, () => {}).catch(logPrefetchFailure('velopack'));
+	return {latestVersion, newer: true};
+}
+
+async function checkAppImageFeed(target: AppImageTarget): Promise<ShellFeedCheck> {
+	const published = await fetchPublishedAppImage();
+	if (compareShellVersions(published.version, app.getVersion()) <= 0) {
+		return {latestVersion: published.version, newer: false};
+	}
+	if (published.sha256 == null) {
+		throw new Error('the published AppImage has no checksum');
+	}
+	if (appImageStaging == null || appImageStaging.version !== published.version) {
+		logger.info('A newer shell is on the update feed, downloading it in the background', {
+			latestVersion: published.version,
+		});
+	}
+	stageAppImageUpdateOnce(target, published, published.sha256, () => {}).catch(logPrefetchFailure('appimage'));
+	return {latestVersion: published.version, newer: true};
+}
+
+// Checks the shell update feed and, when it lists a newer shell, starts
+// downloading it in the background (deduplicated with runShellSelfUpdate, which
+// then installs the already downloaded update). Used by builds without the
+// module system, see FeedShellUpdate.ts.
+export async function checkShellFeedAndPrefetch(plan: ShellSelfUpdatePlan): Promise<ShellFeedCheck> {
+	switch (plan.updater) {
+		case 'velopack':
+			return await checkVelopackFeed();
+		case 'appimage':
+			return await checkAppImageFeed(plan.target);
+		case 'electron':
+			return {latestVersion: null, newer: false};
+	}
+}
+
+// Swaps a fully downloaded and verified AppImage over the installed one while
+// the app quits, so the next launch runs the update without asking.
+export function applyDownloadedAppImageUpdateOnQuit(target: AppImageTarget): string | null {
+	const staging = appImageStaging;
+	if (staging?.ready == null) {
+		return null;
+	}
+	appImageStaging = null;
+	applyStagedAppImageUpdate(target, staging.ready);
+	return staging.version;
 }

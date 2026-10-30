@@ -13,17 +13,27 @@
 #
 # Env: BUILD_VERSION (CalVer, default: now), BUILD_CHANNEL (stable|canary),
 #      FLUXER_DEFAULT_INSTANCE (empty = no preselected instance),
-#      FLUXER_DISABLE_UPDATES (default true), optional SKIP_SYSTEM_DEPS=1,
+#      FLUXER_UPDATE_BASE_URL (self-hosted update feed, empty = none),
+#      FLUXER_DISABLE_UPDATES (default: false with a feed, true without),
+#      optional SKIP_SYSTEM_DEPS=1,
 #      SKIP_APPIMAGE=1 (stop after pnpm build, e.g. to only produce dist/renderer).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-: "${BUILD_VERSION:=$(date -u +%Y).$(date -u +%-m%d).$(date -u +%-H%M%S)}"
+if [ -z "${BUILD_VERSION:-}" ]; then
+  # CalVer YYYY.MDD.HHMMSS without leading zeros (semver), as in the workflow.
+  read -r _y _md _hms < <(date -u '+%Y %-m%d %H%M%S')
+  _hms=$(printf '%s' "$_hms" | sed 's/^0*//')
+  BUILD_VERSION="$_y.$_md.${_hms:-0}"
+fi
 : "${BUILD_CHANNEL:=stable}"
 : "${FLUXER_DEFAULT_INSTANCE:=}"
-: "${FLUXER_DISABLE_UPDATES:=true}"
+: "${FLUXER_UPDATE_BASE_URL:=}"
+if [ -z "${FLUXER_DISABLE_UPDATES:-}" ]; then
+  if [ -n "$FLUXER_UPDATE_BASE_URL" ]; then FLUXER_DISABLE_UPDATES=false; else FLUXER_DISABLE_UPDATES=true; fi
+fi
 # Renamed knobs (old fork / upstream); build.mjs and electron-builder reject them.
 unset VERSION FLUXER_DEFAULT_APP_URL FLUXER_MODULES
-export BUILD_VERSION BUILD_CHANNEL FLUXER_DEFAULT_INSTANCE FLUXER_DISABLE_UPDATES ELECTRON_ARCH=x64 DEBIAN_FRONTEND=noninteractive
+export BUILD_VERSION BUILD_CHANNEL FLUXER_DEFAULT_INSTANCE FLUXER_UPDATE_BASE_URL FLUXER_DISABLE_UPDATES ELECTRON_ARCH=x64 DEBIAN_FRONTEND=noninteractive
 export RUST_TOOLCHAIN="${RUST_TOOLCHAIN:-1.98.1}" PNPM_VERSION="${PNPM_VERSION:-11.27.0}"
 
 step() { printf '\n::: %s (%s)\n' "$1" "$(date -u +%H:%M:%S)"; }
@@ -82,7 +92,7 @@ pnpm install --frozen-lockfile 2>&1 | tail -5
 cd "$ROOT/fluxer_desktop"
 # build.mjs sets the channel (set_build_channel), builds the native addons, the
 # renderer (pnpm --filter fluxer_app build:desktop) and the main process.
-step "build $BUILD_VERSION ($BUILD_CHANNEL, instance=${FLUXER_DEFAULT_INSTANCE:-<none>}, updates disabled=$FLUXER_DISABLE_UPDATES)"
+step "build $BUILD_VERSION ($BUILD_CHANNEL, instance=${FLUXER_DEFAULT_INSTANCE:-<none>}, updates disabled=$FLUXER_DISABLE_UPDATES, feed=${FLUXER_UPDATE_BASE_URL:-<none>})"
 NODE_ENV=production FLUXER_DESKTOP_PRODUCTION=true pnpm build
 cat dist/build-info.json
 if [ "${SKIP_APPIMAGE:-0}" = "1" ]; then
