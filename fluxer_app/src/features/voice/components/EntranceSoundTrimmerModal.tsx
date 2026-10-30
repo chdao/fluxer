@@ -78,6 +78,8 @@ interface EntranceSoundTrimmerModalProps {
 	// Defaults to the entrance sound limits; the soundboard passes its own.
 	maxDurationMs?: number;
 	maxBytes?: number;
+	// Entrance sounds are downmixed; the soundboard keeps stereo sources stereo.
+	downmixToMono?: boolean;
 }
 
 const EntranceSoundTrimmerModal: React.FC<EntranceSoundTrimmerModalProps> = observer(
@@ -260,7 +262,7 @@ const EntranceSoundTrimmerModal: React.FC<EntranceSoundTrimmerModalProps> = obse
 				const blob = encodeAudioBufferSliceToWav(audioBuffer, {
 					startSeconds,
 					endSeconds,
-					downmixToMono: true,
+					downmixToMono,
 				});
 				if (blob.size > maxBytes) {
 					setError(i18n._(ENCODED_TOO_LARGE_DESCRIPTOR, {limit: formatFileSize(i18n.locale, maxBytes)}));
@@ -280,7 +282,17 @@ const EntranceSoundTrimmerModal: React.FC<EntranceSoundTrimmerModalProps> = obse
 				logger.error('Failed to confirm trimmed entrance sound', error);
 				setSubmitting(false);
 			}
-		}, [audioBuffer, selectionDuration, startSeconds, endSeconds, onConfirm, stopPlayback, i18n, maxBytes]);
+		}, [
+			audioBuffer,
+			selectionDuration,
+			startSeconds,
+			endSeconds,
+			onConfirm,
+			stopPlayback,
+			i18n,
+			maxBytes,
+			downmixToMono,
+		]);
 
 		const selectionTooShort = selectionDuration < MIN_DURATION_SECONDS;
 		const selectionTooLong = selectionDuration > maxDurationSeconds + 0.001;
