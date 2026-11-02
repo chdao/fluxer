@@ -56,6 +56,8 @@ import type {
 	VoiceBackgroundMediaCacheRequest,
 	VoiceBackgroundMediaCacheResult,
 	VoiceBackgroundMediaReadResult,
+	VoiceStatusApiSettings,
+	VoiceStatusPayload,
 } from '@fluxer/desktop_ipc/src/DesktopBridgeTypes';
 import type {NativeGatewayTransportAPI} from '@fluxer/desktop_ipc/src/GatewayTransportContract';
 import type {DesktopKnownInstanceStorageAPI} from '@fluxer/desktop_ipc/src/KnownInstanceContract';
@@ -345,6 +347,11 @@ export interface ElectronAPI {
 	onZoomReset?(callback: () => void): () => void;
 	onOpenSettings?(callback: () => void): () => void;
 	setTrayRuntimeState?(state: Partial<TrayRuntimeStatePayload>): void;
+	getVoiceStatusApiSettings?(): Promise<VoiceStatusApiSettings>;
+	setVoiceStatusApiEnabled?(enabled: boolean): Promise<VoiceStatusApiSettings>;
+	regenerateVoiceStatusApiToken?(): Promise<VoiceStatusApiSettings>;
+	onVoiceStatusApiSettingsChanged?(callback: (settings: VoiceStatusApiSettings) => void): () => void;
+	setVoiceStatus?(status: VoiceStatusPayload): void;
 	setDirectMessagesAvailable?(available: boolean): void;
 	acquireStreamingPriority?(): void;
 	releaseStreamingPriority?(): void;

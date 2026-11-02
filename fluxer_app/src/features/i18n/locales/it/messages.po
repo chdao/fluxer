@@ -3058,6 +3058,11 @@ msgstr "Accesso consentito"
 msgid "Access overrides"
 msgstr "Eccezioni di accesso"
 
+#. Label for the secret token companion apps must provide to connect. Keep it concise.
+#: src/features/user/components/modals/tabs/DesktopStatusApiSection.tsx
+msgid "Access token"
+msgstr "Token di accesso"
+
 #. OAuth scope description shown on the consent screen for the identify scope.
 #: src/features/app/constants/AppConstants.ts
 msgid "Access your basic profile information (username, avatar, etc.)"
@@ -9585,6 +9590,13 @@ msgstr "Pulsanti compatti con solo un'icona, perfetti per barre degli strumenti 
 msgid "Compact mode"
 msgstr "Modalità compatta"
 
+#. Desktop settings section title for letting other apps on the same computer (stream decks, overlays) read voice status.
+#. Desktop settings section title for letting other apps on the same computer (stream decks, overlays) read voice status.
+#: src/features/user/components/modals/tabs/DesktopStatusApiSection.tsx
+#: src/features/user/components/settings_utils/section_registry/GeneralSettingsSections.ts
+msgid "Companion apps"
+msgstr "App complementari"
+
 #. Heading of the comparison table on the Plutonium page. premiumProductName is the paid tier name.
 #: src/features/premium/components/plutonium_page/PlutoniumPageMessages.ts
 msgid "Compare Free and {premiumProductName}"
@@ -10125,6 +10137,11 @@ msgstr "Tipo di connessione"
 msgid "Connection updated"
 msgstr "Connessione aggiornata"
 
+#. Label for the read-only field showing the local WebSocket address companion apps connect to.
+#: src/features/user/components/modals/tabs/DesktopStatusApiSection.tsx
+msgid "Connection URL"
+msgstr "URL di connessione"
+
 #. Success toast after an account connection is verified.
 #: src/features/connection/commands/ConnectionCommands.ts
 msgid "Connection verified"
@@ -10418,6 +10435,7 @@ msgstr "URL copiato negli appunti"
 #. Button that copies the account recovery key to the clipboard.
 #. Menu item on a CSS variable in the "Reference" tab of the quick CSS editor. Copies its name.
 #. Native Edit menu item that copies the selection to the clipboard. Imperative verb, not the noun.
+#. Short label in the desktop settings tab. Keep it concise.
 #. Short label in the settings dialog copy link section.
 #. Textarea right-click context menu item that copies the selected text.
 #: src/features/app/components/dialogs/shared/CopyLinkSection.tsx
@@ -10430,6 +10448,7 @@ msgstr "URL copiato negli appunti"
 #: src/features/theme_settings/components/QuickCssReference.tsx
 #: src/features/ui/action_menu/MessageContextMenu.tsx
 #: src/features/user/components/modals/tabs/applications_tab/application_detail/OAuthBuilderSection.tsx
+#: src/features/user/components/modals/tabs/DesktopStatusApiSection.tsx
 #: src/features/user/components/modals/tabs/GiftInventoryTab.tsx
 msgid "Copy"
 msgstr "Copia"
@@ -15192,6 +15211,11 @@ msgstr "Abilita inviti per questa community"
 #: src/features/invite/components/DisableInvitesButton.tsx
 msgid "Enable invites? Users will be able to join this community through invite links again."
 msgstr "Abilitare gli inviti? Gli utenti potranno di nuovo unirsi a questa community tramite link di invito."
+
+#. Desktop setting toggle that turns on a local-only API other apps on this computer can connect to.
+#: src/features/user/components/modals/tabs/DesktopStatusApiSection.tsx
+msgid "Enable local status API"
+msgstr "Attiva API di stato locale"
 
 #. Button or menu action label in the message history threshold content. Keep it concise.
 #: src/features/guild/components/modals/guild_tabs/guild_overview_tab/sections/MessageHistoryThresholdContent.tsx
@@ -21217,6 +21241,11 @@ msgstr "Permette a {productName} di leggere direttamente la tastiera. Disattiva 
 #: src/features/user/components/modals/tabs/components/SystemShortcutsSection.tsx
 msgid "Lets {productName} read your keyboard directly. Your system already allows this."
 msgstr "Permette a {productName} di leggere direttamente la tastiera. Il tuo sistema lo consente già."
+
+#. Description of the desktop companion apps settings section.
+#: src/features/user/components/modals/tabs/DesktopStatusApiSection.tsx
+msgid "Lets apps on this computer, such as stream deck plugins, see your voice status: who is in your channel and who is talking."
+msgstr "Consente alle app su questo computer, come i plugin per stream deck, di vedere il tuo stato vocale: chi è nel tuo canale e chi sta parlando."
 
 #. Description of the "Allow transparent desktop window" switch in Settings > Themes.
 #: src/features/theme_settings/components/DesktopWindowSection.tsx
@@ -29184,7 +29213,9 @@ msgstr "Vuoi rimborsare il tuo acquisto più recente?"
 
 #. Destructive action that invalidates existing backup codes and creates new ones.
 #. Settings search synonym. Used to match this term when the user types it in the settings search bar.
+#. Short label in the desktop settings tab. Keep it concise.
 #: src/features/auth/components/modals/BackupCodesModal.tsx
+#: src/features/user/components/modals/tabs/DesktopStatusApiSection.tsx
 #: src/features/user/utils/UserMessageDescriptors.ts
 msgid "Regenerate"
 msgstr "Rigenera"
@@ -29203,6 +29234,11 @@ msgstr "Rigenerare il token del bot?"
 #: src/features/user/components/modals/tabs/applications_tab/ApplicationDetail.tsx
 msgid "Regenerate client secret?"
 msgstr "Rigenerare il segreto del client?"
+
+#. Hint below the access token in desktop settings.
+#: src/features/user/components/modals/tabs/DesktopStatusApiSection.tsx
+msgid "Regenerating the token disconnects apps that use the current one."
+msgstr "Rigenerare il token disconnette le app che usano quello attuale."
 
 #: src/features/user/components/modals/tabs/applications_tab/ApplicationDetail.tsx
 msgid "Regenerating will invalidate the current secret. Update any code that uses the old value."
@@ -36859,6 +36895,11 @@ msgstr "La piccola immagine nella scheda del browser. Usa un PNG quadrato, di al
 #: src/features/guild/utils/guild_tabs/audit_log/AuditLogExpressionMessageMessages.ts
 msgid "The sound was uploaded by {user}"
 msgstr "Il suono è stato caricato da {user}"
+
+#. Warning in desktop settings. Preserve {port}; it is a network port number inserted by code.
+#: src/features/user/components/modals/tabs/DesktopStatusApiSection.tsx
+msgid "The status API can't start because another program is using port {port}."
+msgstr "L'API di stato non può avviarsi perché un altro programma sta usando la porta {port}."
 
 #. Describes a CSS attribute in the "Reference" tab of the quick CSS editor.
 #: src/features/theme_settings/editor/AppSelectors.ts

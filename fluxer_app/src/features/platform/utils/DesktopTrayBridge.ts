@@ -22,7 +22,7 @@ import {reaction} from 'mobx';
 
 const logger = new Logger('DesktopTrayBridge');
 
-function resolvePresenceStatus(): StatusType {
+export function resolvePresenceStatus(): StatusType {
 	const userId = Authentication.currentUserId;
 	if (userId) {
 		return Presence.getStatus(userId);
@@ -48,7 +48,7 @@ function toTrayStatus(status: StatusType): 'online' | 'idle' | 'dnd' | 'invisibl
 	}
 }
 
-function resolveVoiceConnectionProjection() {
+export function resolveVoiceConnectionProjection() {
 	const context = MediaEngine.connectionContext;
 	return selectVoiceEngineV2AppConnectionWithFallback(MediaEngine.voiceEngineV2Model, {
 		connected: context.connected,

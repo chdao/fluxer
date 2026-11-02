@@ -5,6 +5,7 @@ import {isClientBooting} from '@app/features/app/state/ClientReadiness';
 import Authentication from '@app/features/auth/state/Authentication';
 import {Logger} from '@app/features/platform/utils/AppLogger';
 import {initializeDesktopTrayBridge} from '@app/features/platform/utils/DesktopTrayBridge';
+import {initializeDesktopVoiceStatusBridge} from '@app/features/platform/utils/DesktopVoiceStatusBridge';
 import {loadLazyModule} from '@app/features/platform/utils/LazyModuleLoader';
 import ThemeLibrary from '@app/features/theme/state/ThemeLibrary';
 import * as ModalCommands from '@app/features/ui/commands/ModalCommands';
@@ -52,6 +53,7 @@ export function useDesktopElectronBridges(): void {
 		});
 		startLiveResizeTracking();
 		const disposeTrayBridge = initializeDesktopTrayBridge();
+		const disposeVoiceStatusBridge = initializeDesktopVoiceStatusBridge();
 		return () => {
 			unsubZoomIn?.();
 			unsubZoomOut?.();
@@ -60,6 +62,7 @@ export function useDesktopElectronBridges(): void {
 			disposeTrayBridge?.();
 			disposeLinkedFileSync();
 			disposeFolderSync();
+			disposeVoiceStatusBridge?.();
 		};
 	}, []);
 }
