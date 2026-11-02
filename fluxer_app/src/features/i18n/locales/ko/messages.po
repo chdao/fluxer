@@ -3058,6 +3058,11 @@ msgstr "접근 허용됨"
 msgid "Access overrides"
 msgstr "접근 권한 재정의"
 
+#. Label for the secret token companion apps must provide to connect. Keep it concise.
+#: src/features/user/components/modals/tabs/DesktopStatusApiSection.tsx
+msgid "Access token"
+msgstr "액세스 토큰"
+
 #. OAuth scope description shown on the consent screen for the identify scope.
 #: src/features/app/constants/AppConstants.ts
 msgid "Access your basic profile information (username, avatar, etc.)"
@@ -9585,6 +9590,13 @@ msgstr "아이콘만 있는 간결한 버튼입니다. 툴바 및 액션바에 �
 msgid "Compact mode"
 msgstr "간결 모드"
 
+#. Desktop settings section title for letting other apps on the same computer (stream decks, overlays) read voice status.
+#. Desktop settings section title for letting other apps on the same computer (stream decks, overlays) read voice status.
+#: src/features/user/components/modals/tabs/DesktopStatusApiSection.tsx
+#: src/features/user/components/settings_utils/section_registry/GeneralSettingsSections.ts
+msgid "Companion apps"
+msgstr "보조 앱"
+
 #. Heading of the comparison table on the Plutonium page. premiumProductName is the paid tier name.
 #: src/features/premium/components/plutonium_page/PlutoniumPageMessages.ts
 msgid "Compare Free and {premiumProductName}"
@@ -10125,6 +10137,11 @@ msgstr "연결 유형"
 msgid "Connection updated"
 msgstr "연결 업데이트됨"
 
+#. Label for the read-only field showing the local WebSocket address companion apps connect to.
+#: src/features/user/components/modals/tabs/DesktopStatusApiSection.tsx
+msgid "Connection URL"
+msgstr "연결 URL"
+
 #. Success toast after an account connection is verified.
 #: src/features/connection/commands/ConnectionCommands.ts
 msgid "Connection verified"
@@ -10418,6 +10435,7 @@ msgstr "URL이 클립보드에 복사되었습니다"
 #. Button that copies the account recovery key to the clipboard.
 #. Menu item on a CSS variable in the "Reference" tab of the quick CSS editor. Copies its name.
 #. Native Edit menu item that copies the selection to the clipboard. Imperative verb, not the noun.
+#. Short label in the desktop settings tab. Keep it concise.
 #. Short label in the settings dialog copy link section.
 #. Textarea right-click context menu item that copies the selected text.
 #: src/features/app/components/dialogs/shared/CopyLinkSection.tsx
@@ -10430,6 +10448,7 @@ msgstr "URL이 클립보드에 복사되었습니다"
 #: src/features/theme_settings/components/QuickCssReference.tsx
 #: src/features/ui/action_menu/MessageContextMenu.tsx
 #: src/features/user/components/modals/tabs/applications_tab/application_detail/OAuthBuilderSection.tsx
+#: src/features/user/components/modals/tabs/DesktopStatusApiSection.tsx
 #: src/features/user/components/modals/tabs/GiftInventoryTab.tsx
 msgid "Copy"
 msgstr "복사"
@@ -15192,6 +15211,11 @@ msgstr "이 커뮤니티의 초대 활성화"
 #: src/features/invite/components/DisableInvitesButton.tsx
 msgid "Enable invites? Users will be able to join this community through invite links again."
 msgstr "초대 기능을 다시 사용하시겠어요? 다른 사용자가 초대 링크를 통해 이 커뮤니티에 다시 참여할 수 있습니다."
+
+#. Desktop setting toggle that turns on a local-only API other apps on this computer can connect to.
+#: src/features/user/components/modals/tabs/DesktopStatusApiSection.tsx
+msgid "Enable local status API"
+msgstr "로컬 상태 API 사용"
 
 #. Button or menu action label in the message history threshold content. Keep it concise.
 #: src/features/guild/components/modals/guild_tabs/guild_overview_tab/sections/MessageHistoryThresholdContent.tsx
@@ -21217,6 +21241,11 @@ msgstr "{productName}이(가) 키보드를 직접 읽을 수 있게 합니다. �
 #: src/features/user/components/modals/tabs/components/SystemShortcutsSection.tsx
 msgid "Lets {productName} read your keyboard directly. Your system already allows this."
 msgstr "{productName}이(가) 키보드를 직접 읽을 수 있게 합니다. 시스템에서 이미 허용되어 있습니다."
+
+#. Description of the desktop companion apps settings section.
+#: src/features/user/components/modals/tabs/DesktopStatusApiSection.tsx
+msgid "Lets apps on this computer, such as stream deck plugins, see your voice status: who is in your channel and who is talking."
+msgstr "이 컴퓨터의 앱(예: 스트림 덱 플러그인)이 내 음성 상태, 즉 채널에 누가 있고 누가 말하고 있는지 볼 수 있게 합니다."
 
 #. Description of the "Allow transparent desktop window" switch in Settings > Themes.
 #: src/features/theme_settings/components/DesktopWindowSection.tsx
@@ -29184,7 +29213,9 @@ msgstr "최근 구매를 환불하시겠어요?"
 
 #. Destructive action that invalidates existing backup codes and creates new ones.
 #. Settings search synonym. Used to match this term when the user types it in the settings search bar.
+#. Short label in the desktop settings tab. Keep it concise.
 #: src/features/auth/components/modals/BackupCodesModal.tsx
+#: src/features/user/components/modals/tabs/DesktopStatusApiSection.tsx
 #: src/features/user/utils/UserMessageDescriptors.ts
 msgid "Regenerate"
 msgstr "재생성"
@@ -29203,6 +29234,11 @@ msgstr "봇 토큰을 재생성하시겠어요?"
 #: src/features/user/components/modals/tabs/applications_tab/ApplicationDetail.tsx
 msgid "Regenerate client secret?"
 msgstr "클라이언트 보안 비밀을 재생성하시겠어요?"
+
+#. Hint below the access token in desktop settings.
+#: src/features/user/components/modals/tabs/DesktopStatusApiSection.tsx
+msgid "Regenerating the token disconnects apps that use the current one."
+msgstr "토큰을 다시 생성하면 현재 토큰을 사용하는 앱의 연결이 끊어집니다."
 
 #: src/features/user/components/modals/tabs/applications_tab/ApplicationDetail.tsx
 msgid "Regenerating will invalidate the current secret. Update any code that uses the old value."
@@ -36859,6 +36895,11 @@ msgstr "브라우저 탭에 표시되는 작은 이미지입니다. 64×64픽셀
 #: src/features/guild/utils/guild_tabs/audit_log/AuditLogExpressionMessageMessages.ts
 msgid "The sound was uploaded by {user}"
 msgstr "사운드는 {user}님이 업로드했습니다"
+
+#. Warning in desktop settings. Preserve {port}; it is a network port number inserted by code.
+#: src/features/user/components/modals/tabs/DesktopStatusApiSection.tsx
+msgid "The status API can't start because another program is using port {port}."
+msgstr "다른 프로그램이 포트 {port}을(를) 사용 중이라 상태 API를 시작할 수 없습니다."
 
 #. Describes a CSS attribute in the "Reference" tab of the quick CSS editor.
 #: src/features/theme_settings/editor/AppSelectors.ts

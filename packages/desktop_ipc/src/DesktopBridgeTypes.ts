@@ -326,6 +326,50 @@ export interface TrayRuntimeStatePayload {
 	customCssOff: boolean | null;
 }
 
+export interface VoiceStatusParticipant {
+	userId: string;
+	username: string;
+	displayName: string;
+	avatarUrl: string | null;
+	isSelf: boolean;
+	speaking: boolean;
+	selfMute: boolean;
+	selfDeaf: boolean;
+	serverMute: boolean;
+	serverDeaf: boolean;
+	cameraOn: boolean;
+	streaming: boolean;
+}
+
+export interface VoiceStatusChannel {
+	guildId: string | null;
+	guildName: string | null;
+	channelId: string;
+	channelName: string | null;
+	participants: Array<VoiceStatusParticipant>;
+}
+
+export type VoiceStatusConnectionState = 'disconnected' | 'connecting' | 'connected' | 'reconnecting';
+
+export interface VoiceStatusPayload {
+	connectionState: VoiceStatusConnectionState;
+	connected: boolean;
+	selfUserId: string | null;
+	presenceStatus: string | null;
+	selfMute: boolean;
+	selfDeaf: boolean;
+	selfVideo: boolean;
+	selfStream: boolean;
+	channel: VoiceStatusChannel | null;
+}
+
+export interface VoiceStatusApiSettings {
+	enabled: boolean;
+	token: string | null;
+	port: number;
+	available: boolean;
+}
+
 export type GlobalShortcutsBackend = 'portal' | 'x11' | 'evdev' | 'windows' | 'macos' | 'none';
 
 export type GlobalShortcutsPortalState =

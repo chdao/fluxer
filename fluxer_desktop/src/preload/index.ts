@@ -60,6 +60,8 @@ import type {
 	UpdaterEvent,
 	VirtmicAvailability,
 	VirtmicNode,
+	VoiceStatusApiSettings,
+	VoiceStatusPayload,
 } from '@electron/common/Types';
 import {createAccountEnginePreloadAPI} from '@electron/preload/AccountEnginePreload';
 import {createBrowserHandoffPreloadAPI} from '@electron/preload/BrowserHandoffPreload';
@@ -676,6 +678,19 @@ const api: ElectronAPI = {
 	},
 	setTrayRuntimeState: (state: Partial<TrayRuntimeStatePayload>): void => {
 		ipcRenderer.send('tray-runtime-state-update', state);
+	},
+	getVoiceStatusApiSettings: (): Promise<VoiceStatusApiSettings> => ipcRenderer.invoke('voice-status-api-get'),
+	setVoiceStatusApiEnabled: (enabled: boolean): Promise<VoiceStatusApiSettings> =>
+		ipcRenderer.invoke('voice-status-api-set-enabled', enabled),
+	regenerateVoiceStatusApiToken: (): Promise<VoiceStatusApiSettings> =>
+		ipcRenderer.invoke('voice-status-api-regenerate-token'),
+	onVoiceStatusApiSettingsChanged: (callback: (settings: VoiceStatusApiSettings) => void): (() => void) => {
+		const handler = (_event: Electron.IpcRendererEvent, settings: VoiceStatusApiSettings): void => callback(settings);
+		ipcRenderer.on('voice-status-api-settings-changed', handler);
+		return () => ipcRenderer.removeListener('voice-status-api-settings-changed', handler);
+	},
+	setVoiceStatus: (status: VoiceStatusPayload): void => {
+		ipcRenderer.send('voice-status-update', status);
 	},
 	setDirectMessagesAvailable: (available: boolean): void => {
 		ipcRenderer.send(DESKTOP_DIRECT_MESSAGES_AVAILABLE_CHANNEL, available);

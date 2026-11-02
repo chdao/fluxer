@@ -3058,6 +3058,11 @@ msgstr "Hozzáférés megadva"
 msgid "Access overrides"
 msgstr "Egyéni hozzáférési jogosultságok"
 
+#. Label for the secret token companion apps must provide to connect. Keep it concise.
+#: src/features/user/components/modals/tabs/DesktopStatusApiSection.tsx
+msgid "Access token"
+msgstr "Hozzáférési token"
+
 #. OAuth scope description shown on the consent screen for the identify scope.
 #: src/features/app/constants/AppConstants.ts
 msgid "Access your basic profile information (username, avatar, etc.)"
@@ -9585,6 +9590,13 @@ msgstr "Kompakt gombok csak ikonnal, tökéletesek eszköztárakhoz és művelet
 msgid "Compact mode"
 msgstr "Kompakt mód"
 
+#. Desktop settings section title for letting other apps on the same computer (stream decks, overlays) read voice status.
+#. Desktop settings section title for letting other apps on the same computer (stream decks, overlays) read voice status.
+#: src/features/user/components/modals/tabs/DesktopStatusApiSection.tsx
+#: src/features/user/components/settings_utils/section_registry/GeneralSettingsSections.ts
+msgid "Companion apps"
+msgstr "Kísérőalkalmazások"
+
 #. Heading of the comparison table on the Plutonium page. premiumProductName is the paid tier name.
 #: src/features/premium/components/plutonium_page/PlutoniumPageMessages.ts
 msgid "Compare Free and {premiumProductName}"
@@ -10125,6 +10137,11 @@ msgstr "Kapcsolat típusa"
 msgid "Connection updated"
 msgstr "Kapcsolat frissítve"
 
+#. Label for the read-only field showing the local WebSocket address companion apps connect to.
+#: src/features/user/components/modals/tabs/DesktopStatusApiSection.tsx
+msgid "Connection URL"
+msgstr "Kapcsolódási URL"
+
 #. Success toast after an account connection is verified.
 #: src/features/connection/commands/ConnectionCommands.ts
 msgid "Connection verified"
@@ -10418,6 +10435,7 @@ msgstr "URL kimásolva a vágólapra"
 #. Button that copies the account recovery key to the clipboard.
 #. Menu item on a CSS variable in the "Reference" tab of the quick CSS editor. Copies its name.
 #. Native Edit menu item that copies the selection to the clipboard. Imperative verb, not the noun.
+#. Short label in the desktop settings tab. Keep it concise.
 #. Short label in the settings dialog copy link section.
 #. Textarea right-click context menu item that copies the selected text.
 #: src/features/app/components/dialogs/shared/CopyLinkSection.tsx
@@ -10430,6 +10448,7 @@ msgstr "URL kimásolva a vágólapra"
 #: src/features/theme_settings/components/QuickCssReference.tsx
 #: src/features/ui/action_menu/MessageContextMenu.tsx
 #: src/features/user/components/modals/tabs/applications_tab/application_detail/OAuthBuilderSection.tsx
+#: src/features/user/components/modals/tabs/DesktopStatusApiSection.tsx
 #: src/features/user/components/modals/tabs/GiftInventoryTab.tsx
 msgid "Copy"
 msgstr "Másolás"
@@ -15192,6 +15211,11 @@ msgstr "Meghívók engedélyezése ehhez a közösséghez"
 #: src/features/invite/components/DisableInvitesButton.tsx
 msgid "Enable invites? Users will be able to join this community through invite links again."
 msgstr "Meghívók engedélyezése? A felhasználók ismét meghívólinkeken keresztül csatlakozhatnak ehhez a közösséghez."
+
+#. Desktop setting toggle that turns on a local-only API other apps on this computer can connect to.
+#: src/features/user/components/modals/tabs/DesktopStatusApiSection.tsx
+msgid "Enable local status API"
+msgstr "Helyi állapot-API engedélyezése"
 
 #. Button or menu action label in the message history threshold content. Keep it concise.
 #: src/features/guild/components/modals/guild_tabs/guild_overview_tab/sections/MessageHistoryThresholdContent.tsx
@@ -21217,6 +21241,11 @@ msgstr "Lehetővé teszi, hogy a(z) {productName} közvetlenül olvassa a billen
 #: src/features/user/components/modals/tabs/components/SystemShortcutsSection.tsx
 msgid "Lets {productName} read your keyboard directly. Your system already allows this."
 msgstr "Lehetővé teszi, hogy a(z) {productName} közvetlenül olvassa a billentyűzetedet. A rendszered ezt már engedélyezi."
+
+#. Description of the desktop companion apps settings section.
+#: src/features/user/components/modals/tabs/DesktopStatusApiSection.tsx
+msgid "Lets apps on this computer, such as stream deck plugins, see your voice status: who is in your channel and who is talking."
+msgstr "Lehetővé teszi, hogy a számítógépen futó alkalmazások, például a stream deck bővítmények, lássák a hangállapotodat: ki van a csatornádon, és ki beszél."
 
 #. Description of the "Allow transparent desktop window" switch in Settings > Themes.
 #: src/features/theme_settings/components/DesktopWindowSection.tsx
@@ -29184,7 +29213,9 @@ msgstr "Visszatérítést kérsz a legutóbbi vásárlásodra?"
 
 #. Destructive action that invalidates existing backup codes and creates new ones.
 #. Settings search synonym. Used to match this term when the user types it in the settings search bar.
+#. Short label in the desktop settings tab. Keep it concise.
 #: src/features/auth/components/modals/BackupCodesModal.tsx
+#: src/features/user/components/modals/tabs/DesktopStatusApiSection.tsx
 #: src/features/user/utils/UserMessageDescriptors.ts
 msgid "Regenerate"
 msgstr "Újragenerálás"
@@ -29203,6 +29234,11 @@ msgstr "Újragenerálod a bot tokenjét?"
 #: src/features/user/components/modals/tabs/applications_tab/ApplicationDetail.tsx
 msgid "Regenerate client secret?"
 msgstr "Újragenerálod a kliens titkos kulcsát?"
+
+#. Hint below the access token in desktop settings.
+#: src/features/user/components/modals/tabs/DesktopStatusApiSection.tsx
+msgid "Regenerating the token disconnects apps that use the current one."
+msgstr "A token újragenerálása bontja a kapcsolatot a jelenlegi tokent használó alkalmazásokkal."
 
 #: src/features/user/components/modals/tabs/applications_tab/ApplicationDetail.tsx
 msgid "Regenerating will invalidate the current secret. Update any code that uses the old value."
@@ -36859,6 +36895,11 @@ msgstr "A böngészőlapon látható kis kép. Használj négyzetes PNG-fájlt, 
 #: src/features/guild/utils/guild_tabs/audit_log/AuditLogExpressionMessageMessages.ts
 msgid "The sound was uploaded by {user}"
 msgstr "A hangot {user} töltötte fel"
+
+#. Warning in desktop settings. Preserve {port}; it is a network port number inserted by code.
+#: src/features/user/components/modals/tabs/DesktopStatusApiSection.tsx
+msgid "The status API can't start because another program is using port {port}."
+msgstr "Az állapot-API nem indítható el, mert egy másik program használja a(z) {port} portot."
 
 #. Describes a CSS attribute in the "Reference" tab of the quick CSS editor.
 #: src/features/theme_settings/editor/AppSelectors.ts

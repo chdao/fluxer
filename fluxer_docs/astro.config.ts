@@ -182,6 +182,7 @@ export default defineConfig({
 						'topics/captcha',
 						'topics/uploads',
 						'topics/locales',
+						'topics/local-status-api',
 						'http-api/deployment-availability',
 					],
 				},

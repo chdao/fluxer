@@ -100,6 +100,7 @@ import {armNativeProbeCache} from '@electron/main/NativeProbeCache';
 import {applyPreReadyChromiumConfiguration} from '@electron/main/PreReadyChromium';
 import {settleShutdownCleanups} from '@electron/main/ShutdownCleanup';
 import {cleanupLinuxChromiumSpellcheckDictionaries} from '@electron/main/Spellcheck';
+import {startStatusApi, stopStatusApi} from '@electron/main/StatusApi';
 import {
 	clearSavedWindowBounds,
 	createWindow,
@@ -626,6 +627,9 @@ if (launchConfigurationError) {
 						showWindow();
 					}
 				});
+				void startStatusApi().catch((error: unknown) => {
+					log.error('[StatusApi] Failed to start:', error);
+				});
 				log.info('App initialized successfully');
 			})
 			.catch((error: unknown) => {
@@ -710,6 +714,7 @@ if (launchConfigurationError) {
 			const asyncCleanups = [
 				{name: 'local-app-protocol', run: cleanupDesktopLocalAppProtocol},
 				{name: 'account-engine', run: stopAccountEngine},
+				{name: 'status-api', run: stopStatusApi},
 			];
 			if (netLog.currentlyLogging) {
 				asyncCleanups.push({name: 'net-log', run: () => netLog.stopLogging()});

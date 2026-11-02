@@ -1,0 +1,44 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+.fieldStack {
+	display: flex;
+	flex-direction: column;
+	gap: var(--spacing-3);
+}
+
+.fieldRow {
+	display: flex;
+	align-items: flex-end;
+	gap: var(--spacing-2);
+}
+
+.fieldInput {
+	flex: 1;
+	min-width: 0;
+}
+
+.fieldActions {
+	display: flex;
+	align-items: center;
+	gap: var(--spacing-2);
+	flex-shrink: 0;
+}
+
+.hint {
+	margin: 0;
+	color: var(--text-primary-muted);
+	font-size: 0.875rem;
+}
+
+.warning {
+	margin: 0;
+	color: var(--status-warning);
+	font-size: 0.875rem;
+}
+
+@media (max-width: 600px) {
+	.fieldRow {
+		flex-direction: column;
+		align-items: stretch;
+	}
+}

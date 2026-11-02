@@ -27,6 +27,7 @@ import {
 	isNativeMacOS,
 	isNativeWindows,
 } from '@app/features/ui/utils/NativeUtils';
+import {DesktopStatusApiSection} from '@app/features/user/components/modals/tabs/DesktopStatusApiSection';
 import {
 	LATER_DESCRIPTOR,
 	LAUNCH_AT_LOGIN_DESCRIPTOR as LAUNCH_PRODUCT_AT_LOGIN_DESCRIPTOR,
@@ -267,6 +268,7 @@ const DesktopSettingsTab: React.FC = observer(() => {
 					<MacPermissionsSettingsRow data-flx="user.desktop-settings-tab.macos-permissions-row" />
 				</SettingsSection>
 			)}
+			{isDesktop() && <DesktopStatusApiSection />}
 		</SettingsTabContainer>
 	);
 });
