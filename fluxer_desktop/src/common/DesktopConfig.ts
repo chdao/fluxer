@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {BUILD_CHANNEL} from '@electron/common/BuildChannel';
@@ -33,7 +34,15 @@ interface DesktopConfig extends Record<string, unknown> {
 	instance_product_names?: Array<PersistedInstanceProductName>;
 	global_shortcuts?: PersistedGlobalShortcutsSettings;
 	mac_screen_recording_requested?: boolean;
+	status_api?: PersistedDesktopStatusApiSettings;
 }
+
+interface PersistedDesktopStatusApiSettings {
+	enabled?: boolean;
+	token?: string;
+}
+
+const STATUS_API_TOKEN_MIN_LENGTH = 16;
 
 interface PersistedInstanceProductName {
 	instance_key: string;
@@ -571,6 +580,34 @@ export function setGlobalShortcutsSettings(settings: Partial<GlobalShortcutsSett
 	});
 	saveDesktopConfig();
 	return getGlobalShortcutsSettings();
+}
+
+export function isStatusApiEnabled(): boolean {
+	const statusApi = config.status_api;
+	return isRecord(statusApi) && statusApi.enabled === true;
+}
+
+export function setStatusApiEnabled(enabled: boolean): void {
+	const statusApi: PersistedDesktopStatusApiSettings = isRecord(config.status_api) ? config.status_api : {};
+	config.status_api = {...statusApi, enabled};
+	saveDesktopConfig();
+}
+
+export function regenerateStatusApiToken(): string {
+	const statusApi: PersistedDesktopStatusApiSettings = isRecord(config.status_api) ? config.status_api : {};
+	config.status_api = {...statusApi, token: undefined};
+	return getOrCreateStatusApiToken();
+}
+
+export function getOrCreateStatusApiToken(): string {
+	const statusApi: PersistedDesktopStatusApiSettings = isRecord(config.status_api) ? config.status_api : {};
+	if (typeof statusApi.token === 'string' && statusApi.token.length >= STATUS_API_TOKEN_MIN_LENGTH) {
+		return statusApi.token;
+	}
+	const token = crypto.randomBytes(24).toString('base64url');
+	config.status_api = {...statusApi, token};
+	saveDesktopConfig();
+	return token;
 }
 
 export function getAllowedThemeLocalFiles(): Array<string> {

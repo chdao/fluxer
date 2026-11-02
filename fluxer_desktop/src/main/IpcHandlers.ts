@@ -14,6 +14,8 @@ import type {
 	DownloadFileResult,
 	MediaAccessType,
 	TrayPresenceStatus,
+	VoiceStatusApiSettings,
+	VoiceStatusPayload,
 } from '@electron/common/Types';
 import {DesktopBrowserHandoff} from '@electron/main/BrowserHandoff';
 import {hasEnabledBlinkFeature, MIDDLE_CLICK_AUTOSCROLL_BLINK_FEATURE} from '@electron/main/ChromiumRuntime';
@@ -63,6 +65,12 @@ import {
 	requirePrivilegedRendererDocumentSender,
 } from '@electron/main/PrivilegedRendererDocuments';
 import {getDesktopSelectedInstanceClient} from '@electron/main/SelectedInstanceFetch';
+import {
+	getStatusApiSettings,
+	regenerateStatusApiTokenAndApply,
+	setStatusApiEnabledAndApply,
+	updateVoiceStatus,
+} from '@electron/main/StatusApi';
 import {getStreamerModeCaptureAppStatus} from '@electron/main/StreamerModeProcessDetection';
 import {
 	acquireStreamingPriority,
@@ -265,6 +273,37 @@ export function registerIpcHandlers(): void {
 		releaseStreamingPriority();
 	});
 	ipcMain.handle('streaming-priority-get-diagnostics', () => getStreamingPriorityDiagnostics());
+	ipcMain.handle('voice-status-api-get', (event): VoiceStatusApiSettings => {
+		requirePrivilegedRendererDocumentSender(event, 'voice-status-api-get');
+		return getStatusApiSettings();
+	});
+	ipcMain.handle('voice-status-api-set-enabled', (event, enabled: unknown): Promise<VoiceStatusApiSettings> => {
+		requirePrivilegedRendererDocumentSender(event, 'voice-status-api-set-enabled');
+		if (typeof enabled !== 'boolean') return Promise.resolve(getStatusApiSettings());
+		return setStatusApiEnabledAndApply(enabled);
+	});
+	ipcMain.handle('voice-status-api-regenerate-token', (event): VoiceStatusApiSettings => {
+		requirePrivilegedRendererDocumentSender(event, 'voice-status-api-regenerate-token');
+		return regenerateStatusApiTokenAndApply();
+	});
+	const voiceStatusSenders = new Set<number>();
+	ipcMain.on('voice-status-update', (event, status: unknown) => {
+		if (!status || typeof status !== 'object' || !isPrivilegedRendererDocumentSender(event)) return;
+		const sender = event.sender;
+		if (!voiceStatusSenders.has(sender.id)) {
+			voiceStatusSenders.add(sender.id);
+			const resetVoiceStatus = () => updateVoiceStatus(null);
+			sender.on('render-process-gone', resetVoiceStatus);
+			sender.on('did-start-navigation', (details) => {
+				if (details.isMainFrame && !details.isSameDocument) resetVoiceStatus();
+			});
+			sender.once('destroyed', () => {
+				voiceStatusSenders.delete(sender.id);
+				resetVoiceStatus();
+			});
+		}
+		updateVoiceStatus(status as VoiceStatusPayload);
+	});
 	ipcMain.on('tray-runtime-state-update', (event, state: unknown) => {
 		if (!state || typeof state !== 'object') return;
 		const update = state as TrayRuntimeStateUpdate;

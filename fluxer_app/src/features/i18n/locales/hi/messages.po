@@ -3058,6 +3058,11 @@ msgstr "एक्सेस मिल गया"
 msgid "Access overrides"
 msgstr "एक्सेस ओवरराइड"
 
+#. Label for the secret token companion apps must provide to connect. Keep it concise.
+#: src/features/user/components/modals/tabs/DesktopStatusApiSection.tsx
+msgid "Access token"
+msgstr "एक्सेस टोकन"
+
 #. OAuth scope description shown on the consent screen for the identify scope.
 #: src/features/app/constants/AppConstants.ts
 msgid "Access your basic profile information (username, avatar, etc.)"
@@ -9585,6 +9590,13 @@ msgstr "सिर्फ़ आइकॉन वाले कॉम्पैक्
 msgid "Compact mode"
 msgstr "कॉम्पैक्ट मोड"
 
+#. Desktop settings section title for letting other apps on the same computer (stream decks, overlays) read voice status.
+#. Desktop settings section title for letting other apps on the same computer (stream decks, overlays) read voice status.
+#: src/features/user/components/modals/tabs/DesktopStatusApiSection.tsx
+#: src/features/user/components/settings_utils/section_registry/GeneralSettingsSections.ts
+msgid "Companion apps"
+msgstr "सहयोगी ऐप्स"
+
 #. Heading of the comparison table on the Plutonium page. premiumProductName is the paid tier name.
 #: src/features/premium/components/plutonium_page/PlutoniumPageMessages.ts
 msgid "Compare Free and {premiumProductName}"
@@ -10125,6 +10137,11 @@ msgstr "कनेक्शन का प्रकार"
 msgid "Connection updated"
 msgstr "कनेक्शन अपडेट किया गया"
 
+#. Label for the read-only field showing the local WebSocket address companion apps connect to.
+#: src/features/user/components/modals/tabs/DesktopStatusApiSection.tsx
+msgid "Connection URL"
+msgstr "कनेक्शन URL"
+
 #. Success toast after an account connection is verified.
 #: src/features/connection/commands/ConnectionCommands.ts
 msgid "Connection verified"
@@ -10418,6 +10435,7 @@ msgstr "यूआरएल क्लिपबोर्ड पर कॉपी �
 #. Button that copies the account recovery key to the clipboard.
 #. Menu item on a CSS variable in the "Reference" tab of the quick CSS editor. Copies its name.
 #. Native Edit menu item that copies the selection to the clipboard. Imperative verb, not the noun.
+#. Short label in the desktop settings tab. Keep it concise.
 #. Short label in the settings dialog copy link section.
 #. Textarea right-click context menu item that copies the selected text.
 #: src/features/app/components/dialogs/shared/CopyLinkSection.tsx
@@ -10430,6 +10448,7 @@ msgstr "यूआरएल क्लिपबोर्ड पर कॉपी �
 #: src/features/theme_settings/components/QuickCssReference.tsx
 #: src/features/ui/action_menu/MessageContextMenu.tsx
 #: src/features/user/components/modals/tabs/applications_tab/application_detail/OAuthBuilderSection.tsx
+#: src/features/user/components/modals/tabs/DesktopStatusApiSection.tsx
 #: src/features/user/components/modals/tabs/GiftInventoryTab.tsx
 msgid "Copy"
 msgstr "कॉपी करें"
@@ -15192,6 +15211,11 @@ msgstr "इस कम्युनिटी के लिए इनवाइट �
 #: src/features/invite/components/DisableInvitesButton.tsx
 msgid "Enable invites? Users will be able to join this community through invite links again."
 msgstr "इनवाइट चालू करें? यूज़र फिर से इनवाइट लिंक के ज़रिए इस कम्युनिटी में शामिल हो पाएँगे।"
+
+#. Desktop setting toggle that turns on a local-only API other apps on this computer can connect to.
+#: src/features/user/components/modals/tabs/DesktopStatusApiSection.tsx
+msgid "Enable local status API"
+msgstr "लोकल स्टेटस API चालू करें"
 
 #. Button or menu action label in the message history threshold content. Keep it concise.
 #: src/features/guild/components/modals/guild_tabs/guild_overview_tab/sections/MessageHistoryThresholdContent.tsx
@@ -21217,6 +21241,11 @@ msgstr "{productName} को आपका कीबोर्ड सीधे प
 #: src/features/user/components/modals/tabs/components/SystemShortcutsSection.tsx
 msgid "Lets {productName} read your keyboard directly. Your system already allows this."
 msgstr "{productName} को आपका कीबोर्ड सीधे पढ़ने देता है। आपका सिस्टम पहले से इसकी अनुमति देता है।"
+
+#. Description of the desktop companion apps settings section.
+#: src/features/user/components/modals/tabs/DesktopStatusApiSection.tsx
+msgid "Lets apps on this computer, such as stream deck plugins, see your voice status: who is in your channel and who is talking."
+msgstr "इस कंप्यूटर पर मौजूद ऐप्स, जैसे stream deck प्लगइन, को आपकी वॉइस स्थिति देखने देता है: आपके चैनल में कौन है और कौन बोल रहा है।"
 
 #. Description of the "Allow transparent desktop window" switch in Settings > Themes.
 #: src/features/theme_settings/components/DesktopWindowSection.tsx
@@ -29184,7 +29213,9 @@ msgstr "अपनी सबसे हाल की खरीदारी रि�
 
 #. Destructive action that invalidates existing backup codes and creates new ones.
 #. Settings search synonym. Used to match this term when the user types it in the settings search bar.
+#. Short label in the desktop settings tab. Keep it concise.
 #: src/features/auth/components/modals/BackupCodesModal.tsx
+#: src/features/user/components/modals/tabs/DesktopStatusApiSection.tsx
 #: src/features/user/utils/UserMessageDescriptors.ts
 msgid "Regenerate"
 msgstr "फिर से जनरेट करें"
@@ -29203,6 +29234,11 @@ msgstr "बॉट टोकन फिर से जनरेट करें?"
 #: src/features/user/components/modals/tabs/applications_tab/ApplicationDetail.tsx
 msgid "Regenerate client secret?"
 msgstr "क्लाइंट सीक्रेट फिर से जनरेट करें?"
+
+#. Hint below the access token in desktop settings.
+#: src/features/user/components/modals/tabs/DesktopStatusApiSection.tsx
+msgid "Regenerating the token disconnects apps that use the current one."
+msgstr "टोकन दोबारा बनाने पर मौजूदा टोकन इस्तेमाल करने वाले ऐप्स डिस्कनेक्ट हो जाते हैं।"
 
 #: src/features/user/components/modals/tabs/applications_tab/ApplicationDetail.tsx
 msgid "Regenerating will invalidate the current secret. Update any code that uses the old value."
@@ -36859,6 +36895,11 @@ msgstr "ब्राउज़र टैब में दिखने वाल�
 #: src/features/guild/utils/guild_tabs/audit_log/AuditLogExpressionMessageMessages.ts
 msgid "The sound was uploaded by {user}"
 msgstr "साउंड {user} द्वारा अपलोड किया गया था"
+
+#. Warning in desktop settings. Preserve {port}; it is a network port number inserted by code.
+#: src/features/user/components/modals/tabs/DesktopStatusApiSection.tsx
+msgid "The status API can't start because another program is using port {port}."
+msgstr "स्टेटस API शुरू नहीं हो सकता क्योंकि कोई दूसरा प्रोग्राम पोर्ट {port} का इस्तेमाल कर रहा है।"
 
 #. Describes a CSS attribute in the "Reference" tab of the quick CSS editor.
 #: src/features/theme_settings/editor/AppSelectors.ts

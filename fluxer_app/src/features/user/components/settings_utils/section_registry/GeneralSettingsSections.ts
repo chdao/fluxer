@@ -20,6 +20,11 @@ import {
 } from '@app/features/user/utils/UserMessageDescriptors';
 import {msg} from '@lingui/core/macro';
 
+const COMPANION_APPS_DESCRIPTOR = msg({
+	message: 'Companion apps',
+	comment:
+		'Desktop settings section title for letting other apps on the same computer (stream decks, overlays) read voice status.',
+});
 const AUTHORIZED_APPLICATIONS_DESCRIPTOR = msg({
 	message: 'Authorized applications',
 	comment: 'Settings search synonym. Used to match this term when the user types it in the settings search bar.',
@@ -92,6 +97,13 @@ export const generalSettingsSections = [
 		id: 'desktop-window',
 		tabType: 'desktop_settings',
 		label: DESKTOP_WINDOW_DESCRIPTOR,
+		keywords: [],
+		isAdvanced: false,
+	},
+	{
+		id: 'companion-apps',
+		tabType: 'desktop_settings',
+		label: COMPANION_APPS_DESCRIPTOR,
 		keywords: [],
 		isAdvanced: false,
 	},
