@@ -139,6 +139,9 @@ const CONNECT_SOURCES: &[&str] = &[
     "https://fluxer-uploads.ewr1.vultrobjects.com",
     "https://fluxerstatus.com",
     "https://fluxer.media",
+    // The natural text-to-speech voice model, which redirects to Hugging Face's CDN.
+    "https://huggingface.co",
+    "https://*.hf.co",
 ];
 
 const WORKER_SOURCES: &[&str] = &["https://*.fluxer.app", "blob:"];

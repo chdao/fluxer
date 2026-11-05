@@ -21,6 +21,8 @@ allowBuilds:
   electron-winstaller: true
   esbuild: true
   msw: true
+  # Its postinstall only fetches optional CUDA providers; the CPU runtime ships in the package.
+  onnxruntime-node: false
   protobufjs: true
   sharp: true
 
@@ -127,6 +129,7 @@ catalog:
   mobx-react-lite: 5.0.3
   msw: 2.15.0
   nodemailer: 10.1.4
+  onnxruntime-node: 1.30.0
   onnxruntime-web: 1.30.0
   pdf-lib: 1.17.1
   pg: 8.23.0

@@ -86,6 +86,11 @@ import {
 	type NativeTitlebarControlName,
 	type NativeTitlebarLayout,
 } from '@fluxer/desktop_ipc/src/NativeTitlebarShell';
+import {
+	NATURAL_TTS_CHANNELS,
+	type NaturalTtsNativeStatus,
+	type NaturalTtsSynthesizeRequest,
+} from '@fluxer/desktop_ipc/src/NaturalTtsContract';
 import {ZOOM_PREBOOT_MIRROR_STORAGE_KEY} from '@fluxer/desktop_ipc/src/StorageContract';
 import {
 	VOICE_ENGINE_V2_HARDWARE_ENCODER_IPC_CHANNEL,
@@ -691,6 +696,15 @@ const api: ElectronAPI = {
 	},
 	setVoiceStatus: (status: VoiceStatusPayload): void => {
 		ipcRenderer.send('voice-status-update', status);
+	},
+	getNaturalTtsStatus: (): Promise<NaturalTtsNativeStatus> => ipcRenderer.invoke(NATURAL_TTS_CHANNELS.status),
+	prepareNaturalTts: (voiceId: string): Promise<void> => ipcRenderer.invoke(NATURAL_TTS_CHANNELS.prepare, voiceId),
+	synthesizeNaturalTts: (request: NaturalTtsSynthesizeRequest): Promise<Float32Array> =>
+		ipcRenderer.invoke(NATURAL_TTS_CHANNELS.synthesize, request),
+	onNaturalTtsStatus: (callback: (status: NaturalTtsNativeStatus) => void): (() => void) => {
+		const handler = (_event: Electron.IpcRendererEvent, status: NaturalTtsNativeStatus): void => callback(status);
+		ipcRenderer.on(NATURAL_TTS_CHANNELS.statusChanged, handler);
+		return () => ipcRenderer.removeListener(NATURAL_TTS_CHANNELS.statusChanged, handler);
 	},
 	setDirectMessagesAvailable: (available: boolean): void => {
 		ipcRenderer.send(DESKTOP_DIRECT_MESSAGES_AVAILABLE_CHANNEL, available);

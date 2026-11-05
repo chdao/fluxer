@@ -217,6 +217,7 @@
 		"mobx-react-lite": "catalog:",
 		"onnxruntime-web": "catalog:",
 		"pdf-lib": "catalog:",
+		"phonemizer": "1.2.1",
 		"prettier": "^3.9.10",
 		"qrcode": "catalog:",
 		"react": "catalog:",
