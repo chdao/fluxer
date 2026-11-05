@@ -65,6 +65,7 @@ import type {DesktopLegacyHarvest} from '@fluxer/desktop_ipc/src/LegacyHarvestCo
 import type {DesktopLocalAppUploadProgress} from '@fluxer/desktop_ipc/src/LocalAppRouteContract';
 import type {DesktopRuntimeConfigAPI} from '@fluxer/desktop_ipc/src/LocalAppRuntimeContract';
 import type {DesktopModuleAPI, DesktopUpdateAPI} from '@fluxer/desktop_ipc/src/ModuleContract';
+import type {NaturalTtsNativeStatus, NaturalTtsSynthesizeRequest} from '@fluxer/desktop_ipc/src/NaturalTtsContract';
 import type {OtherPlatformTemplateAPI} from '@fluxer/desktop_ipc/src/OtherPlatformTemplateContract';
 import type {DesktopStorageAPI} from '@fluxer/desktop_ipc/src/StorageContract';
 import type {VoiceEngineV2BridgeHardwareEncoderApi} from '@fluxer/voice_engine_v2/bridge';
@@ -352,6 +353,10 @@ export interface ElectronAPI {
 	regenerateVoiceStatusApiToken?(): Promise<VoiceStatusApiSettings>;
 	onVoiceStatusApiSettingsChanged?(callback: (settings: VoiceStatusApiSettings) => void): () => void;
 	setVoiceStatus?(status: VoiceStatusPayload): void;
+	getNaturalTtsStatus?(): Promise<NaturalTtsNativeStatus>;
+	prepareNaturalTts?(voiceId: string): Promise<void>;
+	synthesizeNaturalTts?(request: NaturalTtsSynthesizeRequest): Promise<Float32Array>;
+	onNaturalTtsStatus?(callback: (status: NaturalTtsNativeStatus) => void): () => void;
 	setDirectMessagesAvailable?(available: boolean): void;
 	acquireStreamingPriority?(): void;
 	releaseStreamingPriority?(): void;

@@ -216,6 +216,7 @@ const fluxerNativePackagesByPlatform = {
 		'@fluxer/gateway-socket',
 	],
 };
+const onnxRuntimeBinaryTargets = ['darwin/arm64', 'darwin/x64', 'linux/arm64', 'linux/x64', 'win32/arm64', 'win32/x64'];
 const velopackNativeFiles = [
 	'velopack_nodeffi_linux_arm64_gnu.node',
 	'velopack_nodeffi_linux_x64_gnu.node',
@@ -385,6 +386,10 @@ const packagedRuntimeArtifactExcludes = [
 	'!node_modules/emscripten-wasm-loader/dist/types/**/*',
 ];
 const bundledDependencyExcludes = [
+	// onnxruntime-node needs these only for its (disabled) postinstall download.
+	'!node_modules/adm-zip/**/*',
+	'!node_modules/global-agent/**/*',
+	'!node_modules/onnxruntime-node/script/**/*',
 	'!node_modules/@homebridge/dbus-native/**/*',
 	'!node_modules/@simplewebauthn/browser/**/*',
 	'!node_modules/duplexer/**/*',
@@ -456,6 +461,17 @@ function windowsGameCaptureArtifactExcludes(arch) {
 	]);
 }
 
+// onnxruntime-node ships prebuilt runtimes for every platform; keep only the target's.
+function onnxRuntimeNativeExcludes(platform, arch) {
+	return onnxRuntimeBinaryTargets
+		.filter((target) => {
+			const [targetPlatform, targetArch] = target.split('/');
+			if (targetPlatform !== platform) return true;
+			return Boolean(arch) && arch !== 'universal' && targetArch !== arch;
+		})
+		.map((target) => `!node_modules/onnxruntime-node/bin/napi-v6/${target}/**/*`);
+}
+
 function platformNativeExcludes(platform, arch) {
 	const keepFluxerPackages = new Set(fluxerNativePackagesByPlatform[platform] ?? []);
 	const fluxerPackageExcludes = fluxerNativePackages
@@ -465,7 +481,7 @@ function platformNativeExcludes(platform, arch) {
 			`!node_modules/.pnpm/${pnpmStoreDirName(packageName)}@*/**/*`,
 		]);
 	if (platform !== 'win32') {
-		return [...fluxerPackageExcludes, '!node_modules/velopack/**/*'];
+		return [...fluxerPackageExcludes, ...onnxRuntimeNativeExcludes(platform, arch), '!node_modules/velopack/**/*'];
 	}
 	const keepVelopackNativeFile = velopackNativeFile(platform, arch);
 	if (!keepVelopackNativeFile) {
@@ -475,6 +491,7 @@ function platformNativeExcludes(platform, arch) {
 	}
 	return [
 		...fluxerPackageExcludes,
+		...onnxRuntimeNativeExcludes(platform, arch),
 		...windowsGameCaptureArtifactExcludes(arch),
 		...velopackNativeFiles
 			.filter((fileName) => fileName !== keepVelopackNativeFile)
@@ -878,6 +895,34 @@ async function verifyPackagedNativeArtifacts(context) {
 	await verifyDarwinNativeArchitectures(platform, arch, entries, 'after packaging');
 }
 
+const onnxRuntimeLibraryByPlatform = {linux: 'libonnxruntime.so.1', win32: 'onnxruntime.dll'};
+
+// The natural voice loads onnxruntime-node lazily, so the startup preflight would not catch a broken package.
+async function verifyPackagedOnnxRuntime(context) {
+	const platform = context.electronPlatformName;
+	const arch = normalizeArch(context.arch);
+	const library = onnxRuntimeLibraryByPlatform[platform];
+	if (!library || !arch) return;
+	const binaryDir = path.join(
+		context.appOutDir,
+		'resources',
+		'app.asar.unpacked',
+		'node_modules',
+		'onnxruntime-node',
+		'bin',
+		'napi-v6',
+		platform,
+		arch,
+	);
+	const missing = [];
+	for (const fileName of ['onnxruntime_binding.node', library]) {
+		if (!(await fileExists(path.join(binaryDir, fileName)))) missing.push(fileName);
+	}
+	if (missing.length > 0) {
+		throw new Error(`Missing unpacked onnxruntime-node file(s) for ${platform}/${arch}: ${missing.join(', ')}`);
+	}
+}
+
 async function copyMissingPackagedNativeArtifacts(context) {
 	const platform = context.electronPlatformName;
 	const arch = normalizeArch(context.arch);
@@ -1206,6 +1251,7 @@ async function afterPack(context) {
 	await cleanupNativeBuildIntermediates(context);
 	await addLinuxLegacyBinarySymlink(context);
 	await verifyPackagedNativeArtifacts(context);
+	await verifyPackagedOnnxRuntime(context);
 	await verifyPreflightModulesPackaged(context);
 	await verifyLinuxGlibcCompatibility(context);
 }
@@ -1728,6 +1774,8 @@ module.exports = {
 		smartUnpack: false,
 		unpack: [
 			'**/*.node',
+			// The native binding loads its shared runtime from the same directory, so both must be on disk.
+			'node_modules/onnxruntime-node/bin/**/*',
 			'dist/renderer/**/*',
 			'node_modules/@fluxer/win-process-loopback/*.node',
 			...winGameCaptureTargetArchs.map(

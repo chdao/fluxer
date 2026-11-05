@@ -268,7 +268,7 @@ const DesktopSettingsTab: React.FC = observer(() => {
 					<MacPermissionsSettingsRow data-flx="user.desktop-settings-tab.macos-permissions-row" />
 				</SettingsSection>
 			)}
-			{isDesktop() && <DesktopStatusApiSection />}
+			{isDesktop() && <DesktopStatusApiSection data-flx="user.desktop-settings-tab.desktop-status-api-section" />}
 		</SettingsTabContainer>
 	);
 });

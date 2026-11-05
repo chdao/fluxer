@@ -145,6 +145,7 @@ const electronExternals = [
 	'@fluxer/hardware-encoder',
 	'@fluxer/webauthn',
 	'hunspell-asm',
+	'onnxruntime-node',
 ];
 class UnsupportedDesktopBuildArgumentError extends Error {
 	constructor(argument) {
