@@ -9,13 +9,13 @@
 # the local layer cache is reused between runs.
 #
 # Tags: <upstream calver>-sb.<short sha> (immutable, what k8s pins) and
-# `soundboard` (moving).
+# `soundboard` (moving; name kept so existing pulls keep working). Built from main.
 
 name: build images
 
 on:
   push:
-    branches: [soundboard]
+    branches: [main]
   workflow_dispatch:
     inputs:
       images:
