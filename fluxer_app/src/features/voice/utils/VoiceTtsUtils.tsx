@@ -14,9 +14,16 @@ import UserSettings from '@app/features/user/state/UserSettings';
 import Users from '@app/features/user/state/Users';
 import * as NicknameUtils from '@app/features/user/utils/NicknameUtils';
 import LocalVoiceState from '@app/features/voice/state/LocalVoiceState';
+import NaturalTtsPrefs from '@app/features/voice/state/NaturalTtsPrefs';
+import {resolveKokoroVoice} from '@app/features/voice/utils/kokoro_tts/KokoroTtsCatalog';
+import KokoroTtsEngine, {
+	type KokoroPlayback,
+	playKokoroSamples,
+} from '@app/features/voice/utils/kokoro_tts/KokoroTtsEngine';
 import * as TtsSpeechUtils from '@app/features/voice/utils/TtsSpeechUtils';
 import {formatMessageForTts} from '@app/features/voice/utils/TtsTextFormatter';
 import {MessageTypes} from '@fluxer/constants/src/ChannelConstants';
+import {NATURAL_TTS_SAMPLE_RATE, type NaturalTtsVoice} from '@fluxer/desktop_ipc/src/NaturalTtsContract';
 import type {Message} from '@fluxer/schema/src/domains/message/MessageResponseSchemas';
 import {type I18n, i18n as linguiI18n} from '@lingui/core';
 import {msg} from '@lingui/core/macro';
@@ -38,6 +45,10 @@ const SENT_AN_EMBED_DESCRIPTOR = msg({
 		'Whole sentence spoken aloud by text-to-speech for a message that contains only an embed. {authorName} is the sender nickname.',
 });
 const MAX_RECENT_MESSAGES = 10;
+// Shorter than the system voice's chunks so the first one is synthesised quickly.
+const NATURAL_VOICE_CHUNK_LENGTH = 140;
+// While the model is downloading for the first time the system voice speaks instead.
+const NATURAL_VOICE_LOAD_WAIT_MS = 3000;
 
 let recentMessageIds: Array<string> = [];
 let currentMessage: {channelId: string; messageId: string} | null = null;
@@ -49,6 +60,7 @@ let disposers: Array<() => void> = [];
 let i18n: I18n | null = null;
 let speechSessionId = 0;
 let fallbackModule: typeof import('@app/features/voice/utils/EspeakTtsFallback') | null = null;
+let naturalPlayback: KokoroPlayback | null = null;
 
 function setI18n(instance: I18n): void {
 	i18n = instance;
@@ -112,6 +124,9 @@ function stopSpeaking(): void {
 	speechSessionId += 1;
 	TtsSpeechUtils.cancel();
 	fallbackModule?.cancel();
+	KokoroTtsEngine.cancelAll();
+	naturalPlayback?.stop();
+	naturalPlayback = null;
 	currentMessage = null;
 	speaking = false;
 }
@@ -177,6 +192,36 @@ function speakText(options: SpeakTextOptions): void {
 	stopSpeaking();
 	const sessionId = beginSpeechSession();
 	const callbacks: SpeakCallbacks = {onStart, onEnd, onError};
+	const naturalVoice = resolveNaturalVoice();
+	if (!naturalVoice) {
+		speakWithSystemVoice(text, maxLength, rate, sessionId, callbacks);
+		return;
+	}
+	if (KokoroTtsEngine.isReady()) {
+		speakWithNaturalVoice(text, maxLength, rate, sessionId, callbacks, naturalVoice);
+		return;
+	}
+	// A downloaded model loads in about a second, so wait briefly rather than switching voices.
+	KokoroTtsEngine.prepare(naturalVoice.id);
+	void KokoroTtsEngine.waitUntilReady(NATURAL_VOICE_LOAD_WAIT_MS).then((ready) => {
+		if (!isActiveSpeechSession(sessionId)) {
+			return;
+		}
+		if (ready) {
+			speakWithNaturalVoice(text, maxLength, rate, sessionId, callbacks, naturalVoice);
+		} else {
+			speakWithSystemVoice(text, maxLength, rate, sessionId, callbacks);
+		}
+	});
+}
+
+function speakWithSystemVoice(
+	text: string,
+	maxLength: number | undefined,
+	rate: number | undefined,
+	sessionId: number,
+	callbacks: SpeakCallbacks,
+): void {
 	if (canUseNativeSpeech()) {
 		speakWithNative(text, maxLength, rate, sessionId, callbacks);
 		return;
@@ -187,7 +232,88 @@ function speakText(options: SpeakTextOptions): void {
 	}
 	currentMessage = null;
 	speaking = false;
-	onError?.('unsupported');
+	callbacks.onError?.('unsupported');
+}
+
+// Returns the natural voice to use, or null to use the system voice.
+function resolveNaturalVoice(): NaturalTtsVoice | null {
+	if (!NaturalTtsPrefs.enabled || !KokoroTtsEngine.isSupported()) {
+		return null;
+	}
+	return resolveKokoroVoice(UserSettings.locale, NaturalTtsPrefs.voiceId);
+}
+
+function speakWithNaturalVoice(
+	text: string,
+	maxLength: number | undefined,
+	rate: number | undefined,
+	sessionId: number,
+	callbacks: SpeakCallbacks,
+	voice: NaturalTtsVoice,
+): void {
+	const chunks = TtsSpeechUtils.createUtteranceTexts(text, maxLength, NATURAL_VOICE_CHUNK_LENGTH);
+	if (chunks.length === 0) {
+		currentMessage = null;
+		speaking = false;
+		return;
+	}
+	const speed = rate ?? Accessibility.ttsRate;
+	// Queue every chunk up front so the next one is ready by the time the current one ends.
+	const syntheses = chunks.map((chunk) => KokoroTtsEngine.synthesize(chunk, voice, speed));
+	for (const synthesis of syntheses) {
+		synthesis.catch(() => {});
+	}
+	let nextChunkIndex = 0;
+	let hasStarted = false;
+	const playNextChunk = async () => {
+		if (!isActiveSpeechSession(sessionId)) {
+			return;
+		}
+		if (nextChunkIndex >= syntheses.length) {
+			naturalPlayback = null;
+			completeSpeechSession(sessionId, callbacks.onEnd);
+			return;
+		}
+		const chunkIndex = nextChunkIndex;
+		nextChunkIndex += 1;
+		let samples: Float32Array<ArrayBuffer>;
+		try {
+			samples = await syntheses[chunkIndex];
+		} catch {
+			if (!isActiveSpeechSession(sessionId)) {
+				return;
+			}
+			if (chunkIndex === 0) {
+				KokoroTtsEngine.cancelAll();
+				speakWithSystemVoice(text, maxLength, rate, sessionId, callbacks);
+				return;
+			}
+			speaking = false;
+			currentMessage = null;
+			callbacks.onError?.('synthesis-failed');
+			return;
+		}
+		if (!isActiveSpeechSession(sessionId)) {
+			return;
+		}
+		speaking = true;
+		if (!hasStarted) {
+			hasStarted = true;
+			callbacks.onStart?.();
+		}
+		const handle = await playKokoroSamples(samples, NATURAL_TTS_SAMPLE_RATE, () => {
+			if (!isActiveSpeechSession(sessionId)) {
+				return;
+			}
+			void playNextChunk();
+		});
+		if (!isActiveSpeechSession(sessionId)) {
+			handle?.stop();
+			return;
+		}
+		naturalPlayback = handle;
+	};
+	void playNextChunk();
 }
 
 function speakWithNative(

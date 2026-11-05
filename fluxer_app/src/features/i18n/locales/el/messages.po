@@ -14261,6 +14261,11 @@ msgstr "Κατεβάστε τη νέα έκδοση για να ενημερώσ
 msgid "Download video"
 msgstr "Λήψη βίντεο"
 
+#. Status shown while the natural text-to-speech voice downloads. Preserve {percent}; it is a whole number from 0 to 100.
+#: src/features/user/components/modals/tabs/accessibility_tab/NaturalVoiceSettings.tsx
+msgid "Downloading the voice model… {percent}%"
+msgstr "Λήψη του μοντέλου φωνής… {percent}%"
+
 #. Billing invoice status for an invoice not finalized yet.
 #: src/features/app/components/dialogs/components/plutonium/InvoiceList.tsx
 msgid "Draft"
@@ -24012,10 +24017,25 @@ msgstr "Αφηγείται μόνο το κανάλι που βλέπετε. Η 
 msgid "Narration"
 msgstr "Αφήγηση"
 
+#. Label for choosing which text-to-speech voice reads messages aloud. Keep it concise.
+#: src/features/user/components/modals/tabs/accessibility_tab/NaturalVoiceSettings.tsx
+msgid "Narrator voice"
+msgstr "Φωνή αφήγησης"
+
 #. Settings search synonym. Used to match this term when the user types it in the settings search bar.
 #: src/features/user/components/settings_utils/search_index/DesktopSettingsIndex.ts
 msgid "Native title bar"
 msgstr "Εγγενής γραμμή τίτλου"
+
+#. Accessibility setting toggle for a lifelike text-to-speech voice. Keep it concise.
+#: src/features/user/components/modals/tabs/accessibility_tab/NaturalVoiceSettings.tsx
+msgid "Natural voice"
+msgstr "Φυσική φωνή"
+
+#. Status shown when no natural text-to-speech voice exists for the app language.
+#: src/features/user/components/modals/tabs/accessibility_tab/NaturalVoiceSettings.tsx
+msgid "Natural voices aren't available in your language yet, so your system voice is used."
+msgstr "Οι φυσικές φωνές δεν είναι ακόμη διαθέσιμες στη γλώσσα σας, οπότε χρησιμοποιείται η φωνή του συστήματος."
 
 #. Unicode emoji category label.
 #: src/features/expressions/utils/UnicodeEmojis.ts
@@ -28869,6 +28889,11 @@ msgstr "Ανάγνωση ιστορικού μηνυμάτων"
 #: src/features/user/components/settings_utils/section_registry/SharedDescriptors.ts
 msgid "Read messages"
 msgstr "Ανάγνωση μηνυμάτων"
+
+#. Description of the natural text-to-speech voice setting in the accessibility tab. Preserve {size}; it is a download size such as "325 MB".
+#: src/features/user/components/modals/tabs/accessibility_tab/NaturalVoiceSettings.tsx
+msgid "Read messages aloud with a lifelike voice that runs on this device. The voice model ({size}) downloads the first time it is needed."
+msgstr "Ακούστε τα μηνύματα με μια ρεαλιστική φωνή που εκτελείται σε αυτήν τη συσκευή. Το μοντέλο φωνής ({size}) γίνεται λήψη την πρώτη φορά που χρειάζεται."
 
 #. Permission description in the role/permission editor for the Read Message History permission at community scope. Without the permission the member sees only messages that arrive while the channel is open in front of them.
 #: src/features/permissions/utils/PermissionLabelDescriptors.ts
@@ -36969,6 +36994,11 @@ msgstr "Το username του ατόμου που έστειλε το μήνυμ�
 #: src/features/moderation/components/pages/ReportPage.tsx
 msgid "The verification code is invalid or expired."
 msgstr "Ο κωδικός επαλήθευσης δεν είναι έγκυρος ή έχει λήξει."
+
+#. Status shown when the natural text-to-speech voice failed to download.
+#: src/features/user/components/modals/tabs/accessibility_tab/NaturalVoiceSettings.tsx
+msgid "The voice model couldn't be downloaded, so your system voice is used for now."
+msgstr "Δεν ήταν δυνατή η λήψη του μοντέλου φωνής, οπότε προς το παρόν χρησιμοποιείται η φωνή του συστήματος."
 
 #. Activity log detail under a deleted webhook, used when someone other than the member who deleted it had created it. {user} is the member who created the webhook, shown as a clickable user chip.
 #: src/features/guild/utils/guild_tabs/audit_log/AuditLogInviteWebhookMessages.ts
