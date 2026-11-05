@@ -22,6 +22,7 @@ import styles from '@app/features/user/components/modals/tabs/AccessibilityTab.m
 import {AnimationTabContent} from '@app/features/user/components/modals/tabs/accessibility_tab/AnimationTab';
 import {KeyboardTabContent} from '@app/features/user/components/modals/tabs/accessibility_tab/KeyboardTab';
 import {MotionTabContent} from '@app/features/user/components/modals/tabs/accessibility_tab/MotionTab';
+import {NaturalVoiceSettings} from '@app/features/user/components/modals/tabs/accessibility_tab/NaturalVoiceSettings';
 import {VisualTabContent} from '@app/features/user/components/modals/tabs/accessibility_tab/VisualTab';
 import {CompactComboboxRow} from '@app/features/user/components/modals/tabs/components/CompactComboboxRow';
 import inlineStyles from '@app/features/user/components/modals/tabs/TabInline.module.css';
@@ -299,6 +300,7 @@ const AccessibilityTtsTabContent: React.FC = observer(() => {
 				dataFlx="user.accessibility-tab.accessibility-tts-tab-content.select.tts-rate"
 				data-flx="user.accessibility-tab.accessibility-tts-tab-content.compact-combobox-row.rate-change"
 			/>
+			<NaturalVoiceSettings data-flx="user.accessibility-tab.accessibility-tts-tab-content.natural-voice-settings" />
 			<div
 				className={styles.ttsPreviewRow}
 				data-flx="user.accessibility-tab.accessibility-tts-tab-content.tts-preview-row"

@@ -14261,6 +14261,11 @@ msgstr "{appName} の新しいバージョンをダウンロードして更新�
 msgid "Download video"
 msgstr "動画をダウンロード"
 
+#. Status shown while the natural text-to-speech voice downloads. Preserve {percent}; it is a whole number from 0 to 100.
+#: src/features/user/components/modals/tabs/accessibility_tab/NaturalVoiceSettings.tsx
+msgid "Downloading the voice model… {percent}%"
+msgstr "音声モデルをダウンロード中… {percent}%"
+
 #. Billing invoice status for an invoice not finalized yet.
 #: src/features/app/components/dialogs/components/plutonium/InvoiceList.tsx
 msgid "Draft"
@@ -24012,10 +24017,25 @@ msgstr "現在表示しているチャンネルのみを読み上げます。チ
 msgid "Narration"
 msgstr "ナレーション"
 
+#. Label for choosing which text-to-speech voice reads messages aloud. Keep it concise.
+#: src/features/user/components/modals/tabs/accessibility_tab/NaturalVoiceSettings.tsx
+msgid "Narrator voice"
+msgstr "読み上げの声"
+
 #. Settings search synonym. Used to match this term when the user types it in the settings search bar.
 #: src/features/user/components/settings_utils/search_index/DesktopSettingsIndex.ts
 msgid "Native title bar"
 msgstr "ネイティブタイトルバー"
+
+#. Accessibility setting toggle for a lifelike text-to-speech voice. Keep it concise.
+#: src/features/user/components/modals/tabs/accessibility_tab/NaturalVoiceSettings.tsx
+msgid "Natural voice"
+msgstr "自然な音声"
+
+#. Status shown when no natural text-to-speech voice exists for the app language.
+#: src/features/user/components/modals/tabs/accessibility_tab/NaturalVoiceSettings.tsx
+msgid "Natural voices aren't available in your language yet, so your system voice is used."
+msgstr "お使いの言語ではまだ自然な音声を利用できないため、システムの音声が使われます。"
 
 #. Unicode emoji category label.
 #: src/features/expressions/utils/UnicodeEmojis.ts
@@ -28869,6 +28889,11 @@ msgstr "メッセージ履歴を読む"
 #: src/features/user/components/settings_utils/section_registry/SharedDescriptors.ts
 msgid "Read messages"
 msgstr "メッセージを読む"
+
+#. Description of the natural text-to-speech voice setting in the accessibility tab. Preserve {size}; it is a download size such as "325 MB".
+#: src/features/user/components/modals/tabs/accessibility_tab/NaturalVoiceSettings.tsx
+msgid "Read messages aloud with a lifelike voice that runs on this device. The voice model ({size}) downloads the first time it is needed."
+msgstr "このデバイス上で動作するリアルな音声でメッセージを読み上げます。音声モデル（{size}）は初めて必要になったときにダウンロードされます。"
 
 #. Permission description in the role/permission editor for the Read Message History permission at community scope. Without the permission the member sees only messages that arrive while the channel is open in front of them.
 #: src/features/permissions/utils/PermissionLabelDescriptors.ts
@@ -36969,6 +36994,11 @@ msgstr "メッセージ送信者のユーザー名です。"
 #: src/features/moderation/components/pages/ReportPage.tsx
 msgid "The verification code is invalid or expired."
 msgstr "認証コードが無効であるか、有効期限が切れています。"
+
+#. Status shown when the natural text-to-speech voice failed to download.
+#: src/features/user/components/modals/tabs/accessibility_tab/NaturalVoiceSettings.tsx
+msgid "The voice model couldn't be downloaded, so your system voice is used for now."
+msgstr "音声モデルをダウンロードできなかったため、当面はシステムの音声が使われます。"
 
 #. Activity log detail under a deleted webhook, used when someone other than the member who deleted it had created it. {user} is the member who created the webhook, shown as a clickable user chip.
 #: src/features/guild/utils/guild_tabs/audit_log/AuditLogInviteWebhookMessages.ts

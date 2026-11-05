@@ -122,7 +122,7 @@ export const DesktopStatusApiSection: React.FC = () => {
 						</p>
 					)}
 					<div className={styles.fieldRow} data-flx="user.desktop-status-api-section.url-row">
-						<div className={styles.fieldInput}>
+						<div className={styles.fieldInput} data-flx="user.desktop-status-api-section.field-input">
 							<Input
 								id={urlInputId}
 								label={i18n._(CONNECTION_URL_DESCRIPTOR)}
@@ -132,7 +132,7 @@ export const DesktopStatusApiSection: React.FC = () => {
 								data-flx="user.desktop-status-api-section.input.url"
 							/>
 						</div>
-						<div className={styles.fieldActions}>
+						<div className={styles.fieldActions} data-flx="user.desktop-status-api-section.field-actions">
 							<Button
 								variant="secondary"
 								compact
@@ -144,7 +144,7 @@ export const DesktopStatusApiSection: React.FC = () => {
 						</div>
 					</div>
 					<div className={styles.fieldRow} data-flx="user.desktop-status-api-section.token-row">
-						<div className={styles.fieldInput}>
+						<div className={styles.fieldInput} data-flx="user.desktop-status-api-section.field-input--2">
 							<Input
 								id={tokenInputId}
 								label={i18n._(ACCESS_TOKEN_DESCRIPTOR)}
@@ -155,7 +155,7 @@ export const DesktopStatusApiSection: React.FC = () => {
 								data-flx="user.desktop-status-api-section.input.token"
 							/>
 						</div>
-						<div className={styles.fieldActions}>
+						<div className={styles.fieldActions} data-flx="user.desktop-status-api-section.field-actions--2">
 							<Button
 								variant="secondary"
 								compact

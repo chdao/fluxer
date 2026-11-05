@@ -51,6 +51,7 @@ import {
 	createDesktopNativeGatewayTransport,
 	type DesktopNativeGatewayTransport,
 } from '@electron/main/NativeGatewayTransport';
+import {getNaturalTtsStatus, prepareNaturalTts, synthesizeNaturalTts} from '@electron/main/NaturalTts';
 import {registerNotificationIpcHandlers} from '@electron/main/NotificationsIpc';
 import {openExternalDeduped} from '@electron/main/OpenExternal';
 import {
@@ -114,6 +115,7 @@ import {
 	DESKTOP_UPDATE_CHANNELS,
 	DESKTOP_UPDATE_EVENTS,
 } from '@fluxer/desktop_ipc/src/ModuleContract';
+import {NATURAL_TTS_CHANNELS, type NaturalTtsNativeStatus} from '@fluxer/desktop_ipc/src/NaturalTtsContract';
 import {isObjectLike as isRecord} from '@fluxer/record_utils/src/RecordGuards';
 import {app, BrowserWindow, clipboard, dialog, ipcMain, powerMonitor, shell, systemPreferences} from 'electron';
 import log from 'electron-log';
@@ -285,6 +287,18 @@ export function registerIpcHandlers(): void {
 	ipcMain.handle('voice-status-api-regenerate-token', (event): VoiceStatusApiSettings => {
 		requirePrivilegedRendererDocumentSender(event, 'voice-status-api-regenerate-token');
 		return regenerateStatusApiTokenAndApply();
+	});
+	ipcMain.handle(NATURAL_TTS_CHANNELS.status, (event): NaturalTtsNativeStatus => {
+		requirePrivilegedRendererDocumentSender(event, NATURAL_TTS_CHANNELS.status);
+		return getNaturalTtsStatus();
+	});
+	ipcMain.handle(NATURAL_TTS_CHANNELS.prepare, (event, voiceId: unknown): void => {
+		requirePrivilegedRendererDocumentSender(event, NATURAL_TTS_CHANNELS.prepare);
+		prepareNaturalTts(voiceId);
+	});
+	ipcMain.handle(NATURAL_TTS_CHANNELS.synthesize, (event, request: unknown): Promise<Float32Array> => {
+		requirePrivilegedRendererDocumentSender(event, NATURAL_TTS_CHANNELS.synthesize);
+		return synthesizeNaturalTts(request);
 	});
 	const voiceStatusSenders = new Set<number>();
 	ipcMain.on('voice-status-update', (event, status: unknown) => {
