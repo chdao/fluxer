@@ -109,10 +109,25 @@ if [ -z "${FLUXER_ELECTRON_DIST:-}" ]; then
   read -r release_tag electron_version archive_sha < <(node -e '
     const r = require("./electron/runtime.json");
     console.log(r.releaseTag, r.electronVersion, r.linux.x64.archiveSha256);')
-  base="https://github.com/${FLUXER_ELECTRON_REPO:-fluxerapp/fluxer}/releases/download/$release_tag"
+  electron_repo="${FLUXER_ELECTRON_REPO:-fluxerapp/fluxer}"
+  base="https://github.com/$electron_repo/releases/download/$release_tag"
   mkdir -p "$FLUXER_ELECTRON_DIST"
   for f in "electron-v$electron_version-linux-x64.zip" "electron-v$electron_version-linux-x64.fluxer.json"; do
-    [ -s "$FLUXER_ELECTRON_DIST/$f" ] || curl -fsSL -o "$FLUXER_ELECTRON_DIST/$f" "$base/$f"
+    [ -s "$FLUXER_ELECTRON_DIST/$f" ] && continue
+    curl -fsSL --retry 3 --retry-delay 5 -o "$FLUXER_ELECTRON_DIST/$f" "$base/$f" && continue
+    # GitHub's download endpoint can keep answering 504 for a single asset
+    # while its API still serves the same file, so fall back to the API.
+    echo "direct download of $f failed, retrying through the GitHub API"
+    asset_id=$(curl -fsSL --retry 3 "https://api.github.com/repos/$electron_repo/releases/tags/$release_tag" |
+      ASSET="$f" node -e '
+        let body = "";
+        process.stdin.on("data", (chunk) => (body += chunk)).on("end", () => {
+          const asset = JSON.parse(body).assets.find((a) => a.name === process.env.ASSET);
+          if (!asset) process.exit(1);
+          console.log(asset.id);
+        });')
+    curl -fsSL --retry 3 -H 'Accept: application/octet-stream' -o "$FLUXER_ELECTRON_DIST/$f" \
+      "https://api.github.com/repos/$electron_repo/releases/assets/$asset_id"
   done
   echo "$archive_sha  $FLUXER_ELECTRON_DIST/electron-v$electron_version-linux-x64.zip" | sha256sum -c -
 fi
