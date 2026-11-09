@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {ARBORIUM_GRAMMAR_LOADERS} from '@app/features/code_highlighting/utils/ArboriumGrammars';
+import {addMarkdownInlineHighlights} from '@app/features/code_highlighting/utils/MarkdownInlineHighlight';
 import {desktopModuleNameForAsset} from '@app/features/platform/utils/DesktopModuleAssetName';
 import {resolveWorkerAssetUrl} from '@app/features/platform/utils/WorkerAssetUrl';
 import hostWasmUrl from '@arborium/arborium/arborium_host_bg.wasm';
@@ -48,6 +49,7 @@ export type ArboriumHighlightWorkerResponse =
 	  };
 
 const AUTO_DETECT_LANGUAGE_CODE = 'auto';
+const MARKDOWN_LANGUAGE = 'markdown';
 const MAX_LANGUAGE_LENGTH = 128;
 const ARBORIUM_WASM_MAX_BYTES = 32 * 1024 * 1024;
 const ARBORIUM_WASM_MAX_CHUNKS = 8192;
@@ -269,7 +271,10 @@ async function highlightSource(request: ArboriumHighlightWorkerRequest): Promise
 	}
 	await arborium.highlight(normalizedLanguage, '');
 	postProgress(request.id, 'highlighting');
-	const highlightedHtml = await arborium.highlight(normalizedLanguage, request.source);
+	const grammarHtml = await arborium.highlight(normalizedLanguage, request.source);
+	const inlineHtml =
+		normalizedLanguage === MARKDOWN_LANGUAGE ? addMarkdownInlineHighlights(request.source, grammarHtml) : grammarHtml;
+	const highlightedHtml = inlineHtml.length > MAX_CODE_HIGHLIGHT_OUTPUT_LENGTH ? grammarHtml : inlineHtml;
 	if (highlightedHtml.length > MAX_CODE_HIGHLIGHT_OUTPUT_LENGTH) {
 		return {id: request.id, status: 'skipped', reason: 'output_limit'};
 	}

@@ -829,3 +829,53 @@ html.theme-light a-rx {
 	font-style: var(--arb-rx-light-style, normal);
 	text-decoration: var(--arb-rx-light-decoration, none);
 }
+
+/* Markdown inline tags nest (italic inside bold, bold inside a heading), so an unset weight or style keeps the parent's. */
+:is(a-tt, a-st, a-em, a-tx, a-tr) > a-st {
+	font-weight: var(--arb-st-dark-weight, inherit);
+	font-style: var(--arb-st-dark-style, inherit);
+}
+:is(a-tt, a-st, a-em, a-tx, a-tr) > a-em {
+	font-weight: var(--arb-em-dark-weight, inherit);
+	font-style: var(--arb-em-dark-style, inherit);
+}
+:is(a-tt, a-st, a-em, a-tx, a-tr) > a-tx {
+	font-weight: var(--arb-tx-dark-weight, inherit);
+	font-style: var(--arb-tx-dark-style, inherit);
+}
+:is(a-tt, a-st, a-em, a-tx, a-tr) > a-tr {
+	font-weight: var(--arb-tr-dark-weight, inherit);
+	font-style: var(--arb-tr-dark-style, inherit);
+}
+:is(a-tt, a-st, a-em, a-tx, a-tr) > a-tu {
+	font-weight: var(--arb-tu-dark-weight, inherit);
+	font-style: var(--arb-tu-dark-style, inherit);
+}
+:is(a-tt, a-st, a-em, a-tx, a-tr) > a-co {
+	font-weight: var(--arb-co-dark-weight, inherit);
+	font-style: var(--arb-co-dark-style, inherit);
+}
+html.theme-light :is(a-tt, a-st, a-em, a-tx, a-tr) > a-st {
+	font-weight: var(--arb-st-light-weight, inherit);
+	font-style: var(--arb-st-light-style, inherit);
+}
+html.theme-light :is(a-tt, a-st, a-em, a-tx, a-tr) > a-em {
+	font-weight: var(--arb-em-light-weight, inherit);
+	font-style: var(--arb-em-light-style, inherit);
+}
+html.theme-light :is(a-tt, a-st, a-em, a-tx, a-tr) > a-tx {
+	font-weight: var(--arb-tx-light-weight, inherit);
+	font-style: var(--arb-tx-light-style, inherit);
+}
+html.theme-light :is(a-tt, a-st, a-em, a-tx, a-tr) > a-tr {
+	font-weight: var(--arb-tr-light-weight, inherit);
+	font-style: var(--arb-tr-light-style, inherit);
+}
+html.theme-light :is(a-tt, a-st, a-em, a-tx, a-tr) > a-tu {
+	font-weight: var(--arb-tu-light-weight, inherit);
+	font-style: var(--arb-tu-light-style, inherit);
+}
+html.theme-light :is(a-tt, a-st, a-em, a-tx, a-tr) > a-co {
+	font-weight: var(--arb-co-light-weight, inherit);
+	font-style: var(--arb-co-light-style, inherit);
+}
