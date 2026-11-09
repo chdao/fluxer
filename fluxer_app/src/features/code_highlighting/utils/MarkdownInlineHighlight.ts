@@ -25,7 +25,7 @@ const HTML_ENTITIES: Readonly<Record<string, string>> = {
 	'&#39;': "'",
 	'&#x27;': "'",
 };
-const FENCE_OPEN_RE = /^[ \t]*(?:>[ \t]?)*[ \t]*(`{3,}|~{3,})(.*)$/;
+const FENCE_OPEN_RE = /^[ \t]*(?:>[ \t]*)*(`{3,}|~{3,})(.*)$/;
 const SEGMENT_START_RE = /^[ \t]*(?:>|#{1,6}(?:[ \t]|$)|[-*+][ \t]|\d{1,9}[.)][ \t])/;
 const HEADING_RE = /^ {0,3}#{1,6}(?:[ \t]|$)/;
 const LIST_ITEM_RE = /^[ \t]*(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)/;
