@@ -252,6 +252,15 @@ function getErrorMessage(error: unknown): string {
 	return message.length <= 4_096 ? message : message.slice(0, 4_096);
 }
 
+function highlightMarkdownInline(source: string, grammarHtml: string): string {
+	try {
+		return addMarkdownInlineHighlights(source, grammarHtml, MAX_CODE_HIGHLIGHT_OUTPUT_LENGTH);
+	} catch (error) {
+		console.warn('[ArboriumHighlightWorker]', 'Failed to add inline Markdown highlights', error);
+		return grammarHtml;
+	}
+}
+
 async function highlightSource(request: ArboriumHighlightWorkerRequest): Promise<ArboriumHighlightWorkerResponse> {
 	if (request.source.length >= MAX_CODE_HIGHLIGHT_SOURCE_LENGTH) {
 		return {id: request.id, status: 'skipped', reason: 'source_limit'};
@@ -272,9 +281,8 @@ async function highlightSource(request: ArboriumHighlightWorkerRequest): Promise
 	await arborium.highlight(normalizedLanguage, '');
 	postProgress(request.id, 'highlighting');
 	const grammarHtml = await arborium.highlight(normalizedLanguage, request.source);
-	const inlineHtml =
-		normalizedLanguage === MARKDOWN_LANGUAGE ? addMarkdownInlineHighlights(request.source, grammarHtml) : grammarHtml;
-	const highlightedHtml = inlineHtml.length > MAX_CODE_HIGHLIGHT_OUTPUT_LENGTH ? grammarHtml : inlineHtml;
+	const highlightedHtml =
+		normalizedLanguage === MARKDOWN_LANGUAGE ? highlightMarkdownInline(request.source, grammarHtml) : grammarHtml;
 	if (highlightedHtml.length > MAX_CODE_HIGHLIGHT_OUTPUT_LENGTH) {
 		return {id: request.id, status: 'skipped', reason: 'output_limit'};
 	}
