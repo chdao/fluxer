@@ -48,6 +48,11 @@ export const ENABLE_FAVORITES_DESCRIPTOR = msg({
 	message: 'Enable favorites',
 	comment: 'Toggle label and settings search entry for controlling whether favorites are visible throughout the app.',
 });
+export const SHOW_PLUTONIUM_BUTTON_DESCRIPTOR = msg({
+	message: 'Show Plutonium button',
+	comment:
+		'Toggle label and settings search entry for showing the Plutonium button in the direct messages list. Plutonium is the product name.',
+});
 export const SHOW_HELP_CENTER_BUTTON_DESCRIPTOR = msg({
 	message: 'Show help center button',
 	comment: 'Toggle label and settings search entry for showing the help center button in the sidebar.',
@@ -258,7 +263,7 @@ export const KEYBOARD_MODE_DESCRIPTOR = msg({
 });
 
 export const CONTEXT_MENU_SHORTCUTS_DESCRIPTOR = msg({
-	message: 'Context menu shortcuts',
+	message: 'Context menu keybinds',
 	comment: 'Settings search synonym. Used to match this term when the user types it in the settings search bar.',
 });
 
@@ -453,7 +458,7 @@ export const TWO_CLICKS_DESCRIPTOR = msg({
 });
 
 export const SHORTCUT_BADGES_DESCRIPTOR = msg({
-	message: 'Shortcut badges',
+	message: 'Keybind badges',
 	comment: 'Settings search synonym. Used to match this term when the user types it in the settings search bar.',
 });
 
@@ -565,6 +570,18 @@ export const PUSH_TO_TALK_DESCRIPTOR = msg({
 export const TIME_FORMAT_DESCRIPTOR = msg({
 	message: 'Time format',
 	comment: 'Settings search entry label. Also used as a search synonym in the settings search bar.',
+});
+
+export const REGIONAL_FORMAT_DESCRIPTOR = msg({
+	message: 'Regional format',
+	comment:
+		'Title of the language settings section that picks how dates, times and numbers are written, separately from the interface language. Also a settings search entry label.',
+});
+
+export const DATE_FORMAT_DESCRIPTOR = msg({
+	message: 'Date format',
+	comment:
+		'Title of the language settings section that picks a fixed order for numeric dates. Also a settings search entry label.',
 });
 
 export const TIME_DESCRIPTOR = msg({
@@ -715,6 +732,17 @@ export const PRIVACY_DESCRIPTOR = msg({
 
 export const AUTHORIZED_APPS_DESCRIPTOR = msg({
 	message: 'Authorized apps',
+	comment: 'Settings search synonym. Used to match this term when the user types it in the settings search bar.',
+});
+
+export const KEYBINDS_DESCRIPTOR = msg({
+	message: 'Keybinds',
+	comment:
+		'Name of the settings tab where people set keyboard keys for actions. Also used as a settings search synonym.',
+});
+
+export const KEYBIND_DESCRIPTOR = msg({
+	message: 'Keybind',
 	comment: 'Settings search synonym. Used to match this term when the user types it in the settings search bar.',
 });
 

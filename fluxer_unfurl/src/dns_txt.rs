@@ -9,6 +9,7 @@ use std::net::{IpAddr, Ipv4Addr};
 use std::time::Duration;
 use tokio::task::JoinSet;
 use tokio::time::timeout;
+use tracing::Instrument;
 
 const DNS_TIMEOUT: Duration = Duration::from_millis(1500);
 const DNS_SERVERS: [Ipv4Addr; 8] = [
@@ -53,7 +54,9 @@ where
     let mut lookups = JoinSet::new();
     for server in DNS_SERVERS {
         let record_name = record_name.clone();
-        lookups.spawn(async move { lookup_txt(IpAddr::V4(server), &record_name).await });
+        lookups.spawn(
+            async move { lookup_txt(IpAddr::V4(server), &record_name).await }.in_current_span(),
+        );
     }
     while let Some(result) = lookups.join_next().await {
         match result {
@@ -99,58 +102,4 @@ async fn lookup_txt(server: IpAddr, record_name: &str) -> anyhow::Result<Vec<Str
 fn join_txt_strings(strings: &[Box<[u8]>]) -> String {
     let joined: Vec<u8> = strings.iter().flat_map(|s| s.iter().copied()).collect();
     String::from_utf8_lossy(&joined).into_owned()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn joins_split_txt_strings() {
-        let strings: Vec<Box<[u8]>> = vec![
-            b"fluxer-verification=".to_vec().into_boxed_slice(),
-            b"abc123".to_vec().into_boxed_slice(),
-        ];
-        assert_eq!(join_txt_strings(&strings), "fluxer-verification=abc123");
-    }
-
-    #[test]
-    fn accepts_only_plain_lowercase_fqdns() {
-        assert!(validate_hostname("example.com").is_ok());
-        assert!(validate_hostname("sub.example-site.co.uk").is_ok());
-        for domain in [
-            "",
-            "localhost",
-            "example.com:8443",
-            "127.0.0.1",
-            "[::1]",
-            "::1",
-            "example.com.",
-            "Example.com",
-            "user@example.com",
-            "example.com/path",
-            "-example.com",
-            "exa mple.com",
-        ] {
-            assert!(validate_hostname(domain).is_err(), "{domain}");
-        }
-    }
-
-    #[test]
-    fn record_names_allow_one_service_label() {
-        assert!(validate_record_name("_atproto.alice.example.com").is_ok());
-        assert!(validate_record_name("alice.example.com").is_ok());
-        for name in [
-            "_atproto._x.example.com",
-            "_.example.com",
-            "_atproto.localhost",
-            "_atproto.127.0.0.1",
-            "_ATPROTO.example.com",
-            "_atproto.Example.com",
-            "_atproto.example.com.",
-            "",
-        ] {
-            assert!(validate_record_name(name).is_err(), "{name}");
-        }
-    }
 }

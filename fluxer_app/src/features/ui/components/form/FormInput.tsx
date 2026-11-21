@@ -15,11 +15,13 @@ import {CharacterCountAnnouncer} from '@app/features/ui/character_counter/Charac
 import styles from '@app/features/ui/components/form/FormInput.module.css';
 import surfaceStyles from '@app/features/ui/components/form/FormSurface.module.css';
 import FocusRing from '@app/features/ui/focus_ring/FocusRing';
+import {getFormattingLocale} from '@app/features/user/utils/LocaleUtils';
 import {msg} from '@lingui/core/macro';
+import {LinguiContext} from '@lingui/react';
 import {useLingui} from '@lingui/react/macro';
 import {EyeIcon, EyeSlashIcon} from '@phosphor-icons/react';
 import {clsx} from 'clsx';
-import React, {useCallback, useId, useMemo, useRef, useState} from 'react';
+import React, {useCallback, useContext, useId, useLayoutEffect, useMemo, useReducer, useRef, useState} from 'react';
 
 const HIDE_PASSWORD_DESCRIPTOR = msg({
 	message: 'Hide password',
@@ -95,6 +97,7 @@ type InputProps = React.InputHTMLAttributes<HTMLInputElement> & {
 	leftIcon?: React.ReactNode;
 	rightIcon?: React.ReactNode;
 	renderInput?: (args: RenderInputArgs) => React.ReactNode;
+	sensitive?: boolean;
 };
 
 export const Input = React.forwardRef<HTMLInputElement, InputProps>(
@@ -113,6 +116,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
 			renderInput,
 			disabled,
 			readOnly,
+			sensitive,
 			...props
 		},
 		forwardedRef,
@@ -121,6 +125,9 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
 		const disableAutofocus = shouldDisableAutofocusOnMobile();
 		const [showPassword, setShowPassword] = useState(false);
 		const isPasswordType = type === 'password';
+		const isCredentialField = isPasswordType || props.autoComplete === 'one-time-code';
+		const keepsValueOutOfDom = (sensitive || isCredentialField) && props.value !== undefined;
+		const [, rerenderValue] = useReducer((revision: number) => revision + 1, 0);
 		const shouldIgnorePasswordManagers = useMemo(
 			() => shouldApplyPasswordManagerIgnoreAttributes(type, props.autoComplete),
 			[type, props.autoComplete],
@@ -154,6 +161,11 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
 			},
 			[forwardedRef],
 		);
+		useLayoutEffect(() => {
+			if (!keepsValueOutOfDom || !inputRef.current) return;
+			const nextValue = String(props.value ?? '');
+			if (inputRef.current.value !== nextValue) inputRef.current.value = nextValue;
+		});
 		const ariaInvalid = !!error;
 		const hasControlledValue = props.value !== undefined;
 		const shouldForceReadOnly = useMemo(
@@ -179,6 +191,15 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
 			() => ({
 				...props,
 				...(shouldIgnorePasswordManagers ? PASSWORD_MANAGER_IGNORE_ATTRIBUTES : {}),
+				...(keepsValueOutOfDom
+					? {
+							value: undefined,
+							onChange: (event: React.ChangeEvent<HTMLInputElement>) => {
+								props.onChange?.(event);
+								rerenderValue();
+							},
+						}
+					: {}),
 				autoFocus: disableAutofocus ? false : props.autoFocus,
 				disabled,
 				id: inputId,
@@ -191,6 +212,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
 			[
 				props,
 				shouldIgnorePasswordManagers,
+				keepsValueOutOfDom,
 				disableAutofocus,
 				disabled,
 				inputId,
@@ -338,7 +360,13 @@ const BaseTextarea = React.forwardRef<HTMLTextAreaElement, TextareaAutosizeProps
 	<TextareaAutosize
 		data-flx="ui.form.input.base-textarea.input"
 		{...omitStyle(rest)}
-		className={clsx(surfaceStyles.surface, styles.input, scrollerStyles.scroller, className)}
+		className={clsx(
+			surfaceStyles.surface,
+			styles.input,
+			scrollerStyles.scroller,
+			scrollerStyles.scrollerTextarea,
+			className,
+		)}
 		ref={ref}
 	/>
 ));
@@ -373,9 +401,9 @@ export const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
 		},
 		forwardedRef,
 	) => {
-		const {i18n} = useLingui();
+		useContext(LinguiContext);
 		const disableAutofocus = shouldDisableAutofocusOnMobile();
-		const numberFormat = getCachedNumberFormat(i18n.locale);
+		const numberFormat = getCachedNumberFormat(getFormattingLocale());
 		const currentValue = useMemo(() => value || '', [value]);
 		const currentLength = useMemo(() => String(currentValue).length, [currentValue]);
 		const textareaRef = useRef<HTMLTextAreaElement | null>(null);

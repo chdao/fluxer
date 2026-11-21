@@ -21,7 +21,7 @@ const KLIPY_RESPONSE_LIMIT_BYTES: usize = 512 * 1024;
 const MAX_FEATURED_CATEGORIES: usize = 50;
 const FEATURED_CATEGORY_PREVIEW_CONCURRENCY: usize = 10;
 const FEATURED_CATEGORIES_FETCH_TIMEOUT: Duration = Duration::from_secs(30);
-const FLUXER_USER_AGENT: &str = "Fluxerbot/1.0 (+https://fluxer.app)";
+const FLUXER_USER_AGENT: &str = "Fluxerbot/1.0 (+https://fluxer.com)";
 const KLIPY_PROVIDER_NAME: &str = "klipy";
 const KLIPY_FEATURED_CATEGORY_REFRESH_COUNTRY: &str = "US";
 const UNRESOLVABLE_CACHE_KEY: &str = "unresolvable";
@@ -143,6 +143,10 @@ impl KlipyClient {
         let http_client = reqwest::Client::builder()
             .user_agent(FLUXER_USER_AGENT)
             .timeout(Duration::from_secs(30))
+            .no_gzip()
+            .no_brotli()
+            .no_deflate()
+            .http1_only()
             .build()
             .context("failed to build KLIPY HTTP client")?;
         Ok(Self {

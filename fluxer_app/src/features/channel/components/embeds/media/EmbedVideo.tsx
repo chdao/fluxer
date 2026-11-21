@@ -17,6 +17,8 @@ import {
 } from '@app/features/channel/components/embeds/media/VideoDimensionUtils';
 import {useMaybeMessageViewContext} from '@app/features/channel/components/MessageViewContext';
 import {isKeyboardActivationKey} from '@app/features/input/utils/KeyboardUtils';
+import {useApiAttachmentPlaybackSrc, useApiAttachmentSrc} from '@app/features/messaging/hooks/useApiAttachmentSources';
+import {useAttachmentRefreshOnError} from '@app/features/messaging/hooks/useAttachmentRefreshOnError';
 import {useDeleteAttachment} from '@app/features/messaging/hooks/useDeleteAttachment';
 import {useMatureMedia} from '@app/features/messaging/hooks/useMatureMedia';
 import {useMediaFavorite} from '@app/features/messaging/hooks/useMediaFavorite';
@@ -37,6 +39,7 @@ import {
 	VideoPlayer,
 	type VideoPlayerMetadata,
 } from '@app/features/voice/components/media_player/components/VideoPlayer';
+import {useMediaSourceResume} from '@app/features/voice/components/media_player/hooks/useMediaSourceResume';
 import {useInAppMediaSoundCapture} from '@app/features/voice/hooks/useInAppMediaSoundCapture';
 import VideoVolume from '@app/features/voice/state/VideoVolume';
 import type {MessageAttachment} from '@fluxer/schema/src/domains/message/MessageResponseSchemas';
@@ -217,15 +220,18 @@ const EmbedVideo: FC<EmbedVideoProps> = observer(
 		const messageViewContext = useMaybeMessageViewContext();
 		const effectiveSrc = buildMediaProxyURL(src);
 		const isBlob = src.startsWith('blob:');
+		const handleVideoError = useAttachmentRefreshOnError(src);
 		const declaredLayout = resolveVideoLayout(getEffectiveVideoLayoutDimensions({width, height}, null), {
 			maxWidth,
 			maxHeight,
 		});
 		const posterRequestWidth = Math.max(1, Math.round(declaredLayout.renderDimensions.width * mediaDevicePixelRatio()));
-		const posterSrc = isBlob ? null : buildMediaProxyURL(src, {format: 'webp', width: posterRequestWidth});
+		const requestedPosterSrc = isBlob ? null : buildMediaProxyURL(src, {format: 'webp', width: posterRequestWidth});
 		const {ref: visibilityRef, isNearViewport} = useNearViewport<HTMLDivElement>({
-			rememberKey: posterSrc ?? effectiveSrc,
+			rememberKey: requestedPosterSrc ?? effectiveSrc,
 		});
+		const posterDisplaySrc = useApiAttachmentSrc(requestedPosterSrc ?? '', isNearViewport);
+		const posterSrc = requestedPosterSrc === null ? null : (posterDisplaySrc ?? null);
 		const [posterCacheAtMount] = useState<PosterCacheAtMount>(() => ({
 			src: posterSrc,
 			cached: posterSrc ? ImageCacheUtils.hasImage(posterSrc) : false,
@@ -243,6 +249,7 @@ const EmbedVideo: FC<EmbedVideoProps> = observer(
 		const [metadataProbeArmed, setMetadataProbeArmed] = useState(false);
 		const inlineVideoRef = useRef<HTMLVideoElement>(null);
 		useInAppMediaSoundCapture(inlineVideoRef);
+		useMediaSourceResume(inlineVideoRef, isPlayingInline);
 		useLayoutEffect(() => {
 			if (!isPlayingInline) return;
 			const inlineVideo = inlineVideoRef.current;
@@ -258,6 +265,9 @@ const EmbedVideo: FC<EmbedVideoProps> = observer(
 			reveal: revealSensitiveMedia,
 		} = useMatureMedia(nsfw, channelId);
 		const shouldLoadMedia = isNearViewport && !shouldBlur;
+		const playbackSrc = useApiAttachmentPlaybackSrc(
+			(metadataProbeArmed && shouldLoadMedia) || isPlayingInline ? effectiveSrc : undefined,
+		);
 		const defaultName =
 			title || deriveDefaultNameFromMessage({message, attachmentId, embedIndex, url: embedUrl || src, proxyUrl: src});
 		const {
@@ -385,6 +395,7 @@ const EmbedVideo: FC<EmbedVideoProps> = observer(
 					}
 				},
 				() => {
+					handleVideoError();
 					if (active) setLoadedPosterSrc((currentSource) => (currentSource === posterSrc ? null : currentSource));
 				},
 			);
@@ -392,7 +403,7 @@ const EmbedVideo: FC<EmbedVideoProps> = observer(
 				active = false;
 				cleanup();
 			};
-		}, [loadedPosterSrc, posterSrc, shouldLoadMedia]);
+		}, [handleVideoError, loadedPosterSrc, posterSrc, shouldLoadMedia]);
 		const handleMobileTap = useCallback(() => {
 			const videoItems = attachmentsToViewerItems(mediaAttachments, {filterType: 'video'});
 			if (videoItems.length > 0) {
@@ -569,9 +580,10 @@ const EmbedVideo: FC<EmbedVideoProps> = observer(
 					muted
 					playsInline
 					preload="metadata"
-					src={resolveDesktopCrossOriginMediaURL(effectiveSrc)}
+					src={resolveDesktopCrossOriginMediaURL(playbackSrc)}
 					tabIndex={-1}
 					onLoadedMetadata={handleMetadataProbeLoaded}
+					onError={handleVideoError}
 					data-flx="channel.embeds.media.embed-video.metadata-probe"
 				>
 					<track kind="captions" data-flx="channel.embeds.media.embed-video.track" />
@@ -603,7 +615,7 @@ const EmbedVideo: FC<EmbedVideoProps> = observer(
 								<video
 									ref={inlineVideoRef}
 									className={styles.inlineVideo}
-									src={resolveDesktopCrossOriginMediaURL(effectiveSrc)}
+									src={resolveDesktopCrossOriginMediaURL(playbackSrc)}
 									poster={presentedPosterSrc ?? undefined}
 									autoPlay
 									playsInline
@@ -612,6 +624,7 @@ const EmbedVideo: FC<EmbedVideoProps> = observer(
 									onClick={handleInlineVideoTap}
 									onEnded={handleInlineVideoEnded}
 									onLoadedMetadata={handleMetadataProbeLoaded}
+									onError={handleVideoError}
 									data-flx="channel.embeds.media.embed-video.inline-video"
 								/>
 								<button

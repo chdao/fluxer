@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {getContentMessage} from '@app/api/content_i18n/ContentI18n';
-import type {CustomBadgeDefinition} from '@app/api/instance/InstanceConfigRepository';
+import type {CustomBadge} from '@app/api/instance/custom_badges/CustomBadgeRepository';
+import type {BuiltInBadgeImages} from '@app/api/instance/InstanceConfigRepository';
 import {Logger} from '@app/api/Logger';
 import type {VisiblePremiumBadge} from '@app/api/user/profile_badges/PremiumBadgeMasking';
 import {
@@ -22,12 +23,14 @@ export interface ProfileBadgeEnvironment {
 	premiumInfoUrl: string | null;
 	marketingUrl: string;
 	mediaUrl: string;
-	customBadges: ReadonlyArray<CustomBadgeDefinition>;
+	customBadges: ReadonlyArray<Pick<CustomBadge, 'id' | 'name' | 'description' | 'asset' | 'href'>>;
+	builtInImages: BuiltInBadgeImages;
 }
 
 export interface VisibleOperatorPass {
 	since: Date | null;
 	count: number | null;
+	quote: string | null;
 }
 
 export interface ProfileBadgeView {
@@ -36,6 +39,7 @@ export interface ProfileBadgeView {
 	operatorPass: VisibleOperatorPass | null;
 	environment: ProfileBadgeEnvironment;
 	locale: string;
+	timeZone: string;
 	shown: ReadonlySet<ProfileBadgeKind>;
 }
 
@@ -44,6 +48,7 @@ interface ProfileBadgeContent {
 	count?: number;
 	accessibleLabel?: string;
 	details?: {title: string; lines: Array<string>};
+	quote?: string;
 	caption?: string;
 	asset?: string | null;
 	smallAsset?: string | null;
@@ -62,8 +67,8 @@ function premiumName(environment: ProfileBadgeEnvironment): string {
 	return `${environment.productName} ${environment.premiumName}`;
 }
 
-function formatSinceDate(date: Date, locale: string): string {
-	return getDateFormatter(locale, {dateStyle: 'long', timeZone: 'UTC'}).format(date);
+function formatSinceDate(date: Date, view: ProfileBadgeView): string {
+	return getDateFormatter(view.locale, {dateStyle: 'long', timeZone: view.timeZone}).format(date);
 }
 
 function premiumLabel(view: ProfileBadgeView): string {
@@ -76,7 +81,7 @@ function premiumLabel(view: ProfileBadgeView): string {
 	if (since) {
 		return getContentMessage('profile_badge.premium_since', view.locale, {
 			premium_name: premiumName(view.environment),
-			since_date: formatSinceDate(since, view.locale),
+			since_date: formatSinceDate(since, view),
 		});
 	}
 	return getContentMessage('profile_badge.premium', view.locale, {premium_name: premiumName(view.environment)});
@@ -123,9 +128,9 @@ export const PROFILE_BADGE_REGISTRY: ReadonlyArray<ProfileBadgeDefinition> = [
 		href: marketing('pass'),
 		qualify: (view) => {
 			if (!view.operatorPass) return null;
-			const {since, count} = view.operatorPass;
+			const {since, count, quote} = view.operatorPass;
 			const stacked = count != null && count >= 2;
-			const sinceDate = since ? formatSinceDate(since, view.locale) : null;
+			const sinceDate = since ? formatSinceDate(since, view) : null;
 			const lines: Array<string> = [];
 			if (sinceDate) {
 				lines.push(
@@ -136,7 +141,6 @@ export const PROFILE_BADGE_REGISTRY: ReadonlyArray<ProfileBadgeDefinition> = [
 			}
 			if (stacked) {
 				lines.push(getContentMessage('profile_badge.operator_pass_count', view.locale, {count}));
-				lines.push(getContentMessage('profile_badge.operator_pass_recognition', view.locale));
 			}
 			let label: string;
 			if (sinceDate && stacked) {
@@ -161,6 +165,7 @@ export const PROFILE_BADGE_REGISTRY: ReadonlyArray<ProfileBadgeDefinition> = [
 					? getContentMessage('profile_badge.operator_pass_accessible_count', view.locale, {count})
 					: title,
 				details: {title, lines},
+				...(quote ? {quote} : {}),
 			};
 		},
 	},
@@ -177,7 +182,7 @@ export const PROFILE_BADGE_REGISTRY: ReadonlyArray<ProfileBadgeDefinition> = [
 				label: since
 					? getContentMessage('profile_badge.visionary_since', view.locale, {
 							product_name: productName,
-							since_date: formatSinceDate(since, view.locale),
+							since_date: formatSinceDate(since, view),
 						})
 					: getContentMessage('profile_badge.visionary', view.locale, {product_name: productName}),
 			};

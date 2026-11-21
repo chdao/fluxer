@@ -3,7 +3,7 @@
 import {msg} from '@lingui/core/macro';
 
 export const SHOW_KEYBOARD_SHORTCUTS_LIST_DESCRIPTOR = msg({
-	message: 'Show keyboard shortcuts list',
+	message: 'Show keybind list',
 	comment: 'Keyboard shortcut action label shown in the shortcuts list and keybind editor. Keep short, sentence case.',
 });
 export const EDIT_MESSAGE_DESCRIPTOR = msg({
@@ -176,6 +176,10 @@ export const MARK_ALL_INBOX_CHANNELS_AS_READ_DESCRIPTOR = msg({
 });
 export const TOGGLE_THE_MEMBER_LIST_OR_VOICE_CHAT_DESCRIPTOR = msg({
 	message: 'Toggle the member list or voice chat',
+	comment: 'Keyboard shortcut action label shown in the shortcuts list and keybind editor. Keep short, sentence case.',
+});
+export const TOGGLE_THE_DOWNLOADS_PANEL_DESCRIPTOR = msg({
+	message: 'Toggle the downloads panel',
 	comment: 'Keyboard shortcut action label shown in the shortcuts list and keybind editor. Keep short, sentence case.',
 });
 export const TOGGLE_THE_EMOJI_PICKER_DESCRIPTOR = msg({

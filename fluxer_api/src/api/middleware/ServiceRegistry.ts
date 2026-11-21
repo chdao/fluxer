@@ -23,11 +23,13 @@ import {singleton} from '@app/api/middleware/Singleton';
 import {readOptionalEnv, readOptionalIntegerEnv} from '@app/api/utils/IntegerOptions';
 import {VoiceAvailabilityService} from '@app/api/voice/VoiceAvailabilityService';
 import {VoiceRepository} from '@app/api/voice/VoiceRepository';
+import {VoiceServerHealthMonitor} from '@app/api/voice/VoiceServerHealth';
 import {VoiceServerLoadTracker} from '@app/api/voice/VoiceServerLoad';
 import {VoiceTopology} from '@app/api/voice/VoiceTopology';
 import type {WorkerTaskName} from '@app/api/worker/WorkerLaneConfig';
 import type {IKVProvider} from '@pkgs/kv_client/src/IKVProvider';
 import {KVClient} from '@pkgs/kv_client/src/KVClient';
+import {PostgresKVProvider} from '@pkgs/kv_client/src/PostgresKVProvider';
 import {NatsConnectionManager} from '@pkgs/nats/src/NatsConnectionManager';
 import type {IWorkerService} from '@pkgs/worker/src/contracts/IWorkerService';
 
@@ -47,7 +49,7 @@ export function createSnowflakeService(): SnowflakeService {
 	});
 }
 
-let _kvClient: KVClient | null = null;
+let _kvClient: KVClient | PostgresKVProvider | null = null;
 let _injectedKVProvider: IKVProvider | undefined;
 
 export function setInjectedKVProvider(provider: IKVProvider | undefined): void {
@@ -58,22 +60,43 @@ export function getKVClient(): IKVProvider {
 	if (_injectedKVProvider) {
 		return _injectedKVProvider;
 	}
-	if (!_kvClient) {
-		_kvClient = new KVClient({
-			url: Config.kv.url,
-			mode: Config.kv.mode,
-		});
-	}
+	_kvClient ??= createKVClient();
 	return _kvClient;
 }
 
-export function closeOwnedKVClient(): void {
+function createKVClient(): KVClient | PostgresKVProvider {
+	const {kv, postgres} = Config;
+	if (kv.mode === 'postgres') {
+		return new PostgresKVProvider({
+			connection: {
+				url: postgres.url,
+				host: postgres.host,
+				port: postgres.port,
+				database: postgres.database,
+				username: postgres.username,
+				password: postgres.password,
+				ssl: postgres.ssl,
+				sslCa: postgres.sslCa,
+			},
+			maxConnections: kv.postgresMaxConnections,
+			maxBytes: kv.postgresMaxBytes,
+		});
+	}
+	return new KVClient({url: kv.url, mode: kv.mode});
+}
+
+export function getPostgresKVProvider(): PostgresKVProvider | null {
+	const client = getKVClient();
+	return client instanceof PostgresKVProvider ? client : null;
+}
+
+export async function closeOwnedKVClient(): Promise<void> {
 	const client = _kvClient;
 	if (client === null) {
 		return;
 	}
-	client.close();
 	_kvClient = null;
+	await client.close();
 }
 
 let _injectedWorkerService: IWorkerService<WorkerTaskName> | undefined;
@@ -224,6 +247,7 @@ interface VoiceResources {
 	readonly availability: VoiceAvailabilityService | null;
 	readonly liveKit: ILiveKitService;
 	readonly roomStore: IVoiceRoomStore;
+	readonly health: VoiceServerHealthMonitor | null;
 }
 
 class VoiceResourceSession {
@@ -263,6 +287,7 @@ class VoiceResourceSession {
 	}
 
 	shutdown(): Promise<void> {
+		this.current?.health?.stop();
 		this.current = null;
 		this.stopCompletion ??= this.close();
 		return this.stopCompletion;
@@ -284,17 +309,23 @@ function createVoiceSession(): VoiceResourceSession {
 			availability: null,
 			liveKit: new DisabledLiveKitService(),
 			roomStore: new InMemoryVoiceRoomStore(),
+			health: null,
 		}));
 	}
 	const kvClient = getKVClient();
 	const gatewayService = getGatewayService();
 	const topology = new VoiceTopology(new VoiceRepository(), kvClient);
-	return new VoiceResourceSession(topology, () => ({
-		topology,
-		availability: new VoiceAvailabilityService(topology, new VoiceServerLoadTracker({gatewayService})),
-		liveKit: new LiveKitService(topology),
-		roomStore: new VoiceRoomStore(kvClient),
-	}));
+	return new VoiceResourceSession(topology, () => {
+		const health = new VoiceServerHealthMonitor(topology);
+		health.start();
+		return {
+			topology,
+			availability: new VoiceAvailabilityService(topology, new VoiceServerLoadTracker({gatewayService}), health),
+			liveKit: new LiveKitService(topology),
+			roomStore: new VoiceRoomStore(kvClient),
+			health,
+		};
+	});
 }
 
 export async function ensureVoiceResourcesInitialized(): Promise<void> {
@@ -317,6 +348,10 @@ export async function shutdownVoiceResources(): Promise<void> {
 
 export function getVoiceTopology(): VoiceTopology | null {
 	return voiceSession?.resources?.topology ?? null;
+}
+
+export function getVoiceServerHealth(): VoiceServerHealthMonitor | null {
+	return voiceSession?.resources?.health ?? null;
 }
 
 export function getVoiceAvailabilityService(): VoiceAvailabilityService | null {

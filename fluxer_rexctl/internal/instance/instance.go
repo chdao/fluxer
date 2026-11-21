@@ -40,7 +40,9 @@ const (
 	StackDir       = "stack"
 	BackupsDir     = "backups"
 	CertsDir       = "certs"
+	CADir          = "ca"
 	CaddyDropInDir = "caddy.d"
+	CaddySitesDir  = "caddy.d/sites"
 
 	DefaultKeepBackups = 3
 	KeepAllBackups     = -1
@@ -160,7 +162,7 @@ func Create(dir, project string) (*Instance, error) {
 			return nil, err
 		}
 	}
-	for _, d := range []string{CertsDir, CaddyDropInDir} {
+	for _, d := range []string{CertsDir, CADir, CaddyDropInDir, CaddySitesDir} {
 		if err := os.MkdirAll(i.Path(d), 0o755); err != nil {
 			return nil, err
 		}
@@ -210,15 +212,15 @@ func (i *Instance) Project() string {
 
 func (i *Instance) Set() (*stack.Set, error) {
 	release := i.State.Release
+	if embedded := stack.Embedded(); release == "" || release == embedded.Release {
+		return embedded, nil
+	}
 	set, err := stack.LoadSet(i.SetDir(release))
 	if err == nil {
 		return set, nil
 	}
 	if !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
-	}
-	if embedded := stack.Embedded(); release == "" || release == embedded.Release {
-		return embedded, nil
 	}
 	return nil, fmt.Errorf("%w: %s", ErrNoReleaseSet, release)
 }

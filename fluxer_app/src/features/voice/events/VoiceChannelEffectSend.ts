@@ -2,8 +2,8 @@
 
 import type {GatewayHandlerContext} from '@app/features/gateway/events/EventRouter';
 import {Logger} from '@app/features/platform/utils/AppLogger';
-import MediaEngine from '@app/features/voice/engine/MediaEngineFacade';
 import SoundboardPlaybackEngine from '@app/features/voice/engine/SoundboardPlaybackEngine';
+import VoiceRuntime from '@app/features/voice/engine/VoiceRuntime';
 import GuildSoundboard from '@app/features/voice/state/GuildSoundboard';
 import SoundboardEffects from '@app/features/voice/state/SoundboardEffects';
 
@@ -27,10 +27,10 @@ export function handleVoiceChannelEffectSend(
 	data: VoiceChannelEffectSendPayload,
 	_context: GatewayHandlerContext,
 ): void {
-	if (!MediaEngine.connected || MediaEngine.channelId !== data.channel_id) {
+	if (!VoiceRuntime.connected || VoiceRuntime.channelId !== data.channel_id) {
 		logger.debug('Ignoring voice channel effect for a channel we are not in', {
 			eventChannelId: data.channel_id,
-			localChannelId: MediaEngine.channelId,
+			localChannelId: VoiceRuntime.channelId,
 		});
 		return;
 	}

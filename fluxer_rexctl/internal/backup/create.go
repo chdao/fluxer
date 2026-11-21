@@ -7,6 +7,8 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -23,6 +25,7 @@ import (
 
 	"github.com/fluxerapp/fluxer/fluxer_rexctl/internal/deploy"
 	"github.com/fluxerapp/fluxer/fluxer_rexctl/internal/engine"
+	"github.com/fluxerapp/fluxer/fluxer_rexctl/internal/envfile"
 	"github.com/fluxerapp/fluxer/fluxer_rexctl/internal/host"
 	"github.com/fluxerapp/fluxer/fluxer_rexctl/internal/instance"
 	"github.com/fluxerapp/fluxer/fluxer_rexctl/internal/release"
@@ -40,6 +43,7 @@ var ErrNeverStarted = errors.New("backup: Fluxer has never run and has no data y
 
 type CreateOptions struct {
 	Reason   string
+	Scope    string
 	Progress func(stage string)
 	OnEvent  func(engine.Event)
 }
@@ -111,7 +115,7 @@ func Create(ctx context.Context, inst *instance.Instance, p *engine.Project, opt
 	if !bundledDB {
 		m.Skipped = append(m.Skipped, SkippedDatabase)
 	}
-	volumes, err := volumesToCopy(ctx, inst, values, p, model, m)
+	volumes, err := volumesToCopy(ctx, inst, values, p, model, m, opts.Scope, true)
 	if err != nil {
 		return nil, err
 	}
@@ -193,7 +197,7 @@ func Create(ctx context.Context, inst *instance.Instance, p *engine.Project, opt
 	if err != nil {
 		return nil, err
 	}
-	return &Info{File: filepath.Base(final), Path: final, CreatedAt: now, Release: m.Release, SizeBytes: fi.Size()}, nil
+	return infoFor(final, m, fi.Size()), nil
 }
 
 func syncDir(dir string) {
@@ -214,6 +218,11 @@ func instanceValues(inst *instance.Instance) map[string]string {
 		return map[string]string{}
 	}
 	return values
+}
+
+func ExternalData(inst *instance.Instance) (database, uploads bool) {
+	values := instanceValues(inst)
+	return externalPostgres(values), externalUploads(inst, values)
 }
 
 func externalPostgres(values map[string]string) bool {
@@ -253,15 +262,16 @@ type volumeRef struct {
 	short string
 	full  string
 	bind  string
+	label string
 }
 
 func (v volumeRef) mount(target string, readOnly bool) engine.Mount {
-	return engine.Mount{Volume: v.full, Bind: v.bind, Target: target, ReadOnly: readOnly}
+	return engine.Mount{Volume: v.full, Bind: v.bind, Target: target, ReadOnly: readOnly, SELinux: v.label}
 }
 
 func dataVolume(model *types.Project, project string, have []engine.Volume, short string) (volumeRef, bool) {
-	if bind := boundData(model, short); bind != "" {
-		return volumeRef{short: short, bind: bind}, true
+	if bind, label := boundData(model, short); bind != "" {
+		return volumeRef{short: short, bind: bind, label: label}, true
 	}
 	if full, ok := findVolume(have, project, short); ok {
 		return volumeRef{short: short, full: full}, true
@@ -269,38 +279,156 @@ func dataVolume(model *types.Project, project string, have []engine.Volume, shor
 	return volumeRef{}, false
 }
 
-func boundData(model *types.Project, short string) string {
+func boundData(model *types.Project, short string) (string, string) {
 	dm, ok := stack.DataMounts[short]
 	if !ok || model == nil {
-		return ""
+		return "", ""
 	}
 	for _, v := range model.Services[dm.Service].Volumes {
 		if v.Type == types.VolumeTypeBind && v.Target == dm.Target && v.Source != "" {
-			return v.Source
+			label := ""
+			if v.Bind != nil {
+				label = v.Bind.SELinux
+			}
+			return v.Source, label
 		}
 	}
-	return ""
+	return "", ""
 }
 
-func volumesToCopy(ctx context.Context, inst *instance.Instance, values map[string]string, p *engine.Project, model *types.Project, m *Manifest) ([]volumeRef, error) {
-	skipUploads := externalUploads(inst, values)
-	if skipUploads {
-		m.Skipped = append(m.Skipped, SkippedUploads)
-	}
+func volumesToCopy(ctx context.Context, inst *instance.Instance, values map[string]string, p *engine.Project, model *types.Project, m *Manifest, scope string, mark bool) ([]volumeRef, error) {
 	have, err := p.Engine.Volumes(ctx, p.Name)
 	if err != nil {
 		return nil, err
 	}
+	definition := ""
+	if scope == ScopeWithoutUploads {
+		definition = uploadsDefinition(inst)
+	}
+	var chosen map[string]string
+	if inst.State != nil {
+		chosen = inst.State.Settings
+	}
+	return pickVolumes(model, p.Name, have, chosen, externalUploads(inst, values), scope, definition, mark, m), nil
+}
+
+func pickVolumes(model *types.Project, project string, have []engine.Volume, chosen map[string]string, skipUploads bool, scope, definition string, mark bool, m *Manifest) []volumeRef {
+	if skipUploads {
+		m.Skipped = append(m.Skipped, SkippedUploads)
+	}
+	uploads := stack.UploadsVolume(chosen)
+	left := stack.SkippedVolumes(chosen)
 	var out []volumeRef
 	for _, short := range stack.BackupVolumes {
-		if skipUploads && short == "seaweedfs-data" {
+		v, ok := dataVolume(model, project, have, short)
+		if slices.Contains(left, short) {
+			if ok {
+				m.Left = append(m.Left, short)
+			}
 			continue
 		}
-		if v, ok := dataVolume(model, p.Name, have, short); ok {
+		if short == uploads && ok && !skipUploads && scope == ScopeWithoutUploads && definition != "" {
+			if ref := uploadsRef(v, have, mark); ref != nil {
+				ref.Short = uploadsShort(short)
+				ref.Definition = definition
+				m.Scope, m.Uploads = ScopeWithoutUploads, ref
+				continue
+			}
+		}
+		if skipUploads && short == uploads {
+			continue
+		}
+		if ok {
 			out = append(out, v)
 		}
 	}
-	return out, nil
+	return out
+}
+
+func uploadsShort(short string) string {
+	if short == stack.SeaweedFSVolume {
+		return ""
+	}
+	return short
+}
+
+const UploadsIDFile = ".rexctl-uploads-id"
+
+func uploadsRef(v volumeRef, have []engine.Volume, mark bool) *UploadsRef {
+	if v.bind != "" {
+		ino, ok := fileInode(v.bind)
+		if !ok {
+			return nil
+		}
+		id, err := bindID(v.bind, mark)
+		if err != nil || (mark && id == "") {
+			return nil
+		}
+		return &UploadsRef{Bind: v.bind, ID: id, Inode: ino}
+	}
+	ref := &UploadsRef{Volume: v.full}
+	for _, h := range have {
+		if h.Name == v.full {
+			ref.CreatedAt = h.CreatedAt
+		}
+	}
+	return ref
+}
+
+func UploadsDefinition(set *stack.Set, st *instance.State) string {
+	if stack.FilesystemStorage(st.Settings) {
+		overlay, err := stack.ReadFile(set, stack.OverlayFiles[stack.OverlayFilesystemStore])
+		if err != nil {
+			return ""
+		}
+		return stack.Hash([]byte(stack.ObjectsVolume + "\n" + stack.ObjectsLayout + "\n" + string(overlay)))
+	}
+	services := stack.UploadsServices(st.Settings)
+	refs := maps.Clone(st.Images.Refs)
+	for _, svc := range services {
+		delete(refs, svc)
+	}
+	def, err := stack.ServicesDefinition(set, stack.OverlaysFor(st.Settings), refs, services...)
+	if err != nil {
+		return ""
+	}
+	return stack.Hash([]byte(settings.ImageRef(st.Settings, refs, "seaweedfs") + "\n" + def))
+}
+
+func uploadsDefinition(inst *instance.Instance) string {
+	if inst == nil || inst.State == nil {
+		return ""
+	}
+	set, err := release.LoadSet(inst, inst.State.Release)
+	if err != nil {
+		if set, err = inst.Set(); err != nil {
+			return ""
+		}
+	}
+	return UploadsDefinition(set, inst.State)
+}
+
+func bindID(dir string, create bool) (string, error) {
+	path := filepath.Join(dir, UploadsIDFile)
+	data, err := os.ReadFile(path)
+	if err == nil && strings.TrimSpace(string(data)) != "" {
+		return strings.TrimSpace(string(data)), nil
+	}
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return "", err
+	}
+	if !create {
+		return "", nil
+	}
+	raw := make([]byte, 16)
+	if _, err := rand.Read(raw); err != nil {
+		return "", err
+	}
+	id := hex.EncodeToString(raw)
+	if err := envfile.WriteFileAtomic(path, []byte(id+"\n"), false); err != nil {
+		return "", err
+	}
+	return id, nil
 }
 
 func findVolume(vols []engine.Volume, project, short string) (string, bool) {
@@ -317,12 +445,17 @@ func findVolume(vols []engine.Volume, project, short string) (string, bool) {
 	return "", false
 }
 
+const stagingDir = ".staging"
+
 var helperServices = []string{postgresService, "valkey", "nats"}
 
 func helperImage(ctx context.Context, inst *instance.Instance, p *engine.Project, model *types.Project) (string, error) {
 	cs, _ := p.PS(ctx)
 	for _, svc := range helperServices {
 		if model != nil {
+			if _, off := model.DisabledServices[svc]; off {
+				continue
+			}
 			if img := model.Services[svc].Image; img != "" {
 				return img, nil
 			}
@@ -372,10 +505,10 @@ func (e *HelperError) Error() string {
 
 func (e *HelperError) Unwrap() error { return e.Err }
 
-func Estimate(ctx context.Context, inst *instance.Instance, p *engine.Project) (uint64, error) {
+func Estimate(ctx context.Context, inst *instance.Instance, p *engine.Project, scope string) (uint64, error) {
 	values := instanceValues(inst)
 	model := projectModel(ctx, inst, p)
-	volumes, err := volumesToCopy(ctx, inst, values, p, model, &Manifest{})
+	volumes, err := volumesToCopy(ctx, inst, values, p, model, &Manifest{}, scope, false)
 	if err != nil {
 		return 0, err
 	}
@@ -511,7 +644,7 @@ func addInstanceFiles(w *archiveWriter, inst *instance.Instance) error {
 			return err
 		}
 	}
-	for _, sub := range []string{instance.CertsDir, instance.CaddyDropInDir, stack.GeneratedDir} {
+	for _, sub := range []string{instance.CertsDir, instance.CADir, instance.CaddyDropInDir, stack.GeneratedDir} {
 		if err := addTree(w, filepath.Join(dir, filepath.FromSlash(sub)), FilesPrefix+sub, 0); err != nil {
 			return err
 		}
@@ -722,9 +855,21 @@ func compressSpool(ctx context.Context, w *archiveWriter, spoolPath string) erro
 	}
 }
 
-const volumeTarScript = `b=$(find /data -type f -exec stat -c '%i %s' {} + | awk '!seen[$1]++ { t += $2 } END { print t + 0 }') || exit 1
+const (
+	volumeTarScript = `b=$(find /data -type f -exec stat -c '%i %s' {} + | awk '!seen[$1]++ { t += $2 } END { print t + 0 }') || exit 1
 tar -cf - -C /data . || exit 1
 echo "rexctl-bytes $b" >&2`
+	objectsTarScript = `b=$(find /data -path /data/` + stagingDir + ` -prune -o -type f -exec stat -c '%i %s' {} + | awk '!seen[$1]++ { t += $2 } END { print t + 0 }') || exit 1
+tar -cf - -C /data --exclude=./` + stagingDir + ` . || exit 1
+echo "rexctl-bytes $b" >&2`
+)
+
+func tarScript(short string) string {
+	if short == stack.ObjectsVolume {
+		return objectsTarScript
+	}
+	return volumeTarScript
+}
 
 func copyVolume(ctx context.Context, spool *volumeSpool, p *engine.Project, image string, v volumeRef) error {
 	ctx, cancel := context.WithCancel(ctx)
@@ -736,7 +881,7 @@ func copyVolume(ctx context.Context, spool *volumeSpool, p *engine.Project, imag
 		err := p.Helper(ctx, engine.HelperOptions{
 			Image:      image,
 			Entrypoint: []string{"sh", "-c"},
-			Command:    []string{volumeTarScript},
+			Command:    []string{tarScript(v.short)},
 			Mounts:     []engine.Mount{v.mount("/data", true)},
 			Stdout:     pw,
 			Stderr:     &stderr,
@@ -796,6 +941,10 @@ func relayVolume(spool *volumeSpool, short string, tr *tar.Reader) (int64, error
 		}
 		inner := strings.TrimPrefix(strings.TrimPrefix(hdr.Name, "./"), "/")
 		inner = strings.TrimSuffix(inner, "/")
+		if uploadsVolume(short) && inner == UploadsIDFile && hdr.Typeflag == tar.TypeReg {
+			copied += hdr.Size
+			continue
+		}
 		name := VolumesPrefix + short
 		if inner != "" && inner != "." {
 			name += "/" + inner

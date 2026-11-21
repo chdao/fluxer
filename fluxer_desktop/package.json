@@ -2,7 +2,7 @@
 	"name": "fluxer_desktop",
 	"version": "0.0.0",
 	"description": "Instant messaging and VoIP application",
-	"homepage": "https://fluxer.app",
+	"homepage": "https://fluxer.com",
 	"author": "Fluxer Platform AB <support@fluxer.com>",
 	"license": "AGPL-3.0-or-later",
 	"private": true,
@@ -11,8 +11,9 @@
 	"scripts": {
 		"build": "node scripts/build.mjs",
 		"generate:windows-badges": "electron scripts/generate-windows-badges.mjs",
-		"set-channel": "../tools/ci/run.sh build-desktop --step set_build_channel",
-		"typecheck": "pnpm set-channel && tsc --noEmit"
+		"package:dir": "node scripts/build.mjs && electron-builder --config electron-builder.config.cjs --dir",
+		"test": "vitest run",
+		"typecheck": "tsc --noEmit"
 	},
 	"dependencies": {
 		"@fluxer/constants": "workspace:*",
@@ -21,7 +22,7 @@
 		"@fluxer/ip_utils": "workspace:*",
 		"@fluxer/record_utils": "workspace:*",
 		"@fluxer/voice_engine_v2": "workspace:*",
-		"@simplewebauthn/browser": "14.0.0",
+		"@simplewebauthn/browser": "catalog:",
 		"franc-min": "6.2.0",
 		"hunspell-asm": "4.0.2",
 		"onnxruntime-node": "catalog:",
@@ -29,16 +30,12 @@
 		"velopack": "1.2.0"
 	},
 	"devDependencies": {
-		"@types/node": "24.13.5",
-		"electron": "44.9.1",
+		"@types/node": "24.19.2",
+		"electron": "44.10.0",
 		"electron-builder": "27.0.0-alpha.8",
 		"esbuild": "catalog:",
-		"typescript": "catalog:ts7"
-	},
-	"knip": {
-		"ignoreDependencies": [
-			"electron-builder"
-		]
+		"typescript": "catalog:ts7",
+		"vitest": "catalog:"
 	},
 	"optionalDependencies": {
 		"@fluxer/app-store": "file:./native/app-store",

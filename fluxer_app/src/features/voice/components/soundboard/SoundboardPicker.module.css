@@ -166,7 +166,7 @@
 	font: inherit;
 	font-size: 0.875rem;
 	font-weight: 500;
-	text-align: left;
+	text-align: start;
 	cursor: pointer;
 }
 
@@ -195,7 +195,7 @@
 .soundTile:hover .tileActions,
 .soundTile:focus-within .tileActions {
 	max-width: 4rem;
-	padding-right: var(--spacing-1);
+	padding-inline-end: var(--spacing-1);
 	opacity: 1;
 }
 
@@ -226,7 +226,7 @@
 @media (hover: none) {
 	.tileActions {
 		max-width: 4rem;
-		padding-right: var(--spacing-1);
+		padding-inline-end: var(--spacing-1);
 		opacity: 1;
 	}
 }

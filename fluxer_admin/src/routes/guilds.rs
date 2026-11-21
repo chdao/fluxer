@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 use crate::{
+    admin_flags::PLANNED_JOIN_WAVES,
     api::{
         client::{AdminApiClient, ApiResultExt},
         generated::types::CommunityRemovalBasis,
@@ -43,6 +44,8 @@ struct GuildDetailQuery {
     page: Option<u32>,
     reports_page: Option<u32>,
     before: Option<String>,
+    badge_q: Option<String>,
+    badge_pick: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -127,11 +130,9 @@ async fn guild_detail(
     let csrf_token = csrf::get_csrf_token(&request);
 
     let client = AdminApiClient::new(state.http_client(), config, &auth.0.session);
-    let guild = client
-        .lookup_guild(&guild_id)
-        .await
-        .log_error("load guild detail")
-        .flatten();
+    let lookup = client.lookup_guild(&guild_id).await;
+    let load_failed = lookup.is_err();
+    let guild = lookup.log_error("load guild detail").flatten();
 
     let tq = to_tab_query(&query);
     let admin_acls = auth.0.acls();
@@ -170,6 +171,7 @@ async fn guild_detail(
         tab_body,
         is_detail_fragment,
         username_sign_in,
+        load_failed,
     );
     Html(markup.into_string()).into_response()
 }
@@ -214,7 +216,8 @@ async fn dispatch_guild_action(
     let get = |k: &str| form.clean(k);
     match action {
         "update_features" => {
-            let (add_features, remove_features) = if form.contains_key("features[]")
+            let (add_features, remove_features, planned_join_waves_until) = if form
+                .contains_key("features[]")
                 || form.contains_key("features")
                 || form.contains_key("custom_features")
             {
@@ -246,16 +249,30 @@ async fn dispatch_guild_action(
                     .filter(|feature| !desired_set.contains(feature.as_str()))
                     .cloned()
                     .collect();
-                (add_features, remove_features)
+                let planned_join_waves_until = if desired_set.contains(PLANNED_JOIN_WAVES) {
+                    match parse_planned_join_waves_until(form) {
+                        Ok(until) => Some(until),
+                        Err(message) => return FlashData::error(message),
+                    }
+                } else {
+                    None
+                };
+                (add_features, remove_features, planned_join_waves_until)
             } else {
                 (
                     form.list_values_any(&["add_features[]", "add_features"]),
                     form.list_values_any(&["remove_features[]", "remove_features"]),
+                    None,
                 )
             };
             action_result(
                 client
-                    .update_guild_features(guild_id, &add_features, &remove_features)
+                    .update_guild_features(
+                        guild_id,
+                        &add_features,
+                        &remove_features,
+                        planned_join_waves_until.as_ref().map(Option::as_deref),
+                    )
                     .await,
                 "Guild features updated",
                 "Failed to update guild features",
@@ -517,6 +534,27 @@ fn action_result<T, E: std::fmt::Display>(
     }
 }
 
+fn parse_planned_join_waves_until(form: &MultiValueForm) -> Result<Option<String>, &'static str> {
+    let Some(value) = form.clean("planned_join_waves_until") else {
+        return Ok(None);
+    };
+    let with_seconds = if value.len() == 16 {
+        format!("{value}:00")
+    } else {
+        value
+    };
+    let format = time::format_description::parse_borrowed::<2>(
+        "[year]-[month]-[day]T[hour]:[minute]:[second]",
+    )
+    .map_err(|_| "Failed to read the end date")?;
+    time::PrimitiveDateTime::parse(&with_seconds, &format)
+        .map_err(|_| "Enter the end date as a date and time")?
+        .assume_utc()
+        .format(&time::format_description::well_known::Rfc3339)
+        .map(Some)
+        .map_err(|_| "Failed to format the end date")
+}
+
 fn unique_strings(values: Vec<String>) -> Vec<String> {
     let mut seen = BTreeSet::new();
     values
@@ -533,6 +571,15 @@ async fn guild_tab(
     request: Request,
 ) -> Response {
     let config = state.config();
+    if let Some(redirect) = htmx::tab_page_redirect(
+        request.headers(),
+        request.uri().query(),
+        &format!("{}/guilds", config.base_path),
+        &guild_id,
+        &tab,
+    ) {
+        return redirect;
+    }
     let csrf_token = csrf::get_csrf_token(&request);
     let client = AdminApiClient::new(state.http_client(), config, &auth.0.session);
     let admin_acls = auth.0.acls();
@@ -580,6 +627,8 @@ fn to_tab_query(q: &GuildDetailQuery) -> guild_tabs::GuildTabQuery {
         members_page: q.page,
         reports_page: q.reports_page,
         audit_before: q.before.clone(),
+        badge_query: q.badge_q.clone(),
+        badge_picks: crate::api::badges::parse_badge_picks(q.badge_pick.as_deref()),
     }
 }
 

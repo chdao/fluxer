@@ -39,6 +39,7 @@ import {
 	mapGuildToGuildResponse,
 } from '@app/api/guild/GuildModel';
 import type {GuildRepository} from '@app/api/guild/repositories/GuildRepository';
+import {GuildMemberSearchIndexService} from '@app/api/guild/services/member/GuildMemberSearchIndexService';
 import {enqueueEndGuildVisitsForCode} from '@app/api/guild/visits/GuildVisitLifecycle';
 import {resolveSessionGuildVisits} from '@app/api/guild/visits/GuildVisitSession';
 import {stripAnimationPrefix} from '@app/api/infrastructure/AssetEntitlementUtils';
@@ -62,6 +63,7 @@ import type {FavoriteMeme} from '@app/api/models/FavoriteMeme';
 import type {Guild} from '@app/api/models/Guild';
 import type {GuildMember} from '@app/api/models/GuildMember';
 import type {GuildSticker} from '@app/api/models/GuildSticker';
+import type {PushSubscription} from '@app/api/models/PushSubscription';
 import type {ReadState} from '@app/api/models/ReadState';
 import type {Relationship} from '@app/api/models/Relationship';
 import type {User} from '@app/api/models/User';
@@ -98,12 +100,16 @@ import {
 	mapUserToPrivateResponse,
 	mapWebAuthnCredentialToResponse,
 } from '@app/api/user/UserMappers';
-import {canUserAccessNsfwContent} from '@app/api/utils/AgeUtils';
+import {canUserAccessNsfwContent, isMatureContentUnlocked} from '@app/api/utils/AgeUtils';
 import {deriveDominantAvatarColor} from '@app/api/utils/AvatarColorUtils';
 import {allSettledWithConcurrency} from '@app/api/utils/ConcurrencyUtils';
 import {calculateDistance, parseCoordinate} from '@app/api/utils/GeoUtils';
 import {lookupGeoip} from '@app/api/utils/IpUtils';
-import type {VoiceAccessContext, VoiceAvailabilityService} from '@app/api/voice/VoiceAvailabilityService';
+import {
+	isRegionPickable,
+	type VoiceAccessContext,
+	type VoiceAvailabilityService,
+} from '@app/api/voice/VoiceAvailabilityService';
 import type {VoiceService} from '@app/api/voice/VoiceService';
 import type {WebhookRepository} from '@app/api/webhook/WebhookRepository';
 import {ensureGuildThreadPermissionsSeeded} from '@app/api/worker/tasks/SeedThreadPermissions';
@@ -188,6 +194,7 @@ interface UserData {
 const GUILD_COLLECTION_DEFAULT_LIMIT = 250;
 const GUILD_COLLECTION_MAX_LIMIT = 1000;
 const RPC_RESPONSE_MAP_CONCURRENCY = 32;
+const IOS_APP_PUSH_PLATFORMS: ReadonlySet<string> = new Set(['ios_apns', 'ios_apns_voip']);
 const VOICE_STATE_KV_KEY_PREFIX = 'voice:guild:states:';
 const PREMIUM_RECONCILE_ENQUEUE_COOLDOWN_SECONDS = 10 * 60;
 const PREMIUM_RECONCILE_ENQUEUE_COOLDOWN_KEY_PREFIX = 'rpc:premium:reconcile:enqueue:';
@@ -270,13 +277,6 @@ export class RpcService {
 			return;
 		}
 		await ensurePersonalNotesChannelExists({channelRepository: this.channelRepository.channelData, userId: user.id});
-	}
-
-	private async updateGuildMemberCount(guild: Guild, actualMemberCount: number): Promise<Guild> {
-		if (guild.memberCount === actualMemberCount) {
-			return guild;
-		}
-		return await this.guildRepository.upsertPartial(guild.id, {member_count: actualMemberCount}, guild.toRow());
 	}
 
 	private async migrateStickerAnimated(sticker: GuildSticker): Promise<GuildSticker> {
@@ -376,6 +376,7 @@ export class RpcService {
 					type: 'get_push_subscriptions',
 					data: await this.getPushSubscriptions({
 						userIds: request.user_ids.map(createUserID),
+						ageRestricted: request.age_restricted === true,
 					}),
 				};
 			case 'get_badge_counts': {
@@ -405,6 +406,11 @@ export class RpcService {
 					data: await this.getUserBlockedIds({
 						userIds: request.user_ids.map(createUserID),
 					}),
+				};
+			case 'get_users_adult_content_allowed':
+				return {
+					type: 'get_users_adult_content_allowed',
+					data: {user_ids: await this.getUsersAdultContentAllowed(request.user_ids.map(createUserID))},
 				};
 			case 'voice_get_token': {
 				Logger.debug(
@@ -462,15 +468,15 @@ export class RpcService {
 				};
 			}
 			case 'voice_update_participant_permissions': {
-				await this.requireVoiceService().updateParticipantPermissions({
+				await this.requireVoiceService().updateConnectionPermissions({
 					guildId: request.guild_id !== undefined ? createGuildID(request.guild_id) : undefined,
 					channelId: createChannelID(request.channel_id),
 					userId: createUserID(request.user_id),
 					connectionId: request.connection_id,
+					deaf: request.deaf,
 					canSpeak: request.can_speak,
 					canStream: request.can_stream,
 					canVideo: request.can_video,
-					deaf: request.deaf,
 				});
 				return {
 					type: 'voice_update_participant_permissions',
@@ -877,6 +883,7 @@ export class RpcService {
 				{
 					tokenType,
 					tokenHashPrefix,
+					ip,
 					retryAfter: rateLimitResult.retryAfter,
 					limit: rateLimitResult.limit,
 					resetTime: rateLimitResult.resetTime,
@@ -908,6 +915,7 @@ export class RpcService {
 				{
 					tokenType,
 					tokenHashPrefix,
+					ip,
 				},
 				'RPC session token validation failed',
 			);
@@ -1078,8 +1086,7 @@ export class RpcService {
 				this.voiceAvailabilityService === null
 					? []
 					: this.voiceAvailabilityService.getAvailableRegions(voiceAccessContext);
-			const accessibleRegions = availableRegions.filter((region) => region.isAccessible);
-			const sortedRegions = accessibleRegions.slice();
+			const sortedRegions = availableRegions.filter(isRegionPickable);
 			const userLatitude = parseCoordinate(latitude);
 			const userLongitude = parseCoordinate(longitude);
 			const hasLocation = userLatitude !== null && userLongitude !== null;
@@ -1260,8 +1267,7 @@ export class RpcService {
 	}): Promise<RpcResponseGuildCollectionData> {
 		const guild = await this.getGuildOrThrow(guildId);
 		await this.ensureThreadPermissionsSeeded(guildId);
-		const memberCount = await this.guildRepository.countMembers(guildId);
-		const repairedMemberCountGuild = await this.updateGuildMemberCount(guild, memberCount);
+		const repairedMemberCountGuild = (await this.guildRepository.syncMemberCount(guildId)) ?? guild;
 
 		const repairedBannerGuild = await this.repairGuildAssetDimensions(
 			repairedMemberCountGuild,
@@ -1627,7 +1633,10 @@ export class RpcService {
 			const needsIncomingCallRepair = settings.incomingCallFlags === 0;
 			const needsGroupDmRepair = settings.groupDmAddPermissionFlags === 0;
 			if (needsIncomingCallRepair || needsGroupDmRepair) {
-				const isAdult = canUserAccessNsfwContent({isBot: false, dateOfBirth: user.dateOfBirth});
+				const isAdult = canUserAccessNsfwContent({
+					isBot: false,
+					dateOfBirth: user.dateOfBirth,
+				});
 				const baseRow = settings.toRow();
 				const updatedRow = {
 					...baseRow,
@@ -1733,7 +1742,7 @@ export class RpcService {
 		return {user_guild_settings: userGuildSettings};
 	}
 
-	private async getPushSubscriptions(params: {userIds: Array<UserID>}): Promise<
+	private async getPushSubscriptions(params: {userIds: Array<UserID>; ageRestricted: boolean}): Promise<
 		Record<
 			string,
 			Array<{
@@ -1748,8 +1757,9 @@ export class RpcService {
 			}>
 		>
 	> {
-		const {userIds} = params;
+		const {userIds, ageRestricted} = params;
 		const subscriptionsMap = await this.userRepository.getBulkPushSubscriptions(userIds);
+		const iosLocked = ageRestricted ? await this.usersWithoutIosMatureContent(subscriptionsMap) : new Set<UserID>();
 		const result: Record<
 			string,
 			Array<{
@@ -1763,7 +1773,10 @@ export class RpcService {
 				thread_channels?: true;
 			}>
 		> = {};
-		for (const [userId, subscriptions] of subscriptionsMap.entries()) {
+		for (const [userId, allSubscriptions] of subscriptionsMap.entries()) {
+			const subscriptions = iosLocked.has(userId)
+				? allSubscriptions.filter((sub) => !IOS_APP_PUSH_PLATFORMS.has(sub.platform))
+				: allSubscriptions;
 			result[userId.toString()] = subscriptions.map((sub) => ({
 				subscription_id: sub.subscriptionId,
 				endpoint: sub.endpoint,
@@ -1776,6 +1789,24 @@ export class RpcService {
 			}));
 		}
 		return result;
+	}
+
+	private async usersWithoutIosMatureContent(
+		subscriptionsMap: Map<UserID, Array<PushSubscription>>,
+	): Promise<Set<UserID>> {
+		const iosUserIds = Array.from(subscriptionsMap.entries())
+			.filter(([, subscriptions]) => subscriptions.some((sub) => IOS_APP_PUSH_PLATFORMS.has(sub.platform)))
+			.map(([userId]) => userId);
+		const settled = await allSettledWithConcurrency(iosUserIds, RPC_RESPONSE_MAP_CONCURRENCY, (userId) =>
+			this.userRepository.findSettings(userId),
+		);
+		const locked = new Set<UserID>();
+		for (const [index, settings] of settled.entries()) {
+			if (settings.status === 'rejected' || settings.value?.allowMatureContentOnIos !== true) {
+				locked.add(iosUserIds[index]!);
+			}
+		}
+		return locked;
 	}
 
 	private async getBadgeCounts(params: {userIds: Array<UserID>}): Promise<Record<string, number>> {
@@ -1952,6 +1983,36 @@ export class RpcService {
 		return result;
 	}
 
+	private async getUsersAdultContentAllowed(userIds: Array<UserID>): Promise<Array<string>> {
+		const users = await this.userRepository.listUsers(userIds);
+		const adults = users.filter((user) => canUserAccessNsfwContent(user));
+		const restrictedCountries = new Set(
+			Config.instance.agePolicy.restricted
+				.filter((geo) => geo.regionCode === null)
+				.map((geo) => geo.countryCode.toUpperCase()),
+		);
+		if (restrictedCountries.size === 0) {
+			return adults.map((user) => user.id.toString());
+		}
+		const settled = await allSettledWithConcurrency(adults, RPC_RESPONSE_MAP_CONCURRENCY, async (user) => {
+			if (isMatureContentUnlocked(user)) return true;
+			const sessions = await this.userRepository.listAuthSessions(user.id);
+			const latest = sessions.reduce<(typeof sessions)[number] | null>(
+				(newest, session) =>
+					newest === null || session.approximateLastUsedAt > newest.approximateLastUsedAt ? session : newest,
+				null,
+			);
+			const country = latest?.clientCountry?.toUpperCase() ?? null;
+			return country === null || !restrictedCountries.has(country);
+		});
+		return adults
+			.filter((_user, index) => {
+				const allowed = settled[index]!;
+				return allowed.status === 'fulfilled' && allowed.value;
+			})
+			.map((user) => user.id.toString());
+	}
+
 	private async kickTemporaryMember(params: {userId: UserID; guildIds: Array<GuildID>}): Promise<boolean> {
 		const {userId, guildIds} = params;
 		try {
@@ -1964,7 +2025,8 @@ export class RpcService {
 						]);
 						if (member?.isTemporary && guild) {
 							await this.guildRepository.deleteMember(guildId, userId);
-							await this.updateGuildMemberCount(guild, Math.max(0, guild.memberCount - 1));
+							await new GuildMemberSearchIndexService().deleteMember(guildId, userId);
+							await this.guildRepository.syncMemberCount(guildId);
 							await this.gatewayService.dispatchGuild({
 								guildId,
 								event: 'GUILD_MEMBER_REMOVE',

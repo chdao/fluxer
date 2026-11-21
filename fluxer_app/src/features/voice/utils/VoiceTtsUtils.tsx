@@ -21,7 +21,7 @@ import KokoroTtsEngine, {
 	playKokoroSamples,
 } from '@app/features/voice/utils/kokoro_tts/KokoroTtsEngine';
 import * as TtsSpeechUtils from '@app/features/voice/utils/TtsSpeechUtils';
-import {formatMessageForTts} from '@app/features/voice/utils/TtsTextFormatter';
+import {formatContentForTts, formatMessageForTts} from '@app/features/voice/utils/TtsTextFormatter';
 import {MessageTypes} from '@fluxer/constants/src/ChannelConstants';
 import {NATURAL_TTS_SAMPLE_RATE, type NaturalTtsVoice} from '@fluxer/desktop_ipc/src/NaturalTtsContract';
 import type {Message} from '@fluxer/schema/src/domains/message/MessageResponseSchemas';
@@ -458,7 +458,7 @@ async function speakWithFallback(
 	void speakNextChunk();
 }
 
-function speakMessage(content: string): void {
+function speakMessage(content: string, guildId: string | null): void {
 	ensureInitialized();
 	if (!isSupported()) {
 		void showUnsupportedModal();
@@ -468,7 +468,7 @@ function speakMessage(content: string): void {
 		stopSpeaking();
 		return;
 	}
-	speakText({text: content});
+	speakText({text: formatContentForTts(content, guildId, getI18n())});
 }
 
 function isUserMessageType(type: number): boolean {

@@ -156,3 +156,104 @@ fn native_parser_fixtures_cover_typescript_suite_surface() {
         ]})
     );
 }
+
+fn count_nodes(value: &serde_json::Value) -> usize {
+    match value {
+        serde_json::Value::Object(map) => {
+            usize::from(map.contains_key("type")) + map.values().map(count_nodes).sum::<usize>()
+        }
+        serde_json::Value::Array(items) => items.iter().map(count_nodes).sum(),
+        _ => 0,
+    }
+}
+
+#[test]
+fn wide_table_with_short_rows_stays_within_node_budget() {
+    let header = vec!["a"; 500].join("|");
+    let align = vec!["-"; 500].join("|");
+    let mut input = format!("{header}\n{align}\n");
+    while input.len() + 2 <= 4000 {
+        input.push_str("|\n");
+    }
+    let mut parser = MarkdownParser::new(ParserFlags::ALL, EmojiContext::default());
+    let nodes = parser.parse(&input).expect("parse succeeds");
+    let value = serde_json::to_value(&nodes).expect("serialize succeeds");
+    assert!(count_nodes(&value) <= 12_000);
+
+    let quoted_header = vec!["a"; 71].join("|");
+    let quoted_align = vec!["-"; 71].join("|");
+    let block = format!(
+        "> {quoted_header}\n> {quoted_align}\n{}x\n",
+        "> |\n".repeat(160)
+    );
+    let quoted = block.repeat(4000 / block.len());
+    let mut parser = MarkdownParser::new(ParserFlags::ALL, EmojiContext::default());
+    let nodes = parser.parse(&quoted).expect("parse succeeds");
+    let value = serde_json::to_value(&nodes).expect("serialize succeeds");
+    assert!(count_nodes(&value) <= 12_000);
+
+    let alert = format!(
+        "> [!NOTE]\n> {quoted_header}\n> {quoted_align}\n{}x\n",
+        "> |\n".repeat(160)
+    );
+    let spoiler = format!(
+        "||\n{quoted_header}\n{quoted_align}\n{}||\n",
+        "|\n".repeat(170)
+    );
+    for unit in [alert, spoiler] {
+        let input = unit.repeat(4000 / unit.len());
+        let mut parser = MarkdownParser::new(ParserFlags::ALL, EmojiContext::default());
+        let nodes = parser.parse(&input).expect("parse succeeds");
+        let value = serde_json::to_value(&nodes).expect("serialize succeeds");
+        assert!(count_nodes(&value) <= 12_000);
+    }
+
+    let filled = parse("a|b\n-|-\n1|2\n|", ParserFlags::ALL, "");
+    assert_eq!(filled["nodes"][0]["rows"].as_array().map(Vec::len), Some(2));
+}
+
+#[test]
+fn skin_tone_shortcode_names_resolve_from_emoji_context() {
+    let context = concat!(
+        "C\tadult_tone1\t\u{1F9D1}\u{1F3FB}\t1f9d1-1f3fb\n",
+        "C\tcouple_mm_tone1_tone3\t\u{1F468}\u{1F3FB}\u{200D}\u{2764}\u{FE0F}\u{200D}\u{1F468}\u{1F3FD}\t1f468-1f3fb-200d-2764-fe0f-200d-1f468-1f3fd\n",
+        "C\tadult\t\u{1F9D1}\t1f9d1\n",
+    );
+    assert_eq!(
+        parse(
+            ":adult_tone1: :couple_mm_tone1_tone3: :adult: <:blob123:1234567890> :adult_tone6:",
+            ParserFlags::ALL,
+            context
+        ),
+        json!({"nodes":[
+            {"type":"Emoji","kind":{"kind":"Standard","raw":"\u{1F9D1}\u{1F3FB}","codepoints":"1f9d1-1f3fb","name":"adult_tone1"}},
+            {"type":"Text","content":" "},
+            {"type":"Emoji","kind":{"kind":"Standard","raw":"\u{1F468}\u{1F3FB}\u{200D}\u{2764}\u{FE0F}\u{200D}\u{1F468}\u{1F3FD}","codepoints":"1f468-1f3fb-200d-2764-fe0f-200d-1f468-1f3fd","name":"couple_mm_tone1_tone3"}},
+            {"type":"Text","content":" "},
+            {"type":"Emoji","kind":{"kind":"Standard","raw":"\u{1F9D1}","codepoints":"1f9d1","name":"adult"}},
+            {"type":"Text","content":" "},
+            {"type":"Emoji","kind":{"kind":"Custom","name":"blob123","id":"1234567890","animated":false}},
+            {"type":"Text","content":" :adult_tone6:"}
+        ]})
+    );
+}
+
+#[test]
+fn alert_text_after_list_keeps_space_before_inline_node() {
+    assert_eq!(
+        parse(
+            "> [!NOTE]\n> - Bullet point\n> String with [link](https://example.com)",
+            ParserFlags::ALL,
+            ""
+        ),
+        json!({"nodes":[
+            {"type":"Alert","alertType":"Note","children":[
+                {"type":"List","ordered":false,"items":[
+                    {"children":[{"type":"Text","content":"Bullet point"}]}
+                ]},
+                {"type":"Text","content":"String with "},
+                {"type":"Link","text":{"type":"Text","content":"link"},"url":"https://example.com","escaped":false,"rawUrl":"https://example.com","source":"[link](https://example.com)"}
+            ]}
+        ]})
+    );
+}

@@ -2,7 +2,7 @@
 
 import {createHash} from 'node:crypto';
 import type {ChannelID, GuildID, MessageID, UserID, WebhookID} from '@app/api/BrandedTypes';
-import {createMessageID, createUserID} from '@app/api/BrandedTypes';
+import {createMessageID, createRoleID, createUserID} from '@app/api/BrandedTypes';
 import type {ChannelRepository} from '@app/api/channel/ChannelRepository';
 import type {CrosspostedMessageKey} from '@app/api/channel/repositories/CrosspostedMessageRepository';
 import {dispatchChannelEvent} from '@app/api/channel/services/ChannelGatewayDispatch';
@@ -18,7 +18,11 @@ import {
 	dispatchMessageCreateBroadcast,
 	dispatchMessageUpdateBroadcast,
 } from '@app/api/channel/services/message/MessageGatewayDispatch';
-import {isOperationDisabled, purgeMessageAttachments} from '@app/api/channel/services/message/MessageHelpers';
+import {
+	attachmentStorageChannelId,
+	isOperationDisabled,
+	purgeMessageAttachments,
+} from '@app/api/channel/services/message/MessageHelpers';
 import type {MessagePersistenceService} from '@app/api/channel/services/message/MessagePersistenceService';
 import type {MessageSearchService} from '@app/api/channel/services/message/MessageSearchService';
 import {MessageWriteLock} from '@app/api/channel/services/message/MessageWriteLock';
@@ -85,6 +89,7 @@ export interface CrosspostSourceContext {
 	fingerprint: string;
 	accessCache: Map<string, Promise<boolean>>;
 	authorAvatarCache: Map<string, Promise<string | null>>;
+	classifiedAttachments: Promise<Array<MessageAttachment>> | null;
 }
 
 export type CrosspostSourceLoadResult =
@@ -187,6 +192,14 @@ function crosspostSourceFingerprint(source: Message): string {
 		.digest('hex');
 }
 
+const ROLE_MENTION_PATTERN = /<@&(\d+)>/g;
+const MARKDOWN_ESCAPABLE_PATTERN = /[[\]()\\*_~`@#|:<>-]/g;
+
+function plainRoleMention(name: string): string {
+	const label = name.startsWith('@') ? name : `@${name}`;
+	return label.replace(MARKDOWN_ESCAPABLE_PATTERN, '\\$&');
+}
+
 function isGuildUnavailable(guild: GuildResponse): boolean {
 	return guild.features.some((feature) => UNAVAILABLE_GUILD_FEATURES.includes(feature));
 }
@@ -236,6 +249,7 @@ export class CrosspostDeliveryService {
 			fingerprint: crosspostSourceFingerprint(message),
 			accessCache: new Map(),
 			authorAvatarCache: new Map(),
+			classifiedAttachments: null,
 		};
 	}
 
@@ -329,7 +343,7 @@ export class CrosspostDeliveryService {
 			}
 		}
 		const authorAvatar = await this.resolveCopyAuthorAvatar(context, webhook);
-		const built = this.buildCopyPayload(context, target);
+		const built = await this.buildCopyPayload(context, target);
 		if (built.kind === 'blocked') {
 			Logger.warn(
 				{sourceMessageId: context.message.id.toString(), webhookId: webhook.id.toString()},
@@ -512,7 +526,7 @@ export class CrosspostDeliveryService {
 			await this.markCopySourceDeleted(row);
 			return;
 		}
-		const built = this.buildCopyPayload(source, target);
+		const built = await this.buildCopyPayload(source, target);
 		if (built.kind === 'blocked') {
 			Logger.warn(
 				{sourceMessageId: row.source_message_id.toString(), webhookId: row.webhook_id.toString()},
@@ -740,20 +754,27 @@ export class CrosspostDeliveryService {
 		await deleteMessageSearchDocuments([messageId], {context: {source: 'crosspost_family_purge'}});
 	}
 
-	private buildCopyPayload(source: CrosspostSourceContext, target: CrosspostTarget): CrosspostCopyPayloadResult {
+	private async buildCopyPayload(
+		source: CrosspostSourceContext,
+		target: CrosspostTarget,
+	): Promise<CrosspostCopyPayloadResult> {
 		const message = source.message;
 		if (this.isBlocked(source)) {
 			return {kind: 'blocked'};
 		}
-		const nsfwAllowed = this.targetAllowsNsfw(target);
+		const targetNsfw = this.targetIsNsfw(target);
+		const nsfwAllowed = targetNsfw || this.targetAcceptsFlaggedMedia(target);
+		const sourceAttachments = targetNsfw
+			? message.attachments.map((attachment) => attachment.toMessageAttachment())
+			: await this.classifiedAttachments(source);
 		const excludedAttachmentIds = new Set<string>();
 		const attachments: Array<MessageAttachment> = [];
-		for (const attachment of message.attachments) {
+		for (const attachment of sourceAttachments) {
 			if (!nsfwAllowed && attachment.nsfw) {
-				excludedAttachmentIds.add(attachment.id.toString());
+				excludedAttachmentIds.add(attachment.attachment_id.toString());
 				continue;
 			}
-			attachments.push(attachment.toMessageAttachment());
+			attachments.push(attachment);
 		}
 		let embeds = message.embeds.map((embed) => cloneEmbed(embed.toMessageEmbed()));
 		if (!nsfwAllowed) {
@@ -772,13 +793,29 @@ export class CrosspostDeliveryService {
 		return {
 			kind: 'ready',
 			payload: {
-				content: message.content,
+				content: await this.contentWithPlainRoleMentions(source),
 				flags: MessageFlags.IS_CROSSPOST | (message.flags & SENDABLE_MESSAGE_FLAGS),
 				attachments,
 				embeds,
 				stickerItems: message.stickers.map((sticker) => sticker.toMessageStickerItem()),
 			},
 		};
+	}
+
+	private async contentWithPlainRoleMentions(source: CrosspostSourceContext): Promise<string | null> {
+		const content = source.message.content;
+		if (!content || !source.channel.guildId) return content;
+		const roleIds = new Set(Array.from(content.matchAll(ROLE_MENTION_PATTERN), (match) => match[1]!));
+		if (roleIds.size === 0) return content;
+		const roles = await this.deps.guildRepository.listRolesByIds(
+			Array.from(roleIds, (id) => createRoleID(BigInt(id))),
+			source.channel.guildId,
+		);
+		const names = new Map(roles.map((role) => [role.id.toString(), role.name]));
+		return content.replace(ROLE_MENTION_PATTERN, (token, id: string) => {
+			const name = names.get(id);
+			return name === undefined ? token : plainRoleMention(name);
+		});
 	}
 
 	private isBlocked(source: CrosspostSourceContext): boolean {
@@ -798,16 +835,29 @@ export class CrosspostDeliveryService {
 		return false;
 	}
 
-	private targetAllowsNsfw(target: CrosspostTarget): boolean {
-		if (
-			computeEffectiveChannelNsfw(
-				channelToContentWarningView(target.channel),
-				target.parent ? channelToContentWarningView(target.parent) : null,
-				guildResponseToContentWarningView(target.guild),
-			)
-		) {
-			return true;
+	private classifiedAttachments(source: CrosspostSourceContext): Promise<Array<MessageAttachment>> {
+		if (!source.classifiedAttachments) {
+			const pending = this.deps.persistenceService.classifyStoredAttachments(
+				source.message.attachments.map((attachment) => attachment.toMessageAttachment()),
+				attachmentStorageChannelId(source.message),
+			);
+			source.classifiedAttachments = pending;
+			pending.catch(() => {
+				if (source.classifiedAttachments === pending) source.classifiedAttachments = null;
+			});
 		}
+		return source.classifiedAttachments;
+	}
+
+	private targetIsNsfw(target: CrosspostTarget): boolean {
+		return computeEffectiveChannelNsfw(
+			channelToContentWarningView(target.channel),
+			target.parent ? channelToContentWarningView(target.parent) : null,
+			guildResponseToContentWarningView(target.guild),
+		);
+	}
+
+	private targetAcceptsFlaggedMedia(target: CrosspostTarget): boolean {
 		return this.contentService.isNSFWContentAllowed({
 			channel: target.channel,
 			guild: target.guild,

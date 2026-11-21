@@ -12,6 +12,10 @@ import {registerComposerEnter} from '@app/features/lexical/composer/ComposerEnte
 import type {ComposerHandle, ComposerSelectionRange} from '@app/features/lexical/composer/ComposerHandle';
 import {resetComposerHistory} from '@app/features/lexical/composer/ComposerHistory';
 import {registerComposerIMECommandGuard} from '@app/features/lexical/composer/ComposerIME';
+import {
+	moveSelectionToLineBoundary,
+	registerComposerLineStartInsertion,
+} from '@app/features/lexical/composer/ComposerLineBoundary';
 import {registerComposerMarkdownHighlight} from '@app/features/lexical/composer/ComposerMarkdownHighlight';
 import {registerComposerMarkdownShortcuts} from '@app/features/lexical/composer/ComposerMarkdownShortcuts';
 import {ComposerMentionContext} from '@app/features/lexical/composer/ComposerMentionContext';
@@ -29,6 +33,7 @@ import {
 import {ComposerTypeaheadPlugin} from '@app/features/lexical/composer/ComposerTypeaheadPlugin';
 import {
 	$captureSelectionOffsets,
+	$expandComposerSelectionToLines,
 	$getComposerDisplayText,
 	$getComposerSelectionRange,
 	$getTextUpToCursor,
@@ -145,6 +150,7 @@ export interface LexicalComposerInputProps {
 	focusRingEnabled?: boolean;
 	className?: string;
 	id?: string;
+	tabIndex?: number;
 	ariaLabel?: string;
 	ariaLabelledBy?: string;
 	ariaDescribedBy?: string;
@@ -166,22 +172,6 @@ export interface LexicalComposerInputProps {
 	onFocus?: () => void;
 	onBlur?: () => void;
 	onSlashCommandStateChange?: (state: SlashCommandComposerState) => void;
-}
-
-function moveSelectionToLineBoundary(event: React.KeyboardEvent<HTMLElement>): boolean {
-	if (event.key !== 'Home' && event.key !== 'End') {
-		return false;
-	}
-	if (event.ctrlKey || event.metaKey || event.altKey) {
-		return false;
-	}
-	const selection = event.currentTarget.ownerDocument.defaultView?.getSelection();
-	if (selection == null || selection.rangeCount === 0) {
-		return false;
-	}
-	selection.modify(event.shiftKey ? 'extend' : 'move', event.key === 'Home' ? 'backward' : 'forward', 'lineboundary');
-	event.preventDefault();
-	return true;
 }
 
 export const LexicalComposerInput = observer((props: LexicalComposerInputProps) => {
@@ -253,6 +243,7 @@ const ComposerInner = ({
 	focusRingEnabled = false,
 	className,
 	id,
+	tabIndex,
 	ariaLabel,
 	ariaLabelledBy,
 	ariaDescribedBy,
@@ -532,10 +523,14 @@ const ComposerInner = ({
 				cleanups.push(registerComposerBlockquote(editor, markdownParserFlags));
 			}
 			cleanups.push(
-				registerComposerEmojiShortcode(editor, (shortcodeName) => {
-					const resolver = emojiResolverRef.current;
-					return resolver == null ? null : resolver(shortcodeName);
-				}),
+				registerComposerEmojiShortcode(
+					editor,
+					(shortcodeName) => {
+						const resolver = emojiResolverRef.current;
+						return resolver == null ? null : resolver(shortcodeName);
+					},
+					markdownParserFlags,
+				),
 			);
 		}
 		const modeChanged = previousPlainTextRef.current !== plainText;
@@ -575,6 +570,7 @@ const ComposerInner = ({
 			registerContextMenuUndoRedo(editor),
 			registerComposerIMECommandGuard(editor),
 			registerComposerSoftWrapDeletion(editor),
+			registerComposerLineStartInsertion(editor),
 			registerComposerTypeaheadModifierGuard(editor, typeaheadActiveState),
 			registerComposerMarkdownShortcuts(editor),
 			registerComposerCodeIndent(editor, typeaheadActiveState),
@@ -651,7 +647,7 @@ const ComposerInner = ({
 	const handleEditableKeyDown = useCallback(
 		(event: React.KeyboardEvent<HTMLElement>) => {
 			if (!event.defaultPrevented && !isIMEComposing(event)) {
-				if (moveSelectionToLineBoundary(event)) {
+				if (moveSelectionToLineBoundary(event, editor)) {
 					return;
 				}
 				if (onKeyDown != null) {
@@ -659,7 +655,7 @@ const ComposerInner = ({
 				}
 			}
 		},
-		[onKeyDown],
+		[editor, onKeyDown],
 	);
 	const handleEditablePointerDown = useCallback(
 		(event: React.PointerEvent<HTMLElement>) => {
@@ -716,6 +712,20 @@ const ComposerInner = ({
 		},
 		[editor],
 	);
+	const handleEditableClick = useCallback(
+		(event: React.MouseEvent<HTMLElement>) => {
+			if (event.detail !== 3 || event.button !== 0) {
+				return;
+			}
+			editor.update(
+				() => {
+					$expandComposerSelectionToLines();
+				},
+				{discrete: true},
+			);
+		},
+		[editor],
+	);
 	const handleEditableContextMenu = useCallback(
 		(event: React.MouseEvent<HTMLElement>) => {
 			const target = event.target instanceof Element ? event.target : null;
@@ -763,8 +773,10 @@ const ComposerInner = ({
 							className={clsx(styles.editable, className)}
 							id={id}
 							spellCheck
+							tabIndex={tabIndex}
 							onKeyDown={handleEditableKeyDown}
 							onPointerDown={handleEditablePointerDown}
+							onClick={handleEditableClick}
 							onContextMenu={handleEditableContextMenu}
 							onFocus={onFocus}
 							onBlur={onBlur}

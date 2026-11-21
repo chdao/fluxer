@@ -14,7 +14,9 @@ import {
 	AccountIdentityModes,
 	TagStyles,
 } from '@fluxer/constants/src/AccountIdentityConstants';
+import {BUILT_IN_GUILD_BADGE_KINDS} from '@fluxer/constants/src/BadgeConstants';
 import {LIMIT_KEYS, type LimitKey} from '@fluxer/constants/src/LimitConfigMetadata';
+import {NO_BUILT_IN_GUILD_BADGE_IMAGES} from '@fluxer/instance_bootstrap/src/ClientRuntimeDiscovery';
 import {
 	ACCOUNT_DELETION_GRACE_PERIOD_HOURS_MAX,
 	ACCOUNT_DELETION_GRACE_PERIOD_HOURS_MIN,
@@ -24,16 +26,19 @@ import {
 } from '@fluxer/instance_bootstrap/src/Discovery';
 import {InstanceEndpointKind, normalizeInstanceEndpoint} from '@fluxer/instance_bootstrap/src/EndpointNormalization';
 import {CanonicalNetworkProtocol} from '@fluxer/instance_bootstrap/src/NetworkOrigin';
-import {normalizeThemeColor} from '@fluxer/instance_bootstrap/src/ThemeColor';
+import {normalizeHexColor, normalizeThemeColor} from '@fluxer/instance_bootstrap/src/ThemeColor';
 import {
 	AGE_POLICY_ACTIONS,
 	type InstanceAgePolicy,
 	type InstanceAgePolicyGeo,
 	type InstanceAppPublic,
+	type InstanceBuiltInGuildBadgeImages,
 	type InstanceCommunity,
+	type InstanceConnectionProvider,
 	type InstanceDomainMigration,
 	type InstanceFeatures,
 	type InstanceGuildBadge,
+	type InstanceHiddenBuiltInGuildBadges,
 	type InstanceNotice,
 	type InstanceRegistration,
 	type InstanceServices,
@@ -76,6 +81,10 @@ export interface RuntimeConfigSnapshot extends RuntimeConfigIdentity {
 	readonly domainMigration: InstanceDomainMigration | null;
 	readonly notice: InstanceNotice | null;
 	readonly guildBadges: ReadonlyArray<InstanceGuildBadge>;
+	readonly guildBadgesPartial: boolean;
+	readonly customBadgesVersion: string | null;
+	readonly builtInGuildBadgeImages: InstanceBuiltInGuildBadgeImages;
+	readonly hiddenBuiltInGuildBadges: InstanceHiddenBuiltInGuildBadges;
 }
 
 export class InvalidRuntimeConfigSnapshotError extends Error {
@@ -276,6 +285,7 @@ function readFeatures(value: unknown): InstanceFeatures {
 		'email_codes',
 		'date_of_birth_step',
 		'discovery_enabled',
+		'proxy_attachments_through_api',
 	] as const) {
 		const value = readOptionalBoolean(source, key, `features.${key}`);
 		if (value !== undefined) {
@@ -341,6 +351,10 @@ function readSso(value: unknown): InstanceSso | null {
 	if (available !== undefined) {
 		sso.available = available;
 	}
+	const providerTrait = readOptionalText(source, 'provider_trait');
+	if (providerTrait != null) {
+		sso.provider_trait = providerTrait;
+	}
 	return sso;
 }
 
@@ -383,7 +397,23 @@ function readServices(value: unknown): InstanceServices {
 		gif_enabled: readBoolean(source, 'gif_enabled', 'services.gif_enabled'),
 		youtube_enabled: readBoolean(source, 'youtube_enabled', 'services.youtube_enabled'),
 		bluesky_enabled: readBoolean(source, 'bluesky_enabled', 'services.bluesky_enabled'),
+		connection_providers: readConnectionProviders(source['connection_providers']),
 	};
+}
+
+function readConnectionProviders(value: unknown): Array<InstanceConnectionProvider> {
+	if (!Array.isArray(value)) {
+		return [];
+	}
+	return value.map((entry, index) => {
+		const path = `services.connection_providers.${index}`;
+		const source = readRecord(entry, path);
+		return {
+			id: readNonEmptyString(source, 'id', `${path}.id`),
+			name: readNonEmptyString(source, 'name', `${path}.name`),
+			icon_url: readNullableAbsoluteHttpUrl(source, 'icon_url', `${path}.icon_url`),
+		};
+	});
 }
 
 function readLimitFilter(value: unknown, path: string): LimitFilter {
@@ -480,6 +510,8 @@ function readAppPublic(value: unknown): InstanceAppPublic {
 				: null,
 			theme_color: normalizeThemeColor(branding.theme_color),
 			status_page_url: readOptionalText(branding, 'status_page_url'),
+			status_page_instatus:
+				readOptionalBoolean(branding, 'status_page_instatus', 'appPublic.branding.status_page_instatus') ?? false,
 			status_page_incident_history_url: readOptionalText(branding, 'status_page_incident_history_url'),
 			premium_product_name: readOptionalText(branding, 'premium_product_name') ?? DEFAULT_PREMIUM_PRODUCT_NAME,
 			premium_info_url: Object.hasOwn(branding, 'premium_info_url')
@@ -487,6 +519,35 @@ function readAppPublic(value: unknown): InstanceAppPublic {
 				: null,
 			sign_in_backdrop_url: Object.hasOwn(branding, 'sign_in_backdrop_url')
 				? readNullableAbsoluteHttpUrl(branding, 'sign_in_backdrop_url', 'appPublic.branding.sign_in_backdrop_url')
+				: null,
+			premium_page_color: normalizeHexColor(branding.premium_page_color),
+			premium_showcase_expressions_url: Object.hasOwn(branding, 'premium_showcase_expressions_url')
+				? readNullableAbsoluteHttpUrl(
+						branding,
+						'premium_showcase_expressions_url',
+						'appPublic.branding.premium_showcase_expressions_url',
+					)
+				: null,
+			premium_showcase_profile_url: Object.hasOwn(branding, 'premium_showcase_profile_url')
+				? readNullableAbsoluteHttpUrl(
+						branding,
+						'premium_showcase_profile_url',
+						'appPublic.branding.premium_showcase_profile_url',
+					)
+				: null,
+			premium_showcase_stream_url: Object.hasOwn(branding, 'premium_showcase_stream_url')
+				? readNullableAbsoluteHttpUrl(
+						branding,
+						'premium_showcase_stream_url',
+						'appPublic.branding.premium_showcase_stream_url',
+					)
+				: null,
+			premium_showcase_upload_url: Object.hasOwn(branding, 'premium_showcase_upload_url')
+				? readNullableAbsoluteHttpUrl(
+						branding,
+						'premium_showcase_upload_url',
+						'appPublic.branding.premium_showcase_upload_url',
+					)
 				: null,
 			custom_css: readOptionalText(branding, 'custom_css'),
 			upload_limit_message: readOptionalText(branding, 'upload_limit_message'),
@@ -575,14 +636,37 @@ function readGuildBadges(value: unknown): Array<InstanceGuildBadge> {
 	return value.map((entry, index) => {
 		const path = `guildBadges[${index}]`;
 		const source = readRecord(entry, path);
+		const position =
+			source.position === undefined ? undefined : readNonEmptyString(source, 'position', `${path}.position`);
 		return {
 			id: readNonEmptyString(source, 'id', `${path}.id`),
 			name: readNonEmptyString(source, 'name', `${path}.name`),
 			description: readNullableNonEmptyString(source, 'description', `${path}.description`),
 			asset_url: readNonEmptyString(source, 'asset_url', `${path}.asset_url`),
 			href: readNullableAbsoluteHttpUrl(source, 'href', `${path}.href`),
+			...(position === undefined ? {} : {position}),
 		};
 	});
+}
+
+function readBuiltInGuildBadgeImages(value: unknown): InstanceBuiltInGuildBadgeImages {
+	if (value === undefined) {
+		return NO_BUILT_IN_GUILD_BADGE_IMAGES;
+	}
+	const source = readRecord(value, 'builtInGuildBadgeImages');
+	const read = (key: keyof InstanceBuiltInGuildBadgeImages) =>
+		source[key] === undefined ? null : readNullableNonEmptyString(source, key, `builtInGuildBadgeImages.${key}`);
+	return {verified: read('verified'), partnered: read('partnered'), discoverable: read('discoverable')};
+}
+
+function readHiddenBuiltInGuildBadges(value: unknown): InstanceHiddenBuiltInGuildBadges {
+	if (value === undefined) {
+		return [];
+	}
+	if (!Array.isArray(value)) {
+		invalid('hiddenBuiltInGuildBadges', 'must be an array');
+	}
+	return BUILT_IN_GUILD_BADGE_KINDS.filter((kind) => value.includes(kind));
 }
 
 export function requireRuntimeConfigSnapshot(value: unknown): RuntimeConfigSnapshot {
@@ -615,5 +699,12 @@ export function requireRuntimeConfigSnapshot(value: unknown): RuntimeConfigSnaps
 		domainMigration: parseInstanceDomainMigration(source.domainMigration),
 		notice: readNotice(source.notice),
 		guildBadges: readGuildBadges(source.guildBadges),
+		guildBadgesPartial: source.guildBadgesPartial === true,
+		customBadgesVersion:
+			source.customBadgesVersion === undefined || source.customBadgesVersion === null
+				? null
+				: readNonEmptyString(source, 'customBadgesVersion', 'customBadgesVersion'),
+		builtInGuildBadgeImages: readBuiltInGuildBadgeImages(source.builtInGuildBadgeImages),
+		hiddenBuiltInGuildBadges: readHiddenBuiltInGuildBadges(source.hiddenBuiltInGuildBadges),
 	};
 }

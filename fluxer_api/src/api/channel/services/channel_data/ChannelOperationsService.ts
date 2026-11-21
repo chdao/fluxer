@@ -35,6 +35,9 @@ import {
 	type ThreadParentSettingsInput,
 } from '@app/api/channel/services/thread/ThreadParentSettings';
 import {enqueueDeleteChannelThreads} from '@app/api/channel/threads/ThreadJobs';
+import {withRetryingLock} from '@app/api/channel/utils/RetryingLock';
+import {valuesEqual} from '@app/api/database/CassandraVersionedUpdate';
+import type {ChannelRow} from '@app/api/database/types/ChannelTypes';
 import {
 	isTainted,
 	THREAD_FEATURE_CHANNEL_TYPES,
@@ -67,8 +70,8 @@ import {deleteChannelMessageSearchDocuments} from '@app/api/search/MessageSearch
 import type {UserRepository} from '@app/api/user/repositories/UserRepository';
 import {serializeChannelForAudit} from '@app/api/utils/AuditSerializationUtils';
 import {applyProtectedOverwriteBits, permissionWriteMask, protectedThreadBits} from '@app/api/utils/featureUtils';
-import {overwriteGrantedBits} from '@app/api/utils/PermissionUtils';
-import type {VoiceAvailabilityService} from '@app/api/voice/VoiceAvailabilityService';
+import {overwriteAppliesToTarget, overwriteGrantedBits} from '@app/api/utils/PermissionUtils';
+import {isRegionPickable, type VoiceAvailabilityService} from '@app/api/voice/VoiceAvailabilityService';
 import type {VoiceRegionAvailability} from '@app/api/voice/VoiceModel';
 import type {WebhookRepository} from '@app/api/webhook/WebhookRepository';
 import {AuditLogActionType} from '@fluxer/constants/src/AuditLogActionType';
@@ -130,26 +133,36 @@ function assertOverwriteTarget(channel: Channel, viewer: ThreadViewer | undefine
 
 export class ChannelOperationsService {
 	private async persistOverwritesAndDispatch(
-		channel: Channel,
-		overwrites: NonNullable<Channel['permissionOverwrites']>,
-		previousPermissionOverwrites: Channel['permissionOverwrites'],
+		channelId: ChannelID,
+		applyChange: (overwrites: Channel['permissionOverwrites']) => void,
 		requestCache: RequestCache,
 		guildId: GuildID,
 	): Promise<void> {
-		const updated = await this.channelRepository.channelData.upsert(
-			{
-				...channel.toRow(),
-				permission_overwrites: new Map(
-					Array.from(overwrites.entries()).map(([id, ow]) => [id, ow.toPermissionOverwrite()]),
-				),
+		const {current, updated} = await withRetryingLock(
+			this.cacheService,
+			`channel:${channelId}:overwrites`,
+			async () => {
+				const current = await this.channelRepository.channelData.findUnique(channelId);
+				if (!current) throw new UnknownChannelError();
+				const overwrites = new Map(current.permissionOverwrites ?? []);
+				applyChange(overwrites);
+				const updated = await this.channelRepository.channelData.upsert(
+					{
+						...current.toRow(),
+						permission_overwrites: new Map(
+							Array.from(overwrites.entries()).map(([id, ow]) => [id, ow.toPermissionOverwrite()]),
+						),
+					},
+					current.toRow(),
+				);
+				return {current, updated};
 			},
-			channel.toRow(),
 		);
 		await this.channelUtilsService.dispatchChannelUpdate({channel: updated, requestCache: requestCache});
-		if (channel.type === ChannelTypes.GUILD_CATEGORY) {
+		if (current.type === ChannelTypes.GUILD_CATEGORY) {
 			await this.propagatePermissionsToSyncedChildren({
 				categoryChannel: updated,
-				previousPermissionOverwrites,
+				previousPermissionOverwrites: current.permissionOverwrites,
 				guildId,
 				requestCache: requestCache,
 			});
@@ -299,7 +312,7 @@ export class ChannelOperationsService {
 		}
 		if (data.rtc_region !== undefined && channel.type === ChannelTypes.GUILD_VOICE) {
 			await checkPermission(Permissions.UPDATE_RTC_REGION);
-			if (data.rtc_region !== null) {
+			if (data.rtc_region !== null && data.rtc_region !== channel.rtcRegion) {
 				if (this.voiceAvailabilityService !== null) {
 					const guildId = createGuildID(BigInt(guild.id));
 					const availableRegions = this.voiceAvailabilityService.getAvailableRegions({
@@ -307,14 +320,19 @@ export class ChannelOperationsService {
 						guildId,
 						guildFeatures: new Set(guild.features ?? []),
 					});
-					const regionAllowed = availableRegions.some((region) => region.id === data.rtc_region && region.isAccessible);
+					const regionAllowed = availableRegions.some(
+						(region) => region.id === data.rtc_region && isRegionPickable(region),
+					);
 					if (!regionAllowed) {
 						throw InputValidationError.fromCode('rtc_region', ValidationErrorCodes.INVALID_OR_RESTRICTED_RTC_REGION, {
 							region: data.rtc_region ?? 'unknown',
 						});
 					}
 				} else {
-					const availableRegions = this.liveKitService.getRegionMetadata().map((region) => region.id);
+					const availableRegions = this.liveKitService
+						.getRegionMetadata()
+						.filter((region) => !region.hidden)
+						.map((region) => region.id);
 					if (availableRegions.length > 0 && !availableRegions.includes(data.rtc_region)) {
 						throw InputValidationError.fromCode('rtc_region', ValidationErrorCodes.INVALID_RTC_REGION, {
 							region: data.rtc_region ?? 'unknown',
@@ -347,25 +365,35 @@ export class ChannelOperationsService {
 			});
 			const writeMask = permissionWriteMask(actor);
 			const channelPermissions = actor.threadBits ? withImplicitThreadBits(gatewayPermissions) : gatewayPermissions;
+			const roleIds = await this.listRoleIds(guildId);
 			permissionOverwrites = new Map();
-			for (const overwrite of data.permission_overwrites ?? []) {
-				const targetId = overwrite.type === 0 ? createRoleID(overwrite.id) : createUserID(overwrite.id);
+			for (const [index, overwrite] of (data.permission_overwrites ?? []).entries()) {
+				const type = overwrite.id === guildId ? 0 : overwrite.type;
+				const targetId = type === 0 ? createRoleID(overwrite.id) : createUserID(overwrite.id);
 				const existing = previousPermissionOverwrites?.get(targetId);
+				const sameType = existing?.type === type;
+				if (!sameType && !overwriteAppliesToTarget({id: overwrite.id, type}, guildId, roleIds)) {
+					throw InputValidationError.fromCode(
+						`permission_overwrites.${index}.id`,
+						ValidationErrorCodes.INVALID_ROLE_ID,
+						{roleId: overwrite.id.toString()},
+					);
+				}
 				const protectedBits = applyProtectedOverwriteBits(
 					{
 						allow: (overwrite.allow ? BigInt(overwrite.allow) : 0n) & writeMask,
 						deny: (overwrite.deny ? BigInt(overwrite.deny) : 0n) & writeMask,
 					},
 					{
-						allow: existing?.allow ?? 0n,
-						deny: existing?.deny ?? 0n,
+						allow: sameType ? existing.allow : 0n,
+						deny: sameType ? existing.deny : 0n,
 					},
 					actor,
 				);
 				permissionOverwrites.set(
 					targetId,
 					new ChannelPermissionOverwrite({
-						type: overwrite.type,
+						type,
 						allow_: protectedBits.allow,
 						deny_: protectedBits.deny,
 					}),
@@ -387,9 +415,11 @@ export class ChannelOperationsService {
 			if (!isOwner) {
 				const targetIds = new Set([...(previousPermissionOverwrites?.keys() ?? []), ...permissionOverwrites.keys()]);
 				for (const targetId of targetIds) {
+					const previous = previousPermissionOverwrites?.get(targetId);
 					const grantedBits = overwriteGrantedBits(
-						previousPermissionOverwrites?.get(targetId),
+						previous,
 						permissionOverwrites.get(targetId),
+						previous ? overwriteAppliesToTarget({id: targetId, type: previous.type}, guildId, roleIds) : true,
 					);
 					if ((grantedBits & ~keptBits & ~channelPermissions) !== 0n) {
 						throw new MissingPermissionsError();
@@ -443,12 +473,24 @@ export class ChannelOperationsService {
 					? data.rtc_region
 					: channel.rtcRegion,
 			rtc_p2p: data.rtc_p2p !== undefined && channel.type === ChannelTypes.GUILD_VOICE ? data.rtc_p2p : channel.rtcP2p,
-			permission_overwrites: new Map(
-				Array.from(permissionOverwrites.entries()).map(([targetId, overwrite]) => [
-					targetId,
-					overwrite.toPermissionOverwrite(),
-				]),
-			),
+			permission_overwrites:
+				permissionOverwrites.size > 0
+					? new Map(
+							Array.from(permissionOverwrites.entries()).map(([targetId, overwrite]) => [
+								targetId,
+								overwrite.toPermissionOverwrite(),
+							]),
+						)
+					: null,
+		};
+		const writeChannel = async (): Promise<Channel> => {
+			const current = await this.channelRepository.channelData.findUnique(channelId);
+			if (!current) throw new UnknownChannelError();
+			const currentRow = current.toRow();
+			return this.channelRepository.channelData.upsert(
+				rebaseChangedColumns(updatedChannelData, channel.toRow(), currentRow),
+				currentRow,
+			);
 		};
 		let retypedThreads: Array<ThreadState> = [];
 		const toAnnouncement =
@@ -471,16 +513,19 @@ export class ChannelOperationsService {
 								channel,
 								nextType,
 							);
-							if (threads.length === 0) return this.channelRepository.channelData.upsert(updatedChannelData);
-							const {parent, active} = await retypeParentThreads(this.channelRepository, threads, nextType, () =>
-								this.channelRepository.channelData.upsert(updatedChannelData),
+							if (threads.length === 0) return writeChannel();
+							const {parent, active} = await retypeParentThreads(
+								this.channelRepository,
+								threads,
+								nextType,
+								writeChannel,
 							);
 							retypedThreads = active;
 							return parent;
 						},
 						PARENT_CONVERSION_LOCK_TTL_SECONDS,
 					)
-				: await this.channelRepository.channelData.upsert(updatedChannelData);
+				: await writeChannel();
 		if (channel.type === ChannelTypes.GUILD_ANNOUNCEMENT && nextType !== ChannelTypes.GUILD_ANNOUNCEMENT) {
 			await enqueueChannelFollowerRemoval({sourceChannelId: channelId, reason: 'converted'});
 		}
@@ -605,10 +650,11 @@ export class ChannelOperationsService {
 				const guildChannels = await this.channelRepository.channelData.listGuildChannels(guildId, 'maintenance');
 				const childChannels = guildChannels.filter((ch: Channel) => ch.parentId === channelId);
 				for (const childChannel of childChannels) {
-					const updatedChild = await this.channelRepository.channelData.upsert({
-						...childChannel.toRow(),
-						parent_id: null,
-					});
+					const childRow = childChannel.toRow();
+					const updatedChild = await this.channelRepository.channelData.upsert(
+						{...childRow, parent_id: null},
+						childRow,
+					);
 					await this.channelUtilsService.dispatchChannelUpdate({channel: updatedChild, requestCache});
 				}
 			}
@@ -724,8 +770,8 @@ export class ChannelOperationsService {
 			guildId,
 			guildFeatures: new Set(guild.features ?? []),
 		});
-		const accessibleRegions = regions.filter((region) => region.isAccessible);
-		return accessibleRegions.sort((a, b) => a.name.localeCompare(b.name));
+		const pickableRegions = regions.filter(isRegionPickable);
+		return pickableRegions.sort((a, b) => a.name.localeCompare(b.name));
 	}
 
 	private async propagatePermissionsToSyncedChildren({
@@ -750,15 +796,19 @@ export class ChannelOperationsService {
 		if (syncedChannels.length > 0) {
 			await Promise.all(
 				syncedChannels.map(async (child) => {
-					const updatedChild = await this.channelRepository.channelData.upsert({
-						...child.toRow(),
-						permission_overwrites: new Map(
-							Array.from(categoryChannel.permissionOverwrites.entries()).map(([targetId, overwrite]) => [
-								targetId,
-								overwrite.toPermissionOverwrite(),
-							]),
-						),
-					});
+					const childRow = child.toRow();
+					const updatedChild = await this.channelRepository.channelData.upsert(
+						{
+							...childRow,
+							permission_overwrites: new Map(
+								Array.from(categoryChannel.permissionOverwrites.entries()).map(([targetId, overwrite]) => [
+									targetId,
+									overwrite.toPermissionOverwrite(),
+								]),
+							),
+						},
+						childRow,
+					);
 					await this.channelUtilsService.dispatchChannelUpdate({channel: updatedChild, requestCache});
 				}),
 			);
@@ -817,6 +867,11 @@ export class ChannelOperationsService {
 		}
 	}
 
+	private async listRoleIds(guildId: GuildID): Promise<Set<bigint>> {
+		const roles = await this.guildRepository.listRoles(guildId);
+		return new Set(roles.map((role) => role.id));
+	}
+
 	private async checkOverwritePermission(params: {
 		guildId: GuildID;
 		userId: UserID;
@@ -851,8 +906,16 @@ export class ChannelOperationsService {
 			userId: params.userId,
 			channelId: channel.id,
 		});
-		const targetId = params.overwrite.type === 0 ? createRoleID(params.overwriteId) : createUserID(params.overwriteId);
+		const type = params.overwriteId === channel.guildId ? 0 : params.overwrite.type;
+		const targetId = type === 0 ? createRoleID(params.overwriteId) : createUserID(params.overwriteId);
 		const existing = channel.permissionOverwrites?.get(targetId);
+		const sameType = existing?.type === type;
+		const roleIds = await this.listRoleIds(channel.guildId);
+		if (!sameType && !overwriteAppliesToTarget({id: params.overwriteId, type}, channel.guildId, roleIds)) {
+			throw InputValidationError.fromCode('overwrite_id', ValidationErrorCodes.INVALID_ROLE_ID, {
+				roleId: params.overwriteId.toString(),
+			});
+		}
 		const actor = await resolveProtectedBitActor({
 			guildId: channel.guildId,
 			userId: params.userId,
@@ -867,29 +930,33 @@ export class ChannelOperationsService {
 				deny: params.overwrite.deny_ & writeMask,
 			},
 			{
-				allow: existing?.allow ?? 0n,
-				deny: existing?.deny ?? 0n,
+				allow: sameType ? existing.allow : 0n,
+				deny: sameType ? existing.deny : 0n,
 			},
 			actor,
 		);
 		const sanitizedAllow = protectedBits.allow;
 		const sanitizedDeny = protectedBits.deny;
 		const hasAdministrator = (userPermissions & Permissions.ADMINISTRATOR) !== 0n;
-		const grantedBits = overwriteGrantedBits(existing, {allow: sanitizedAllow, deny: sanitizedDeny});
+		const grantedBits = overwriteGrantedBits(
+			existing,
+			{type, allow: sanitizedAllow, deny: sanitizedDeny},
+			existing
+				? overwriteAppliesToTarget({id: params.overwriteId, type: existing.type}, channel.guildId, roleIds)
+				: true,
+		);
 		const effectivePermissions = actor.threadBits ? withImplicitThreadBits(userPermissions) : userPermissions;
 		if (!hasAdministrator && (grantedBits & ~effectivePermissions) !== 0n) throw new MissingPermissionsError();
-		const previousPermissionOverwrites = channel.permissionOverwrites;
 		const nextOverwrite = new ChannelPermissionOverwrite({
-			type: params.overwrite.type,
+			type,
 			allow_: sanitizedAllow,
 			deny_: sanitizedDeny,
 		});
-		const overwrites = new Map(channel.permissionOverwrites ?? []);
-		overwrites.set(targetId, nextOverwrite);
 		await this.persistOverwritesAndDispatch(
-			channel,
-			overwrites,
-			previousPermissionOverwrites,
+			channel.id,
+			(overwrites) => {
+				overwrites.set(targetId, nextOverwrite);
+			},
 			params.requestCache,
 			channel.guildId,
 		);
@@ -901,6 +968,29 @@ export class ChannelOperationsService {
 			next: new Map([[targetId, nextOverwrite]]),
 			reason: params.auditLogReason,
 		});
+	}
+
+	async systemSetMemberOverwrite(params: {
+		channelId: ChannelID;
+		userId: UserID;
+		allow: bigint | null;
+		requestCache: RequestCache;
+	}): Promise<void> {
+		const channel = await this.channelRepository.channelData.findUnique(params.channelId);
+		if (!channel?.guildId) throw new UnknownChannelError();
+		const {userId, allow} = params;
+		await this.persistOverwritesAndDispatch(
+			channel.id,
+			(overwrites) => {
+				if (allow === null) {
+					overwrites.delete(userId);
+				} else {
+					overwrites.set(userId, new ChannelPermissionOverwrite({type: 1, allow_: allow, deny_: 0n}));
+				}
+			},
+			params.requestCache,
+			channel.guildId,
+		);
 	}
 
 	async deleteChannelPermissionOverwrite(params: {
@@ -916,10 +1006,8 @@ export class ChannelOperationsService {
 		if (!channel?.guildId) throw new UnknownChannelError();
 		assertOverwriteTarget(channel, params.viewer);
 		await this.checkOverwritePermission({guildId: channel.guildId, userId: params.userId, channelId: channel.id});
-		const previousPermissionOverwrites = channel.permissionOverwrites;
-		const overwrites = new Map(channel.permissionOverwrites ?? []);
-		const removedRole = overwrites.get(createRoleID(params.overwriteId));
-		const removedUser = overwrites.get(createUserID(params.overwriteId));
+		const removedRole = channel.permissionOverwrites?.get(createRoleID(params.overwriteId));
+		const removedUser = channel.permissionOverwrites?.get(createUserID(params.overwriteId));
 		const removed = removedRole ?? removedUser;
 		const kept =
 			removed && (hasThreadPermissionBits(removed.allow) || hasThreadPermissionBits(removed.deny))
@@ -942,23 +1030,24 @@ export class ChannelOperationsService {
 			const hasAdministrator = (userPermissions & Permissions.ADMINISTRATOR) !== 0n;
 			if (!hasAdministrator && (removed.deny & ~kept & ~userPermissions) !== 0n) throw new MissingPermissionsError();
 		}
-		overwrites.delete(createRoleID(params.overwriteId));
-		overwrites.delete(createUserID(params.overwriteId));
-		if (removed && kept !== 0n) {
-			const removedTargetId = removed.type === 0 ? createRoleID(params.overwriteId) : createUserID(params.overwriteId);
-			overwrites.set(
-				removedTargetId,
-				new ChannelPermissionOverwrite({
-					type: removed.type,
-					allow_: removed.allow & kept,
-					deny_: removed.deny & kept,
-				}),
-			);
-		}
 		await this.persistOverwritesAndDispatch(
-			channel,
-			overwrites,
-			previousPermissionOverwrites,
+			channel.id,
+			(overwrites) => {
+				overwrites.delete(createRoleID(params.overwriteId));
+				overwrites.delete(createUserID(params.overwriteId));
+				if (removed && kept !== 0n) {
+					const removedTargetId =
+						removed.type === 0 ? createRoleID(params.overwriteId) : createUserID(params.overwriteId);
+					overwrites.set(
+						removedTargetId,
+						new ChannelPermissionOverwrite({
+							type: removed.type,
+							allow_: removed.allow & kept,
+							deny_: removed.deny & kept,
+						}),
+					);
+				}
+			},
 			params.requestCache,
 			channel.guildId,
 		);
@@ -979,6 +1068,14 @@ export class ChannelOperationsService {
 export interface ChannelTypeConversion {
 	from: number;
 	to: number;
+}
+
+function rebaseChangedColumns(desired: ChannelRow, snapshot: ChannelRow, current: ChannelRow): ChannelRow {
+	const next = {...current};
+	for (const column of Object.keys(desired) as Array<keyof ChannelRow>) {
+		if (!valuesEqual(desired[column], snapshot[column])) Object.assign(next, {[column]: desired[column]});
+	}
+	return next;
 }
 
 function resolveNextChannelType(channel: Channel, typeConversion: ChannelTypeConversion | null): number {

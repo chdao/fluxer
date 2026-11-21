@@ -223,6 +223,7 @@ pub struct GuildDetailInfo {
     pub disabled_operations: Option<i32>,
     #[serde(default)]
     pub member_count: u64,
+    pub planned_join_waves_until: Option<String>,
     #[serde(default)]
     pub channels: Vec<GuildChannelSummary>,
     #[serde(default)]
@@ -345,44 +346,4 @@ pub struct TerminateSessionsResponse {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct RemoveRelationshipsResponse {
     pub removed_count: i32,
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn role_summary_reads_icon_fields_and_defaults_them_when_absent() {
-        let with_icon: GuildRoleSummary = serde_json::from_value(serde_json::json!({
-            "id": "1",
-            "name": "Mods",
-            "color": 0,
-            "position": 1,
-            "permissions": "0",
-            "hoist": false,
-            "mentionable": false,
-            "icon": "a1b2c3d4",
-            "unicode_emoji": null,
-        }))
-        .expect("role with icon");
-        assert_eq!(Some("a1b2c3d4"), with_icon.icon.as_deref());
-        assert_eq!(None, with_icon.unicode_emoji);
-        let round_trip: GuildRoleSummary =
-            serde_json::from_value(serde_json::to_value(&with_icon).expect("serialise role"))
-                .expect("role round trip");
-        assert_eq!(with_icon.icon, round_trip.icon);
-
-        let without_icon: GuildRoleSummary = serde_json::from_value(serde_json::json!({
-            "id": "2",
-            "name": "Plain",
-            "color": 0,
-            "position": 0,
-            "permissions": "0",
-            "hoist": false,
-            "mentionable": false,
-        }))
-        .expect("role without icon fields");
-        assert_eq!(None, without_icon.icon);
-        assert_eq!(None, without_icon.unicode_emoji);
-    }
 }

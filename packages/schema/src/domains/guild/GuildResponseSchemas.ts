@@ -120,6 +120,16 @@ export const GuildFeatureSchema = withOpenApiType(
 				'VISITS_ENABLED',
 				'People with an invite or a discovery listing can read channels that @everyone can see without joining',
 			],
+			[
+				GuildFeatures.MEMBER_DMS_DISABLED,
+				'MEMBER_DMS_DISABLED',
+				"Members who aren't friends can't use the guild as a shared guild for direct messages",
+			],
+			[
+				GuildFeatures.PLANNED_JOIN_WAVES,
+				'PLANNED_JOIN_WAVES',
+				'Guild expects large planned waves of new members. Invites are not paused after a raid',
+			],
 		],
 		'A guild feature flag',
 	),
@@ -157,7 +167,7 @@ export const GuildResponse = z.object({
 	afk_timeout: Int32Type.describe('AFK timeout in seconds before moving users to the AFK channel'),
 	features: GuildFeatureListSchema,
 	badge_ids: CustomBadgeIdListResponse.describe(
-		'IDs of the custom badges assigned to the community. Look them up in guild_badges of the instance discovery document and skip IDs that are not there',
+		'IDs of the custom badges assigned to the community. Look them up in guild_badges of the instance discovery document. When guild_badges_partial is true, look up the IDs that are not there with GET /instance/badges?ids=...&version=custom_badges_version, and skip IDs that it does not return',
 	),
 	verification_level: withFieldDescription(
 		GuildVerificationLevelSchema,
