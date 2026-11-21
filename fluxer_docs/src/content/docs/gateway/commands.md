@@ -136,10 +136,13 @@ Undefined bits are ignored.
 | afk? | boolean | Whether the session is away (default false) |
 | mobile? | boolean | Whether the presence is mobile (default false) |
 | custom_status?<sup>2</sup> | ?[custom status](#custom-status-object) object | The custom status this session publishes |
+| activities?<sup>3</sup> | ?array[[activity](#activity-object) object] | The activities this session publishes (at most one) |
 
 <sup>1</sup> Fluxer uses the account's saved status when `status` is missing, not a string or `unknown`, and when it is `online` but the saved status is something else
 
 <sup>2</sup> Used only when the account has no saved custom status, and stored as sent
+
+<sup>3</sup> Validated like in [Presence Update](#presence-update). A missing, null or refused value starts the session with none
 
 A session whose status is `offline` or `invisible` shows as offline with no custom status to other users.
 
@@ -161,6 +164,26 @@ A session whose status is `offline` or `invisible` shows as offline with no cust
 <sup>3</sup> A single Unicode emoji, ignored when `emoji_id` is sent
 
 [Presence Update](/gateway/events/#presence-update) events also include `emoji_animated`.
+
+### Activity object
+
+What a session is doing, shown as "Playing <name>". Only instances whose [discovery document](/http-api/instance/) has `features.presence_activities` set, and whose [Ready](/gateway/events/#ready) lists `presence_activities` in `gateway_features`, accept it. Older gateways ignore the key.
+
+#### Structure
+
+| Field | Type | Description |
+| --- | --- | --- |
+| type<sup>1</sup> | integer | `0`, playing |
+| name<sup>2</sup> | string | What is being played (1-128 characters) |
+| started_at?<sup>3</sup> | ?integer | When it started, as Unix time in milliseconds |
+
+<sup>1</sup> An entry with another non-negative integer type is dropped, so an array of only such entries clears
+
+<sup>2</sup> Normalised and moderated like a custom status `text`: surrounding whitespace, U+202E and form feeds are removed, and the result must be 1-128 UTF-16 code units and pass the instance's content filter
+
+<sup>3</sup> Omit it to publish no time. A time up to 24 hours ahead of the server's clock is set to the server's current time; a time further ahead, more than 365 days ago, negative or not an integer is refused
+
+Other keys in an entry are ignored. Activities belong to the session that sent them, not to the account: another session of the same account does not replace them, and they disappear when the session ends. They are never saved.
 
 ## Resume
 
@@ -193,8 +216,11 @@ Opcode `3` replaces the current session presence. Updates over the [Presence Upd
 | afk? | boolean | Whether the session is away (default false) |
 | mobile? | boolean | Whether the session is mobile (default false) |
 | custom_status?<sup>1</sup> | ?[custom status](#custom-status-object) object | The custom status that replaces the current one |
+| activities?<sup>2</sup> | ?array[[activity](#activity-object) object] | The activities of this session (at most one) |
 
 <sup>1</sup> Omitting the key keeps the current custom status and `null` clears it. A rejected object, such as one from a [limited account](/http-api/users/#account-limitation), leaves it unchanged
+
+<sup>2</sup> Omitting the key keeps this session's activities; `null` and `[]` clear them. Unlike `custom_status`, a value that is refused (not an array, more than one entry, a malformed entry, a name the content filter blocks, a [limited account](/http-api/users/#account-limitation)) clears them, so a refused activity never leaves an older one on display. The rest of the update still applies, and the client is not told. Sending the same array again does nothing
 
 ```json
 {

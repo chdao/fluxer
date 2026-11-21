@@ -24,7 +24,10 @@
     mobile := boolean(),
     pid := pid(),
     mref := reference(),
-    socket_pid := pid() | undefined
+    socket_pid := pid() | undefined,
+    activities => [map()],
+    activities_input => [map()],
+    activities_seq => non_neg_integer()
 }.
 -type sessions() :: #{session_id() => session_entry()}.
 -type state() :: #{sessions := sessions(), _ => _}.

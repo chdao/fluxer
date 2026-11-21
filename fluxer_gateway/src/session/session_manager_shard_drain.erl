@@ -159,6 +159,7 @@ build_session_data(Data, IdentifyData, Version, SocketPid, SessionId, UserDataMa
         properties => term_detach:detach(Properties),
         status => session_manager_shard_lookup:parse_presence(Data, IdentifyData),
         afk => extract_afk(Presence),
+        activities => extract_activities(Presence),
         mobile => extract_mobile(Presence, Properties),
         socket_pid => SocketPid,
         guilds => filter_guild_ids_for_identify(Data, IdentifyData),
@@ -268,6 +269,24 @@ extract_mobile(P, _Properties) when is_map(P) ->
     is_truthy(map_utils:get_safe(P, <<"mobile">>, false));
 extract_mobile(_, _Properties) ->
     false.
+
+%% Identify's presence.activities: the session's first activities. A missing or malformed
+%% value starts the session with none; the presence process validates the rest.
+-spec extract_activities(term()) -> [map()].
+extract_activities(P) when is_map(P) ->
+    case presence_activities:parse_input(map_utils:get_safe(P, <<"activities">>, null)) of
+        {ok, Activities} -> term_detach_list(Activities);
+        invalid -> []
+    end;
+extract_activities(_) ->
+    [].
+
+-spec term_detach_list([map()]) -> [map()].
+term_detach_list(Activities) ->
+    case term_detach:detach(Activities) of
+        List when is_list(List) -> [A || A <- List, is_map(A)];
+        _ -> []
+    end.
 
 -spec extract_afk(term()) -> boolean().
 extract_afk(null) ->

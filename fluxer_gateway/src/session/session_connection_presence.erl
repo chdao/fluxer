@@ -85,7 +85,8 @@ do_session_connect(Pid, Attempt, State) when is_map(State) ->
         afk => Afk,
         mobile => Mobile,
         socket_pid => SocketPid,
-        guild_ids => session_visits:member_guild_ids(State)
+        guild_ids => session_visits:member_guild_ids(State),
+        activities => maps:get(activities, State, [])
     },
     ConnectStartedAt = gateway_timings:start(),
     Result = safe_call(fun() ->

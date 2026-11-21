@@ -22,6 +22,10 @@ import {GuildMemberResponse} from '@fluxer/schema/src/domains/guild/GuildMemberS
 import {GuildResponse} from '@fluxer/schema/src/domains/guild/GuildResponseSchemas';
 import {GuildRoleResponse} from '@fluxer/schema/src/domains/guild/GuildRoleSchemas';
 import {FavoriteMemeResponse} from '@fluxer/schema/src/domains/meme/MemeSchemas';
+import {
+	PresenceActivitiesPayload,
+	PresenceActivityResponse,
+} from '@fluxer/schema/src/domains/user/PresenceActivitySchemas';
 import {CustomStatusPayload} from '@fluxer/schema/src/domains/user/UserRequestSchemas';
 import {
 	CustomStatusResponse,
@@ -226,6 +230,11 @@ export const RpcRequest = z.discriminatedUnion('type', [
 		type: z.literal('validate_custom_status').describe('Request type for validating a custom status'),
 		user_id: SnowflakeType.describe('ID of the user'),
 		custom_status: CustomStatusPayload.nullish().describe('Custom status data to validate'),
+	}),
+	z.object({
+		type: z.literal('validate_activities').describe('Request type for validating presence activities'),
+		user_id: SnowflakeType.describe('ID of the user'),
+		activities: PresenceActivitiesPayload.describe('Activities of one gateway session to validate'),
 	}),
 	z.object({
 		type: z.literal('get_gateway_rollout_config').describe('Request type for fetching gateway rollout configuration'),
@@ -556,6 +565,14 @@ export const RpcResponse = z.discriminatedUnion('type', [
 	z.object({
 		type: z.literal('validate_custom_status').describe('Response type for custom status validation'),
 		data: RpcResponseValidateCustomStatus.describe('Custom status validation result'),
+	}),
+	z.object({
+		type: z.literal('validate_activities').describe('Response type for presence activity validation'),
+		data: z
+			.object({
+				activities: z.array(PresenceActivityResponse).describe('The validated, normalised activities'),
+			})
+			.describe('Presence activity validation result'),
 	}),
 	z.object({
 		type: z.literal('get_dm_channel').describe('Response type for DM channel fetch'),

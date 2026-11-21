@@ -267,6 +267,10 @@ export const InstanceFeaturesSchema = z
 			.optional()
 			.describe('Whether the Explore community directory is available. Missing means true'),
 		desktop_modules_enabled: z.boolean().optional().describe('Whether desktop clients may load downloadable modules'),
+		presence_activities: z
+			.boolean()
+			.optional()
+			.describe('Whether the gateway accepts and publishes presence activities ("Playing ..."). Missing means false'),
 		account_deletion_grace_period_hours: z
 			.number()
 			.int()

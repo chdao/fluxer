@@ -238,6 +238,7 @@ extract_core_fields(
         resume_status => maps:get(resume_status, D, Status),
         afk => maps:get(afk, D, false),
         mobile => maps:get(mobile, D, false),
+        activities => init_activities(maps:get(activities, D, [])),
         presence_pid => undefined,
         presence_mref => undefined,
         socket_pid => SocketPid,
@@ -398,4 +399,11 @@ resolve_guild_node(GuildId) ->
     catch
         error:_Reason -> error;
         exit:_Reason -> error
+    end.
+
+-spec init_activities(term()) -> [map()].
+init_activities(Activities) ->
+    case presence_activities:parse_input(Activities) of
+        {ok, Parsed} -> Parsed;
+        invalid -> []
     end.

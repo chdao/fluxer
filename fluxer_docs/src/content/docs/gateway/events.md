@@ -147,6 +147,7 @@ The session's initial state, sent once after a successful [Identify](/gateway/co
 | presences<sup>3</sup> | array[[presence object](#presence-object)] | Visible presences at connection time |
 | users<sup>2</sup> | array[[partial user](/http-api/users/#partial-user-object) object] | Users referenced by the payload |
 | sessions | array[[session presence object](#session-presence-object)] | Every live session of the account, after a combined `all` entry |
+| gateway_features | array[string] | Protocol features this gateway supports, such as `presence_activities` |
 | read_states | array[[read state](/http-api/read-states/#read-state-object) object] | Per-channel read state |
 | user_settings | ?[user settings](/http-api/users/#user-settings-object) object | Account-wide settings |
 | user_guild_settings | array[[user guild settings](/http-api/users/settings/#user-guild-settings-object) object] | Per-guild notification settings |
@@ -625,9 +626,20 @@ A visible presence changed. The payload is a [presence object](#presence-object)
 | mobile | boolean | Whether the user's active status comes from a mobile session |
 | afk | boolean | Whether every one of the user's sessions is away, always false when `mobile` is true |
 | custom_status | ?[custom status object](#custom-status-object) | The user's custom status, null when `offline` |
+| activities<sup>1</sup> | array[[activity object](#activity-object)] | What the user is doing, at most one entry; empty when `offline` |
 | guild_id? | snowflake | Guild the presence came through |
 
 `status` is the first of `dnd`, `online` and `idle` that any live session has. An invisible user, or one with no live session, shows as `offline`. A session that loses its connection stops counting after 5 seconds.
+
+<sup>1</sup> Present on presences from gateways with the `presence_activities` [gateway feature](#ready); treat a missing key as an empty array. The entry shown is the one most recently set by any of the user's sessions whose own status is `online`, `idle` or `dnd`, so an invisible session's activity, or that of a session waiting to [resume](/gateway/commands/#resume), is never shown. It is empty for a profile-restricted account. A user never receives their own presence, so a session does not see its activities echoed back
+
+#### Activity object
+
+| Field | Type | Description |
+| --- | --- | --- |
+| type | integer | `0`, playing |
+| name | string | What is being played, as normalised by Fluxer |
+| started_at? | integer | When it started, as Unix time in milliseconds; absent when the sender shared no time |
 
 #### Custom status object
 

@@ -122,12 +122,13 @@ presence_delta_is_inert(_OldPresence, _NewPresence, _OldMember, _NewMember) ->
 presence_change_resyncs_lists(OldPresence, NewPresence) ->
     member_list_presence_fields(OldPresence) =/= member_list_presence_fields(NewPresence).
 
--spec member_list_presence_fields(map()) -> {binary(), term(), term()}.
+-spec member_list_presence_fields(map()) -> {binary(), term(), term(), term()}.
 member_list_presence_fields(Presence) ->
     {
         maps:get(<<"status">>, Presence, <<"offline">>),
         maps:get(<<"custom_status">>, Presence, null),
-        maps:get(<<"mobile">>, Presence, false)
+        maps:get(<<"mobile">>, Presence, false),
+        maps:get(<<"activities">>, Presence, [])
     }.
 
 -spec find_member_in_state_data(user_id(), guild_state()) -> map() | undefined.

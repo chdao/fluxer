@@ -20,7 +20,10 @@
     mobile := boolean(),
     pid := pid(),
     mref := reference(),
-    socket_pid := pid() | undefined
+    socket_pid := pid() | undefined,
+    activities => [map()],
+    activities_input => [map()],
+    activities_seq => non_neg_integer()
 }.
 -type sessions() :: #{session_id() => session_entry()}.
 -type push_buffer_entry() :: #{
@@ -41,7 +44,8 @@
     subscriptions := map(),
     is_bot := boolean(),
     initial_presences_sent := boolean(),
-    last_published_presence := map() | undefined
+    last_published_presence := map() | undefined,
+    activities_seq => non_neg_integer()
 }.
 -type presence_data() :: #{
     user_id := user_id(),
@@ -94,6 +98,7 @@ handle_call({session_connect, Request}, {Pid, _}, State) when is_map(Request), i
     {reply, Reply, NewState} = presence_session:handle_session_connect(
         Request, SessionPid, State
     ),
+    ok = queue_session_activities(Request),
     FinalState = presence_broadcast:publish_global_presence(
         maps:get(sessions, NewState), NewState
     ),
@@ -137,6 +142,14 @@ handle_cast(reconcile_flattened_presence, State) ->
         )};
 handle_cast({presence_update, Request}, State) when is_map(Request) ->
     handle_presence_update_cast(Request, State);
+handle_cast({session_activities, SessionId, Activities}, State) when
+    is_binary(SessionId), is_list(Activities)
+->
+    NewState = presence_update:maybe_handle_activities(
+        #{session_id => SessionId, <<"activities">> => Activities}, State
+    ),
+    {noreply,
+        presence_broadcast:publish_global_presence(maps:get(sessions, NewState), NewState)};
 handle_cast({terminate_session, SessionIdHashes}, State) when is_list(SessionIdHashes) ->
     presence_connect:terminate_all_session_pids(binary_list(SessionIdHashes), State),
     {noreply, State};
@@ -158,6 +171,16 @@ handle_cast({sync_group_dm_recipients, RecipientsByChannel}, State) when
         )};
 handle_cast(Msg, State) ->
     handle_cast_guild(Msg, State).
+
+%% A session (re)connecting brings the activities its client last sent (Identify or op 3).
+%% They are validated after the connect reply, so the RPC never delays a connect.
+-spec queue_session_activities(map()) -> ok.
+queue_session_activities(#{session_id := SessionId, activities := Activities}) when
+    is_binary(SessionId), is_list(Activities)
+->
+    gen_server:cast(self(), {session_activities, SessionId, Activities});
+queue_session_activities(_Request) ->
+    ok.
 
 -spec session_connect_pid(map(), pid()) -> pid().
 session_connect_pid(#{session_pid := Pid}, _CallerPid) when is_pid(Pid) ->
@@ -242,8 +265,11 @@ handle_presence_update_cast(Request, State) ->
     {UpdatedRequest, StateWithCustomStatus} = presence_update:maybe_handle_custom_status(
         Request, State
     ),
-    {noreply, NewState} = presence_session:handle_presence_update(
+    StateWithActivities = presence_update:maybe_handle_activities(
         UpdatedRequest, StateWithCustomStatus
+    ),
+    {noreply, NewState} = presence_session:handle_presence_update(
+        UpdatedRequest, StateWithActivities
     ),
     FinalState = presence_broadcast:publish_global_presence(
         maps:get(sessions, NewState), NewState
