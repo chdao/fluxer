@@ -5,6 +5,9 @@ import type {FavoriteMeme} from '@app/features/expressions/models/FavoriteMeme';
 import type {GuildSticker} from '@app/features/expressions/models/GuildSticker';
 import * as GifSlugUtils from '@app/features/expressions/utils/GifSlugUtils';
 import {UploadingAttachment} from '@app/features/messaging/models/UploadingAttachment';
+import AttachmentUrlRefresher from '@app/features/messaging/state/AttachmentUrlRefresher';
+import {isApiAttachmentUrl} from '@app/features/messaging/utils/ApiAttachmentUrl';
+import {attachmentUrlMayNeedRefresh} from '@app/features/messaging/utils/AttachmentCdnUrl';
 import {TextareaSegmentManager} from '@app/features/messaging/utils/TextareaSegmentManager';
 import {ComponentBus} from '@app/features/platform/utils/ComponentBus';
 import ActiveComposer from '@app/features/threads/state/ActiveComposer';
@@ -53,21 +56,27 @@ export const useTextareaExpressionHandlers = ({
 		[enabled, channelId, previousValueRef, segmentManagerRef, setValue],
 	);
 	useEffect(() => {
-		const handleGifSelect = (payload?: unknown) => {
+		const handleGifSelect = async (payload?: unknown) => {
 			if (!enabled || (channelId != null && !ActiveComposer.accepts(channelId))) return;
 			const {gif, autoSend} = (payload ?? {}) as {
 				gif?: Gif;
 				autoSend?: boolean;
 			};
 			if (!gif) return;
-			const gifUrl = GifSlugUtils.resolveShareUrl(gif.provider, {url: gif.url, slug: gif.slug});
+			const shareUrl = GifSlugUtils.resolveShareUrl(gif.provider, {url: gif.url, slug: gif.slug});
+			const gifUrl = attachmentUrlMayNeedRefresh(shareUrl, Date.now())
+				? await AttachmentUrlRefresher.refresh(shareUrl)
+				: shareUrl;
+			if (channelId != null && !ActiveComposer.accepts(channelId)) return;
 			if (autoSend) {
 				sendOptimisticMessage({content: gifUrl}, {hasAttachments: false});
 			} else {
 				appendText(gifUrl);
 			}
 		};
-		return ComponentBus.subscribe('GIF_SELECT', handleGifSelect);
+		return ComponentBus.subscribe('GIF_SELECT', (payload) => {
+			void handleGifSelect(payload);
+		});
 	}, [appendText, sendOptimisticMessage, enabled, channelId]);
 	useEffect(() => {
 		const handleStickerSelect = (payload?: unknown) => {
@@ -88,32 +97,30 @@ export const useTextareaExpressionHandlers = ({
 				autoSend?: boolean;
 			};
 			if (!meme) return;
-			const insertMemeUrl = () => {
-				appendText(meme.url);
+			const insertMemeUrl = async () => {
+				appendText(await AttachmentUrlRefresher.refresh(meme.url));
 			};
 			const providerShareUrl =
 				meme.gifProvider && meme.gifSlug ? GifSlugUtils.buildShareUrl(meme.gifProvider, meme.gifSlug) : null;
-			if (autoSend) {
-				if (providerShareUrl) {
+			if (providerShareUrl) {
+				if (autoSend) {
 					sendOptimisticMessage({content: providerShareUrl}, {hasAttachments: false});
 				} else {
-					const uploadingAttachment = UploadingAttachment.fromDescriptor({
-						filename: meme.filename,
-						title: meme.name,
-						size: meme.size,
-						contentType: meme.contentType,
-					}).toJSON();
-					sendOptimisticMessage(
-						{content: '', attachments: [uploadingAttachment]},
-						{hasAttachments: false, favoriteMemeId: meme.id},
-					);
-				}
-			} else {
-				if (providerShareUrl) {
 					appendText(providerShareUrl);
-				} else {
-					insertMemeUrl();
 				}
+			} else if (autoSend || isApiAttachmentUrl(meme.url)) {
+				const uploadingAttachment = UploadingAttachment.fromDescriptor({
+					filename: meme.filename,
+					title: meme.name,
+					size: meme.size,
+					contentType: meme.contentType,
+				}).toJSON();
+				sendOptimisticMessage(
+					{content: '', attachments: [uploadingAttachment]},
+					{hasAttachments: false, favoriteMemeId: meme.id},
+				);
+			} else {
+				void insertMemeUrl();
 			}
 		};
 		return ComponentBus.subscribe('FAVORITE_MEME_SELECT', handleFavoriteMemeSelect);

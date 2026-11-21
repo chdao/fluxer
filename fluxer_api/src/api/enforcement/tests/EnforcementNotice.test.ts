@@ -21,6 +21,7 @@ import {afterEach, describe, expect, it} from 'vitest';
 
 const REPORT_REFERENCE = {
 	target: 'user',
+	concern: 'other',
 	reportedAt: new Date('2026-10-24T18:12:00Z'),
 	username: 'example',
 	communityName: '',
@@ -195,6 +196,21 @@ describe('buildEnforcementNotice', () => {
 		for (const secret of [STAFF_ID.toString(), REPORT_ID.toString(), '127.0.0.1', 'NCMEC', 'police', 'hash']) {
 			expect(rendered).not.toContain(secret);
 		}
+	});
+
+	it('shows channel and community names in the system message as written', () => {
+		const name = '[x](https://example.org)';
+		const row = KINDS.suspension!;
+		const evidence: Array<EvidenceMessageLocation> = [
+			{
+				locationKey: '20',
+				location: {type: 'channel', channelName: name, communityName: name},
+				timestamp: new Date('2026-10-01T09:00:00.000Z'),
+			},
+		];
+		const text = renderNoticeText(row, notice(row, evidence), 'en-US');
+		expect(text).not.toContain('](https://example.org)');
+		expect(text).toContain('\\[x\\]\\(https://example.org\\)');
 	});
 
 	it('renders legacy restrictions from the user row', () => {

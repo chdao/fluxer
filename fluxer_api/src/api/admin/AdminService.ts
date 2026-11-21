@@ -35,7 +35,9 @@ import type {UserCacheService} from '@app/api/infrastructure/UserCacheService';
 import type {InviteRepository} from '@app/api/invite/InviteRepository';
 import {JobAdminService} from '@app/api/jobs/JobAdminService';
 import type {JobLedgerRepository} from '@app/api/jobs/JobLedgerRepository';
+import {getKVClient} from '@app/api/middleware/ServiceRegistry';
 import {
+	getCustomBadgeCatalog,
 	getEnforcementDecisionRepository,
 	getGuildDiscoveryRepository,
 	getInstanceConfigRepository,
@@ -45,6 +47,7 @@ import {
 	getReportRepository,
 } from '@app/api/middleware/ServiceSingletons';
 import type {ApplicationRepository} from '@app/api/oauth/repositories/ApplicationRepository';
+import type {OperatorPassDisputeServices} from '@app/api/operator_pass/OperatorPassDisputeBar';
 import {
 	PaymentDisputeEnforcementService,
 	queuePaymentDisputeClosures,
@@ -53,6 +56,7 @@ import type {ReportService} from '@app/api/report/ReportService';
 import type {StoreEntitlementService} from '@app/api/store_billing/StoreEntitlementService';
 import {systemDmsHidden} from '@app/api/user/services/SystemDmMessage';
 import type {UserService} from '@app/api/user/services/UserService';
+import {VoiceJoinTokenRepository} from '@app/api/voice/VoiceJoinTokenRepository';
 import type {VoiceRepository} from '@app/api/voice/VoiceRepository';
 import {DirectMessagesDisabledError} from '@fluxer/errors/src/domains/channel/DirectMessagesDisabledError';
 import type {SendSystemDmResponse} from '@fluxer/schema/src/domains/admin/AdminSchemas';
@@ -100,6 +104,7 @@ export class AdminService {
 		private readonly stripe: Stripe | null = null,
 		private readonly jobLedger: JobLedgerRepository,
 		private readonly storeEntitlementService: StoreEntitlementService,
+		private readonly operatorPassServices: OperatorPassDisputeServices | null = null,
 	) {
 		const {users, gateway, worker, snowflake} = this.apiContext.services;
 		this.auditService = new AdminAuditService(this.adminRepository, snowflake, {
@@ -177,10 +182,12 @@ export class AdminService {
 			auditService: this.auditService,
 			discoveryRepository: getGuildDiscoveryRepository(),
 			enforcement: this.enforcementService,
-			instanceConfigRepository: getInstanceConfigRepository(),
+			customBadgeCatalog: getCustomBadgeCatalog(),
+			kvClient: getKVClient(),
 		});
 		this.messageShredService = new AdminMessageShredService({
 			apiContext: this.apiContext,
+			channelRepository: this.channelRepository,
 			auditService: this.auditService,
 			enforcement: this.enforcementService,
 		});
@@ -202,6 +209,7 @@ export class AdminService {
 			oauth2Tokens: getOAuth2TokenRepository(),
 			systemDm,
 			enforcement: this.enforcementService,
+			operatorPass: this.operatorPassServices,
 		});
 		this.userService = new AdminUserService({
 			apiContext: this.apiContext,
@@ -232,10 +240,13 @@ export class AdminService {
 		this.voiceService = new AdminVoiceService({
 			apiContext: this.apiContext,
 			voiceRepository: this.voiceRepository,
+			joinTokenRepository: new VoiceJoinTokenRepository(),
+			snowflakeService: snowflake,
 			auditService: this.auditService,
 		});
 		this.badgeService = new AdminBadgeService({
 			instanceConfigRepository: getInstanceConfigRepository(),
+			catalog: getCustomBadgeCatalog(),
 			entityAssetService: this.entityAssetService,
 			assetDeletionQueue: this.assetDeletionQueue,
 			snowflakeService: snowflake,
@@ -247,7 +258,7 @@ export class AdminService {
 			guildRepository: this.guildRepository,
 			auditService: this.auditService,
 		});
-		this.codeGenerationService = new AdminCodeGenerationService(users);
+		this.codeGenerationService = new AdminCodeGenerationService(users, this.apiContext.services.cache);
 		this.applicationService = new AdminApplicationService({
 			apiContext: this.apiContext,
 			applicationRepository: this.applicationRepository,

@@ -15,6 +15,7 @@ import (
 
 	"github.com/fluxerapp/fluxer/fluxer_rexctl/internal/engine"
 	"github.com/fluxerapp/fluxer/fluxer_rexctl/internal/instance"
+	"github.com/fluxerapp/fluxer/fluxer_rexctl/internal/secrets"
 	"github.com/fluxerapp/fluxer/fluxer_rexctl/internal/settings"
 	"github.com/fluxerapp/fluxer/fluxer_rexctl/internal/stack"
 	"github.com/fluxerapp/fluxer/fluxer_rexctl/internal/ui"
@@ -26,7 +27,9 @@ var errIPv6NotApplied = errors.New("deploy: the network kept its old IPv6 settin
 
 var derivedVars = map[string][]string{
 	settings.Domain:         {"FLUXER_PUBLIC_ORIGIN", "FLUXER_EDGE_SITE_ADDRESS"},
+	settings.EdgeHTTPPort:   {"FLUXER_PUBLIC_PORT", "FLUXER_PUBLIC_ORIGIN"},
 	settings.EdgeHTTPSPort:  {"FLUXER_PUBLIC_PORT", "FLUXER_PUBLIC_ORIGIN"},
+	"FLUXER_PUBLIC_SCHEME":  {"FLUXER_PUBLIC_PORT", "FLUXER_PUBLIC_ORIGIN", "FLUXER_EDGE_SITE_ADDRESS"},
 	settings.EdgePublicPort: {"FLUXER_PUBLIC_ORIGIN"},
 	stack.EmbeddedWorkerVar: {"FLUXER_WORKER_REPLICAS"},
 }
@@ -35,10 +38,14 @@ func Promised(set *stack.Set, custom []byte, k settings.Key) []string {
 	switch k.Name {
 	case settings.EngineHost:
 		return nil
-	case settings.EdgeMode, settings.IPv6, settings.ImagesRegistry, settings.StorageEndpoint:
+	case settings.EdgeMode, settings.IPv6, settings.ImagesRegistry, settings.StorageEndpoint, settings.VoiceBundled:
 		return slices.Clone(stack.Services)
 	case settings.MemoryProfile:
 		return settings.Services(set, custom, append(stack.ProfileKeys(set), stack.SizingKeys()...))
+	case settings.DiskProfile:
+		return settings.Services(set, custom, stack.DiskSizingKeys())
+	case settings.SignedMedia:
+		return settings.Services(set, custom, []string{settings.SignatureModeVar, settings.SignatureSecretsVar})
 	}
 	return settings.Services(set, custom, append(slices.Clone(k.Vars), derivedVars[k.Name]...))
 }
@@ -63,26 +70,27 @@ func keyError(err error) error {
 	return err
 }
 
-func Set(ctx context.Context, inst *instance.Instance, e *engine.Engine, changes map[string]*string, o ApplyOptions) (*Change, error) {
-	keys := slices.Sorted(maps.Keys(changes))
+type Prepared struct {
+	Set       *stack.Set
+	Keys      []string
+	Settings  map[string]string
+	Secrets   map[string]string
+	Preview   Preview
+	Unchanged bool
+}
+
+func Changeable(inst *instance.Instance) error {
 	if err := refuseEjected(inst); err != nil {
-		return nil, err
+		return err
 	}
 	if inst.State.Pending != nil {
-		return nil, ui.Refused("An earlier settings change didn't finish.", "Run rexctl doctor --fix to put the old values back, then try again.")
+		return ui.Refused("An earlier settings change didn't finish.", "Run rexctl doctor --fix to put the old values back, then try again.")
 	}
-	if _, ok := changes[settings.EngineHost]; ok {
-		if len(changes) > 1 {
-			return nil, ui.Usage("Change engine.host on its own, without other settings.")
-		}
-		if err := refuseUpgrade(inst); err != nil {
-			return nil, err
-		}
-		return setEngineHost(ctx, inst, e, changes[settings.EngineHost])
-	}
-	if err := checkDrift(inst, false); err != nil {
-		return nil, err
-	}
+	return nil
+}
+
+func Prepare(inst *instance.Instance, changes map[string]*string) (*Prepared, error) {
+	keys := slices.Sorted(maps.Keys(changes))
 	rs, err := ReleaseSet(inst)
 	if err != nil {
 		return nil, err
@@ -105,7 +113,8 @@ func Set(ctx context.Context, inst *instance.Instance, e *engine.Engine, changes
 		}
 		v := changes[name]
 		current, had := st.Settings[name]
-		repairs = repairs && had && validate(k, current) != nil
+		broken := brokenVAPID(st, name)
+		repairs = repairs && (broken || had && validate(k, current) != nil)
 		if v == nil {
 			delete(next, name)
 		} else {
@@ -120,7 +129,7 @@ func Set(ctx context.Context, inst *instance.Instance, e *engine.Engine, changes
 			}
 		}
 		if differs := (v == nil && had) || (v != nil && (!had || current != *v)); differs {
-			if k.Stateful {
+			if k.Stateful && !broken {
 				return nil, ui.Refused(
 					fmt.Sprintf("rexctl doesn't change %s once Fluxer has stored data with it.", name),
 					"Restore a backup made with the value you want with rexctl restore.")
@@ -130,7 +139,7 @@ func Set(ctx context.Context, inst *instance.Instance, e *engine.Engine, changes
 		}
 	}
 	if maps.Equal(next, st.Settings) {
-		return &Change{Keys: keys, Unchanged: true}, nil
+		return &Prepared{Set: rs, Keys: keys, Unchanged: true}, nil
 	}
 	if next[settings.StorageSecret] != st.Settings[settings.StorageSecret] && next[settings.StorageEndpoint] == "" && next[settings.StorageSecret] != "" {
 		return nil, ui.Refused("storage.secret_key only applies to your own object store.", "Set storage.endpoint in the same command, for example rexctl config set storage.endpoint=https://s3.example.com storage.secret_key=-.")
@@ -141,8 +150,60 @@ func Set(ctx context.Context, inst *instance.Instance, e *engine.Engine, changes
 		}
 	}
 	slices.Sort(promised)
-	preview := Preview{Keys: changed, Promised: slices.Compact(promised)}
-	newEnv, err := Environment(rs, st, next)
+	nextSecrets, err := signingSecrets(rs, st, next)
+	if err != nil {
+		return nil, err
+	}
+	withSecrets := *st
+	withSecrets.Secrets = nextSecrets
+	if _, err := Environment(rs, &withSecrets, next); err != nil {
+		return nil, err
+	}
+	return &Prepared{Set: rs, Keys: keys, Settings: next, Secrets: nextSecrets, Preview: Preview{Keys: changed, Promised: slices.Compact(promised)}}, nil
+}
+
+func brokenVAPID(st *instance.State, name string) bool {
+	if name != secrets.VAPIDPublicKey && name != secrets.VAPIDPrivateKey {
+		return false
+	}
+	current := func(key string) string {
+		if v, ok := st.Settings[key]; ok {
+			return v
+		}
+		return st.Secrets[key]
+	}
+	return secrets.ValidateVAPID(current(secrets.VAPIDPublicKey), current(secrets.VAPIDPrivateKey)) != nil
+}
+
+func Set(ctx context.Context, inst *instance.Instance, e *engine.Engine, changes map[string]*string, o ApplyOptions) (*Change, error) {
+	if err := Changeable(inst); err != nil {
+		return nil, err
+	}
+	if _, ok := changes[settings.EngineHost]; ok {
+		if len(changes) > 1 {
+			return nil, ui.Usage("Change engine.host on its own, without other settings.")
+		}
+		if err := refuseUpgrade(inst); err != nil {
+			return nil, err
+		}
+		return setEngineHost(ctx, inst, e, changes[settings.EngineHost])
+	}
+	if err := checkDrift(inst, false); err != nil {
+		return nil, err
+	}
+	pr, err := Prepare(inst, changes)
+	if err != nil {
+		return nil, err
+	}
+	if pr.Unchanged {
+		return &Change{Keys: pr.Keys, Unchanged: true}, nil
+	}
+	st := inst.State
+	rs, next, nextSecrets, preview := pr.Set, pr.Settings, pr.Secrets, pr.Preview
+	changed, keys := preview.Keys, pr.Keys
+	withSecrets := *st
+	withSecrets.Secrets = nextSecrets
+	newEnv, err := Environment(rs, &withSecrets, next)
 	if err != nil {
 		return nil, err
 	}
@@ -154,7 +215,7 @@ func Set(ctx context.Context, inst *instance.Instance, e *engine.Engine, changes
 		if o.Confirm != nil && !o.Confirm(preview) {
 			return nil, ErrDeclined
 		}
-		st.Settings = next
+		st.Settings, st.Secrets = next, nextSecrets
 		if err := save(inst); err != nil {
 			return nil, err
 		}
@@ -215,12 +276,20 @@ func Set(ctx context.Context, inst *instance.Instance, e *engine.Engine, changes
 	}
 
 	if !live {
+		var stopped []string
 		if ipv6 {
-			if err := e.Named(inst.Project(), inst.Dir).Down(context.WithoutCancel(ctx), false); err != nil {
+			detached, err := detachVoice(ctx, e, inst)
+			if err != nil {
+				return nil, err
+			}
+			for _, v := range detached {
+				stopped = append(stopped, v.Server.ID)
+			}
+			if err := downInstance(ctx, e, inst); err != nil {
 				return nil, err
 			}
 		}
-		st.Settings = next
+		st.Settings, st.Secrets = next, nextSecrets
 		if _, err := render(inst, rs, next); err != nil {
 			return nil, err
 		}
@@ -228,11 +297,16 @@ func Set(ctx context.Context, inst *instance.Instance, e *engine.Engine, changes
 		if err := save(inst); err != nil {
 			return nil, err
 		}
-		return &Change{Keys: changed}, nil
+		return &Change{Keys: changed, VoiceDown: stopped}, nil
 	}
 
 	if err := newP.Pull(ctx, o.OnEvent); err != nil {
 		return nil, err
+	}
+	if slices.Contains(preview.Restarts, edgeService) {
+		if err := CheckEdge(ctx, inst, newP, ""); err != nil {
+			return nil, err
+		}
 	}
 	st.Pending = &instance.Pending{Settings: next, Keys: changed, StartedAt: now()}
 	if err := save(inst); err != nil {
@@ -244,6 +318,10 @@ func Set(ctx context.Context, inst *instance.Instance, e *engine.Engine, changes
 	if err == nil {
 		err = save(inst)
 	}
+	var detached []AttachedVoice
+	if err == nil && ipv6 {
+		detached, err = detachVoice(ctx, e, inst)
+	}
 	if err == nil {
 		err = bringUp(ctx, oldP, newP, ipv6, o.OnEvent)
 	}
@@ -252,14 +330,36 @@ func Set(ctx context.Context, inst *instance.Instance, e *engine.Engine, changes
 			o.Failed(newP, err)
 		}
 		rerr := revert(ctx, inst, rs, oldP, ipv6, o.OnEvent)
-		return &Change{Keys: changed, Reverted: rerr == nil}, errors.Join(err, rerr)
+		return &Change{Keys: changed, Reverted: rerr == nil, VoiceDown: attachVoice(ctx, e, detached)}, errors.Join(err, rerr)
 	}
-	st.Settings = next
+	st.Settings, st.Secrets = next, nextSecrets
 	st.Pending = nil
 	if err := save(inst); err != nil {
 		return nil, err
 	}
-	return &Change{Keys: changed, Restarted: preview.Restarts, Removed: preview.Removes, Applied: true}, nil
+	return &Change{Keys: changed, Restarted: preview.Restarts, Removed: preview.Removes, Applied: true, VoiceDown: attachVoice(ctx, e, detached)}, nil
+}
+
+func signingSecrets(rs *stack.Set, st *instance.State, next map[string]string) (map[string]string, error) {
+	env, err := Environment(rs, st, next)
+	if err != nil {
+		return nil, err
+	}
+	if !settings.SignsAttachments(env[settings.SignatureModeVar]) || strings.TrimSpace(env[settings.SignatureSecretsVar]) != "" {
+		return st.Secrets, nil
+	}
+	if _, chosen := next[settings.SignatureSecretsVar]; chosen {
+		return nil, ui.Refused(
+			fmt.Sprintf("%s needs a signing key, and %s is empty.", settings.SignedMedia, settings.SignatureSecretsVar),
+			fmt.Sprintf("Run rexctl config unset %s and rexctl makes a key.", settings.SignatureSecretsVar))
+	}
+	key, err := secrets.Base64(32)
+	if err != nil {
+		return nil, err
+	}
+	out := maps.Clone(st.Secrets)
+	out[settings.SignatureSecretsVar] = key
+	return out, nil
 }
 
 func checkPorts(ctx context.Context, e *engine.Engine, project string, oldEnv, newEnv map[string]string, changed []string, mode string) error {
@@ -315,16 +415,21 @@ func revert(ctx context.Context, inst *instance.Instance, rs *stack.Set, oldP *e
 
 func stageOverlays(inst *instance.Instance, rs *stack.Set, chosen map[string]string) ([]string, error) {
 	var created []string
+	var rendered map[string][]byte
 	for _, o := range stack.OverlaysFor(chosen) {
 		name := stack.OverlayFiles[o]
 		target := inst.Generated(name)
 		if _, err := os.Stat(target); err == nil {
 			continue
 		}
-		data, err := stack.ReadFile(rs, name)
+		var err error
+		if rendered == nil {
+			rendered, err = stack.Files(rs, stack.OverlaysFor(chosen), inst.State.Images.Refs, inst.Project())
+		}
 		if err == nil {
-			if !inst.OldLayout() {
-				data = stack.Managed(name, data)
+			data := rendered[name]
+			if inst.OldLayout() {
+				data = stack.Plain(name, data)
 			}
 			err = os.WriteFile(target, data, 0o644)
 		}

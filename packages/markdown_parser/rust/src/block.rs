@@ -5,10 +5,10 @@ use crate::constants::{
     CODE_FENCE_LENGTH, MAX_AST_NODES, MAX_CODE_BLOCK_SEARCH_LINES, MAX_LINE_LENGTH,
 };
 use crate::links::{has_open_inline_code, has_valid_code_fence_language};
-use crate::normalize::{normalize_nodes, replace_trailing_whitespace_with_newline};
+use crate::normalize::normalize_nodes;
 use crate::parser::{MarkdownParser, ParseError, RuntimeState};
 use crate::text::{
-    Line, bounded_line_text, byte_at, concat, has_visible_content, line_as_text, lines_to_text,
+    Line, append_text, byte_at, concat, has_visible_content, line_as_text, lines_to_text,
     starts_with, trim, trim_line_window, trim_right, trim_start, trim_start_newline_whitespace,
 };
 
@@ -37,6 +37,7 @@ struct ExtraContent {
 struct BlockSpoilerResult {
     node: Node,
     new_line_index: usize,
+    new_node_count: usize,
     extra_content: Option<ExtraContent>,
 }
 
@@ -66,6 +67,7 @@ struct ListResult {
 struct TableResult {
     node: Node,
     new_line_index: usize,
+    new_node_count: usize,
 }
 
 #[derive(Clone, Debug)]
@@ -156,7 +158,7 @@ pub(crate) fn parse_block(state: &mut RuntimeState<'_>) -> Result<BlockParseResu
             return Ok(BlockParseResult {
                 node: Some(result.node),
                 new_line_index: result.new_line_index,
-                new_node_count: state.parser.node_count + 1,
+                new_node_count: result.new_node_count,
                 extra_nodes: None,
             });
         }
@@ -288,7 +290,7 @@ pub(crate) fn parse_block(state: &mut RuntimeState<'_>) -> Result<BlockParseResu
         return Ok(BlockParseResult {
             node: Some(table.node),
             new_line_index: table.new_line_index,
-            new_node_count: state.parser.node_count + 1,
+            new_node_count: table.new_node_count,
             extra_nodes: None,
         });
     }
@@ -385,7 +387,7 @@ fn parse_blockquote(
             break;
         }
         child_lines.push(Line {
-            text: bounded_line_text(child_text).to_owned(),
+            text: child_text.to_owned(),
             offset: child_offset,
         });
         content_len += child_text.len() + 1;
@@ -398,17 +400,19 @@ fn parse_blockquote(
         return Ok(no_block(index, node_count));
     }
     if ParserFlags::has(parser.flags(), ParserFlags::ALLOW_ALERTS)
-        && let Some(alert) = parse_alert_lines(parser, &child_lines)?
+        && let Some((alert, alert_node_count)) =
+            parse_alert_lines(parser, &child_lines, node_count)?
     {
         return Ok(BlockParseResult {
             node: Some(alert),
             new_line_index: index,
-            new_node_count: node_count + 1,
+            new_node_count: alert_node_count,
             extra_nodes: None,
         });
     }
     let mut child_parser =
         parser.child_with_flags(parser.flags() & !ParserFlags::ALLOW_BLOCKQUOTES);
+    child_parser.node_count = node_count + 1;
     let mut child_nodes = child_parser.parse_lines(child_lines)?;
     normalize_nodes(&mut child_nodes, true);
     let blank_lines = if child_nodes.is_empty() {
@@ -422,7 +426,7 @@ fn parse_blockquote(
             blank_lines,
         }),
         new_line_index: index,
-        new_node_count: node_count + 1,
+        new_node_count: child_parser.node_count,
         extra_nodes: None,
     })
 }
@@ -446,7 +450,7 @@ fn parse_multiline_blockquote(
     }
     let trimmed_offset = lines[current].text.len() - trimmed_line.len();
     let mut child_lines = vec![Line {
-        text: bounded_line_text(&trimmed_line[4..]).to_owned(),
+        text: trimmed_line[4..].to_owned(),
         offset: lines[current].offset + trimmed_offset + 4,
     }];
     let mut content_len = trimmed_line[4..].len();
@@ -463,6 +467,7 @@ fn parse_multiline_blockquote(
         (parser.flags() & !ParserFlags::ALLOW_MULTILINE_BLOCKQUOTES)
             | ParserFlags::ALLOW_BLOCKQUOTES,
     );
+    child_parser.node_count = node_count + 1;
     let child_nodes = child_parser.parse_lines(child_lines)?;
     let blank_lines = if child_nodes.is_empty() {
         Some(index.saturating_sub(current))
@@ -475,7 +480,7 @@ fn parse_multiline_blockquote(
             blank_lines,
         }),
         new_line_index: index,
-        new_node_count: node_count + 1,
+        new_node_count: child_parser.node_count,
         extra_nodes: None,
     })
 }
@@ -612,7 +617,7 @@ fn scan_code_block(
         if !content_line.is_empty() {
             content.push_line(content_line);
         }
-        let extra_text = if !closing.trailing_text.is_empty() {
+        let extra_text = if !trim(closing.trailing_text).is_empty() {
             closing.trailing_text
         } else if closing.backtick_count > fence_length {
             &trimmed[closing.fence_index + fence_length..]
@@ -743,7 +748,7 @@ fn parse_block_spoiler(
             if let Some(start) = line.find("||") {
                 let child_text = &line[start + 2..];
                 child_lines.push(Line {
-                    text: bounded_line_text(child_text).to_owned(),
+                    text: child_text.to_owned(),
                     offset: lines[index].offset + start + 2,
                 });
                 content_len += child_text.len() + 1;
@@ -751,12 +756,12 @@ fn parse_block_spoiler(
         } else if let Some(end) = line.find("||") {
             let child_text = &line[..end];
             child_lines.push(Line {
-                text: bounded_line_text(child_text).to_owned(),
+                text: child_text.to_owned(),
                 offset: lines[index].offset,
             });
             found_end = true;
             let trailing = &line[end + 2..];
-            if !trailing.is_empty() {
+            if !trim(trailing).is_empty() {
                 trailing_content = Some(ExtraContent {
                     content: trailing.to_owned(),
                     offset: lines[index].offset + (line.len() - trailing.len()),
@@ -780,10 +785,12 @@ fn parse_block_spoiler(
                 content: concat("||", trim_right(&content)),
             },
             new_line_index: index,
+            new_node_count: parser.node_count + 1,
             extra_content: None,
         });
     }
     let mut child_parser = parser.child_with_flags(parser.flags());
+    child_parser.node_count = parser.node_count + 1;
     let mut window = child_lines;
     if !has_visible_content(&lines_to_text(&window)) {
         return Ok(BlockSpoilerResult {
@@ -791,6 +798,7 @@ fn parse_block_spoiler(
                 content: lines_to_text(&lines[current..index]),
             },
             new_line_index: index,
+            new_node_count: parser.node_count + 1,
             extra_content: None,
         });
     }
@@ -805,6 +813,7 @@ fn parse_block_spoiler(
         } else {
             index
         },
+        new_node_count: child_parser.node_count,
         extra_content: trailing_content,
     })
 }
@@ -812,7 +821,8 @@ fn parse_block_spoiler(
 fn parse_alert_lines(
     parser: &mut MarkdownParser,
     lines: &[Line],
-) -> Result<Option<Node>, ParseError> {
+    node_count: usize,
+) -> Result<Option<(Node, usize)>, ParseError> {
     if lines.is_empty() || !starts_with(&lines[0].text, "[!") {
         return Ok(None);
     }
@@ -829,7 +839,7 @@ fn parse_alert_lines(
     let after_trimmed = trim_start_newline_whitespace(after_label);
     if !after_trimmed.is_empty() {
         content_lines.push(Line {
-            text: bounded_line_text(after_trimmed).to_owned(),
+            text: after_trimmed.to_owned(),
             offset: lines[0].offset + close + 1 + (after_label.len() - after_trimmed.len()),
         });
     }
@@ -841,85 +851,16 @@ fn parse_alert_lines(
             | ParserFlags::ALLOW_LISTS
             | ParserFlags::ALLOW_HEADINGS,
     );
-    let prepared = prepare_alert_content_lines(content_lines);
-    let mut children = child_parser.parse_lines(prepared)?;
-    children = post_process_alert_nodes(children);
-    Ok(Some(Node::Alert {
-        alert_type,
-        children,
-    }))
-}
-
-fn prepare_alert_content_lines(mut lines: Vec<Line>) -> Vec<Line> {
-    let mut out = Vec::new();
-    let mut blank_run = 0usize;
-    for line in lines.drain(..) {
-        let is_list_like = is_alert_list_like_line(trim(&line.text));
-        let mut prepared = line;
-        if is_list_like {
-            prepared.text = bounded_line_text(&prepared.text).to_owned();
-        } else {
-            let left_trimmed = trim_start(&prepared.text);
-            let leading_bytes = prepared.text.len() - left_trimmed.len();
-            prepared.offset += leading_bytes;
-            prepared.text = bounded_line_text(trim_right(left_trimmed)).to_owned();
-        }
-        if trim(&prepared.text).is_empty() {
-            blank_run += 1;
-            if blank_run > 2 {
-                continue;
-            }
-            prepared.text.clear();
-        } else {
-            blank_run = 0;
-        }
-        out.push(prepared);
-    }
-    trim_line_window(&mut out)
-}
-
-fn is_alert_list_like_line(trimmed_line: &str) -> bool {
-    if starts_with(trimmed_line, "-") {
-        return true;
-    }
-    let mut index = 0usize;
-    while index < trimmed_line.len() && byte_at(trimmed_line, index).is_ascii_digit() {
-        index += 1;
-    }
-    index > 0 && index < trimmed_line.len() && byte_at(trimmed_line, index) == b'.'
-}
-
-fn post_process_alert_nodes(nodes: Vec<Node>) -> Vec<Node> {
-    if nodes.len() <= 1 {
-        return nodes;
-    }
-    let mut out = Vec::new();
-    let mut nodes = nodes.into_iter().peekable();
-    while let Some(node) = nodes.next() {
-        match node {
-            Node::Text { content } if matches!(nodes.peek(), Some(Node::List { .. })) => {
-                let content = replace_trailing_whitespace_with_newline(&content);
-                if !content.is_empty() {
-                    out.push(Node::Text { content });
-                }
-            }
-            node @ Node::List { .. } if nodes.peek().is_some() => {
-                out.push(node);
-                let trailing = match nodes.peek() {
-                    Some(Node::Text { content }) if !trim(content).is_empty() => {
-                        Some(concat("\n", trim(content)))
-                    }
-                    _ => None,
-                };
-                if let Some(content) = trailing {
-                    nodes.next();
-                    out.push(Node::Text { content });
-                }
-            }
-            node => out.push(node),
-        }
-    }
-    out
+    child_parser.node_count = node_count + 1;
+    let mut children = child_parser.parse_lines(content_lines)?;
+    normalize_nodes(&mut children, true);
+    Ok(Some((
+        Node::Alert {
+            alert_type,
+            children,
+        },
+        child_parser.node_count,
+    )))
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -957,7 +898,8 @@ impl ListContext<'_> {
             }
             let current_line = &lines[index].text;
             let trimmed_line = trim_start(current_line);
-            if starts_with(trimmed_line, "#")
+            if trimmed_line.is_empty()
+                || starts_with(trimmed_line, "#")
                 || is_blockquote_start(trimmed_line, self.parser.flags())
             {
                 break;
@@ -1040,15 +982,29 @@ impl ListContext<'_> {
                 } else {
                     break;
                 }
-            } else if is_bullet_point_text(current_line) {
-                if let Some(last) = items.last_mut() {
-                    last.children.push(Node::Text {
-                        content: trim(current_line).to_owned(),
-                    });
-                }
-                index += 1;
-                new_count += 1;
             } else if is_list_continuation(current_line, indent_level) {
+                if starts_with(trim_start(current_line), "```")
+                    && let Some(code) = parse_code_block(
+                        lines,
+                        index,
+                        current_line,
+                        lines[index].offset,
+                        self.fences,
+                    )
+                    && let Some(last) = items.last_mut()
+                {
+                    last.children.push(code.node);
+                    new_count += 1;
+                    index = code.new_line_index;
+                    if let Some(extra) = code.extra_content {
+                        let parsed =
+                            crate::inline::parse_inline(self.parser, &extra.content, extra.offset)?;
+                        new_count += parsed.len();
+                        last.children.extend(parsed);
+                        index += 1;
+                    }
+                    continue;
+                }
                 if let Some(last) = items.last_mut() {
                     let trimmed = trim_start(current_line);
                     let parsed = crate::inline::parse_inline(
@@ -1057,7 +1013,7 @@ impl ListContext<'_> {
                         lines[index].offset + (current_line.len() - trimmed.len()),
                     )?;
                     new_count += parsed.len();
-                    last.children.extend(parsed);
+                    append_list_continuation(&mut last.children, parsed);
                 }
                 index += 1;
             } else {
@@ -1085,22 +1041,6 @@ impl ListContext<'_> {
         if current >= lines.len() {
             return Ok(None);
         }
-        let trimmed = trim_start(&lines[current].text);
-        if starts_with(trimmed, "```")
-            && let Some(result) = parse_code_block(
-                lines,
-                current,
-                &lines[current].text,
-                lines[current].offset,
-                self.fences,
-            )
-        {
-            return Ok(Some(ListResult {
-                node: result.node,
-                new_line_index: result.new_line_index,
-                new_node_count: node_count + 1,
-            }));
-        }
         if let Some(item) = match_list_item(&lines[current].text)
             && item.indent_level > parent_indent
             && depth < 9
@@ -1125,9 +1065,6 @@ pub(crate) fn match_list_item(line: &str) -> Option<ListMatch<'_>> {
     let mut indent = 0usize;
     while indent < line.len() && byte_at(line, indent) == b' ' {
         indent += 1;
-    }
-    if indent > 0 && indent < 2 {
-        return None;
     }
     let indent_level = indent / 2;
     if indent >= line.len() {
@@ -1172,17 +1109,20 @@ fn parse_table(
     let Some((header_cells, alignments)) = table_header(lines, current) else {
         return Ok(None);
     };
-    let header_row = create_table_row(parser, &header_cells)?;
+    let (header_row, header_node_count) = create_table_row(parser, &header_cells)?;
     let column_count = header_cells.len();
+    let mut new_node_count = parser.node_count + 1 + header_node_count;
     let mut rows = Vec::new();
     let mut index = current + 2;
-    while index < lines.len() {
+    while index < lines.len() && new_node_count <= MAX_AST_NODES {
         let line = trim_table_line(&lines[index]);
         if !is_table_body_line(line.text) {
             break;
         }
         let cells = normalize_column_count(split_table_cells(line), column_count);
-        rows.push(create_table_row(parser, &cells)?);
+        let (row, row_node_count) = create_table_row(parser, &cells)?;
+        rows.push(row);
+        new_node_count += row_node_count;
         index += 1;
     }
     Ok(Some(TableResult {
@@ -1192,6 +1132,7 @@ fn parse_table(
             rows,
         },
         new_line_index: index,
+        new_node_count,
     }))
 }
 
@@ -1315,8 +1256,9 @@ fn parse_alignments(cells: &[TableCellText]) -> Option<Vec<TableAlignment>> {
 fn create_table_row(
     parser: &mut MarkdownParser,
     cells: &[TableCellText],
-) -> Result<Node, ParseError> {
+) -> Result<(Node, usize), ParseError> {
     let mut out = Vec::new();
+    let mut node_count = 1;
     for cell in cells {
         let left = trim_start(&cell.text);
         let value = trim_right(left);
@@ -1329,9 +1271,10 @@ fn create_table_row(
         } else {
             parsed
         };
+        node_count += 1 + children.len();
         out.push(Node::TableCell { children });
     }
-    Ok(Node::TableRow { cells: out })
+    Ok((Node::TableRow { cells: out }, node_count))
 }
 
 pub(crate) fn is_block_start(line: &str, flags: u32) -> bool {
@@ -1443,12 +1386,22 @@ fn normalise_ordinal(items: &[ListItem], ordinal: Option<usize>, ordered: bool) 
     Some(start + items.len())
 }
 
-fn is_bullet_point_text(text: &str) -> bool {
-    if match_list_item(text).is_some() {
-        return false;
+fn append_list_continuation(children: &mut Vec<Node>, parsed: Vec<Node>) {
+    if parsed.is_empty() {
+        return;
     }
-    let trimmed_text = trim_start(text);
-    starts_with(trimmed_text, "- ") && !starts_with(text, "  ")
+    if children
+        .last()
+        .is_some_and(|node| !matches!(node, Node::List { .. } | Node::CodeBlock { .. }))
+    {
+        append_text(children, "\n");
+    }
+    for node in parsed {
+        match node {
+            Node::Text { content } => append_text(children, &content),
+            other => children.push(other),
+        }
+    }
 }
 
 fn is_list_continuation(line: &str, indent_level: usize) -> bool {

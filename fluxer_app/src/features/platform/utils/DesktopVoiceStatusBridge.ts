@@ -11,7 +11,7 @@ import Users from '@app/features/user/state/Users';
 import * as AvatarUtils from '@app/features/user/utils/AvatarUtils';
 import * as NicknameUtils from '@app/features/user/utils/NicknameUtils';
 import {resolveVoiceParticipantDisplayState} from '@app/features/voice/components/VoiceParticipantDisplayState';
-import MediaEngine from '@app/features/voice/engine/MediaEngineFacade';
+import VoiceRuntime from '@app/features/voice/engine/VoiceRuntime';
 import LocalVoiceState from '@app/features/voice/state/LocalVoiceState';
 import {isParticipantVoicePermissionMuted} from '@app/features/voice/utils/VoicePermissionUtils';
 import type {VoiceStatusConnectionState, VoiceStatusParticipant, VoiceStatusPayload} from '@app/types/electron.d';
@@ -63,7 +63,7 @@ function resolveConnectionState(connection: {
 }
 
 function buildVoiceStatus(): VoiceStatusPayload {
-	MediaEngine.getMobxSnapshot();
+	VoiceRuntime.getMobxSnapshot();
 	const voiceConnection = resolveVoiceConnectionProjection();
 	const connectionState = resolveConnectionState(voiceConnection);
 	const currentUserId = Users.currentUser?.id ?? null;
@@ -86,8 +86,8 @@ function buildVoiceStatus(): VoiceStatusPayload {
 		return {...status, channel: null};
 	}
 	const guildId = voiceConnection.guildId ?? null;
-	const localConnectionId = MediaEngine.connectionId;
-	const voiceStates = MediaEngine.getAllVoiceStatesInChannel(guildId ?? ME, channelId);
+	const localConnectionId = VoiceRuntime.connectionId;
+	const voiceStates = VoiceRuntime.getAllVoiceStatesInChannel(guildId ?? ME, channelId);
 	const byUser = new Map<string, VoiceStatusParticipant>();
 	for (const connectionKey in voiceStates) {
 		const voiceState = voiceStates[connectionKey];
@@ -97,7 +97,7 @@ function buildVoiceStatus(): VoiceStatusPayload {
 		const connectionId = voiceState.connection_id ?? '';
 		const isLocalConnection = isSelf && connectionId === localConnectionId;
 		const display = resolveVoiceParticipantDisplayState({
-			participant: MediaEngine.getParticipantByUserIdAndConnectionId(userId, connectionId),
+			participant: VoiceRuntime.getParticipantByUserIdAndConnectionId(userId, connectionId),
 			voiceState,
 			isLocalConnection,
 			localSelfMute: selfMute,

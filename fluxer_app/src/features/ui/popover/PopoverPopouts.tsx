@@ -119,6 +119,7 @@ function getPopoutMotion(
 	animationType: PopoutAnimationType,
 	shouldAnimate: boolean,
 	isOpen: boolean,
+	isRtl: boolean,
 ): {
 	initial: false | Record<string, number>;
 	animate: Record<string, number>;
@@ -132,7 +133,8 @@ function getPopoutMotion(
 		};
 	}
 	if (isProfileSlideAnimation(animationType)) {
-		const slideOffset = animationType === 'profile-slide-inverted' ? -10 : 10;
+		const baseOffset = animationType === 'profile-slide-inverted' ? -10 : 10;
+		const slideOffset = isRtl ? -baseOffset : baseOffset;
 		return {
 			initial: {opacity: 0, x: slideOffset},
 			animate: {opacity: isOpen ? 1 : 0, x: isOpen ? 0 : slideOffset},
@@ -169,6 +171,7 @@ const PopoutItem: React.FC<PopoutItemProps> = observer(
 		shouldAutoUpdate = true,
 		offsetMainAxis = 8,
 		offsetCrossAxis = 0,
+		ignoreTitlebarBoundary = false,
 		animationType = 'smooth',
 		constrainHeight = true,
 		containerClass,
@@ -197,6 +200,7 @@ const PopoutItem: React.FC<PopoutItemProps> = observer(
 			placement: toDocumentPlacement(position, target),
 			offsetMainAxis,
 			offsetCrossAxis,
+			ignoreTitlebarBoundary,
 			shouldAutoUpdate: frozenTargetRect ? false : shouldAutoUpdate,
 			shouldObserveFloatingResize: !frozenTargetRect || !constrainHeight,
 			constrainHeight,
@@ -286,8 +290,9 @@ const PopoutItem: React.FC<PopoutItemProps> = observer(
 		const shouldShowOpenState = isVisible && !isClosingRequested;
 		const motionOpen = shouldShowOpenState && hasUsableReference && isPositioned;
 		const popoutMotion = useMemo(
-			() => getPopoutMotion(animationType, !prefersReducedMotion, motionOpen),
-			[animationType, motionOpen, prefersReducedMotion],
+			() =>
+				getPopoutMotion(animationType, !prefersReducedMotion, motionOpen, ownerDocument.documentElement.dir === 'rtl'),
+			[animationType, motionOpen, prefersReducedMotion, ownerDocument],
 		);
 		const transitionStyles = useMemo(() => {
 			return {
@@ -342,13 +347,13 @@ const PopoutItem: React.FC<PopoutItemProps> = observer(
 				}
 				const targetElement = event.target;
 				const ownerWindow = ownerDocument.defaultView;
-				if (!ownerWindow || !(targetElement instanceof ownerWindow.HTMLElement)) return;
+				if (!ownerWindow || !(targetElement instanceof ownerWindow.Element)) return;
 				if (target.contains(targetElement)) {
 					return;
 				}
 				if (
 					targetElement.closest('[role="dialog"][aria-modal="true"]') ||
-					targetElement.className.includes('backdrop') ||
+					(targetElement.getAttribute('class') ?? '').includes('backdrop') ||
 					targetElement.closest('.focusLock') ||
 					targetElement.closest('[data-native-titlebar]')
 				) {

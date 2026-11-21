@@ -84,6 +84,7 @@ fn has_src_attribute(attributes: &str) -> bool {
 pub struct InstanceCspSources {
     pub static_cdn_endpoint: Option<HttpEndpoint>,
     pub media_endpoint: Option<HttpEndpoint>,
+    pub attachment_api_endpoint: Option<HttpEndpoint>,
     pub connect_origins: Vec<String>,
 }
 
@@ -102,7 +103,9 @@ const FRAME_SOURCES: &[&str] = &[
 
 const IMAGE_SOURCES: &[&str] = &[
     "https://*.fluxer.app",
+    "https://*.fluxer.com",
     "https://fluxer.app",
+    "https://fluxer.com",
     "https://i.ytimg.com",
     "https://*.youtube.com",
     "https://*.fluxer.media",
@@ -111,7 +114,9 @@ const IMAGE_SOURCES: &[&str] = &[
 
 const MEDIA_SOURCES: &[&str] = &[
     "https://*.fluxer.app",
+    "https://*.fluxer.com",
     "https://fluxer.app",
+    "https://fluxer.com",
     "https://*.youtube.com",
     "https://*.fluxer.media",
     "https://fluxer.media",
@@ -121,19 +126,25 @@ const SCRIPT_SOURCES: &[&str] = &["https://*.fluxer.app"];
 
 const STYLE_SOURCES: &[&str] = &[
     "https://*.fluxer.app",
+    "https://*.fluxer.com",
+    "https://fluxer.com",
     "https://fonts.googleapis.com",
     "https://api.fonts.coollabs.io",
 ];
 
 const FONT_SOURCES: &[&str] = &[
     "https://*.fluxer.app",
+    "https://*.fluxer.com",
+    "https://fluxer.com",
     "https://fonts.gstatic.com",
-    "https://api.fonts.coollabs.io",
+    "https://cdn.fonts.coollabs.io",
 ];
 
 const CONNECT_SOURCES: &[&str] = &[
     "https://*.fluxer.app",
+    "https://*.fluxer.com",
     "wss://*.fluxer.app",
+    "wss://*.fluxer.com",
     "https://*.fluxer.media",
     "wss://*.fluxer.media",
     "https://fluxer-uploads.ewr1.vultrobjects.com",
@@ -290,7 +301,7 @@ fn build_csp_directives(
 
     let mut style = vec!["'self'".to_owned(), "'unsafe-inline'".to_owned()];
     extend_from(&mut style, &config.extra_style_src, STYLE_SOURCES);
-    extend_runtime_sources(&mut style, runtime_sources, instance_sources, true, true);
+    extend_runtime_sources(&mut style, runtime_sources, instance_sources, true, false);
     directives.push(format!("style-src {}", style.join(" ")));
 
     let mut img = vec!["'self'".to_owned(), "blob:".to_owned(), "data:".to_owned()];
@@ -299,14 +310,19 @@ fn build_csp_directives(
     for origin in branding_image_origins {
         push_endpoint_source(&mut img, Some(origin));
     }
+    push_endpoint_source(&mut img, instance_sources.attachment_api_endpoint.as_ref());
     directives.push(format!("img-src {}", img.join(" ")));
 
     let mut media = vec!["'self'".to_owned(), "blob:".to_owned()];
     extend_from(&mut media, &config.extra_media_src, MEDIA_SOURCES);
     extend_runtime_sources(&mut media, runtime_sources, instance_sources, true, true);
+    push_endpoint_source(
+        &mut media,
+        instance_sources.attachment_api_endpoint.as_ref(),
+    );
     directives.push(format!("media-src {}", media.join(" ")));
 
-    let mut font = vec!["'self'".to_owned(), "data:".to_owned()];
+    let mut font = vec!["'self'".to_owned(), "blob:".to_owned(), "data:".to_owned()];
     extend_from(&mut font, &config.extra_font_src, FONT_SOURCES);
     extend_runtime_sources(&mut font, runtime_sources, instance_sources, true, true);
     directives.push(format!("font-src {}", font.join(" ")));
@@ -524,5 +540,30 @@ mod tests {
                 .unwrap()
                 .contains("example.test")
         );
+    }
+
+    #[test]
+    fn the_attachment_api_origin_is_granted_to_images_and_media_only_when_set() {
+        let policy = CompiledCspPolicy::compile(default_csp_config(), &runtime_sources()).unwrap();
+        let without = policy.spa_headers(&[], &[], &InstanceCspSources::default());
+        let api = endpoint("https://api.example.test");
+        let with = policy.spa_headers(
+            &[],
+            &[],
+            &InstanceCspSources {
+                attachment_api_endpoint: Some(api.clone()),
+                ..InstanceCspSources::default()
+            },
+        );
+        let without = without.enforced.to_str().unwrap().to_owned();
+        let with = with.enforced.to_str().unwrap().to_owned();
+        assert!(!without.contains(api.csp_origin()));
+        for directive in with.split("; ") {
+            let grants = directive
+                .split(' ')
+                .any(|source| source == api.csp_origin());
+            let expected = directive.starts_with("img-src ") || directive.starts_with("media-src ");
+            assert_eq!(grants, expected, "{directive}");
+        }
     }
 }

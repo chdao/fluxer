@@ -9,11 +9,10 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
-	"os/user"
 	"reflect"
 	"runtime"
-	"strconv"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -23,12 +22,13 @@ import (
 	"github.com/fluxerapp/fluxer/fluxer_rexctl/internal/engine"
 	"github.com/fluxerapp/fluxer/fluxer_rexctl/internal/host"
 	"github.com/fluxerapp/fluxer/fluxer_rexctl/internal/instance"
+	"github.com/fluxerapp/fluxer/fluxer_rexctl/internal/settings"
 	"github.com/fluxerapp/fluxer/fluxer_rexctl/internal/stack"
 	"github.com/fluxerapp/fluxer/fluxer_rexctl/internal/ui"
 )
 
 const (
-	docsURL                = "https://docs.fluxer.app/operator/"
+	docsURL                = "https://docs.fluxer.com/operator/"
 	changeHowFluxerRunsURL = docsURL + "running/#change-how-fluxer-runs"
 )
 
@@ -52,11 +52,13 @@ type App struct {
 	engine  *engine.Engine
 	warned  bool
 	located *instance.Located
+	command string
 
 	keepLayout bool
 }
 
 func (a *App) init(c *cobra.Command) {
+	a.command = c.CommandPath()
 	a.UI = ui.New(ui.Options{
 		Context: c.Context(),
 		Yes:     a.Flags.Yes,
@@ -85,6 +87,9 @@ func selfCommand() string {
 	exe, err := os.Executable()
 	if err != nil {
 		return ""
+	}
+	if ranWithSudo() {
+		return sudoCommand(exe, nil, "")
 	}
 	if found, err := exec.LookPath("rexctl"); err == nil {
 		onPath, perr := os.Stat(found)
@@ -123,7 +128,17 @@ func (a *App) Locate() (instance.Located, error) {
 	if err == nil && first && l.Stale != "" {
 		a.warnStale(l)
 	}
+	if err == nil && first {
+		a.warnShared(l)
+	}
 	return l, err
+}
+
+func (a *App) warnShared(l instance.Located) {
+	if l.Shared == "" {
+		return
+	}
+	a.UI.Warn(fmt.Sprintf("rexctl uses the instance in %s because you picked it, but other accounts can change %s.", l.Dir, l.Shared), "If other people have accounts on this machine, keep Fluxer in a folder only root can change, such as /opt/fluxer.")
 }
 
 func (a *App) warnStale(l instance.Located) {
@@ -163,11 +178,22 @@ func (a *App) locate() (instance.Located, error) {
 
 func untrustedRefusal(err error) error {
 	var untrusted *instance.UntrustedError
-	switch {
-	case !errors.As(err, &untrusted):
+	if !errors.As(err, &untrusted) {
 		return err
-	case untrusted.Folder:
-		return &ui.ExitError{Code: ui.ExitRefused, Msg: fmt.Sprintf("rexctl remembers Fluxer in %s, but accounts other than root can change that folder, so root doesn't use it.", untrusted.Path), Fix: "Pass --dir if you mean that folder, or run rexctl use <folder> as root with another folder.", Err: err}
+	}
+	switch {
+	case untrusted.Link != "":
+		return &ui.ExitError{Code: ui.ExitRefused, Msg: fmt.Sprintf("%s is a link in %s, which other accounts can change, so root doesn't use the instance in %s.", untrusted.Link, untrusted.Path, untrusted.Dir), Fix: "Pass --dir " + shellWord(instance.RealPath(untrusted.Dir)) + ", the folder the link leads to.", Err: err}
+	case untrusted.Dir != "" && untrusted.Shared && untrusted.Inside:
+		msg := fmt.Sprintf("Other accounts can change %s, so root doesn't use the instance in %s.", untrusted.Path, untrusted.Dir)
+		if instance.RealPath(untrusted.Path) == instance.RealPath(untrusted.Dir) {
+			msg = fmt.Sprintf("Other accounts can change %s, so root doesn't use the instance in it.", untrusted.Dir)
+		}
+		return &ui.ExitError{Code: ui.ExitRefused, Msg: msg, Fix: fmt.Sprintf("Make sure only its owner can write to it, for example with chmod go-w %s, then run the command again.", shellWord(untrusted.Path)), Err: err}
+	case untrusted.Dir != "" && untrusted.Shared:
+		return &ui.ExitError{Code: ui.ExitRefused, Msg: fmt.Sprintf("rexctl found Fluxer in %s, but other accounts can change %s, so root doesn't use it on its own.", untrusted.Dir, untrusted.Path), Fix: "If you mean that instance, pass --dir " + shellWord(untrusted.Dir) + ".", Err: err}
+	case untrusted.Dir != "":
+		return &ui.ExitError{Code: ui.ExitRefused, Msg: fmt.Sprintf("rexctl found Fluxer in %s, but another account owns %s, so root doesn't use it on its own.", untrusted.Dir, untrusted.Path), Fix: "If you trust that account, pass --dir " + shellWord(untrusted.Dir) + ".", Err: err}
 	}
 	return &ui.ExitError{Code: ui.ExitRefused, Msg: fmt.Sprintf("Accounts other than root can change %s, so root doesn't use it.", untrusted.Path), Fix: "Make root its owner and the only account that can write to it, or pass --dir.", Err: err}
 }
@@ -186,7 +212,10 @@ func (a *App) remember(dir string) {
 }
 
 func (a *App) rememberFirst(inst *instance.Instance) {
-	if inst.State == nil || inst.State.Ejected != nil {
+	if inst.State == nil || inst.State.Ejected != nil || (a.located != nil && a.located.From == instance.FromSudoer) {
+		return
+	}
+	if euid() == 0 && instance.RootPath(inst.Dir, false) != "" {
 		return
 	}
 	if err := instance.RememberFirst(instance.OwnScope(), inst.Dir); err != nil {
@@ -228,19 +257,56 @@ func (a *App) InstanceRepairing(keys []string) (*instance.Instance, error) {
 		if err := rootlessGuard(inst); err != nil {
 			return nil, err
 		}
+		if inst.State.IsVoice() && !voiceCommandAllowed(a.command) {
+			return nil, ui.Refused(fmt.Sprintf("%s holds voice servers that joined %s, not a Fluxer instance.", dir, voiceInstances(inst)), "On a voice machine, use rexctl voice status, rexctl doctor or rexctl upgrade.")
+		}
 		a.warnUnknown(inst)
+		if len(keys) == 0 {
+			a.saveRepaired(inst)
+		}
 		a.rememberFirst(inst)
 		return inst, nil
 	case errors.Is(err, instance.ErrNotFound):
+		if other := ownersInstance(); other != "" && a.located != nil && a.located.From == instance.FromFallback {
+			return nil, ui.Refused(fmt.Sprintf("There's no Fluxer instance in %s, and there's one in %s.", dir, other), "Pass --dir "+shellWord(other)+" if you mean that one.")
+		}
 		return nil, ui.Refused(fmt.Sprintf("There's no Fluxer instance in %s.", dir), "Run rexctl install, or pass --dir.")
 	case errors.Is(err, instance.ErrLegacy):
 		return nil, ui.Refused(fmt.Sprintf("rexctl doesn't manage the instance in %s yet.", dir), "Run "+a.takeOverCommand()+" to hand it to rexctl.")
 	case errors.Is(err, instance.ErrNewerState):
 		return nil, ui.Refused(fmt.Sprintf("A newer rexctl manages the instance in %s.", dir), "Download the latest rexctl, then try again.")
 	case errors.As(err, &se):
-		return nil, &ui.ExitError{Code: ui.ExitRefused, Msg: fmt.Sprintf("The setting %s in %s isn't valid.", se.Key, dir), Fix: se.Fix(), Err: err}
+		return nil, settingRefusal(dir, se)
+	}
+	if uid, ok := (&instance.Instance{Dir: dir}).OwnerUID(); ok && uid == 0 && euid() != 0 {
+		return nil, ui.Wrap(err, fmt.Sprintf("rexctl can't read the instance in %s, because root manages it.", dir), "Run "+sudoAgain(dir)+".")
 	}
 	return nil, ui.Wrap(err, fmt.Sprintf("rexctl can't read the instance in %s.", dir), "Run rexctl as the account that installed Fluxer.")
+}
+
+func settingRefusal(dir string, se *instance.SettingError) error {
+	msg := fmt.Sprintf("The setting %s in %s isn't valid.", se.Key, dir)
+	if se.Remedy != "" {
+		msg = se.Problem
+	}
+	return &ui.ExitError{Code: ui.ExitRefused, Msg: msg, Fix: se.Fix(), Err: se}
+}
+
+func (a *App) saveRepaired(inst *instance.Instance) {
+	if len(inst.State.Repaired) == 0 {
+		return
+	}
+	l, err := inst.Lock(context.Background())
+	if err != nil {
+		return
+	}
+	defer l.Release()
+	if err := inst.Save(); err != nil {
+		a.UI.Detail("%v", err)
+		return
+	}
+	a.UI.Info("rexctl moved the address in %s to %s=%s.", ui.JoinAnd(inst.State.Repaired), settings.EdgeListen, inst.State.Settings[settings.EdgeListen])
+	inst.State.Repaired = nil
 }
 
 func (a *App) warnUnknown(inst *instance.Instance) {
@@ -254,26 +320,33 @@ func (a *App) warnUnknown(inst *instance.Instance) {
 var euid = os.Geteuid
 
 func rootlessGuard(inst *instance.Instance) error {
-	if inst == nil || inst.State == nil || euid() != 0 {
+	if euid() != 0 {
 		return nil
+	}
+	kind, name, ok := rootlessEngine(inst)
+	if !ok {
+		return nil
+	}
+	return ui.Refused(fmt.Sprintf("Your instance runs on %s under the account %s, and root can't manage it.", kind, name), fmt.Sprintf("Run rexctl as %s, without sudo.", name))
+}
+
+func rootlessEngine(inst *instance.Instance) (string, string, bool) {
+	if inst == nil || inst.State == nil {
+		return "", "", false
 	}
 	uid, ok := inst.OwnerUID()
 	if !ok || uid == 0 {
-		return nil
+		return "", "", false
 	}
 	pin := inst.State.Engine
 	if pin.Host == "" {
 		if pin.Kind != string(engine.Podman) {
-			return nil
+			return "", "", false
 		}
 	} else if owner, ok := socketOwner(pin.Host); !ok || owner != uid {
-		return nil
+		return "", "", false
 	}
-	name := strconv.Itoa(uid)
-	if u, err := user.LookupId(name); err == nil {
-		name = u.Username
-	}
-	return ui.Refused(fmt.Sprintf("Your instance runs on %s under the account %s, and root can't manage it.", engine.Kind(pin.Kind).Name(), name), fmt.Sprintf("Run rexctl as %s, without sudo.", name))
+	return engine.Kind(pin.Kind).Name(), accountName(uid), true
 }
 
 func socketOwner(host string) (int, bool) {
@@ -281,7 +354,11 @@ func socketOwner(host string) (int, bool) {
 	if err != nil || u.Scheme != "unix" {
 		return 0, false
 	}
-	info, err := os.Stat(u.Path)
+	return fileOwner(u.Path)
+}
+
+func fileOwner(path string) (int, bool) {
+	info, err := os.Stat(path)
 	if err != nil {
 		return 0, false
 	}
@@ -297,6 +374,9 @@ func socketOwner(host string) (int, bool) {
 }
 
 func (a *App) Engine(ctx context.Context, inst *instance.Instance) (*engine.Engine, error) {
+	if inst != nil && inst.State.IsNative() {
+		return nil, a.composeOnly()
+	}
 	if err := rootlessGuard(inst); err != nil {
 		return nil, err
 	}
@@ -356,6 +436,9 @@ func (a *App) Admin(ctx context.Context) (*adminapi.Client, *instance.Instance, 
 	if err != nil {
 		return nil, nil, err
 	}
+	if inst.State.IsNative() {
+		return a.adminClient(inst, nil), inst, nil
+	}
 	p, err := a.Named(ctx, inst)
 	if err != nil {
 		return nil, nil, err
@@ -364,7 +447,13 @@ func (a *App) Admin(ctx context.Context) (*adminapi.Client, *instance.Instance, 
 }
 
 func (a *App) adminClient(inst *instance.Instance, p *engine.Project) *adminapi.Client {
-	c := adminapi.New(adminapi.NewExec(p), a.Version)
+	var t adminapi.Transport
+	if inst.State.IsNative() {
+		t = nativeTransport(inst)
+	} else {
+		t = adminapi.NewExec(p)
+	}
+	c := adminapi.New(t, a.Version)
 	c.OnSkew = func(apiVersion string) {
 		if inst.State != nil && (inst.State.Release == a.Version || inst.State.Upgrade != nil && inst.State.Upgrade.To == a.Version) {
 			return
@@ -382,7 +471,23 @@ func (a *App) adminClient(inst *instance.Instance, p *engine.Project) *adminapi.
 	return c
 }
 
+var bootStarting = host.BootUnitStarting
+
 func (a *App) Locked(ctx context.Context, inst *instance.Instance, fn func() error) error {
+	l, err := inst.Lock(ctx)
+	if errors.Is(err, instance.ErrLocked) && bootStarting(ctx, inst.Project()) {
+		l, err = a.waitForBootStart(ctx, inst)
+	}
+	if errors.Is(err, instance.ErrLocked) {
+		return ui.Refused("Another rexctl command is changing this instance.", "Wait for it to finish, then try again.")
+	}
+	if err != nil {
+		return err
+	}
+	return a.holding(ctx, inst, l, fn)
+}
+
+func (a *App) lockedNow(ctx context.Context, inst *instance.Instance, fn func() error) error {
 	l, err := inst.Lock(ctx)
 	if errors.Is(err, instance.ErrLocked) {
 		return ui.Refused("Another rexctl command is changing this instance.", "Wait for it to finish, then try again.")
@@ -393,11 +498,42 @@ func (a *App) Locked(ctx context.Context, inst *instance.Instance, fn func() err
 	return a.holding(ctx, inst, l, fn)
 }
 
+func (a *App) waitForBootStart(ctx context.Context, inst *instance.Instance) (*instance.Lock, error) {
+	var l *instance.Lock
+	err := a.UI.Step(ctx, "Waiting for Fluxer to finish starting", func(ctx context.Context, s *ui.Step) error {
+		deadline := time.Now().Add(bootLockWait)
+		for {
+			got, err := inst.Lock(ctx)
+			if err == nil {
+				l = got
+				s.Done("Fluxer finished starting.")
+				return nil
+			}
+			if !errors.Is(err, instance.ErrLocked) {
+				return err
+			}
+			if time.Now().After(deadline) || !bootStarting(ctx, inst.Project()) {
+				return err
+			}
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(2 * time.Second):
+			}
+		}
+	})
+	return l, err
+}
+
 func (a *App) holding(ctx context.Context, inst *instance.Instance, l *instance.Lock, fn func() error) error {
 	defer l.Release()
 	if err := rootlessGuard(inst); err != nil {
 		return err
 	}
+	if err := checkOwnership(a, inst); err != nil {
+		return err
+	}
+	defer giveFilesBack(a, inst)
 	a.held = inst
 	defer func() { a.held = nil }()
 	a.migrate(ctx, inst)
@@ -409,19 +545,36 @@ func (a *App) holding(ctx context.Context, inst *instance.Instance, l *instance.
 	return fn()
 }
 
-var refreshUnitBinaries = func(ctx context.Context, inst *instance.Instance) error {
+var errUnitBinariesDeclined = errors.New("the services that start Fluxer still need their copy of rexctl updated")
+
+var refreshUnitBinaries = func(ctx context.Context, a *App, inst *instance.Instance) error {
 	bin, err := checks.RunningBinary()
 	if err != nil {
 		return err
 	}
-	return host.RefreshUnitBinaries(ctx, inst.Project(), bin)
+	steps, err := host.RefreshUnitBinarySteps(inst.Project(), bin)
+	if err != nil || len(steps) == 0 {
+		return err
+	}
+	ok, err := confirmHostSteps(a, steps, "Update the copy of rexctl that starts Fluxer?")
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return errUnitBinariesDeclined
+	}
+	return host.RunSteps(ctx, steps)
 }
 
 func (a *App) migrate(ctx context.Context, inst *instance.Instance) {
 	if a.keepLayout || !inst.OldLayout() {
 		return
 	}
-	if err := inst.Migrate(func() error { return refreshUnitBinaries(ctx, inst) }); err != nil {
+	err := inst.Migrate(func() error { return refreshUnitBinaries(ctx, a, inst) })
+	switch {
+	case errors.Is(err, errUnitBinariesDeclined):
+		a.UI.Warn("rexctl keeps Fluxer's files in "+inst.Dir+" for now, because the services that start Fluxer still need their copy of rexctl updated.", "Run rexctl doctor --fix in a terminal, or run it with --yes, to update it.")
+	case err != nil:
 		a.UI.Detail("rexctl keeps Fluxer's files in %s for now: %v", inst.Dir, err)
 	}
 }
@@ -445,6 +598,9 @@ func (a *App) change(ctx context.Context, inst *instance.Instance, withEnv bool,
 }
 
 func (a *App) guard(ctx context.Context, inst *instance.Instance, withEnv bool) (*engine.Engine, error) {
+	if inst.State.IsNative() {
+		return nil, a.composeOnly()
+	}
 	if err := managed(inst); err != nil {
 		return nil, err
 	}
@@ -471,10 +627,18 @@ func (a *App) guard(ctx context.Context, inst *instance.Instance, withEnv bool) 
 func managed(inst *instance.Instance) error {
 	err := inst.Managed()
 	var ej *instance.EjectedError
-	if errors.As(err, &ej) {
+	var moved *instance.MovedError
+	switch {
+	case errors.As(err, &moved):
+		return movedRefusal(moved)
+	case errors.As(err, &ej):
 		return &ui.ExitError{Code: ui.ExitRefused, Msg: ej.Error(), Fix: ej.Fix(), Err: err}
 	}
 	return err
+}
+
+func movedRefusal(moved *instance.MovedError) *ui.ExitError {
+	return &ui.ExitError{Code: ui.ExitRefused, Msg: moved.Error(), Fix: "To manage it, run " + sudoRun(moved.To, "status") + ".", Err: moved}
 }
 
 func (a *App) drift(inst *instance.Instance, clean, withEnv bool) error {

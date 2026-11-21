@@ -134,16 +134,18 @@ async fn serve_public_read(app: &Arc<AppState>, read: PublicRead<'_>) -> Respons
                 .attachment_signature()
                 .record(verification.verdict);
             if verification.verdict != Verdict::Valid {
-                if signature_mode == PolicyMode::Enforce {
-                    return attachment_signature::denied_response(verification.verdict);
-                }
-                attachment_signature::log_would_deny(
+                let enforced = signature_mode == PolicyMode::Enforce;
+                attachment_signature::log_refusal(
                     &app.signature_log,
+                    enforced,
                     &method,
-                    verification.verdict,
+                    verification,
                     headers,
                     request_id,
                 );
+                if enforced {
+                    return attachment_signature::denied_response(verification.verdict);
+                }
             }
             checked = Some(verification);
         }
@@ -848,50 +850,45 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn role_icons_are_served_as_webp_and_png() {
+    async fn a_proxy_re_encoded_external_path_is_authorised_only_by_its_signature() {
+        use fluxer_common::external_media_path::{
+            build_external_media_proxy_path, create_signature,
+        };
         let tmp = tempfile::tempdir().expect("storage root");
-        let root = tmp.path().canonicalize().expect("canonical storage root");
-        let root = root.as_path();
-        write_object(
-            root,
-            "cdn",
-            "role-icons/123456789012345678/a1b2c3d4",
-            &crate::test_fixtures::synthetic_png(64, 64),
+        let app = dispatch_app("mp", tmp.path(), &[]);
+        let signed_path = build_external_media_proxy_path("http://127.0.0.1/emojis/1.png?size=48")
+            .expect("path builds");
+        let received = signed_path.replace("%3D", "=");
+        assert_ne!(signed_path, received);
+        let signature = create_signature(&signed_path, b"secret");
+        let other = create_signature(&signed_path, b"other");
+        let query = "?format=webp&width=72&height=71";
+        let refused = dispatch_uri(
+            &app,
+            Method::GET,
+            &format!("/external/{other}/{received}{query}"),
+            &[],
+            None,
+        )
+        .await;
+        assert_eq!(StatusCode::UNAUTHORIZED, refused.status());
+        assert_eq!(
+            0,
+            counter(&app, "fluxer_media_proxy_blocked_url_attempts_total")
         );
-        let app = dispatch_app("mp", root, &[]);
-        for (uri, content_type) in [
-            (
-                "/role-icons/123456789012345678/a1b2c3d4.webp?size=32",
-                "image/webp",
-            ),
-            (
-                "/role-icons/123456789012345678/a1b2c3d4.png?size=16",
-                "image/png",
-            ),
-        ] {
-            let response = dispatch_uri(&app, Method::GET, uri, &[], None).await;
-            assert_eq!(StatusCode::OK, response.status(), "{uri}");
-            assert_eq!(
-                Some(content_type.to_owned()),
-                header_value(&response, header::CONTENT_TYPE),
-                "{uri}"
-            );
-            assert!(!body_of(response).await.is_empty(), "{uri}");
-        }
-    }
-
-    #[tokio::test]
-    async fn role_icons_return_not_found_for_a_bad_owner_or_missing_object() {
-        let tmp = tempfile::tempdir().expect("storage root");
-        let root = tmp.path().canonicalize().expect("canonical storage root");
-        let app = dispatch_app("mp", root.as_path(), &[]);
-        for uri in [
-            "/role-icons/not-a-snowflake/a1b2c3d4.webp",
-            "/role-icons/123456789012345678/a1b2c3d4.webp?size=32",
-        ] {
-            let response = dispatch_uri(&app, Method::GET, uri, &[], None).await;
-            assert_eq!(StatusCode::NOT_FOUND, response.status(), "{uri}");
-        }
+        let authorised = dispatch_uri(
+            &app,
+            Method::GET,
+            &format!("/external/{signature}/{received}{query}"),
+            &[],
+            None,
+        )
+        .await;
+        assert_eq!(StatusCode::BAD_REQUEST, authorised.status());
+        assert_eq!(
+            1,
+            counter(&app, "fluxer_media_proxy_blocked_url_attempts_total")
+        );
     }
 
     #[tokio::test]

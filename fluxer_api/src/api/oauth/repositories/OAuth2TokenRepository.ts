@@ -19,7 +19,11 @@ import type {
 import {OAuth2AccessToken} from '@app/api/models/OAuth2AccessToken';
 import {OAuth2AuthorizationCode} from '@app/api/models/OAuth2AuthorizationCode';
 import {OAuth2RefreshToken} from '@app/api/models/OAuth2RefreshToken';
-import {ACCESS_TOKEN_TTL_SECONDS, AUTHORIZATION_CODE_TTL_SECONDS} from '@app/api/oauth/OAuth2TokenConstants';
+import {
+	ACCESS_TOKEN_TTL_SECONDS,
+	AUTHORIZATION_CODE_TTL_SECONDS,
+	REFRESH_TOKEN_TTL_SECONDS,
+} from '@app/api/oauth/OAuth2TokenConstants';
 import {
 	OAuth2AccessTokens,
 	OAuth2AccessTokensByUser,
@@ -30,6 +34,10 @@ import {
 
 function isAccessTokenExpired(createdAt: Date): boolean {
 	return Date.now() - createdAt.getTime() > ACCESS_TOKEN_TTL_SECONDS * 1000;
+}
+
+function isRefreshTokenExpired(createdAt: Date): boolean {
+	return Date.now() - createdAt.getTime() > REFRESH_TOKEN_TTL_SECONDS * 1000;
 }
 
 function isAuthorizationCodeExpired(createdAt: Date): boolean {
@@ -58,7 +66,13 @@ const SELECT_REFRESH_TOKENS_BY_USER = OAuth2RefreshTokensByUser.selectCql({
 
 export class OAuth2TokenRepository {
 	async createAuthorizationCode(data: OAuth2AuthorizationCodeRow): Promise<OAuth2AuthorizationCode> {
-		await upsertOne(OAuth2AuthorizationCodes.insertWithTtl(data, AUTHORIZATION_CODE_TTL_SECONDS));
+		if (
+			!(await executeConditional(
+				OAuth2AuthorizationCodes.insertIfNotExistsWithTtl(data, AUTHORIZATION_CODE_TTL_SECONDS),
+			))
+		) {
+			throw new Error('OAuth2 authorization code already exists');
+		}
 		return new OAuth2AuthorizationCode(data);
 	}
 
@@ -71,10 +85,6 @@ export class OAuth2TokenRepository {
 			return null;
 		}
 		return new OAuth2AuthorizationCode(row);
-	}
-
-	async deleteAuthorizationCode(code: string): Promise<void> {
-		await deleteOneOrMany(OAuth2AuthorizationCodes.deleteByPk({code}));
 	}
 
 	async consumeAuthorizationCode(code: string, applicationId: ApplicationID): Promise<boolean> {
@@ -124,21 +134,21 @@ export class OAuth2TokenRepository {
 	}
 
 	async createRefreshToken(data: OAuth2RefreshTokenRow): Promise<OAuth2RefreshToken> {
-		const batch = new BatchBuilder();
-		batch.addPrepared(OAuth2RefreshTokens.insert(data));
-		batch.addPrepared(
-			OAuth2RefreshTokensByUser.insert({
-				user_id: data.user_id,
-				token_: data.token_,
-			}),
+		await upsertOne(
+			OAuth2RefreshTokensByUser.insertWithTtl({user_id: data.user_id, token_: data.token_}, REFRESH_TOKEN_TTL_SECONDS),
 		);
-		await batch.execute();
+		if (!(await executeConditional(OAuth2RefreshTokens.insertIfNotExistsWithTtl(data, REFRESH_TOKEN_TTL_SECONDS)))) {
+			throw new Error('OAuth2 refresh token already exists');
+		}
 		return new OAuth2RefreshToken(data);
 	}
 
 	async getRefreshToken(token: string): Promise<OAuth2RefreshToken | null> {
 		const row = await fetchOne<OAuth2RefreshTokenRow>(SELECT_REFRESH_TOKEN, {token_: token});
-		return row ? new OAuth2RefreshToken(row) : null;
+		if (!row || isRefreshTokenExpired(row.created_at)) {
+			return null;
+		}
+		return new OAuth2RefreshToken(row);
 	}
 
 	async consumeRefreshToken(token: string, applicationId: ApplicationID, userId: UserID): Promise<boolean> {
@@ -160,7 +170,7 @@ export class OAuth2TokenRepository {
 		}
 		const batch = new BatchBuilder();
 		for (const tokenRow of tokens) {
-			batch.addPrepared(OAuth2RefreshTokens.deleteByPk({token_: tokenRow.token_}));
+			await executeConditional(OAuth2RefreshTokens.conditionalDeleteByPk({token_: tokenRow.token_}, {user_id: userId}));
 			batch.addPrepared(OAuth2RefreshTokensByUser.deleteByPk({user_id: userId, token_: tokenRow.token_}));
 		}
 		await batch.executeChunked(TOKEN_DELETE_BATCH_STATEMENTS, true);
@@ -177,9 +187,9 @@ export class OAuth2TokenRepository {
 		const staleRefs: Array<string> = [];
 		for (const tokenRef of tokenRefs) {
 			const row = await fetchOne<OAuth2RefreshTokenRow>(SELECT_REFRESH_TOKEN, {token_: tokenRef.token_});
-			if (row) {
+			if (row && !isRefreshTokenExpired(row.created_at)) {
 				tokens.push(new OAuth2RefreshToken(row));
-			} else {
+			} else if (!row) {
 				staleRefs.push(tokenRef.token_);
 			}
 		}
@@ -209,9 +219,13 @@ export class OAuth2TokenRepository {
 			}
 		}
 		for (const tokenRef of refreshTokenRefs) {
-			const row = await fetchOne<OAuth2RefreshTokenRow>(SELECT_REFRESH_TOKEN, {token_: tokenRef.token_});
-			if (row && row.application_id === applicationId) {
-				batch.addPrepared(OAuth2RefreshTokens.deleteByPk({token_: tokenRef.token_}));
+			const revoked = await executeConditional(
+				OAuth2RefreshTokens.conditionalDeleteByPk(
+					{token_: tokenRef.token_},
+					{application_id: applicationId, user_id: userId},
+				),
+			);
+			if (revoked) {
 				batch.addPrepared(OAuth2RefreshTokensByUser.deleteByPk({user_id: userId, token_: tokenRef.token_}));
 			}
 		}

@@ -617,8 +617,8 @@ export interface AccessibilitySettings {
 	showMediaDeleteButton: boolean;
 	showSuppressEmbedsButton: boolean;
 	showGifIndicator: boolean;
+	animateGifPicker: boolean;
 	showAttachmentExpiryIndicator: boolean;
-	useBrowserLocaleForTimeFormat: boolean;
 	channelTypingIndicatorMode: ChannelTypingIndicatorMode;
 	showMessageActionBar: boolean;
 	showMessageActionBarQuickReactions: boolean;
@@ -722,8 +722,8 @@ class Accessibility {
 	showMediaDeleteButton = true;
 	showSuppressEmbedsButton = true;
 	showGifIndicator = true;
+	animateGifPicker = true;
 	showAttachmentExpiryIndicator = true;
-	useBrowserLocaleForTimeFormat = false;
 	channelTypingIndicatorMode: ChannelTypingIndicatorMode = ChannelTypingIndicatorMode.AVATARS;
 	showMessageActionBar = true;
 	showMessageActionBarQuickReactions = true;
@@ -830,8 +830,8 @@ class Accessibility {
 				'showMediaDeleteButton',
 				'showSuppressEmbedsButton',
 				'showGifIndicator',
+				'animateGifPicker',
 				'showAttachmentExpiryIndicator',
-				'useBrowserLocaleForTimeFormat',
 				'channelTypingIndicatorMode',
 				'showMessageActionBar',
 				'showMessageActionBarQuickReactions',
@@ -889,8 +889,8 @@ class Accessibility {
 				showMediaDeleteButton: s.showMediaDeleteButton,
 				showSuppressEmbedsButton: s.showSuppressEmbedsButton,
 				showGifIndicator: s.showGifIndicator,
+				animateGifPicker: s.animateGifPicker,
 				showAttachmentExpiryIndicator: s.showAttachmentExpiryIndicator,
-				useBrowserLocaleForTimeFormat: s.useBrowserLocaleForTimeFormat,
 				channelTypingIndicatorMode: CHANNEL_TYPING_INDICATOR_TO_PROTO[s.channelTypingIndicatorMode],
 				showMessageActionBar: s.showMessageActionBar,
 				showMessageActionBarQuickReactions: s.showMessageActionBarQuickReactions,
@@ -966,10 +966,9 @@ class Accessibility {
 				if (m.showMediaDeleteButton !== undefined) s.showMediaDeleteButton = m.showMediaDeleteButton;
 				if (m.showSuppressEmbedsButton !== undefined) s.showSuppressEmbedsButton = m.showSuppressEmbedsButton;
 				if (m.showGifIndicator !== undefined) s.showGifIndicator = m.showGifIndicator;
+				if (m.animateGifPicker !== undefined) s.animateGifPicker = m.animateGifPicker;
 				if (m.showAttachmentExpiryIndicator !== undefined)
 					s.showAttachmentExpiryIndicator = m.showAttachmentExpiryIndicator;
-				if (m.useBrowserLocaleForTimeFormat !== undefined)
-					s.useBrowserLocaleForTimeFormat = m.useBrowserLocaleForTimeFormat;
 				s.channelTypingIndicatorMode = CHANNEL_TYPING_INDICATOR_FROM_PROTO[m.channelTypingIndicatorMode];
 				if (m.showMessageActionBar !== undefined) s.showMessageActionBar = m.showMessageActionBar;
 				if (m.showMessageActionBarQuickReactions !== undefined)
@@ -1023,9 +1022,13 @@ class Accessibility {
 
 	private initializeMotionDetection() {
 		if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
-			this.mediaQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
-			this.systemReducedMotion = this.mediaQuery.matches;
-			this.mediaQuery.addEventListener('change', this.handleSystemMotionChange);
+			const mediaQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+			this.systemReducedMotion = mediaQuery.matches;
+			if (typeof mediaQuery.addEventListener !== 'function') {
+				return;
+			}
+			this.mediaQuery = mediaQuery;
+			mediaQuery.addEventListener('change', this.handleSystemMotionChange);
 		}
 	}
 
@@ -1287,10 +1290,9 @@ class Accessibility {
 		if (validated.showSuppressEmbedsButton !== undefined)
 			this.showSuppressEmbedsButton = validated.showSuppressEmbedsButton;
 		if (validated.showGifIndicator !== undefined) this.showGifIndicator = validated.showGifIndicator;
+		if (validated.animateGifPicker !== undefined) this.animateGifPicker = validated.animateGifPicker;
 		if (validated.showAttachmentExpiryIndicator !== undefined)
 			this.showAttachmentExpiryIndicator = validated.showAttachmentExpiryIndicator;
-		if (validated.useBrowserLocaleForTimeFormat !== undefined)
-			this.useBrowserLocaleForTimeFormat = validated.useBrowserLocaleForTimeFormat;
 		if (validated.channelTypingIndicatorMode !== undefined)
 			this.channelTypingIndicatorMode = validated.channelTypingIndicatorMode;
 		if (validated.showMessageActionBar !== undefined) this.showMessageActionBar = validated.showMessageActionBar;
@@ -1404,11 +1406,11 @@ class Accessibility {
 			showMediaDeleteButton: data.showMediaDeleteButton ?? this.showMediaDeleteButton,
 			showSuppressEmbedsButton: data.showSuppressEmbedsButton ?? this.showSuppressEmbedsButton,
 			showGifIndicator: data.showGifIndicator ?? this.showGifIndicator,
+			animateGifPicker: data.animateGifPicker ?? this.animateGifPicker,
 			showAttachmentExpiryIndicator:
 				typeof data.showAttachmentExpiryIndicator === 'boolean'
 					? data.showAttachmentExpiryIndicator
 					: this.showAttachmentExpiryIndicator,
-			useBrowserLocaleForTimeFormat: data.useBrowserLocaleForTimeFormat ?? this.useBrowserLocaleForTimeFormat,
 			channelTypingIndicatorMode: data.channelTypingIndicatorMode ?? this.channelTypingIndicatorMode,
 			showMessageActionBar: data.showMessageActionBar ?? this.showMessageActionBar,
 			showMessageActionBarQuickReactions:

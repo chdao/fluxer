@@ -8,6 +8,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::{Mutex, watch};
 use tokio::time::Instant;
+use tracing::Instrument as _;
 
 const BRANDING_IMAGES: [(&str, &str); 7] = [
     ("icon_url", "FLUXER_APP_ICON_URL"),
@@ -105,11 +106,58 @@ fn instance_sources_from_discovery(discovery: &serde_json::Value) -> InstanceCsp
     {
         connect_origins.push(origin);
     }
+    for origin in voice_origins(discovery) {
+        if !connect_origins.contains(&origin) {
+            connect_origins.push(origin);
+        }
+    }
+    let proxies_attachments = discovery
+        .pointer("/features/proxy_attachments_through_api")
+        .and_then(serde_json::Value::as_bool)
+        == Some(true);
     InstanceCspSources {
         static_cdn_endpoint: http_origin("static_cdn"),
         media_endpoint: http_origin("media"),
+        attachment_api_endpoint: proxies_attachments
+            .then(|| http_origin("api_client").or_else(|| http_origin("api")))
+            .flatten(),
         connect_origins,
     }
+}
+
+fn voice_origins(discovery: &serde_json::Value) -> Vec<String> {
+    let Some(values) = discovery
+        .pointer("/voice_origins")
+        .and_then(serde_json::Value::as_array)
+    else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for origin in values
+        .iter()
+        .filter_map(serde_json::Value::as_str)
+        .filter_map(|value| voice_source(value.trim()))
+    {
+        let twin = origin
+            .strip_prefix("wss://")
+            .map(|rest| format!("https://{rest}"))
+            .or_else(|| {
+                origin
+                    .strip_prefix("ws://")
+                    .map(|rest| format!("http://{rest}"))
+            });
+        out.push(origin);
+        out.extend(twin);
+    }
+    out
+}
+
+fn voice_source(value: &str) -> Option<String> {
+    let Some((scheme, rest)) = value.split_once("://*.") else {
+        return connect_origin(value);
+    };
+    let origin = connect_origin(&format!("{scheme}://{rest}"))?;
+    Some(origin.replacen("://", "://*.", 1))
 }
 
 fn connect_origin(value: &str) -> Option<String> {
@@ -326,28 +374,31 @@ impl InstanceBranding {
         let client = client.clone();
         let upstream_url = upstream_url.to_owned();
         let interval = interval.max(REFRESH_INTERVAL_MIN);
-        tokio::spawn(async move {
-            let wait = match branding.refresh(&client, &upstream_url).await {
-                Ok(()) => {
-                    gate.consecutive_failures = 0;
-                    interval
-                }
-                Err(error) => {
-                    let backoff = interval
-                        .saturating_mul(1 << gate.consecutive_failures.min(5))
-                        .min(REFRESH_BACKOFF_MAX);
-                    gate.consecutive_failures = gate.consecutive_failures.saturating_add(1);
-                    tracing::warn!(
-                        %error,
-                        url = %upstream_url,
-                        consecutive_failures = gate.consecutive_failures,
-                        backoff_ms = backoff.as_millis() as u64,
-                        "instance branding refresh failed, keeping the previous branding"
-                    );
-                    backoff
-                }
-            };
-            gate.next_attempt = Some(Instant::now() + wait);
-        });
+        tokio::spawn(
+            async move {
+                let wait = match branding.refresh(&client, &upstream_url).await {
+                    Ok(()) => {
+                        gate.consecutive_failures = 0;
+                        interval
+                    }
+                    Err(error) => {
+                        let backoff = interval
+                            .saturating_mul(1 << gate.consecutive_failures.min(5))
+                            .min(REFRESH_BACKOFF_MAX);
+                        gate.consecutive_failures = gate.consecutive_failures.saturating_add(1);
+                        tracing::warn!(
+                            %error,
+                            url = %upstream_url,
+                            consecutive_failures = gate.consecutive_failures,
+                            backoff_ms = backoff.as_millis() as u64,
+                            "instance branding refresh failed, keeping the previous branding"
+                        );
+                        backoff
+                    }
+                };
+                gate.next_attempt = Some(Instant::now() + wait);
+            }
+            .in_current_span(),
+        );
     }
 }

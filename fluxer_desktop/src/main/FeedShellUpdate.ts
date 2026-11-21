@@ -8,9 +8,10 @@
 // installers (DesktopUpdateGate, DesktopUpdatePoll, ShellSelfUpdate) without the
 // module system:
 //   - the poll checks the feed at startup and every ~90 s;
-//   - a newer shell is downloaded in the background right away;
-//   - the renderer's update button / tray entry / Help menu prompt
-//     (DesktopUpdateState.available) installs it and restarts;
+//   - a newer shell is downloaded and staged in the background right away
+//     (upstream's stageShellUpdate);
+//   - once staged, the renderer's update button / tray entry / Help menu prompt
+//     (DesktopUpdateState.available) applies it and restarts;
 //   - left alone, the download is installed when the app next quits (AppImage:
 //     swapped in place on quit) or starts (Velopack applies a downloaded update
 //     on startup).
@@ -63,7 +64,7 @@ export async function armFeedShellUpdate(): Promise<void> {
 		return;
 	}
 	armed = true;
-	const {applyDownloadedAppImageUpdateOnQuit, checkShellFeedAndPrefetch, runShellSelfUpdate} = await import(
+	const {applyDownloadedAppImageUpdateOnQuit, applyStagedShellUpdate, probeShellFeed, stageShellUpdate} = await import(
 		'@electron/main/ShellSelfUpdate'
 	);
 
@@ -77,6 +78,8 @@ export async function armFeedShellUpdate(): Promise<void> {
 		} catch (error) {
 			logger.warn('Failed to reclaim abandoned AppImage staging directories', error);
 		}
+		// Velopack applies a staged update on quit by itself (ShellSelfUpdate arms
+		// that when it stages); the AppImage swap is the fork's addition.
 		app.on('will-quit', () => {
 			try {
 				const version = applyDownloadedAppImageUpdateOnQuit(plan.target);
@@ -89,35 +92,42 @@ export async function armFeedShellUpdate(): Promise<void> {
 		});
 	}
 
+	const notReady: DesktopUpdateCheck = {shellReady: false, modulesReady: false};
 	armDesktopUpdate({
+		// Same model as upstream's DesktopUpdateRun: a check stages (downloads) the
+		// update in the background, and the update button only applies it.
 		check: async (): Promise<DesktopUpdateCheck> => {
-			const result = await withTimeout(checkShellFeedAndPrefetch(plan), FEED_CHECK_TIMEOUT_MS, 'The update feed check');
-			return {shellNewer: result.newer, modulesChanged: false};
+			const probe = await withTimeout(probeShellFeed(plan), FEED_CHECK_TIMEOUT_MS, 'The update feed check');
+			if (!probe.newer) {
+				return notReady;
+			}
+			const staged = await stageShellUpdate(plan);
+			if (staged.status === 'staged') {
+				logger.info('Staged the shell update from the update feed', {latestVersion: probe.latestVersion});
+				return {shellReady: true, modulesReady: false};
+			}
+			return notReady;
 		},
 		start: async (): Promise<void> => {
-			logger.info('Installing the shell update from the update feed', {updater: plan.updater});
-			const result = await runShellSelfUpdate(plan, {
-				onDownloading: () => {},
-				onRestarting: () => {
-					logger.info('Restarting into the updated shell');
-				},
-			});
-			if (result.reason === 'no-update') {
-				publishDesktopUpdateCheck({shellNewer: false, modulesChanged: false});
+			logger.info('Installing the staged shell update from the update feed', {updater: plan.updater});
+			const failure = applyStagedShellUpdate();
+			if (failure == null) {
+				logger.info('Restarting into the updated shell');
+				return;
+			}
+			publishDesktopUpdateCheck(notReady);
+			if (failure.reason === 'no-update') {
 				return;
 			}
 			const {reportDesktopUpdateFailure} = await import('@electron/main/DesktopUpdatePrompt');
-			void reportDesktopUpdateFailure(result);
+			void reportDesktopUpdateFailure(failure);
 		},
 	});
 
 	logger.info('Checking the self-hosted update feed', {feed: SELF_HOSTED_UPDATE_FEED_URL, updater: plan.updater});
-	armDesktopUpdatePoll(
-		{
-			plan: resolveModulePollPlan(null),
-			check: () => checkDesktopUpdateNow(),
-			logger,
-		},
-		true,
-	);
+	armDesktopUpdatePoll({
+		plan: resolveModulePollPlan(null),
+		check: () => checkDesktopUpdateNow(),
+		logger,
+	});
 }

@@ -21,7 +21,7 @@ import {LocalDate} from '@app/api/database/LocalDate';
 import {Logger} from '@app/api/Logger';
 import {chunkArray} from '@app/api/utils/ArrayUtils';
 import {ServiceUnavailableError} from '@fluxer/errors/src/domains/core/ServiceUnavailableError';
-import {getClient, getLoadedCassandraDriver} from '@pkgs/cassandra/src/Client';
+import {getClient, getLoadedCassandraDriver, getSerialConsistency} from '@pkgs/cassandra/src/Client';
 import type cassandra from 'cassandra-driver';
 
 const DEFAULT_MAX_PARTITION_KEYS_PER_QUERY = 100;
@@ -103,7 +103,14 @@ export interface PagedQueryResult<T> {
 }
 
 interface CassandraReadOptions {
-	consistency: 'all' | 'serial';
+	consistency: 'serial' | 'localQuorum';
+}
+
+function driverConsistencyOption(consistency: CassandraReadOptions['consistency'] | undefined): {consistency?: number} {
+	if (!consistency) return {};
+	const name = consistency === 'serial' ? getSerialConsistency() : consistency;
+	const value = getLoadedCassandraDriver()?.types.consistencies[name];
+	return value === undefined ? {} : {consistency: value};
 }
 
 async function collectSelectRows<T>(queryType: string, result: cassandra.types.ResultSet): Promise<Array<T>> {
@@ -145,7 +152,7 @@ export async function executeQuery<T = Record<string, unknown>, P extends Cassan
 	try {
 		const result = await getClient().execute(cql, driverParams(bound), {
 			prepare: true,
-			...(readOptions ? {consistency: getLoadedCassandraDriver()?.types.consistencies[readOptions.consistency]} : {}),
+			...driverConsistencyOption(readOptions?.consistency),
 		});
 		const rows = await collectSelectRows<T>(meta.type, result);
 		if (isDev) {
@@ -320,7 +327,11 @@ interface BatchQuery {
 	meta?: KvQueryMeta;
 }
 
-async function executeBatch(queries: Array<BatchQuery>, atomic = true): Promise<void> {
+async function executeBatch(
+	queries: Array<BatchQuery>,
+	atomic = true,
+	consistency?: CassandraReadOptions['consistency'],
+): Promise<void> {
 	if (queries.length === 0) return;
 	for (const {query, params, meta} of queries) {
 		assertUnconditional({cql: query, params: params as CassandraParams, kvMeta: meta});
@@ -340,6 +351,7 @@ async function executeBatch(queries: Array<BatchQuery>, atomic = true): Promise<
 		prepare: true,
 		logged: atomic,
 		counter: false,
+		...driverConsistencyOption(consistency),
 	};
 	const isDev = getIsDev();
 	const startTime = isDev ? performance.now() : 0;
@@ -373,9 +385,9 @@ export class BatchBuilder {
 		return this;
 	}
 
-	async execute(atomic = true): Promise<void> {
+	async execute(atomic = true, consistency?: CassandraReadOptions['consistency']): Promise<void> {
 		if (this.queries.length === 0) return;
-		await executeBatch(this.queries, atomic);
+		await executeBatch(this.queries, atomic, consistency);
 	}
 
 	async executeChunked(chunkSize: number, atomic = false): Promise<void> {

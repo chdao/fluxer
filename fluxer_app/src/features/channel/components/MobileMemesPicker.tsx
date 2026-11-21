@@ -11,7 +11,6 @@ import {formatDuration, getFileExtension} from '@app/features/channel/components
 import {type ContentType, MemesPickerHeader} from '@app/features/channel/components/pickers/memes/MemesPickerHeader';
 import {useFilteredMemes} from '@app/features/channel/components/pickers/memes/useFilteredMemes';
 import {PickerEmptyState} from '@app/features/channel/components/shared/PickerEmptyState';
-
 import {EditFavoriteMemeModal} from '@app/features/expressions/components/modals/EditFavoriteMemeModal';
 import {
 	ExpressionPickerHeaderPortal,
@@ -19,8 +18,8 @@ import {
 } from '@app/features/expressions/components/popouts/ExpressionPickerPopout';
 import type {FavoriteMeme} from '@app/features/expressions/models/FavoriteMeme';
 import FavoriteMemes from '@app/features/expressions/state/FavoriteMemes';
-
 import {isKeyboardActivationKey} from '@app/features/input/utils/KeyboardUtils';
+import {useApiAttachmentPlaybackSrc, useApiAttachmentSrc} from '@app/features/messaging/hooks/useApiAttachmentSources';
 import {useNearViewport} from '@app/features/messaging/hooks/useNearViewport';
 import AttachmentUrlRefresher from '@app/features/messaging/state/AttachmentUrlRefresher';
 import {buildStaticGifPreviewURL} from '@app/features/messaging/utils/MediaProxyUtils';
@@ -31,6 +30,7 @@ import {modal} from '@app/features/ui/commands/ModalCommands';
 import {Scroller, type ScrollerHandle} from '@app/features/ui/components/Scroller';
 import {MenuBottomSheet, type MenuItemType} from '@app/features/ui/menu_bottom_sheet/MenuBottomSheet';
 import {Tooltip} from '@app/features/ui/tooltip/Tooltip';
+import {getFormattingLocale} from '@app/features/user/utils/LocaleUtils';
 import {msg} from '@lingui/core/macro';
 import {useLingui} from '@lingui/react/macro';
 import {MusicNoteIcon, SmileySadIcon} from '@phosphor-icons/react';
@@ -307,8 +307,13 @@ const GridItem = observer(
 		const isAudio = contentType.startsWith('audio/');
 		const isGifImage = !isVideo && contentType.toLowerCase().includes('gif');
 		const shouldAnimateGif = useShouldAnimate({kind: 'gif', isAnimated: !isAudio && (isVideo || isGifImage)});
-		const memeUrl = AttachmentUrlRefresher.fresh(url, {refreshUnsigned: true});
-		const thumbnailSrc = isGifImage && !shouldAnimateGif ? buildStaticGifPreviewURL(memeUrl) : memeUrl;
+		const memeUrl = AttachmentUrlRefresher.freshWhenReady(url, {refreshUnsigned: true});
+		const thumbnailSrc =
+			memeUrl !== null && isGifImage && !shouldAnimateGif ? buildStaticGifPreviewURL(memeUrl) : memeUrl;
+		const videoPlaybackSrc = useApiAttachmentPlaybackSrc(
+			isVisible && !isAudio && isVideo ? (memeUrl ?? undefined) : undefined,
+		);
+		const imageDisplaySrc = useApiAttachmentSrc(thumbnailSrc ?? '', isVisible && !isAudio && !isVideo);
 		const videoPlaybackAllowed = useAnimatedMediaVideoPlayback(videoRef, {
 			enabled: isVisible && !isAudio && isVideo,
 			shouldPlay: shouldAnimateGif,
@@ -351,14 +356,14 @@ const GridItem = observer(
 								disablePictureInPicture={true}
 								disableRemotePlayback={true}
 								preload={shouldAnimateGif ? 'auto' : 'metadata'}
-								src={memeUrl}
+								src={videoPlaybackSrc}
 								data-flx="channel.mobile-memes-picker.grid-item.gif"
 							/>
 						)}
 						{isVisible && !isAudio && !isVideo && (
 							<img
 								className={styles.gif}
-								src={thumbnailSrc}
+								src={thumbnailSrc === null ? undefined : imageDisplaySrc}
 								alt={title}
 								data-flx="channel.mobile-memes-picker.grid-item.gif--2"
 							/>
@@ -372,7 +377,7 @@ const GridItem = observer(
 								<div className={memeStyles.audioMeta} data-flx="channel.mobile-memes-picker.grid-item.div--3">
 									{duration && (
 										<div className={memeStyles.audioDuration} data-flx="channel.mobile-memes-picker.grid-item.div--4">
-											{formatDuration(duration, i18n.locale)}
+											{formatDuration(duration, getFormattingLocale())}
 										</div>
 									)}
 									<Tooltip text={filename} data-flx="channel.mobile-memes-picker.grid-item.tooltip">

@@ -57,7 +57,7 @@ The user needs the `admin:authenticate` ACL or `*`, otherwise the request return
 
 A protected operation returns 401 `UNAUTHORIZED` for a missing, malformed, unknown, expired or revoked credential, and the response doesn't say which. A valid identity that the operation denies returns 403 `ACCESS_DENIED`.
 
-Requests to [threads](/http-api/threads/), [thread members](/http-api/thread-members/) and [forums](/http-api/forums/) need a bot token, or a session token with the `channel_threads` [client capability](/http-api/threads/#client-capability). Any other request to them gets 404 `NOT_FOUND` instead of 401.
+Requests to [threads](/http-api/threads/), [thread members](/http-api/thread-members/) and [forums](/http-api/forums/) need a bot token, or a session token with the `channel_threads` [client capability](/http-api/threads/#client-capability). Any other request to them gets 404 `NOT_FOUND`.
 
 A credential on an unauthenticated operation selects account-based [rate limits](/topics/rate-limits/) and can waive a [CAPTCHA](/topics/captcha/).
 
@@ -81,7 +81,7 @@ When an instance enforces single sign-on, these [login and registration routes](
 
 The single sign-on callback returns the same code when the provider claims match no account and the instance doesn't create accounts automatically.
 
-An account linked to the provider can't change its email or password while enforcement is active. [Email and password](/http-api/users/email-and-password/) operations return 403 `SSO_REQUIRED`, and so does [Update current user](/http-api/users/current-user/) when the body sets `new_password` or `email_token`.
+An account linked to the provider can't change its email or password while enforcement is active. [Email and password](/http-api/users/email-and-password/) operations return 403 `SSO_REQUIRED`, and so does [Update current user](/http-api/users/current-user/) when the body sets `new_password` or `email_token`. It also can't [disconnect SSO](/http-api/authentication/#disconnect-sso).
 
 ## Account restrictions
 

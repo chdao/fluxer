@@ -346,13 +346,22 @@ impl AdminApiClient {
         serde_json::from_value(json).map_err(|e| ApiError::Parse(e.to_string()))
     }
 
-    pub(crate) fn generated_error<E: std::fmt::Debug>(
+    pub(crate) fn generated_error<E: std::fmt::Debug + Serialize>(
         &self,
         error: progenitor_client::Error<E>,
     ) -> ApiError {
+        if let progenitor_client::Error::InvalidResponsePayload(_, err) = &error {
+            return ApiError::Parse(format!("invalid response payload: {err}"));
+        }
+        let message = match &error {
+            progenitor_client::Error::ErrorResponse(response) => {
+                serde_json::to_string(response.as_ref()).unwrap_or_else(|_| format!("{error:?}"))
+            }
+            _ => format!("{error:?}"),
+        };
         match error.status() {
-            Some(status) => ApiError::http(status.as_u16(), format!("{error:?}")),
-            None => ApiError::Network(format!("{error:?}")),
+            Some(status) => ApiError::http(status.as_u16(), message),
+            None => ApiError::Network(message),
         }
     }
 
@@ -435,8 +444,22 @@ impl std::fmt::Display for ApiError {
 }
 
 fn audit_log_reason_header(reason: &str) -> ApiResult<HeaderValue> {
-    let mut value = HeaderValue::from_bytes(reason.as_bytes())
+    let mut value = HeaderValue::from_str(&urlencoding::encode(reason))
         .map_err(|_| ApiError::Parse("invalid audit log reason header".to_owned()))?;
     value.set_sensitive(true);
     Ok(value)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn audit_log_reason_header_percent_encodes_the_note() {
+        let note = "evidence https://example.test/search?q=a%26b 50% ok \u{e5}";
+        let value = audit_log_reason_header(note).unwrap();
+        let sent = value.to_str().unwrap();
+        assert!(sent.is_ascii());
+        assert_eq!(urlencoding::decode(sent).unwrap(), note);
+    }
 }

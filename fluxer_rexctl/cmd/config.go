@@ -148,6 +148,11 @@ func (v *configView) fallback(k settings.Key, inst *instance.Instance) string {
 		return settings.EdgeBundled
 	case settings.IPv6:
 		return "false"
+	case settings.SignedMedia:
+		if mode := inst.Setting(settings.SignatureModeVar); mode != "" {
+			return mode
+		}
+		return "off"
 	}
 	if len(k.Vars) == 0 {
 		return ""
@@ -567,6 +572,15 @@ func runConfigChange(ctx context.Context, app *App, changes []configChange, extr
 	if len(deployment) == 0 {
 		return app.Locked(ctx, v.inst, func() error { return finish(nil) })
 	}
+	if v.inst.State.IsNative() {
+		return app.Locked(ctx, v.inst, func() error {
+			change, err := applyNativeSettings(ctx, app, v.inst, deployment)
+			if err != nil {
+				return err
+			}
+			return finish(change)
+		})
+	}
 	return app.ChangeSettings(ctx, v.inst, func(e *engine.Engine) error {
 		change, err := applySettings(ctx, app, v.inst, e, deployment, "Applying the new settings")
 		if err != nil {
@@ -607,7 +621,7 @@ func deploymentDone(name string, value *string) string {
 	case settings.SecretName(name) || name == settings.StorageSecret:
 		return fmt.Sprintf("Saved %s.", name)
 	}
-	return fmt.Sprintf("Set %s to %s.", name, clip(settings.Mask(settings.Key{}, *value)))
+	return fmt.Sprintf("Set %s to %s.", name, clip(settings.Mask(settings.Key{Name: name}, *value)))
 }
 
 type adminChange struct {
@@ -771,6 +785,14 @@ func applySettings(ctx context.Context, app *App, inst *instance.Instance, e *en
 			r = <-done
 		}
 	}
+	if r.change != nil && len(r.change.VoiceDown) > 0 {
+		ids := ui.JoinAnd(r.change.VoiceDown)
+		if r.change.Applied || r.err != nil {
+			app.UI.Warn(fmt.Sprintf("Voice servers %s didn't start again.", ids), "Run rexctl voice status to see why.")
+		} else {
+			app.UI.Info("Stopped voice servers %s. They start again with Fluxer.", ids)
+		}
+	}
 	if errors.Is(r.err, deploy.ErrDeclined) {
 		return nil, &ui.ExitError{Code: ui.ExitRefused, Msg: "rexctl left your settings as they were.", Err: r.err}
 	}
@@ -779,6 +801,16 @@ func applySettings(ctx context.Context, app *App, inst *instance.Instance, e *en
 	}
 	if r.change.Applied && !r.change.Unchanged {
 		closePorts()
+		moveVoiceEndpoints(ctx, app, inst)
+	}
+	if _, ok := changes[settings.VoicePublicIP]; ok && !r.change.Unchanged {
+		moveVoicePublicIP(ctx, app, inst, e, r.change.Applied)
+	}
+	if _, ok := changes[settings.TurnServersVar]; ok && r.change.Applied && !r.change.Unchanged && len(inst.State.Voice) > 0 {
+		upgradeLocalVoiceServers(ctx, app, inst, e)
+	}
+	if _, ok := changes[settings.VoiceBundled]; ok && r.change.Applied && !r.change.Unchanged {
+		restoreBundledVoiceServer(ctx, app, inst)
 	}
 	return r.change, nil
 }
@@ -828,7 +860,7 @@ func confirmPreview(app *App, p deploy.Preview) (bool, error) {
 func openPorts(ctx context.Context, app *App, inst *instance.Instance, changes map[string]*string) (func(), error) {
 	nothing := func() {}
 	opened, closed, err := deploy.PortChanges(inst, changes)
-	if err != nil || len(opened) == 0 {
+	if err != nil || (len(opened) == 0 && len(closed) == 0) {
 		return nothing, err
 	}
 	fw, err := host.DetectFirewall(ctx)
@@ -851,6 +883,9 @@ func openPorts(ctx context.Context, app *App, inst *instance.Instance, changes m
 		}
 	}
 	return func() {
+		if len(closed) == 0 {
+			return
+		}
 		ok, err := app.UI.Confirm(fmt.Sprintf("Close port %s in the firewall? Fluxer doesn't use it any more.", deploy.PortList(closed)), true)
 		if err != nil || !ok {
 			return
@@ -881,7 +916,7 @@ func newConfigRenderCmd(app *App) *cobra.Command {
 				if generated || settings.SecretName(name) {
 					s.Env[name] = settings.Masked
 				} else {
-					s.Env[name] = settings.Mask(settings.Key{}, value)
+					s.Env[name] = settings.Mask(settings.Key{Name: name}, value)
 				}
 			}
 			var e engine.Engine

@@ -20,6 +20,8 @@ const (
 const (
 	MinPodman = "5.4.0"
 	MinDocker = "24.0.0"
+
+	MinDockerIPv6 = "27.0.0"
 )
 
 const DefaultReadyTimeout = 10 * time.Minute
@@ -35,6 +37,8 @@ type Engine struct {
 	Rootless   bool
 	Desktop    string
 	DataRoot   string
+	ImageRoot  string
+	Platform   string
 	TooOld     bool
 }
 
@@ -103,7 +107,11 @@ type HelperOptions struct {
 	Image      string
 	Entrypoint []string
 	Command    []string
+	Env        []string
 	Mounts     []Mount
+	Network    string
+	User       string
+	GroupAdd   []string
 	Stdin      io.Reader
 	Stdout     io.Writer
 	Stderr     io.Writer
@@ -114,6 +122,7 @@ type Mount struct {
 	Bind     string
 	Target   string
 	ReadOnly bool
+	SELinux  string
 }
 
 type EventStatus string
@@ -149,6 +158,7 @@ type Volume struct {
 	Labels     map[string]string
 	Mountpoint string
 	Device     string
+	CreatedAt  string
 }
 
 type ProjectInfo struct {

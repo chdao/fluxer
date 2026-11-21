@@ -24,6 +24,7 @@ import {ColorPickerField} from '@app/features/ui/components/form/ColorPickerFiel
 import {Scroller} from '@app/features/ui/components/Scroller';
 import FocusRing from '@app/features/ui/focus_ring/FocusRing';
 import {getNextTabIndex, getTabNavigationDirection} from '@app/features/ui/tabs/TabKeyboardNavigation';
+import {getFormattingLocale} from '@app/features/user/utils/LocaleUtils';
 import {getPolicy} from '@fluxer/constants/src/AssetFormatPolicy';
 import {ThemeTypes} from '@fluxer/constants/src/UserConstants';
 import type {MessageDescriptor} from '@lingui/core';
@@ -134,7 +135,7 @@ const THEME_COLOR_LABEL_DESCRIPTOR = msg({
 });
 const THEME_COLOR_HELP_DESCRIPTOR = msg({
 	message:
-		"Buttons, links and highlights across the app use this color, and phone browsers use it for their toolbar. Reset it to keep Fluxer's indigo.",
+		"Buttons and highlights across the app use this color, and phone browsers use it for their toolbar. Reset it to keep Fluxer's indigo.",
 	comment: 'Help text under the theme color picker in the setup wizard branding step.',
 });
 const THEME_COLOR_PRESETS_DESCRIPTOR = msg({
@@ -198,7 +199,7 @@ const ThemeColorSection = observer(({themeColor, disabled, onChange, targetHandl
 	const notes = useMemo(() => themeColorNotes(value), [value]);
 	const presetsRef = useRef<HTMLDivElement>(null);
 	const selectedIndex = THEME_COLOR_PRESETS.findIndex((preset) => preset.value === value);
-	const focusIndex = selectedIndex >= 0 ? selectedIndex : 0;
+	const focusIndex = Math.max(selectedIndex, 0);
 	const rtl = getLocaleDirection(i18n.locale) === 'rtl';
 	const selectPreset = (index: number) => {
 		const preset = THEME_COLOR_PRESETS[index].value;
@@ -457,7 +458,7 @@ export const BrandingFields = observer(
 		let caption: React.ReactNode = null;
 		if (highlight != null && highlight !== 'theme_color') {
 			const copy = ASSET_COPY[highlight];
-			const size = formatFileSize(i18n.locale, getPolicy(brandingAssetPolicyKind(highlight)).maxBytes);
+			const size = formatFileSize(getFormattingLocale(), getPolicy(brandingAssetPolicyKind(highlight)).maxBytes);
 			caption = (
 				<>
 					<p data-flx="app.setup.setup-branding-step.caption.p">{i18n._(copy.help, {size})}</p>

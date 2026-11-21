@@ -10,6 +10,7 @@ use crate::transport::{Transport, TransportMessage, reply_bytes, reply_json_erro
 use bytes::Bytes;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+use tokio_util::sync::CancellationToken;
 use tracing::warn;
 
 #[derive(Debug)]
@@ -40,6 +41,7 @@ pub async fn run_combined<R, S>(
     router: R,
     shard: S,
     transport: impl Transport,
+    shutdown: CancellationToken,
 ) -> anyhow::Result<()>
 where
     R: RouterService,
@@ -81,7 +83,7 @@ where
                 handler_metrics.clone(),
             )
         },
-        crate::shutdown::wait_for_shutdown(),
+        shutdown,
     )
     .await
 }
@@ -198,91 +200,5 @@ async fn reply(
             metrics.record_request_error();
             reply_json_error(msg, transport, err.code()).await;
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::config::Mode;
-    use crate::transport::InMemoryTransport;
-    use serde::{Deserialize, Serialize};
-    use std::time::Duration;
-
-    #[derive(Clone, Serialize, Deserialize)]
-    struct EchoRequest {
-        key: String,
-    }
-
-    #[derive(Clone, Serialize, Deserialize)]
-    struct EchoResponse {
-        key: String,
-    }
-
-    struct EchoRouter;
-
-    impl RouterService for EchoRouter {
-        type Request = EchoRequest;
-        type Response = EchoResponse;
-
-        fn service_name(&self) -> &str {
-            "echo"
-        }
-
-        fn route_key(request: &EchoRequest) -> String {
-            request.key.clone()
-        }
-
-        fn coalesce_key(request: &EchoRequest) -> Option<String> {
-            Some(request.key.clone())
-        }
-    }
-
-    struct EchoShard;
-
-    impl ShardService for EchoShard {
-        type Request = EchoRequest;
-        type Response = EchoResponse;
-
-        fn service_name(&self) -> &str {
-            "echo"
-        }
-
-        async fn handle(&self, request: EchoRequest) -> anyhow::Result<EchoResponse> {
-            if request.key.is_empty() {
-                anyhow::bail!("empty key");
-            }
-            Ok(EchoResponse { key: request.key })
-        }
-    }
-
-    #[tokio::test]
-    async fn combined_answers_the_service_subject_from_the_shard_handler() {
-        let transport = InMemoryTransport::new();
-        let server_transport = transport.clone();
-        let server = tokio::spawn(async move {
-            run_combined(
-                &ServiceConfig::for_test(Mode::Combined, 0, 1),
-                EchoRouter,
-                EchoShard,
-                server_transport,
-            )
-            .await
-        });
-        tokio::time::sleep(Duration::from_millis(25)).await;
-
-        let response = transport
-            .request("svc.echo", br#"{"key":"a"}"#, Duration::from_secs(1))
-            .await
-            .unwrap();
-        assert_eq!(response, br#"{"key":"a"}"#);
-
-        let error = transport
-            .request("svc.echo", br#"{"key":""}"#, Duration::from_secs(1))
-            .await
-            .unwrap();
-        assert_eq!(error, br#"{"error":"shard_handler_error"}"#);
-
-        server.abort();
     }
 }

@@ -6,6 +6,7 @@ import {deleteRecoveryKit} from '@app/api/auth/AuthRecoveryKit';
 import {revokeAllAuthSessions} from '@app/api/auth/AuthSessionRevocation';
 import {SsoIdentityRepository} from '@app/api/auth/services/SsoIdentityRepository';
 import {createMessageID, createUserID, type MessageID, type UserID} from '@app/api/BrandedTypes';
+import {BillingDocumentRepository} from '@app/api/billing_documents/BillingDocumentRepository';
 import {Config} from '@app/api/Config';
 import {mapChannelToResponse} from '@app/api/channel/ChannelMappers';
 import type {ChannelRepository} from '@app/api/channel/ChannelRepository';
@@ -14,7 +15,9 @@ import type {ConnectionRepository} from '@app/api/connection/ConnectionRepositor
 import {IP_BAN_REFRESH_CHANNEL} from '@app/api/constants/IpBan';
 import {EMPTY_USER_ROW} from '@app/api/database/types/UserTypes';
 import type {FavoriteMemeRepository} from '@app/api/favorite_meme/FavoriteMemeRepository';
+import {GuildAuditLogService} from '@app/api/guild/GuildAuditLogService';
 import type {GuildRepository} from '@app/api/guild/repositories/GuildRepository';
+import {GuildMemberSearchIndexService} from '@app/api/guild/services/member/GuildMemberSearchIndexService';
 import {guildVisitRepository} from '@app/api/guild/visits/GuildVisitorAccess';
 import {emitActivity} from '@app/api/infrastructure/activity/ActivityEvents';
 import type {IPurgeQueue} from '@app/api/infrastructure/CachePurgeQueue';
@@ -33,6 +36,10 @@ import type {ApplicationRepository} from '@app/api/oauth/repositories/Applicatio
 import type {OAuth2TokenRepository} from '@app/api/oauth/repositories/OAuth2TokenRepository';
 import {endOperatorPassesForDeletion} from '@app/api/operator_pass/OperatorPassHoldingService';
 import type {StoreEntitlementService} from '@app/api/store_billing/StoreEntitlementService';
+import {isMissingOrCancelledSubscriptionError} from '@app/api/stripe/StripeUtils';
+import {deleteAllAppAttestKeys} from '@app/api/user/AgeRange';
+import {EntranceSoundRepository} from '@app/api/user/entrance_sound/EntranceSoundRepository';
+import {entranceSoundStorageKey} from '@app/api/user/entrance_sound/EntranceSoundService';
 import type {UserRepository} from '@app/api/user/repositories/UserRepository';
 import {isPendingDeletionBlocked} from '@app/api/user/services/PendingDeletionCoordinator';
 import {
@@ -43,14 +50,17 @@ import {
 } from '@app/api/user/UserHelpers';
 import type {WorkerTaskName} from '@app/api/worker/WorkerLaneConfig';
 import {ChannelTypes, MessageTypes} from '@fluxer/constants/src/ChannelConstants';
+import {DeletionReasons} from '@fluxer/constants/src/Core';
 import * as BucketUtils from '@fluxer/snowflake/src/SnowflakeBuckets';
 import type {ICacheService} from '@pkgs/cache/src/ICacheService';
+import type {IEmailService} from '@pkgs/email/src/IEmailService';
 import type {IWorkerService} from '@pkgs/worker/src/contracts/IWorkerService';
 import {ms} from 'itty-time';
 import type Stripe from 'stripe';
 
 const CHUNK_SIZE = 100;
 const ssoIdentityRepository = new SsoIdentityRepository();
+const entranceSoundRepository = new EntranceSoundRepository();
 
 interface UserDeletionDependencies {
 	operatorPassServices: Pick<OperatorPassServices, 'repository' | 'wallService' | 'holdingService'>;
@@ -72,6 +82,16 @@ interface UserDeletionDependencies {
 	storeEntitlementService: StoreEntitlementService;
 	adminRepository: AdminRepository;
 	cacheService: ICacheService;
+	emailService: IEmailService;
+}
+
+async function hasSubscriptionEnded(stripe: Stripe, subscriptionId: string): Promise<boolean> {
+	try {
+		const subscription = await stripe.subscriptions.retrieve(subscriptionId);
+		return subscription.status === 'canceled' || subscription.status === 'incomplete_expired';
+	} catch (error) {
+		return isMissingOrCancelledSubscriptionError(error);
+	}
 }
 
 async function releaseSsoIdentitiesOf(user: User, deletionReasonCode: number): Promise<void> {
@@ -89,7 +109,7 @@ async function withdrawPendingRegistrationOf(user: User): Promise<void> {
 }
 
 async function removeNetworkBlocksOf(userId: UserID, deps: UserDeletionDependencies): Promise<void> {
-	const decisions = await getEnforcementDecisionRepository().listBySubject('user', userId);
+	const decisions = await getEnforcementDecisionRepository().listAllBySubject('user', userId);
 	if (decisions.length === 0) return;
 	const removed = await deps.adminRepository.removeDecisionIpBans(decisions.map((decision) => decision.decision_id));
 	if (removed.length > 0) {
@@ -180,6 +200,14 @@ export async function processUserDeletion(
 				lastError = null;
 				break;
 			} catch (error) {
+				if (await hasSubscriptionEnded(stripe, scheduledUser.stripeSubscriptionId)) {
+					Logger.info(
+						{userId, subscriptionId: scheduledUser.stripeSubscriptionId},
+						'Stripe subscription already ended, continuing account deletion',
+					);
+					lastError = null;
+					break;
+				}
 				lastError = error;
 				const isLastAttempt = attempt === MAX_RETRIES - 1;
 				Logger.error(
@@ -214,6 +242,10 @@ export async function processUserDeletion(
 		Logger.info({userId, pendingDeletionAt}, 'Account deletion schedule is no longer eligible');
 		return;
 	}
+	const completionNotice =
+		deletionReasonCode === DeletionReasons.USER_REQUESTED && user.email
+			? {email: user.email, locale: user.locale}
+			: null;
 	await removeNetworkBlocksOf(userId, deps);
 	await releaseSsoIdentitiesOf(user, deletionReasonCode);
 	await withdrawPendingRegistrationOf(user);
@@ -252,14 +284,8 @@ export async function processUserDeletion(
 					}
 				}
 				await guildRepository.deleteMember(guildId, userId);
-				const guild = await guildRepository.findUnique(guildId);
-				if (guild) {
-					await guildRepository.upsertPartial(
-						guildId,
-						{member_count: Math.max(0, guild.memberCount - 1)},
-						guild.toRow(),
-					);
-				}
+				await new GuildMemberSearchIndexService().deleteMember(guildId, userId);
+				await guildRepository.syncMemberCount(guildId);
 				await gatewayService.dispatchGuild({
 					guildId,
 					event: 'GUILD_MEMBER_REMOVE',
@@ -279,8 +305,13 @@ export async function processUserDeletion(
 	Logger.debug({userId}, 'Leaving all group DMs');
 	const allPrivateChannels = await userRepository.listPrivateChannels(userId);
 	const groupDmChannels = allPrivateChannels.filter((channel) => channel.type === ChannelTypes.GROUP_DM);
-	for (const channel of groupDmChannels) {
+	for (const privateChannel of groupDmChannels) {
 		try {
+			const channel = await channelRepository.channelData.findUnique(privateChannel.id);
+			if (!channel?.recipientIds.has(userId)) {
+				await userRepository.closeDmForUser(userId, privateChannel.id);
+				continue;
+			}
 			const updatedRecipientIds = new Set<UserID>(channel.recipientIds);
 			updatedRecipientIds.delete(userId);
 			let newOwnerId = channel.ownerId;
@@ -306,12 +337,15 @@ export async function processUserDeletion(
 			}
 			const updatedNicknames = new Map(channel.nicknames);
 			updatedNicknames.delete(userId.toString());
-			await channelRepository.channelData.upsert({
-				...channel.toRow(),
-				owner_id: newOwnerId,
-				recipient_ids: updatedRecipientIds,
-				nicks: updatedNicknames.size > 0 ? updatedNicknames : null,
-			});
+			await channelRepository.channelData.upsert(
+				{
+					...channel.toRow(),
+					owner_id: newOwnerId,
+					recipient_ids: updatedRecipientIds,
+					nicks: updatedNicknames.size > 0 ? updatedNicknames : null,
+				},
+				channel.toRow(),
+			);
 			await userRepository.closeDmForUser(userId, channel.id);
 			const messageId = createMessageID(await snowflakeService.generateForChannel(channel.id));
 			await channelRepository.messages.upsertMessage({
@@ -364,7 +398,7 @@ export async function processUserDeletion(
 			});
 			Logger.debug({userId, channelId: channel.id}, 'Left group DM successfully');
 		} catch (error) {
-			Logger.error({error, userId, channelId: channel.id}, 'Failed to leave group DM');
+			Logger.error({error, userId, channelId: privateChannel.id}, 'Failed to leave group DM');
 		}
 	}
 	if (user.pendingBulkMessageDeletionAt) {
@@ -374,6 +408,7 @@ export async function processUserDeletion(
 			storageService,
 			purgeQueue,
 			workerService,
+			guildAuditLogService: new GuildAuditLogService(guildRepository, snowflakeService, workerService, gatewayService),
 		}).deleteUserMessagesBulk(userId);
 		await userRepository.patchUpsert(
 			userId,
@@ -440,6 +475,19 @@ export async function processUserDeletion(
 		}
 	}
 	await favoriteMemeRepository.deleteAllByUserId(userId);
+	const entranceSoundKeys = new Set(
+		(await entranceSoundRepository.listSounds(userId)).map((sound) =>
+			entranceSoundStorageKey(userId, sound.hash, sound.extension),
+		),
+	);
+	for (const key of entranceSoundKeys) {
+		try {
+			await storageService.deleteObject(Config.s3.buckets.cdn, key);
+		} catch (error) {
+			Logger.error({error, userId}, 'Failed to delete entrance sound');
+		}
+	}
+	await entranceSoundRepository.deleteAllForUser(userId);
 	Logger.debug({userId}, 'Deleting OAuth tokens');
 	await Promise.all([
 		oauth2TokenRepository.deleteAllAccessTokensForUser(userId),
@@ -471,18 +519,20 @@ export async function processUserDeletion(
 		revokeAllAuthSessions({users: userRepository, gateway: gatewayService}, userId),
 		userRepository.deleteAllMfaBackupCodes(userId),
 		userRepository.deleteAllWebAuthnCredentials(userId),
+		deleteAllAppAttestKeys(userId),
 		deleteRecoveryKit(userId),
 		userRepository.deleteAllPushSubscriptions(userId),
 		userRepository.deleteAllRecentMentions(userId),
 		userRepository.deleteAllAuthorizedIps(userId),
 		userRepository.deletePinnedDmsByUserId(userId),
-		endOperatorPassesForDeletion(operatorPassRepository, userId).then(async (buyers) => {
+		endOperatorPassesForDeletion(operatorPassRepository, deps.cacheService, userId).then(async (buyers) => {
 			await operatorPassRepository.deleteOperatorPass(userId);
 			for (const buyer of buyers) {
 				await deps.operatorPassServices.holdingService.syncHolding(buyer);
 			}
 		}),
 		deps.operatorPassServices.wallService.forgetForDeletion(userId),
+		new BillingDocumentRepository().removeUserIndex(userId),
 	]);
 	await userRepository.deleteUserSecondaryIndices(userId);
 	const userForAnonymization = await userRepository.findUniqueAssert(userId);
@@ -494,6 +544,13 @@ export async function processUserDeletion(
 
 	await userCacheService.setUserPartialResponseFromUser(anonymisedUser);
 	await userRepository.completeDeletion(anonymisedUser);
+	if (completionNotice) {
+		await deps.emailService
+			.send('account_deletion_completed', completionNotice.email, {}, completionNotice.locale)
+			.catch((error: unknown) => {
+				Logger.error({userId, error}, 'Failed to send the account deletion confirmation email');
+			});
+	}
 	await emitActivity('account_deleted', userId.toString(), {user_id: userId.toString()}, null, userId.toString());
 	Logger.debug({userId, deletionReasonCode}, 'User account anonymization completed successfully');
 }
