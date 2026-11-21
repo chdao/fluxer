@@ -1,0 +1,75 @@
+diff -ru a/k8s/10-config.yaml b/k8s/10-config.yaml
+--- a/k8s/10-config.yaml
++++ b/k8s/10-config.yaml
+@@ -178,6 +178,10 @@
+     		import upstream api:8080
+     	}
+ 
++    	handle /.well-known/webfinger {
++    		import upstream api:8080
++    	}
++
+     	handle {
+     		import upstream app-proxy:8080
+     	}
+diff -ru a/k8s/20-infra.yaml b/k8s/20-infra.yaml
+--- a/k8s/20-infra.yaml
++++ b/k8s/20-infra.yaml
+@@ -252,12 +252,13 @@
+     spec:
+       containers:
+       - name: seaweedfs
+-        image: chrislusf/seaweedfs:4.47
+-        args: [server, -s3, -dir=/data, -master.telemetry=false, -master.volumeSizeLimitMB=1024,
+-               -master.garbageThreshold=0.1, -volume.max=10000]
++        image: chrislusf/seaweedfs:4.52
++        args: [server, -s3, -s3.iam=false, -dir=/data, -master.telemetry=false, -master.volumeSizeLimitMB=1024,
++               -master.garbageThreshold=0.1, -volume.max=10000, -s3.concurrentFileUploadLimit=5]
+         env:
+         - {name: GOMEMLIMIT, value: 1536MiB}
+         - {name: WEED_MASTER_VOLUME_GROWTH_COPY_1, value: "1"}
++        - {name: WEED_FILER_OPTIONS_MAX_FILE_NAME_LENGTH, value: "1024"}
+         ports:
+         - {containerPort: 8333}
+         - {containerPort: 9333}
+diff -ru a/k8s/25-seaweedfs-init.yaml b/k8s/25-seaweedfs-init.yaml
+--- a/k8s/25-seaweedfs-init.yaml
++++ b/k8s/25-seaweedfs-init.yaml
+@@ -11,7 +11,7 @@
+       restartPolicy: OnFailure
+       containers:
+       - name: init
+-        image: chrislusf/seaweedfs:4.47
++        image: chrislusf/seaweedfs:4.52
+         envFrom:
+         - configMapRef: {name: fluxer-common}
+         env:
+diff -ru a/k8s/40-svc.yaml b/k8s/40-svc.yaml
+--- a/k8s/40-svc.yaml
++++ b/k8s/40-svc.yaml
+@@ -1,6 +1,6 @@
+ # Internal services (NATS-driven, no Service objects needed).
+ # One "combined" (router + shard 0) deployment each, as in upstream
+-# fluxer_rexctl/internal/stack/files/docker-compose.yml (fluxerapp/fluxer 4abd1a3ec).
++# fluxer_rexctl/internal/stack/files/docker-compose.yml (fluxerapp/fluxer ee34297dc).
+ # Health: GET /_health on 8090 (upstream x-fluxer-svc-healthcheck).
+ ---
+ apiVersion: apps/v1
+@@ -8,6 +8,9 @@
+ metadata: {name: snowflakes, namespace: fluxer}
+ spec:
+   replicas: 1
++  # Two snowflakes pods with the same worker id must never overlap (duplicate ids); with
++  # FLUXER_SNOWFLAKES_WORKER_GUARD a surge pod would also refuse to start and stall a rollout.
++  strategy: {type: Recreate}
+   selector: {matchLabels: {app: snowflakes}}
+   template:
+     metadata: {labels: {app: snowflakes}}
+@@ -23,6 +26,7 @@
+         env:
+         - {name: FLUXER_SVC_NAME, value: "snowflakes"}
+         - {name: FLUXER_SVC_MODE, value: "combined"}
++        - {name: FLUXER_SNOWFLAKES_WORKER_GUARD, value: "true"}
+         - {name: TOKIO_WORKER_THREADS, value: "2"}
+         - {name: MALLOC_ARENA_MAX, value: "2"}
+         readinessProbe:

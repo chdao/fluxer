@@ -1,0 +1,148 @@
+# Upstream sync 2026-11-21 (branch `sync/upstream-2026-11-21`)
+
+Fork-only notes. Nothing here has been deployed; every step below is for the owner.
+
+## Bases
+
+| | Upstream commit | Date | Upstream API calver |
+| --- | --- | --- | --- |
+| Old base | `b80ae44b7` feat(roles): add image and emoji role icons | 2026-10-29 | `fluxer-api@2026.1029.220801` |
+| New base | `ee34297dc` fix(cassandra): read connection bootstrap at local quorum | 2026-11-20 | `fluxer-api@2026.1120.185209` |
+
+- 543 upstream commits (all linear, no merges), 2026-10-30 to 2026-11-20.
+- The last full upstream release is `fluxer-release@2026.1120.164141` at `5663cb58d`
+  (every image tagged there). `ee34297dc` is two commits later: `125b54ca5` (desktop only)
+  and `ee34297dc` (API only, which the fork builds itself). So the upstream images
+  built from `5663cb58d` are code-identical to `ee34297dc` for every service the fork
+  does not build.
+- `.forgejo/upstream-version` is now `2026.1120.185209`, so the CI image tag becomes
+  `2026.1120.185209-sb.<sha9>`.
+- Method: `git merge upstream/main` into a branch cut from `origin/main` (`ba98441b4`).
+  Merge, not rebase: the fork's history is merge commits, its desktop and CI tags point
+  at existing shas, and a rebase of 33 commits (8 of them merges) over 543 upstream
+  commits would rewrite every one of them for no gain.
+
+## Database
+
+Production runs `FLUXER_DATABASE_BACKEND=postgres` (the Cassandra-shaped tables live as
+rows of one key-value table, `table_name`/`row_key`/`row_data jsonb`). Upstream added
+**no DDL migration** for that backend between the two bases:
+
+- New logical tables (rows only, created on first write): `app_attest_*`,
+  `billing_document*`, `custom_badges*`, `operator_pass_*` (certificates, labs, visionary),
+  `voice_join_tokens`.
+- New fields on existing rows (additive): `guilds.planned_join_waves_until`,
+  `user_settings.regional_format / timestamp_format / allow_mature_content_on_ios`,
+  `users.age_attested_at / attested_age_floor`, `voice_regions.hidden`,
+  `voice_servers.draining / internal_endpoint / pinned_* / public_ipv4 / public_ipv6`,
+  `favorite_memes.nsfw`, payments and Operator Pass billing fields.
+- Opt-in, **manual** migrations only (not run at start): `rexctl migrate` /
+  `fluxer_api/src/MigrateEntrypoint.ts` (S3 to filesystem storage, Valkey to Postgres
+  key-value). Not needed here; do not run them.
+- `ensurePostgresKvSchema` still runs at API start as before (unchanged).
+- The new Postgres key-value store for Valkey (`FLUXER_KV_MODE=postgres`) is opt-in;
+  production keeps Valkey.
+- Cassandra target schema (`tools/dev/cassandra_target_schema.json`, dev/Cassandra only)
+  gained the tables and columns above; the fork's `guild_soundboard_sounds` stays.
+- Meilisearch: no index setting change; no reindex needed.
+
+Reversibility: nothing is altered in place, so the schema is reversible by rolling the
+images back. Rows written by the new code carry extra jsonb fields the old code ignores.
+
+## Deployment stack: what to mirror into `~/projects/fluxer/k8s/`
+
+Upstream `fluxer_rexctl/internal/stack/files/` was diffed from `4abd1a3ec` (the last
+mirrored commit, README) to `ee34297dc`. A patch against a copy of the current manifests is
+in **`.forgejo/k8s-changes.patch`** (apply from `~/projects/fluxer` with `patch -p1`; it
+was dry-run checked, not applied):
+
+1. Edge Caddyfile (`10-config.yaml`): route `/.well-known/webfinger` to `api:8080`
+   (upstream added it at the old base already; it was never mirrored).
+2. SeaweedFS (`20-infra.yaml`, `25-seaweedfs-init.yaml`): image `4.47` to `4.52`,
+   `-s3.iam=false`, `-s3.concurrentFileUploadLimit=5`,
+   `WEED_FILER_OPTIONS_MAX_FILE_NAME_LENGTH=1024`.
+3. Snowflakes (`40-svc.yaml`): `FLUXER_SNOWFLAKES_WORKER_GUARD=true` (refuses to start while
+   another snowflakes shard with the same worker id answers on NATS) **and**
+   `strategy: Recreate`. Without Recreate the default rolling update starts the new pod
+   while the old one runs: with the guard the rollout stalls, without it two id generators
+   overlap (the current manifests already have that overlap on every restart).
+
+Checked and needing **no** manifest change:
+
+- New `x-fluxer-env` variables all default to empty or to the code default
+  (`FLUXER_API_MAX_CONCURRENT_FORM_UPLOADS`, `FLUXER_AGE_POLICY_*`,
+  `FLUXER_API_DISCOVERY_PUBLIC_ENDPOINT`, `FLUXER_KV_POSTGRES_*`,
+  `FLUXER_LIVEKIT_BUNDLED` (code default `true`), `FLUXER_LIVEKIT_TURN_SERVERS`,
+  `FLUXER_VOICE_*`, `FLUXER_ADMIN_SSO_*`, `FLUXER_APP_STATUS_PAGE_URL`).
+- `FLUXER_MEDIA_PROXY_ATTACHMENT_URL_SECRETS_BASE64` moved from the common block to
+  api / worker / media-proxy only; the ConfigMap's empty value still reaches them.
+- app-proxy `FLUXER_S3_BUCKET_UPLOADS` now defaults to `fluxer-uploads` in compose; the
+  binary already defaulted to it.
+- Gateway health check moved from curl to bash `/dev/tcp`; the gateway image still ships
+  curl, so the exec probe keeps working.
+- Docker-only items: edge listen address, `:z` SELinux mount flags, `./ca` private-CA mount
+  for api/worker (only for SMTP with a private CA; email is off), `import
+  /etc/caddy/conf.d/sites/*.caddy`, `FLUXER_ADMIN_UPSTREAM`, profile memory knobs.
+- New optional overlays not used here: filesystem object store, Postgres key-value,
+  single-process Rust server (`fluxer-server` image), standalone voice servers.
+- New optional secret `FLUXER_ACTIVITYPUB_SIGNING_KEY_BASE64` (RSA key the unfurl service
+  signs fediverse fetches with). Empty is allowed; add it to `scripts/gen-secrets.sh` only
+  if fediverse link previews matter.
+- No new ports, volumes or required secrets; no service removed or renamed.
+
+Upstream also maintains a Helm chart in `deploy/helm/fluxer` that tracks the same compose
+file; it could replace the hand translation in future.
+
+## Images
+
+- Fork-built (CI on push to `main`): api (+ worker), gateway, media-proxy,
+  app-proxy-self-hosted, tagged `2026.1120.185209-sb.<sha9 of the main commit>`.
+- Upstream-pinned: snowflakes, users, gifs, messages, unfurl, push, static, admin. Their
+  digests **must move** to builds of `5663cb58d` (release `2026.1120.164141`). Run
+  `scripts/pin-images.sh 2026.1120.185209-sb.<sha9>` and check every upstream image reports
+  revision `5663cb58d` (or a later commit that does not touch that service). If `v1` does
+  not point there yet, wait or pin the `fluxer-<image>@2026.1120.*` builds of `5663cb58d`
+  explicitly. The current manifests still run fork images `…-sb.3cd56d1a3` /
+  `…-sb.0227990fa`, older than `main`'s `ba98441b4`, so this rollout also ships `main`'s
+  natural TTS CSP change and the Markdown fix.
+- README "Upgrading" step 1 is stale (branch `soundboard`, worktree
+  `~/src/fluxer-soundboard`); it is now `main` in any clone.
+
+## Clients
+
+- Gateway protocol: still `v=1`, same `zstd-stream` compression, same event names. READY
+  gains `profile_restricted` on the user (additive). New error code
+  `VOICE_E2EE_REQUIRED` (constant only; the gateway already refused non-E2EE joins to an
+  E2EE call).
+- REST: the only routes upstream removed are Operator Pass waitlist and wall-review routes
+  (official-instance features). Every route Flaxative calls is unchanged:
+  `/auth/login`, `/auth/login/mfa/totp`, `/auth/logout`, `/users/@me`,
+  `/users/@me/channels`, `/users/@me/entrance-sounds`, `/users/:id/profile`,
+  `/channels/:id/messages[/:id[/ack]]`, `/channels/:id/typing`,
+  `/channels/:id/rtc-regions`, `/channels/:id/call[/…]`,
+  `/voice/channels/:id/entrance-sound`, `/.well-known/fluxer`, and the fork's
+  `/guilds/:id/soundboard-sounds[/:id]`, `/soundboard-default-sounds`,
+  `/channels/:id/send-soundboard-sound`.
+- Fork protocol (soundboard): permission bits `USE_SOUNDBOARD` 1<<42 and
+  `USE_EXTERNAL_SOUNDS` 1<<45 are still unassigned upstream (upstream added no permission
+  bit in this range; `ChannelConstants.ts` is unchanged); event names
+  `GUILD_SOUNDBOARD_SOUND_*` / `VOICE_CHANNEL_EFFECT_SEND`, the endpoints and the synced
+  preference field `soundboard_picker = 26` do not collide with anything upstream added.
+  Existing roles with bits 42/45 keep their meaning.
+- Web app: served by the fork's app-proxy image, always matches the server.
+- Desktop fork: old installs keep working against the new server (same API/gateway
+  versions). The next fork desktop build picks up upstream's shell changes; its
+  self-hosted feed now stages the update in the background with upstream's
+  `stageShellUpdate` and applies it from the update button (AppImage also on quit,
+  Velopack on quit by upstream's own hook).
+
+## Rollback
+
+1. Before applying: dump Postgres (`backups/`, as in the README) — it holds every
+   account, guild, message and soundboard row, including the key-value table. Snapshot or
+   copy the SeaweedFS PVC too: 4.47 to 4.52 is a forward upgrade of its on-disk metadata
+   and the old binary is not guaranteed to read what the new one writes.
+2. Valkey, NATS JetStream and Meilisearch can be left as they are (cache, queues, index).
+3. To roll back: re-apply the previous manifests (old image tags and digests, SeaweedFS
+   4.47) and restore the Postgres dump only if the old code misbehaves on rows the new code
+   wrote.
