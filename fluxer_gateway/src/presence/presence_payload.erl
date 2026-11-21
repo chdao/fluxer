@@ -3,15 +3,18 @@
 -module(presence_payload).
 -typing([eqwalizer]).
 
--export([build/5]).
+-export([build/6]).
 
 -export_type([status/0, custom_status/0]).
 
 -type status() :: online | offline | idle | dnd | invisible | binary().
 -type custom_status() :: map() | null.
 
--spec build(map(), status(), boolean(), boolean(), custom_status()) -> map().
-build(UserData, Status, Mobile, Afk, CustomStatus) ->
+%% The one place a presence object is built: the presence process (PRESENCE_UPDATE, the
+%% presence cache that READY, friends and group DMs read) and the guild process (guild
+%% PRESENCE_UPDATE, member list rows, PRESENCE_UPDATE_BULK) both call this.
+-spec build(map(), status(), boolean(), boolean(), custom_status(), term()) -> map().
+build(UserData, Status, Mobile, Afk, CustomStatus, Activities) ->
     StatusBin = ensure_status_binary(Status),
     #{
         <<"user">> => user_utils:normalize_user(UserData),
@@ -20,6 +23,9 @@ build(UserData, Status, Mobile, Afk, CustomStatus) ->
         <<"afk">> => Afk,
         <<"custom_status">> => custom_status_for(
             StatusBin, visible_custom_status(UserData, CustomStatus)
+        ),
+        <<"activities">> => presence_activities:visible(
+            StatusBin, user_utils:profile_restricted(UserData), Activities
         )
     }.
 

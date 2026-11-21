@@ -88,6 +88,7 @@ import {getAccountTier} from '@app/api/user/AccountTier';
 import {isDateOfBirthEnforced} from '@app/api/user/DateOfBirth';
 import type {UserRepository} from '@app/api/user/repositories/UserRepository';
 import {CustomStatusValidator} from '@app/api/user/services/CustomStatusValidator';
+import {PresenceActivitiesValidator} from '@app/api/user/services/PresenceActivitiesValidator';
 import {
 	mapUserGuildSettingsForViewer,
 	SYSTEM_USER_GUILD_SETTINGS_VIEW,
@@ -212,6 +213,7 @@ const THREAD_MEMBERS_RPC_DEFAULT_LIMIT = 1000;
 
 export class RpcService {
 	private readonly customStatusValidator: CustomStatusValidator;
+	private readonly presenceActivitiesValidator: PresenceActivitiesValidator;
 	private readonly sessionStartService: RpcSessionStartService;
 
 	constructor(
@@ -243,6 +245,7 @@ export class RpcService {
 			this.guildRepository,
 			this.limitConfigService,
 		);
+		this.presenceActivitiesValidator = new PresenceActivitiesValidator(this.userRepository);
 		this.sessionStartService = new RpcSessionStartService({
 			userRepository: this.userRepository,
 			guildRepository: this.guildRepository,
@@ -525,6 +528,16 @@ export class RpcService {
 								}
 							: null,
 					},
+				};
+			}
+			case 'validate_activities': {
+				const activities = await this.presenceActivitiesValidator.validate(
+					createUserID(request.user_id),
+					request.activities,
+				);
+				return {
+					type: 'validate_activities',
+					data: {activities},
 				};
 			}
 			case 'get_dm_channel': {

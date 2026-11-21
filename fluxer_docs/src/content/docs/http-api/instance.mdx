@@ -155,6 +155,7 @@ Instance-wide switches to check before you offer a feature.
 | account_identity | string | How people sign in, one of the [account identity modes](#account-identity-modes) |
 | tag_style | string | How usernames are tagged, one of the [tag styles](#tag-styles) |
 | desktop_modules_enabled? | boolean | Whether the desktop app can load downloadable modules |
+| presence_activities? | boolean | Whether the gateway accepts and publishes [presence activities](/gateway/commands/#activity-object). Missing means false |
 | account_deletion_grace_period_hours? | integer | Hours between a deletion request and permanent deletion (1-8,760) |
 | identifier_first? | boolean | Whether sign-in starts with [identify an account](/http-api/authentication/#identify-an-account) |
 | instant_accounts? | boolean | Whether [register an account](/http-api/authentication/#register-an-account) accepts an account with only a display name |

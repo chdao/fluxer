@@ -5,6 +5,7 @@
 
 -export([
     maybe_handle_custom_status/2,
+    maybe_handle_activities/2,
     handle_user_settings_update/2,
     settings_invisible/1,
     handle_user_update_event/2,
@@ -43,6 +44,51 @@ maybe_handle_custom_status(Request, State) ->
         _ ->
             {Request, State}
     end.
+
+%% `activities` of an op 3 (or of a (re)connecting session) for that one session.
+%% The key is present only when the gateway accepted its shape; see presence_activities.
+%% Unchanged input costs nothing; input the API refuses clears the session's activities
+%% (it is remembered, so sending it again costs no further RPC).
+-spec maybe_handle_activities(map(), state()) -> state().
+maybe_handle_activities(Request, State) ->
+    case {maps:find(<<"activities">>, Request), maps:find(session_id, Request)} of
+        {{ok, Input}, {ok, SessionId}} when is_list(Input), is_binary(SessionId) ->
+            apply_session_activities(SessionId, Input, State);
+        _ ->
+            State
+    end.
+
+-spec apply_session_activities(binary(), [map()], state()) -> state().
+apply_session_activities(SessionId, Input, State) ->
+    Sessions = maps:get(sessions, State, #{}),
+    case maps:find(SessionId, Sessions) of
+        {ok, Session} when is_map(Session) ->
+            case maps:get(activities_input, Session, []) =:= Input of
+                true -> State;
+                false -> validate_session_activities(SessionId, Session, Input, State)
+            end;
+        _ ->
+            State
+    end.
+
+-spec validate_session_activities(binary(), map(), [map()], state()) -> state().
+validate_session_activities(SessionId, Session, Input, State) ->
+    UserId = maps:get(user_id, State),
+    case presence_activities_validation:validate(UserId, Input) of
+        {ok, Validated} ->
+            store_session_activities(SessionId, Session, Input, Validated, State);
+        {error, _Reason} ->
+            store_session_activities(SessionId, Session, Input, [], State)
+    end.
+
+-spec store_session_activities(binary(), map(), [map()], [map()], state()) -> state().
+store_session_activities(SessionId, Session, Input, Validated, State) ->
+    Seq = maps:get(activities_seq, State, 0) + 1,
+    UpdatedSession = Session#{
+        activities => Validated, activities_input => Input, activities_seq => Seq
+    },
+    Sessions = maps:get(sessions, State, #{}),
+    State#{sessions => Sessions#{SessionId => UpdatedSession}, activities_seq => Seq}.
 
 -spec handle_user_settings_update(map(), state()) -> state().
 handle_user_settings_update(Data, State) ->

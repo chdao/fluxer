@@ -17,7 +17,7 @@
 -type user_id() :: integer().
 -type presence() :: map().
 -type presence_by_id() :: #{user_id() => presence()}.
--type display() :: {binary(), boolean(), boolean(), term()}.
+-type display() :: {binary(), boolean(), boolean(), term(), term()}.
 -type mismatch() :: {user_id(), presence(), display()}.
 
 -define(DEFAULT_INTERVAL_MS, 30000).
@@ -203,11 +203,12 @@ display_fields(Presence) ->
         normalize_status(maps:get(<<"status">>, Presence, <<"offline">>)),
         maps:get(<<"mobile">>, Presence, false),
         maps:get(<<"afk">>, Presence, false),
-        maps:get(<<"custom_status">>, Presence, null)
+        maps:get(<<"custom_status">>, Presence, null),
+        maps:get(<<"activities">>, Presence, [])
     }.
 
 -spec offline_display() -> display().
-offline_display() -> {<<"offline">>, false, false, null}.
+offline_display() -> {<<"offline">>, false, false, null, []}.
 
 -spec normalize_status(term()) -> binary().
 normalize_status(<<"invisible">>) -> <<"offline">>;

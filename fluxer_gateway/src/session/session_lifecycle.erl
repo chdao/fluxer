@@ -472,21 +472,24 @@ handle_resume_offline_timeout(_Msg, State) ->
     {noreply, State}.
 
 -spec notify_presence_on_resume(session_state()) -> ok.
-notify_presence_on_resume(#{
-    presence_pid := Pid,
-    id := SessionId,
-    socket_pid := SocketPid,
-    status := Status,
-    afk := Afk,
-    mobile := Mobile
-}) when is_pid(Pid) ->
+notify_presence_on_resume(
+    #{
+        presence_pid := Pid,
+        id := SessionId,
+        socket_pid := SocketPid,
+        status := Status,
+        afk := Afk,
+        mobile := Mobile
+    } = State
+) when is_pid(Pid) ->
     Request = #{
         session_id => SessionId,
         session_pid => self(),
         socket_pid => SocketPid,
         status => Status,
         afk => Afk,
-        mobile => Mobile
+        mobile => Mobile,
+        activities => maps:get(activities, State, [])
     },
     spawn(fun() -> notify_presence_on_resume_worker(Pid, Request) end),
     ok.
@@ -507,12 +510,25 @@ handle_presence_update_cast(Update, State) ->
     NewStatus = maps:get(status, Update, Status),
     NewAfk = maps:get(afk, Update, Afk),
     NewMobile = maps:get(mobile, Update, Mobile),
+    NewActivities = update_activities(Update, State),
     NewState = maybe_update_resume_status(
-        NewStatus, State#{status => NewStatus, afk => NewAfk, mobile => NewMobile}
+        NewStatus,
+        State#{
+            status => NewStatus, afk => NewAfk, mobile => NewMobile, activities => NewActivities
+        }
     ),
     send_presence_update(State, SessionId, NewStatus, NewAfk, NewMobile, Update),
     ok = sync_guild_push_hold(State, NewState),
     {noreply, NewState}.
+
+%% The session keeps the activities its client last sent, so that a presence process that
+%% restarts or moves gets them again on the next session_connect.
+-spec update_activities(map(), session_state()) -> [map()].
+update_activities(Update, State) ->
+    case maps:get(<<"activities">>, Update, undefined) of
+        Activities when is_list(Activities) -> Activities;
+        _ -> maps:get(activities, State, [])
+    end.
 
 -spec sync_guild_push_hold(session_state(), session_state()) -> ok.
 sync_guild_push_hold(OldState, NewState) ->
@@ -562,12 +578,22 @@ send_presence_update(#{presence_pid := Pid}, SessionId, NewStatus, NewAfk, NewMo
         session_id => SessionId, status => NewStatus, afk => NewAfk, mobile => NewMobile
     },
     Msg =
-        case maps:find(<<"custom_status">>, Update) of
-            {ok, CS} -> BaseMsg#{<<"custom_status">> => CS};
-            error -> BaseMsg
-        end,
+        maybe_forward_activities(
+            Update,
+            case maps:find(<<"custom_status">>, Update) of
+                {ok, CS} -> BaseMsg#{<<"custom_status">> => CS};
+                error -> BaseMsg
+            end
+        ),
     gen_server:cast(Pid, {presence_update, Msg}),
     ok.
+
+-spec maybe_forward_activities(map(), map()) -> map().
+maybe_forward_activities(Update, Msg) ->
+    case maps:find(<<"activities">>, Update) of
+        {ok, Activities} when is_list(Activities) -> Msg#{<<"activities">> => Activities};
+        _ -> Msg
+    end.
 
 -spec serialize_state(session_state()) -> map().
 serialize_state(State) ->
@@ -585,6 +611,7 @@ serialize_state(State) ->
         resume_status => maps:get(resume_status, State, maps:get(status, State)),
         afk => maps:get(afk, State),
         mobile => maps:get(mobile, State),
+        activities => maps:get(activities, State, []),
         ready => maps:get(ready, State),
         bot => maps:get(bot, State, false),
         shard => maps:get(shard, State, undefined),
@@ -621,6 +648,7 @@ serialize_transfer_identity(State) ->
         resume_status => maps:get(resume_status, State, maps:get(status, State)),
         afk => maps:get(afk, State),
         mobile => maps:get(mobile, State),
+        activities => maps:get(activities, State, []),
         socket_pid => undefined,
         guilds => session_init:normalize_guild_ids(maps:keys(maps:get(guilds, State, #{}))),
         ready => maps:get(ready, State),

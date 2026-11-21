@@ -150,9 +150,15 @@ build_final_ready_data(
         <<"presences">> => CollectedPresences,
         <<"users">> => Users,
         <<"version">> => Version,
-        <<"session_id">> => SessionId
+        <<"session_id">> => SessionId,
+        <<"gateway_features">> => gateway_features()
     },
     gateway_sharding:maybe_put_ready_shard(FinalReadyData, maps:get(shard, State, undefined)).
+
+%% Protocol features this gateway supports, so a client learns of an upgrade on reconnect.
+-spec gateway_features() -> [binary()].
+gateway_features() ->
+    [<<"presence_activities">>].
 
 -spec prepare_ready_base(session_state()) -> map().
 prepare_ready_base(#{ready := undefined}) ->

@@ -253,7 +253,7 @@ parse_presence_status(StatusRaw, Data) ->
         Afk = presence_boolean(<<"afk">>, Data),
         Mobile = presence_boolean(<<"mobile">>, Data),
         Base = #{status => AdjustedStatus, afk => Afk, mobile => Mobile},
-        Result = maybe_add_custom_status(Base, Data),
+        Result = maybe_add_activities(maybe_add_custom_status(Base, Data), Data),
         {ok, Result}
     catch
         error:function_clause -> {error, invalid_presence}
@@ -271,6 +271,20 @@ maybe_add_custom_status(Base, Data) ->
     case maps:find(<<"custom_status">>, Data) of
         {ok, CS} -> Base#{<<"custom_status">> => CS};
         error -> Base
+    end.
+
+%% An `activities` whose shape is wrong clears the session's activities; the rest of the
+%% update still applies.
+-spec maybe_add_activities(map(), map()) -> map().
+maybe_add_activities(Base, Data) ->
+    case maps:find(<<"activities">>, Data) of
+        {ok, Raw} ->
+            case presence_activities:parse_input(Raw) of
+                {ok, Activities} -> Base#{<<"activities">> => Activities};
+                invalid -> Base#{<<"activities">> => []}
+            end;
+        error ->
+            Base
     end.
 
 -spec adjust_status(atom()) -> atom().
