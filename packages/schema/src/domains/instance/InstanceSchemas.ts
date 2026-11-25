@@ -271,6 +271,10 @@ export const InstanceFeaturesSchema = z
 			.boolean()
 			.optional()
 			.describe('Whether the gateway accepts and publishes presence activities ("Playing ..."). Missing means false'),
+		soundboard: z
+			.boolean()
+			.optional()
+			.describe('Whether the instance has the soundboard. Missing means the instance does not say'),
 		account_deletion_grace_period_hours: z
 			.number()
 			.int()

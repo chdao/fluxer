@@ -137,6 +137,7 @@ function buildDiscoveryStaticInput(
 			phone_verification_enabled: false,
 			discovery_enabled: Config.discovery.enabled,
 			presence_activities: true,
+			soundboard: true,
 			account_identity: runtime.accountIdentity.mode,
 			tag_style: runtime.accountIdentity.tagStyle,
 			identifier_first: signIn.identifierFirst,

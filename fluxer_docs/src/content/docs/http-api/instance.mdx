@@ -156,6 +156,7 @@ Instance-wide switches to check before you offer a feature.
 | tag_style | string | How usernames are tagged, one of the [tag styles](#tag-styles) |
 | desktop_modules_enabled? | boolean | Whether the desktop app can load downloadable modules |
 | presence_activities? | boolean | Whether the gateway accepts and publishes [presence activities](/gateway/commands/#activity-object). Missing means false |
+| soundboard? | boolean | Whether the instance has the soundboard. Missing means the instance does not say, so a client checks for it another way |
 | account_deletion_grace_period_hours? | integer | Hours between a deletion request and permanent deletion (1-8,760) |
 | identifier_first? | boolean | Whether sign-in starts with [identify an account](/http-api/authentication/#identify-an-account) |
 | instant_accounts? | boolean | Whether [register an account](/http-api/authentication/#register-an-account) accepts an account with only a display name |
