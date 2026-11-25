@@ -79,6 +79,7 @@ const FEATURE_FLAG_KEYS = Object.freeze([
 	'discovery_enabled',
 	'desktop_modules_enabled',
 	'presence_activities',
+	'member_cosmetics',
 	'identifier_first',
 	'instant_accounts',
 	'email_codes',
