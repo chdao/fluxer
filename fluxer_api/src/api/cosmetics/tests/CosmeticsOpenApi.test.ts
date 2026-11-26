@@ -76,7 +76,16 @@ describe('cosmetics OpenAPI documents', () => {
 			expect.arrayContaining(['id', 'guild_id', 'name', 'asset', 'animated', 'user', 'worn_by']),
 		);
 		expect(Object.keys(schemas.CosmeticFontResponse?.properties ?? {})).toEqual(
-			expect.arrayContaining(['id', 'display_name', 'family', 'asset', 'format', 'licence', 'licence_url', 'attribution']),
+			expect.arrayContaining([
+				'id',
+				'display_name',
+				'family',
+				'asset',
+				'format',
+				'licence',
+				'licence_url',
+				'attribution',
+			]),
 		);
 		expect(Object.keys(schemas.GuildMemberResponse?.properties ?? {})).toContain('cosmetics');
 	});
