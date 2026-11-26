@@ -147,7 +147,7 @@ The session's initial state, sent once after a successful [Identify](/gateway/co
 | presences<sup>3</sup> | array[[presence object](#presence-object)] | Visible presences at connection time |
 | users<sup>2</sup> | array[[partial user](/http-api/users/#partial-user-object) object] | Users referenced by the payload |
 | sessions | array[[session presence object](#session-presence-object)] | Every live session of the account, after a combined `all` entry |
-| gateway_features | array[string] | Protocol features this gateway supports, such as `presence_activities` |
+| gateway_features | array[string] | Protocol features this gateway supports: `presence_activities` and `member_cosmetics`. A missing entry means the feature is unsupported |
 | read_states | array[[read state](/http-api/read-states/#read-state-object) object] | Per-channel read state |
 | user_settings | ?[user settings](/http-api/users/#user-settings-object) object | Account-wide settings |
 | user_guild_settings | array[[user guild settings](/http-api/users/settings/#user-guild-settings-object) object] | Per-guild notification settings |

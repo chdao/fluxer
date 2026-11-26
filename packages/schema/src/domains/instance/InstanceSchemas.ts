@@ -271,6 +271,12 @@ export const InstanceFeaturesSchema = z
 			.boolean()
 			.optional()
 			.describe('Whether the gateway accepts and publishes presence activities ("Playing ..."). Missing means false'),
+		member_cosmetics: z
+			.boolean()
+			.optional()
+			.describe(
+				'Whether the instance supports member cosmetics (name banners and name fonts in the member list). Missing means false',
+			),
 		account_deletion_grace_period_hours: z
 			.number()
 			.int()

@@ -8,7 +8,8 @@
     dispatch_event/3,
     get_private_channels/1,
     dispatch_call_creates_for_channels/3,
-    guild_state_event/1
+    guild_state_event/1,
+    gateway_features/0
 ]).
 
 -export_type([session_state/0, channel_id/0]).
@@ -158,7 +159,7 @@ build_final_ready_data(
 %% Protocol features this gateway supports, so a client learns of an upgrade on reconnect.
 -spec gateway_features() -> [binary()].
 gateway_features() ->
-    [<<"presence_activities">>].
+    [<<"presence_activities">>, <<"member_cosmetics">>].
 
 -spec prepare_ready_base(session_state()) -> map().
 prepare_ready_base(#{ready := undefined}) ->
