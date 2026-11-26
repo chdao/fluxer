@@ -13,7 +13,7 @@ import {ensureSessionStarted} from '@app/api/message/tests/MessageTestUtils';
 import {getGatewayService, setInjectedWorkerService} from '@app/api/middleware/ServiceRegistry';
 import {type ApiTestHarness, createApiTestHarness} from '@app/api/test/ApiTestHarness';
 import {NoopWorkerService} from '@app/api/test/NoopWorkerService';
-import {SyncTaskWorkerService} from '@app/api/test/SyncTaskWorkerService';
+import {createTestWorkerHelpers, SyncTaskWorkerService} from '@app/api/test/SyncTaskWorkerService';
 import {HTTP_STATUS} from '@app/api/test/TestConstants';
 import {createBuilder} from '@app/api/test/TestRequestBuilder';
 import applyCosmeticsEverywhere from '@app/api/worker/tasks/ApplyCosmeticsEverywhere';
@@ -272,6 +272,77 @@ describe('Cosmetics set everywhere', () => {
 		expect(await wornNameplate(world.targets[2]!)).toBeNull();
 		expect(await wornNameplate(world.targets[0]!)).toBe(INSTANCE_BANNER.toString());
 		await drain();
+	});
+
+	function putMine(guild: GuildResponse, body: Record<string, unknown>) {
+		return createBuilder<GuildMemberResponse>(harness, world.wearer.token)
+			.put(`/guilds/${guild.id}/members/@me/cosmetics`)
+			.body(body)
+			.expect(HTTP_STATUS.OK)
+			.execute();
+	}
+
+	/** Takes the queued "set everywhere" jobs off the queue, to run them by hand in any order. */
+	function takeEverywhereJobs() {
+		const jobs = worker.pending.filter((job) => job.taskType === EVERYWHERE_TASK);
+		worker.clear();
+		expect(jobs).toHaveLength(2);
+		return jobs.map((job) => () => applyCosmeticsEverywhere(job.payload, createTestWorkerHelpers()));
+	}
+
+	test('everywhere_later_request_wins_when_jobs_run_in_reverse', async () => {
+		await everywhere({nameplate_id: INSTANCE_BANNER.toString()}).expect(202).execute();
+		await everywhere({nameplate_id: SOURCE_BANNER.toString()}).expect(202).execute();
+		const [first, second] = takeEverywhereJobs();
+		// The later request's job runs first; the earlier one is delivered (or redelivered) after it.
+		await second!();
+		await first!();
+		for (const guild of all()) expect(await wornNameplate(guild)).toBe(SOURCE_BANNER.toString());
+		expect(await wearers(INSTANCE_BANNER)).toEqual([]);
+	});
+
+	test('everywhere_jobs_running_together_end_with_the_later_choice', async () => {
+		await everywhere({nameplate_id: INSTANCE_BANNER.toString()}).expect(202).execute();
+		await everywhere({nameplate_id: SOURCE_BANNER.toString()}).expect(202).execute();
+		const [first, second] = takeEverywhereJobs();
+		await Promise.all([second!(), first!()]);
+		for (const guild of all()) expect(await wornNameplate(guild)).toBe(SOURCE_BANNER.toString());
+	});
+
+	test('everywhere_later_request_supersedes_only_the_fields_it_sets', async () => {
+		await everywhere({nameplate_id: INSTANCE_BANNER.toString()}).expect(202).execute();
+		await everywhere({name_font_id: FONT_ID.toString()}).expect(202).execute();
+		const [first, second] = takeEverywhereJobs();
+		await second!();
+		await first!();
+		for (const guild of all()) {
+			expect(await wornNameplate(guild)).toBe(INSTANCE_BANNER.toString());
+			expect(await wornFont(guild)).toBe(FONT_ID.toString());
+		}
+	});
+
+	test('everywhere_job_keeps_a_single_guild_choice_made_after_the_request', async () => {
+		const [t1] = world.targets;
+		await everywhere({nameplate_id: INSTANCE_BANNER.toString(), name_font_id: FONT_ID.toString()})
+			.expect(202)
+			.execute();
+		// Made after the 202, before the job ran: only the banner is chosen here.
+		await putMine(t1!, {nameplate_id: SOURCE_BANNER.toString()});
+		await drain();
+		expect(await wornNameplate(t1!)).toBe(SOURCE_BANNER.toString());
+		// The field the single-guild choice left alone still comes from "set everywhere".
+		expect(await wornFont(t1!)).toBe(FONT_ID.toString());
+		for (const guild of all().filter((guild) => guild.id !== t1!.id)) {
+			expect(await wornNameplate(guild)).toBe(INSTANCE_BANNER.toString());
+		}
+	});
+
+	test('everywhere_request_after_a_single_guild_choice_overwrites_it', async () => {
+		const [t1] = world.targets;
+		await putMine(t1!, {nameplate_id: SOURCE_BANNER.toString()});
+		await everywhere({nameplate_id: INSTANCE_BANNER.toString()}).expect(202).execute();
+		await drain();
+		for (const guild of all()) expect(await wornNameplate(guild)).toBe(INSTANCE_BANNER.toString());
 	});
 
 	test('everywhere_refuses_what_may_not_be_worn_anywhere', async () => {
