@@ -2,6 +2,7 @@
 
 import type {EmojiID, GuildID, RoleID, StickerID, UserID} from '@app/api/BrandedTypes';
 import {enqueueRemoveThreadMemberships} from '@app/api/channel/threads/ThreadJobs';
+import {enqueueClearForRemovedMember} from '@app/api/cosmetics/CosmeticsCleanup';
 import {
 	BatchBuilder,
 	deleteOneOrMany,
@@ -45,6 +46,7 @@ import {GuildMember} from '@app/api/models/GuildMember';
 import {GuildRole} from '@app/api/models/GuildRole';
 import {GuildSticker} from '@app/api/models/GuildSticker';
 import {
+	FontWearers,
 	GuildAuditLogs,
 	GuildAuditLogsByAction,
 	GuildAuditLogsByUser,
@@ -61,6 +63,7 @@ import {
 	GuildStickers,
 	GuildStickersByStickerId,
 	Guilds,
+	NameplateWearers,
 } from '@app/api/Tables';
 import type {AuditLogActionType} from '@fluxer/constants/src/AuditLogActionType';
 import {seconds} from 'itty-time';
@@ -356,7 +359,11 @@ export class GuildRepository {
 		return rows.map((row) => new GuildMember(row));
 	}
 
-	private async deleteMemberRows(guildId: GuildID, userId: UserID): Promise<void> {
+	/**
+	 * Deletes a membership's rows. With the member row, the wearer index rows of what it wears go in the same
+	 * batch, so leaving the community where something is worn leaves nothing behind (spec 5.6).
+	 */
+	private async deleteMemberRows(guildId: GuildID, userId: UserID, member?: GuildMember | null): Promise<void> {
 		const batch = new BatchBuilder();
 		batch.addPrepared(
 			GuildMembers.deleteByPk({
@@ -370,6 +377,14 @@ export class GuildRepository {
 				guild_id: guildId,
 			}),
 		);
+		if (member?.nameplateId != null) {
+			batch.addPrepared(
+				NameplateWearers.deleteByPk({nameplate_id: member.nameplateId, guild_id: guildId, user_id: userId}),
+			);
+		}
+		if (member?.nameFontId != null) {
+			batch.addPrepared(FontWearers.deleteByPk({font_id: member.nameFontId, guild_id: guildId, user_id: userId}));
+		}
 		await batch.execute();
 	}
 
@@ -802,7 +817,7 @@ export class GuildRepository {
 		const BATCH_SIZE = 50;
 		for (let i = 0; i < members.length; i += BATCH_SIZE) {
 			const memberBatch = members.slice(i, i + BATCH_SIZE);
-			await Promise.all(memberBatch.map((member) => this.deleteMemberRows(guildId, member.userId)));
+			await Promise.all(memberBatch.map((member) => this.deleteMemberRows(guildId, member.userId, member)));
 		}
 		for (let i = 0; i < roles.length; i += BATCH_SIZE) {
 			const roleBatch = roles.slice(i, i + BATCH_SIZE);
@@ -816,8 +831,15 @@ export class GuildRepository {
 		await this.deleteGuildRow(guildId, actualOwnerId);
 	}
 
+	/**
+	 * Every membership removal (leave, kick, ban, account deletion) comes through here, so the member
+	 * cosmetics clean-up does too: the wearer index rows of what the member wore here go with the member row, and
+	 * if this community owns banners, a job clears the ones the user wears elsewhere (spec 5.6).
+	 */
 	async deleteMember(guildId: GuildID, userId: UserID): Promise<void> {
-		await this.deleteMemberRows(guildId, userId);
+		const member = await this.getMember(guildId, userId);
+		await this.deleteMemberRows(guildId, userId, member);
+		await enqueueClearForRemovedMember(guildId, userId);
 		if (await isTainted(guildId, {fresh: true})) {
 			await enqueueRemoveThreadMemberships(guildId, userId);
 		}

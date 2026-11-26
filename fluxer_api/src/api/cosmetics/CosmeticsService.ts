@@ -2,6 +2,7 @@
 
 import {createGuildID, createUserID, type GuildID, type UserID} from '@app/api/BrandedTypes';
 import type {CosmeticFontRepository} from '@app/api/cosmetics/CosmeticFontRepository';
+import {type ClearOutcome, enqueueClear, type WornMatch} from '@app/api/cosmetics/CosmeticsCleanup';
 import {mapNameplateToResponse, serializeNameplateForAudit} from '@app/api/cosmetics/CosmeticsMappers';
 import type {NameplateImageService} from '@app/api/cosmetics/NameplateImageService';
 import type {NameplateRepository} from '@app/api/cosmetics/NameplateRepository';
@@ -24,7 +25,7 @@ import type {ISnowflakeService} from '@app/api/infrastructure/ISnowflakeService'
 import type {UserCacheService} from '@app/api/infrastructure/UserCacheService';
 import {Logger} from '@app/api/Logger';
 import type {LimitConfigService} from '@app/api/limits/LimitConfigService';
-import {createRequestCache} from '@app/api/middleware/RequestCacheMiddleware';
+import {createRequestCache, type RequestCache} from '@app/api/middleware/RequestCacheMiddleware';
 import type {GuildMember} from '@app/api/models/GuildMember';
 import type {UserRepository} from '@app/api/user/repositories/UserRepository';
 import {AuditLogActionType} from '@fluxer/constants/src/AuditLogActionType';
@@ -200,9 +201,10 @@ export class CosmeticsService {
 	}
 
 	/**
-	 * Deletes a banner: it is first marked unavailable so no new wear passes the check, then its rows and its
-	 * media are removed. Task 10 clears its wearers between those two steps. A row already marked unavailable
-	 * is a delete that failed partway, so it is accepted here and the retry finishes the job.
+	 * Deletes a banner: it is first marked unavailable so no new wear passes the check and the community's list
+	 * drops it, then a clearing job (spec 5.6) clears every wearer and only then deletes the media and the rows
+	 * (`finishNameplateDeletion`). A row already marked unavailable is a delete that failed partway, so it is
+	 * accepted here and the retry enqueues the job again.
 	 */
 	async deleteGuildNameplate(guildId: GuildID, id: bigint, actor: Actor): Promise<void> {
 		let current: NameplateRow;
@@ -218,13 +220,8 @@ export class CosmeticsService {
 			current = await this.requireExisting(guildId, id);
 		}
 		await this.nameplates.markUnavailable(guildId, id);
-		await this.nameplates.delete(guildId, id);
-		await this.nameplateImages.deleteMedia(id, current.hash).catch((error) => {
-			Logger.error(
-				{error, guildId: guildId.toString(), nameplateId: id.toString()},
-				'Failed to delete nameplate media',
-			);
-		});
+		// The clearing job takes the banner off every wearer, then deletes its media and its rows.
+		await enqueueClear({kind: 'nameplate_deleted', nameplateId: id});
 		await this.dispatchGuildNameplatesUpdate(guildId);
 		if (actor.kind === 'member') {
 			await this.contentHelpers.guildAuditLogService.record({
@@ -381,31 +378,7 @@ export class CosmeticsService {
 		const result = await withGuildMemberRoleWriteLock(this.members.locks, guildId, userId, async () => {
 			const current = await this.members.guildRepository.getMember(guildId, userId);
 			if (!current) throw new UnknownGuildMemberError();
-			const previousRow = current.toRow();
-			const nextRow: GuildMemberRow = {...previousRow, ...next};
-			const nameplateChanged = nextRow.nameplate_id !== previousRow.nameplate_id;
-			const fontChanged = nextRow.name_font_id !== previousRow.name_font_id;
-			const changed =
-				nameplateChanged ||
-				fontChanged ||
-				(nextRow.nameplate_hash ?? null) !== (previousRow.nameplate_hash ?? null) ||
-				(nextRow.nameplate_source_guild_id ?? null) !== (previousRow.nameplate_source_guild_id ?? null) ||
-				(nextRow.name_font_hash ?? null) !== (previousRow.name_font_hash ?? null);
-			if (!changed) return {previous: current, member: current, changed: false};
-			if (nameplateChanged && nextRow.nameplate_id != null) {
-				await this.nameplates.addWearer(nextRow.nameplate_id, guildId, userId);
-			}
-			if (fontChanged && nextRow.name_font_id != null) {
-				await this.members.fonts.addWearer(nextRow.name_font_id, guildId, userId);
-			}
-			const member = await this.members.guildRepository.upsertMember(nextRow, previousRow);
-			if (nameplateChanged && previousRow.nameplate_id != null) {
-				await this.nameplates.removeWearer(previousRow.nameplate_id, guildId, userId);
-			}
-			if (fontChanged && previousRow.name_font_id != null) {
-				await this.members.fonts.removeWearer(previousRow.name_font_id, guildId, userId);
-			}
-			return {previous: current, member, changed: true};
+			return this.writeLocked(guildId, userId, current, next);
 		});
 		if (result.changed) {
 			await this.memberEvents.dispatchGuildMemberUpdate({
@@ -415,6 +388,119 @@ export class CosmeticsService {
 			});
 		}
 		return result;
+	}
+
+	/**
+	 * Writes `next` over the member row the caller read under the member write lock. A wearer row is added
+	 * before the member row is written and removed after, so a clearing job that walks the indexes never misses
+	 * a wearer.
+	 */
+	private async writeLocked(
+		guildId: GuildID,
+		userId: UserID,
+		current: GuildMember,
+		next: Partial<GuildMemberRow>,
+	): Promise<{previous: GuildMember; member: GuildMember; changed: boolean}> {
+		const previousRow = current.toRow();
+		const nextRow: GuildMemberRow = {...previousRow, ...next};
+		const nameplateChanged = nextRow.nameplate_id !== previousRow.nameplate_id;
+		const fontChanged = nextRow.name_font_id !== previousRow.name_font_id;
+		const changed =
+			nameplateChanged ||
+			fontChanged ||
+			(nextRow.nameplate_hash ?? null) !== (previousRow.nameplate_hash ?? null) ||
+			(nextRow.nameplate_source_guild_id ?? null) !== (previousRow.nameplate_source_guild_id ?? null) ||
+			(nextRow.name_font_hash ?? null) !== (previousRow.name_font_hash ?? null);
+		if (!changed) return {previous: current, member: current, changed: false};
+		if (nameplateChanged && nextRow.nameplate_id != null) {
+			await this.nameplates.addWearer(nextRow.nameplate_id, guildId, userId);
+		}
+		if (fontChanged && nextRow.name_font_id != null) {
+			await this.members.fonts.addWearer(nextRow.name_font_id, guildId, userId);
+		}
+		const member = await this.members.guildRepository.upsertMember(nextRow, previousRow);
+		if (nameplateChanged && previousRow.nameplate_id != null) {
+			await this.nameplates.removeWearer(previousRow.nameplate_id, guildId, userId);
+		}
+		if (fontChanged && previousRow.name_font_id != null) {
+			await this.members.fonts.removeWearer(previousRow.name_font_id, guildId, userId);
+		}
+		return {previous: current, member, changed: true};
+	}
+
+	/**
+	 * Clearing jobs (spec 5.6): takes off what one membership wears when it still matches `match`, re-reading the
+	 * member row under the member write lock (the wearer indexes may be stale, so they are never trusted alone).
+	 * A wearer index row for `match` that no longer describes the member is removed. Dispatches one
+	 * `GUILD_MEMBER_UPDATE` when something was cleared, using the caller's request cache so a batch shares its
+	 * user reads.
+	 */
+	async clearWornCosmetics(
+		guildId: bigint,
+		userId: bigint,
+		match: WornMatch,
+		requestCache: RequestCache = createRequestCache(),
+	): Promise<ClearOutcome> {
+		const guild = createGuildID(guildId);
+		const user = createUserID(userId);
+		const result = await withGuildMemberRoleWriteLock(this.members.locks, guild, user, async () => {
+			const current = await this.members.guildRepository.getMember(guild, user);
+			const patch = current ? clearPatch(current, match) : null;
+			if (!current || !patch) {
+				await this.removeStaleWearerRow(guild, user, match);
+				return {outcome: current ? ('not_worn' as const) : ('not_member' as const), member: null};
+			}
+			const written = await this.writeLocked(guild, user, current, patch);
+			// The write moved the indexes off what was worn; a stale row for `match` (another id) goes too.
+			await this.removeStaleWearerRow(guild, user, match);
+			return {outcome: written.changed ? ('cleared' as const) : ('not_worn' as const), member: written.member};
+		});
+		if (result.outcome === 'cleared' && result.member) {
+			await this.memberEvents.dispatchGuildMemberUpdate({guildId: guild, member: result.member, requestCache});
+		}
+		return result.outcome;
+	}
+
+	private async removeStaleWearerRow(guildId: GuildID, userId: UserID, match: WornMatch): Promise<void> {
+		if ('nameplateId' in match) await this.nameplates.removeWearer(match.nameplateId, guildId, userId);
+		if ('fontId' in match) await this.members.fonts.removeWearer(match.fontId, guildId, userId);
+	}
+
+	/**
+	 * The end of a banner deletion, run by the clearing job once every wearer is cleared: the media, then the
+	 * rows. A banner that is available again (or was never deleted) is left alone; one already gone is done.
+	 * Errors propagate so the worker retries; the unavailable row keeps the hash the retry needs.
+	 */
+	async finishNameplateDeletion(nameplateId: bigint): Promise<void> {
+		const row = await this.nameplates.getById(nameplateId);
+		if (!row || row.available) return;
+		await this.nameplateImages.deleteMedia(nameplateId, row.hash);
+		await this.nameplates.delete(row.guild_id, nameplateId);
+	}
+
+	/**
+	 * The first half of deleting a community's banners (spec 5.6): each is hidden, so no new wear passes the
+	 * check while the community is being deleted. No `GUILD_NAMEPLATES_UPDATE`: the community is going.
+	 */
+	async hideGuildNameplates(guildId: GuildID): Promise<void> {
+		const rows = await this.nameplates.listByGuild(guildId);
+		for (const row of rows) {
+			if (row.available) await this.nameplates.markUnavailable(guildId, row.nameplate_id);
+		}
+	}
+
+	/**
+	 * The second half: a clearing job per banner clears its wearers in every community, then deletes it. Called
+	 * only once the community's member rows are deleted: a job that ran earlier could read one of them under the
+	 * member lock and write it back after the (unlocked) member delete, leaving a ghost membership. Idempotent,
+	 * so a deletion retry calls it again for banners whose jobs were not queued.
+	 */
+	async purgeGuildNameplates(guildId: GuildID): Promise<void> {
+		const rows = await this.nameplates.listByGuild(guildId);
+		for (const row of rows) {
+			if (row.available) await this.nameplates.markUnavailable(guildId, row.nameplate_id);
+			await enqueueClear({kind: 'nameplate_deleted', nameplateId: row.nameplate_id});
+		}
 	}
 
 	private moderationContext(userId: UserID, guildId: GuildID) {
@@ -441,4 +527,12 @@ function serializeCosmeticsForAudit(member: GuildMember): Record<string, unknown
 		nameplate_id: member.nameplateId?.toString() ?? null,
 		name_font_id: member.nameFontId?.toString() ?? null,
 	};
+}
+
+/** The columns a clearing job writes when the member still wears what `match` names, else null. */
+function clearPatch(member: GuildMember, match: WornMatch): Partial<GuildMemberRow> | null {
+	const clearNameplate = {nameplate_id: null, nameplate_hash: null, nameplate_source_guild_id: null};
+	if ('nameplateId' in match) return member.nameplateId === match.nameplateId ? clearNameplate : null;
+	if ('fontId' in match) return member.nameFontId === match.fontId ? {name_font_id: null, name_font_hash: null} : null;
+	return member.nameplateId != null && member.nameplateSourceGuildId === match.sourceGuildId ? clearNameplate : null;
 }
