@@ -187,7 +187,7 @@ describe('Cosmetics set everywhere', () => {
 		const dispatchGuild = vi.spyOn(getGatewayService(), 'dispatchGuild');
 
 		const answer = await everywhere({nameplate_id: INSTANCE_BANNER.toString(), name_font_id: FONT_ID.toString()})
-			.expect(HTTP_STATUS.ACCEPTED)
+			.expect(202)
 			.execute();
 		expect(answer).toEqual({guild_count: 3, skipped_count: 2});
 		// Nothing is written until the job runs.
@@ -216,23 +216,21 @@ describe('Cosmetics set everywhere', () => {
 
 	test('everywhere_font_only_skips_nothing', async () => {
 		await block(world.targets[0]!, INSTANCE_BANNER);
-		const answer = await everywhere({name_font_id: FONT_ID.toString()}).expect(HTTP_STATUS.ACCEPTED).execute();
+		const answer = await everywhere({name_font_id: FONT_ID.toString()}).expect(202).execute();
 		expect(answer).toEqual({guild_count: 5, skipped_count: 0});
 		await drain();
 		for (const guild of all()) expect(await wornFont(guild)).toBe(FONT_ID.toString());
 	});
 
 	test('everywhere_null_removes_everywhere', async () => {
-		await everywhere({nameplate_id: SOURCE_BANNER.toString(), name_font_id: FONT_ID.toString()})
-			.expect(HTTP_STATUS.ACCEPTED)
-			.execute();
+		await everywhere({nameplate_id: SOURCE_BANNER.toString(), name_font_id: FONT_ID.toString()}).expect(202).execute();
 		await drain();
 		for (const guild of all()) expect(await wornNameplate(guild)).toBe(SOURCE_BANNER.toString());
 		// A block does not stop taking a banner off.
 		await block(world.targets[1]!, SOURCE_BANNER);
 		await drain();
 
-		const answer = await everywhere({nameplate_id: null}).expect(HTTP_STATUS.ACCEPTED).execute();
+		const answer = await everywhere({nameplate_id: null}).expect(202).execute();
 		expect(answer).toEqual({guild_count: 5, skipped_count: 0});
 		await drain();
 		for (const guild of all()) {
@@ -245,7 +243,7 @@ describe('Cosmetics set everywhere', () => {
 
 	test('everywhere_does_not_apply_to_guilds_joined_later', async () => {
 		const later = await createGuild(harness, world.owner.token, 'Joined Later');
-		const answer = await everywhere({nameplate_id: INSTANCE_BANNER.toString()}).expect(HTTP_STATUS.ACCEPTED).execute();
+		const answer = await everywhere({nameplate_id: INSTANCE_BANNER.toString()}).expect(202).execute();
 		expect(answer).toEqual({guild_count: 5, skipped_count: 0});
 		// Joined after the 202, before the job ran.
 		await join(later, world.wearer);
@@ -255,7 +253,7 @@ describe('Cosmetics set everywhere', () => {
 	});
 
 	test('everywhere_job_rechecks_each_guild_before_writing', async () => {
-		const answer = await everywhere({nameplate_id: SOURCE_BANNER.toString()}).expect(HTTP_STATUS.ACCEPTED).execute();
+		const answer = await everywhere({nameplate_id: SOURCE_BANNER.toString()}).expect(202).execute();
 		expect(answer).toEqual({guild_count: 5, skipped_count: 0});
 		// The user leaves the source community after the 202 and before the job runs.
 		await leaveGuild(harness, world.wearer.token, world.source.id);
@@ -268,7 +266,7 @@ describe('Cosmetics set everywhere', () => {
 	});
 
 	test('everywhere_job_rechecks_a_block_applied_after_the_202', async () => {
-		await everywhere({nameplate_id: INSTANCE_BANNER.toString()}).expect(HTTP_STATUS.ACCEPTED).execute();
+		await everywhere({nameplate_id: INSTANCE_BANNER.toString()}).expect(202).execute();
 		await block(world.targets[2]!, INSTANCE_BANNER);
 		await drain(1);
 		expect(await wornNameplate(world.targets[2]!)).toBeNull();
@@ -294,17 +292,15 @@ describe('Cosmetics set everywhere', () => {
 
 	test('everywhere_with_no_guilds_answers_zero', async () => {
 		const loner = await account();
-		const answer = await everywhere({nameplate_id: INSTANCE_BANNER.toString()}, loner)
-			.expect(HTTP_STATUS.ACCEPTED)
-			.execute();
+		const answer = await everywhere({nameplate_id: INSTANCE_BANNER.toString()}, loner).expect(202).execute();
 		expect(answer).toEqual({guild_count: 0, skipped_count: 0});
 		expect(worker.byTask(EVERYWHERE_TASK)).toEqual([]);
 	});
 
 	test('everywhere_rate_limit_is_2_per_10_min', async () => {
 		const attempt = () => everywhere({name_font_id: FONT_ID.toString()}).header(ENABLE_RATE_LIMITS, 'true');
-		await attempt().expect(HTTP_STATUS.ACCEPTED).execute();
-		await attempt().expect(HTTP_STATUS.ACCEPTED).execute();
+		await attempt().expect(202).execute();
+		await attempt().expect(202).execute();
 		const {response, json} = await attempt().expect(429).executeWithResponse();
 		const body = json as unknown as {retry_after: number; global: boolean};
 		expect(body.global).toBe(false);

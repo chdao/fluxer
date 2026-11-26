@@ -3,6 +3,13 @@
 import {createGuildID, createUserID, type GuildID, type UserID} from '@app/api/BrandedTypes';
 import type {CosmeticFontRepository} from '@app/api/cosmetics/CosmeticFontRepository';
 import {type ClearOutcome, enqueueClear, type WornMatch} from '@app/api/cosmetics/CosmeticsCleanup';
+import {
+	type ApplyEverywhereJob,
+	type ApplyEverywhereResult,
+	EVERYWHERE_CONCURRENCY,
+	type EverywhereWriteOutcome,
+	enqueueApplyEverywhere,
+} from '@app/api/cosmetics/CosmeticsEverywhere';
 import {mapNameplateToResponse, serializeNameplateForAudit} from '@app/api/cosmetics/CosmeticsMappers';
 import type {NameplateImageService} from '@app/api/cosmetics/NameplateImageService';
 import type {NameplateRepository} from '@app/api/cosmetics/NameplateRepository';
@@ -28,6 +35,7 @@ import type {LimitConfigService} from '@app/api/limits/LimitConfigService';
 import {createRequestCache, type RequestCache} from '@app/api/middleware/RequestCacheMiddleware';
 import type {GuildMember} from '@app/api/models/GuildMember';
 import type {UserRepository} from '@app/api/user/repositories/UserRepository';
+import {mapWithConcurrency} from '@app/api/utils/ConcurrencyUtils';
 import {AuditLogActionType} from '@fluxer/constants/src/AuditLogActionType';
 import {Permissions} from '@fluxer/constants/src/ChannelConstants';
 import {MAX_GUILD_NAMEPLATES, NAMEPLATE_UPLOAD_MAX_SIZE} from '@fluxer/constants/src/CosmeticsConstants';
@@ -36,8 +44,13 @@ import {MaxGuildNameplatesError} from '@fluxer/errors/src/domains/cosmetics/MaxG
 import {NameplateBlockedInGuildError} from '@fluxer/errors/src/domains/cosmetics/NameplateBlockedInGuildError';
 import {UnknownCosmeticFontError} from '@fluxer/errors/src/domains/cosmetics/UnknownCosmeticFontError';
 import {UnknownNameplateError} from '@fluxer/errors/src/domains/cosmetics/UnknownNameplateError';
+import {UnknownGuildError} from '@fluxer/errors/src/domains/guild/UnknownGuildError';
 import {UnknownGuildMemberError} from '@fluxer/errors/src/domains/guild/UnknownGuildMemberError';
-import type {NameplateResponse} from '@fluxer/schema/src/domains/cosmetics/CosmeticsSchemas';
+import type {
+	CosmeticsEverywhereResponse,
+	NameplateBlocklistResponse,
+	NameplateResponse,
+} from '@fluxer/schema/src/domains/cosmetics/CosmeticsSchemas';
 import type {GuildMemberResponse} from '@fluxer/schema/src/domains/guild/GuildMemberSchemas';
 
 /**
@@ -305,22 +318,121 @@ export class CosmeticsService {
 		outcome: WearOutcome,
 	): Promise<GuildMemberResponse> {
 		if (!outcome.ok) throw wearError(outcome.error);
+		const {member} = await this.writeMemberCosmetics(
+			createGuildID(guildId),
+			createUserID(userId),
+			chosenColumns(choice, outcome),
+		);
+		return mapGuildMemberToResponse(member, this.userCacheService, createRequestCache());
+	}
+
+	/** `GET /guilds/{g}/nameplate-blocklist`: the banners this community refuses. Needs `MANAGE_GUILD`. */
+	async getNameplateBlocklist(guildId: GuildID, userId: UserID): Promise<NameplateBlocklistResponse> {
+		await this.gatewayService.getGuildData({userId, guildId});
+		await this.contentHelpers.checkPermission({userId, guildId, permission: Permissions.MANAGE_GUILD});
+		const guild = await this.members.guildRepository.findUnique(guildId);
+		if (!guild) throw new UnknownGuildError();
+		return {nameplate_ids: sortedIds(guild.nameplateBlocklist)};
+	}
+
+	/**
+	 * `PUT /guilds/{g}/nameplate-blocklist` (spec 5.6, 6.3): replaces the list. The list is written first, so
+	 * every wear checked after it is refused; then one clearing job per newly blocked id takes the banner off its
+	 * current wearers here, including a wear that passed its check just before the write (the job runs later and
+	 * re-reads each member row). Recorded as `GUILD_UPDATE`. Ids are not checked against existing banners, so
+	 * the answer reveals nothing about other communities' banners.
+	 */
+	async updateNameplateBlocklist(
+		guildId: GuildID,
+		userId: UserID,
+		nameplateIds: ReadonlyArray<bigint>,
+		auditLogReason?: string | null,
+	): Promise<NameplateBlocklistResponse> {
+		await this.gatewayService.getGuildData({userId, guildId});
+		await this.contentHelpers.checkPermission({userId, guildId, permission: Permissions.MANAGE_GUILD});
+		const guild = await this.members.guildRepository.findUnique(guildId);
+		if (!guild) throw new UnknownGuildError();
+		const next = new Set(nameplateIds);
+		const previous = guild.nameplateBlocklist;
+		const added = sortedIds(next).filter((id) => !previous.has(BigInt(id)));
+		const removed = [...previous].some((id) => !next.has(id));
+		if (added.length === 0 && !removed) return {nameplate_ids: sortedIds(previous)};
+		const updated = await this.members.guildRepository.upsertPartial(
+			guildId,
+			{nameplate_blocklist: next.size > 0 ? next : null},
+			guild.toRow(),
+		);
+		for (const id of added) {
+			await enqueueClear({kind: 'blocked', guildId, nameplateId: BigInt(id)});
+		}
+		await this.contentHelpers.guildAuditLogService.record({
+			guildId,
+			userId,
+			action: AuditLogActionType.GUILD_UPDATE,
+			targetId: guildId,
+			auditLogReason: auditLogReason ?? null,
+			changes: this.contentHelpers.guildAuditLogService.computeChanges(
+				{nameplate_blocklist: sortedIds(previous)},
+				{nameplate_blocklist: sortedIds(updated.nameplateBlocklist)},
+			),
+		});
+		return {nameplate_ids: sortedIds(updated.nameplateBlocklist)};
+	}
+
+	/**
+	 * `PUT /users/@me/cosmetics/everywhere` (spec 5.6, Decision 7): checks the choice once and each of the user's
+	 * current communities' blocklists, answers both counts, and queues a job that writes the communities counted
+	 * here (never one joined later, Q5), re-checking each before writing.
+	 */
+	async setCosmeticsEverywhere(userId: UserID, choice: CosmeticsChoice): Promise<CosmeticsEverywhereResponse> {
+		const guildIds = await this.members.userRepository.getUserGuildIds(userId);
+		const checked = await this.wearCheck.checkWearEverywhere(userId, guildIds, choice);
+		if (!checked.ok) throw wearError(checked.error);
+		const changes = choice.nameplateId !== undefined || choice.nameFontId !== undefined;
+		if (changes && checked.guildIds.length > 0) {
+			await enqueueApplyEverywhere({userId, guildIds: checked.guildIds, choice});
+		}
+		return {guild_count: checked.guildIds.length, skipped_count: checked.skippedGuildIds.length};
+	}
+
+	/**
+	 * The "set everywhere" job: for each community, the wear check again and the write, both under the member
+	 * write lock. A source community left, a banner deleted or a block applied after the 202 is seen here; and a
+	 * clearing job for any of those takes the same lock after this write, so it clears what was written.
+	 */
+	async applyCosmeticsEverywhere(job: ApplyEverywhereJob): Promise<ApplyEverywhereResult> {
+		const requestCache = createRequestCache();
+		const outcomes = await mapWithConcurrency(job.guildIds, EVERYWHERE_CONCURRENCY, (guildId) =>
+			this.applyRechecked(job.userId, guildId, job.choice, requestCache),
+		);
+		return {
+			applied: outcomes.filter((outcome) => outcome === 'applied').length,
+			unchanged: outcomes.filter((outcome) => outcome === 'unchanged').length,
+			refused: outcomes.filter((outcome) => outcome === 'refused').length,
+			notMember: outcomes.filter((outcome) => outcome === 'not_member').length,
+		};
+	}
+
+	private async applyRechecked(
+		userId: bigint,
+		guildId: bigint,
+		choice: CosmeticsChoice,
+		requestCache: RequestCache,
+	): Promise<EverywhereWriteOutcome> {
 		const guild = createGuildID(guildId);
 		const user = createUserID(userId);
-		const next: Partial<GuildMemberRow> = {};
-		if (choice.nameplateId !== undefined) {
-			const row = outcome.nameplate ?? null;
-			next.nameplate_id = row?.nameplate_id ?? null;
-			next.nameplate_hash = row?.hash ?? null;
-			next.nameplate_source_guild_id = row ? row.guild_id : null;
+		const result = await withGuildMemberRoleWriteLock(this.members.locks, guild, user, async () => {
+			const current = await this.members.guildRepository.getMember(guild, user);
+			if (!current) return {outcome: 'not_member' as const, member: null};
+			const outcome = await this.wearCheck.checkWear(userId, guildId, choice);
+			if (!outcome.ok) return {outcome: 'refused' as const, member: null};
+			const written = await this.writeLocked(guild, user, current, chosenColumns(choice, outcome));
+			return {outcome: written.changed ? ('applied' as const) : ('unchanged' as const), member: written.member};
+		});
+		if (result.outcome === 'applied' && result.member) {
+			await this.memberEvents.dispatchGuildMemberUpdate({guildId: guild, member: result.member, requestCache});
 		}
-		if (choice.nameFontId !== undefined) {
-			const row = outcome.font ?? null;
-			next.name_font_id = row?.font_id ?? null;
-			next.name_font_hash = row?.hash ?? null;
-		}
-		const {member} = await this.writeMemberCosmetics(guild, user, next);
-		return mapGuildMemberToResponse(member, this.userCacheService, createRequestCache());
+		return result.outcome;
 	}
 
 	/**
@@ -519,6 +631,33 @@ function wearError(error: WearError): Error {
 		case 'MISSING_PERMISSIONS':
 			return new MissingPermissionsError();
 	}
+}
+
+/** The member columns a checked choice writes: an omitted field is left alone. */
+function chosenColumns(choice: CosmeticsChoice, outcome: WearOutcome & {ok: true}): Partial<GuildMemberRow> {
+	const next: Partial<GuildMemberRow> = {};
+	if (choice.nameplateId !== undefined) {
+		const row = outcome.nameplate ?? null;
+		next.nameplate_id = row?.nameplate_id ?? null;
+		next.nameplate_hash = row?.hash ?? null;
+		next.nameplate_source_guild_id = row ? row.guild_id : null;
+	}
+	if (choice.nameFontId !== undefined) {
+		const row = outcome.font ?? null;
+		next.name_font_id = row?.font_id ?? null;
+		next.name_font_hash = row?.hash ?? null;
+	}
+	return next;
+}
+
+/** Ids as decimal strings, in ascending numeric order. */
+function sortedIds(ids: Iterable<bigint>): Array<string> {
+	return [...ids].sort(compareIds).map((id) => id.toString());
+}
+
+function compareIds(a: bigint, b: bigint): number {
+	if (a === b) return 0;
+	return a < b ? -1 : 1;
 }
 
 /** The audit snapshot of what a member wears: ids only, never the banner's source community. */

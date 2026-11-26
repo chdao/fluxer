@@ -31,6 +31,19 @@ export type WearOutcome =
 	| {ok: false; error: WearError};
 
 /**
+ * The checked "set everywhere" choice: `guildIds` are the communities to write, `skippedGuildIds` the ones that
+ * block the banner.
+ */
+export type EverywhereOutcome =
+	| {
+			ok: true;
+			outcome: WearOutcome & {ok: true};
+			guildIds: Array<bigint>;
+			skippedGuildIds: Array<bigint>;
+	  }
+	| {ok: false; error: WearError};
+
+/**
  * The wear check (spec 5.4 steps 1-5), done per target community by `PUT @me/cosmetics` and "set everywhere".
  * It does not check that the user is a member of the target community: the caller does.
  */
@@ -39,11 +52,52 @@ export class WearCheck {
 		private readonly nameplates: Pick<NameplateRepository, 'getById'>,
 		private readonly fonts: Pick<CosmeticFontRepository, 'get'>,
 		private readonly gatewayService: Pick<IGatewayService, 'hasGuildMember'>,
-		private readonly guildRepository: Pick<GuildRepository, 'findUnique'>,
+		private readonly guildRepository: Pick<GuildRepository, 'findUnique' | 'listGuilds'>,
 		private readonly userRepository: Pick<UserRepository, 'findUnique'>,
 	) {}
 
 	async checkWear(userId: bigint, targetGuildId: bigint, choice: CosmeticsChoice): Promise<WearOutcome> {
+		return this.check(userId, choice, async (row) => {
+			// Step 3: the target community has not blocked it.
+			const target = await this.guildRepository.findUnique(createGuildID(targetGuildId));
+			return target?.nameplateBlocklist.has(row.nameplate_id) ?? false;
+		});
+	}
+
+	/**
+	 * The wear check for "set everywhere" (spec 5.6): steps 1, 2, 4 and 5 once, since they do not depend on the
+	 * target, then step 3 for each community. A community that blocks the banner is skipped, not an error; any
+	 * other refusal refuses the whole request.
+	 */
+	async checkWearEverywhere(
+		userId: bigint,
+		targetGuildIds: ReadonlyArray<bigint>,
+		choice: CosmeticsChoice,
+	): Promise<EverywhereOutcome> {
+		const outcome = await this.check(userId, choice, async () => false);
+		if (!outcome.ok) return outcome;
+		const nameplate = outcome.nameplate;
+		if (!nameplate || targetGuildIds.length === 0) {
+			return {ok: true, outcome, guildIds: [...targetGuildIds], skippedGuildIds: []};
+		}
+		const targets = await this.guildRepository.listGuilds(targetGuildIds.map((id) => createGuildID(id)));
+		const blocking = new Set(
+			targets.filter((guild) => guild.nameplateBlocklist.has(nameplate.nameplate_id)).map((guild) => guild.id),
+		);
+		return {
+			ok: true,
+			outcome,
+			guildIds: targetGuildIds.filter((id) => !blocking.has(createGuildID(id))),
+			skippedGuildIds: targetGuildIds.filter((id) => blocking.has(createGuildID(id))),
+		};
+	}
+
+	/** Steps 1-5 in order; `isBlocked` is step 3, asked only for a banner that passed steps 1 and 2. */
+	private async check(
+		userId: bigint,
+		choice: CosmeticsChoice,
+		isBlocked: (row: NameplateByIdRow) => Promise<boolean>,
+	): Promise<WearOutcome> {
 		const wantsNameplate = choice.nameplateId != null;
 		const wantsFont = choice.nameFontId != null;
 		// Taking things off is always allowed, even with the feature off.
@@ -66,11 +120,7 @@ export class WearCheck {
 				});
 				if (!isMember) return {ok: false, error: 'UNKNOWN_NAMEPLATE'};
 			}
-			// Step 3: the target community has not blocked it.
-			const target = await this.guildRepository.findUnique(createGuildID(targetGuildId));
-			if (target?.nameplateBlocklist.has(row.nameplate_id)) {
-				return {ok: false, error: 'NAMEPLATE_BLOCKED_IN_GUILD'};
-			}
+			if (await isBlocked(row)) return {ok: false, error: 'NAMEPLATE_BLOCKED_IN_GUILD'};
 			nameplate = row;
 		}
 		let font: CosmeticFontRow | null | undefined = choice.nameFontId === null ? null : undefined;
