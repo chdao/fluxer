@@ -9,7 +9,9 @@
 # the local layer cache is reused between runs.
 #
 # Tags: <upstream calver>-sb.<short sha> (immutable, what k8s pins) and
-# `soundboard` (moving; name kept so existing pulls keep working). Built from main.
+# `soundboard` (moving; name kept so existing pulls keep working). The moving tag is
+# pushed only for refs/heads/main: a workflow_dispatch on any other branch (e.g. a
+# feature branch to be tested before merge) gets the immutable tag only.
 
 name: build images
 
@@ -19,14 +21,14 @@ on:
   workflow_dispatch:
     inputs:
       images:
-        description: Space-separated subset of api gateway media-proxy app-proxy-self-hosted (empty = all).
+        description: Space-separated subset of api gateway media-proxy app-proxy-self-hosted admin (empty = all).
         required: false
         default: ""
         type: string
 
 env:
   REGISTRY: registry.forked.io
-  ALL_IMAGES: api gateway media-proxy app-proxy-self-hosted
+  ALL_IMAGES: api gateway media-proxy app-proxy-self-hosted admin
 
 jobs:
   build:
@@ -96,6 +98,7 @@ jobs:
               gateway) dockerfile=fluxer_gateway/Dockerfile; extra=() ;;
               media-proxy) dockerfile=fluxer_media_proxy/Dockerfile; extra=() ;;
               app-proxy-self-hosted) dockerfile=fluxer_app_proxy/Dockerfile; extra=(--build-arg FLUXER_SELF_HOSTED=true) ;;
+              admin) dockerfile=fluxer_admin/Dockerfile; extra=() ;;
               *) echo "unknown image: $image"; exit 1 ;;
             esac
             ref="$REGISTRY/$GITHUB_REPOSITORY_OWNER/fluxer-$image"
@@ -109,10 +112,13 @@ jobs:
               --build-arg SOURCE_DATE="$SOURCE_DATE" \
               "${extra[@]}" \
               --label org.opencontainers.image.revision="$GITHUB_SHA" \
-              -t "$ref:$VERSION" -t "$ref:soundboard" \
+              -t "$ref:$VERSION" \
               .
             docker push -q "$ref:$VERSION"
-            docker push -q "$ref:soundboard"
+            if [ "${GITHUB_REF:-}" = refs/heads/main ]; then
+              docker tag "$ref:$VERSION" "$ref:soundboard"
+              docker push -q "$ref:soundboard"
+            fi
             echo "pushed $ref:$VERSION in $(( $(date +%s) - start ))s"
             echo "::endgroup::"
           done

@@ -96,8 +96,13 @@ file; it could replace the hand translation in future.
 ## Images
 
 - Fork-built (CI on push to `main`): api (+ worker), gateway, media-proxy,
-  app-proxy-self-hosted, tagged `2026.1120.185209-sb.<sha9 of the main commit>`.
-- Upstream-pinned: snowflakes, users, gifs, messages, unfurl, push, static, admin. Their
+  app-proxy-self-hosted, admin (from member cosmetics on), tagged
+  `2026.1120.185209-sb.<sha9 of the main commit>`. The moving `soundboard` tag is pushed
+  only from `refs/heads/main`; a `workflow_dispatch` on another branch gets the immutable
+  tag only. Running the fork's admin needs `.forgejo/k8s-changes-member-cosmetics.patch`
+  applied to the deployment (admin moves to `FORK_IMAGES` in `scripts/pin-images.sh`).
+- Upstream-pinned: snowflakes, users, gifs, messages, unfurl, push, static (and admin until
+  the member-cosmetics patch is applied). Their
   digests **must move** to builds of `5663cb58d` (release `2026.1120.164141`). Run
   `scripts/pin-images.sh 2026.1120.185209-sb.<sha9>` and check every upstream image reports
   revision `5663cb58d` (or a later commit that does not touch that service). If `v1` does
