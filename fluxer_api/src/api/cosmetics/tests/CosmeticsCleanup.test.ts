@@ -14,7 +14,7 @@ import {GuildRepository} from '@app/api/guild/repositories/GuildRepository';
 import {acceptInvite, createChannelInvite, createGuild, leaveGuild} from '@app/api/guild/tests/GuildTestUtils';
 import {ensureSessionStarted} from '@app/api/message/tests/MessageTestUtils';
 import {getGatewayService, setInjectedWorkerService} from '@app/api/middleware/ServiceRegistry';
-import {getCosmeticsCleanup, getCosmeticsService} from '@app/api/middleware/ServiceSingletons';
+import {getCosmeticsCleanup, getCosmeticsService, getUserRepository} from '@app/api/middleware/ServiceSingletons';
 import {type ApiTestHarness, createApiTestHarness} from '@app/api/test/ApiTestHarness';
 import {NoopWorkerService} from '@app/api/test/NoopWorkerService';
 import {SyncTaskWorkerService} from '@app/api/test/SyncTaskWorkerService';
@@ -361,6 +361,56 @@ describe('Cosmetics clearing jobs', () => {
 				false,
 			);
 		}
+		expect(await nameplates.listByGuild(BigInt(world.source.id))).toEqual([]);
+	});
+
+	test('deleting_a_guild_queues_its_banner_jobs_only_after_its_member_rows_are_gone', async () => {
+		// A job that started while the community's member rows still existed could read (source, wearer) under
+		// the member lock and write it back after the unlocked member delete: a ghost membership.
+		const banner = await uploadBanner(world.source);
+		await wearOk(world.wearer, world.source, {nameplate_id: banner.id});
+		await wearOk(world.wearer, world.targetA, {nameplate_id: banner.id});
+		const sourceId = createGuildID(BigInt(world.source.id));
+		const seen: Array<{members: number; available: boolean | undefined}> = [];
+		const addJob = worker.addJob.bind(worker);
+		vi.spyOn(worker, 'addJob').mockImplementation(async (taskType, payload, options) => {
+			if (taskType === TASK) {
+				seen.push({
+					members: (await guilds.listMembers(sourceId)).length,
+					available: (await nameplates.getById(BigInt(banner.id)))?.available,
+				});
+			}
+			return addJob(taskType, payload, options);
+		});
+
+		await createTestGuildStack().guildService.data.operations.purgeGuild(sourceId, 'purge');
+
+		expect(seen).toEqual([{members: 0, available: false}]);
+		await drain();
+		expect(await stored(world.wearer, world.source)).toBeNull();
+		expect(await getUserRepository().getUserGuildIds(createUserID(BigInt(world.wearer.userId)))).not.toContain(
+			sourceId,
+		);
+		expect(await wornNameplate(world.wearer, world.targetA)).toBeNull();
+		expect(await nameplates.getById(BigInt(banner.id))).toBeNull();
+	});
+
+	test('a_guild_deletion_that_failed_to_queue_its_banner_jobs_queues_them_on_retry', async () => {
+		const banner = await uploadBanner(world.source);
+		await wearOk(world.wearer, world.targetA, {nameplate_id: banner.id});
+		const sourceId = createGuildID(BigInt(world.source.id));
+		const operations = createTestGuildStack().guildService.data.operations;
+		worker.failure = (taskType) => (taskType === TASK ? new Error('queue down') : null);
+
+		await expect(operations.purgeGuild(sourceId, 'purge')).rejects.toThrow('queue down');
+		// The banner is already hidden, so nobody can pick it up while the deletion waits for its retry.
+		expect((await nameplates.getById(BigInt(banner.id)))?.available).toBe(false);
+
+		worker.failure = null;
+		await operations.purgeGuild(sourceId, 'purge');
+		await drain();
+		expect(await wornNameplate(world.wearer, world.targetA)).toBeNull();
+		expect(await nameplates.getById(BigInt(banner.id))).toBeNull();
 		expect(await nameplates.listByGuild(BigInt(world.source.id))).toEqual([]);
 	});
 

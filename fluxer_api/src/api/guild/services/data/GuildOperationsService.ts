@@ -869,6 +869,8 @@ export class GuildOperationsService {
 	async purgeGuild(guildId: GuildID, copyMode: ChannelFollowerRemovalCopyMode): Promise<void> {
 		const guild = await this.guildRepository.findUnique(guildId);
 		if (!guild) {
+			// A retry after the guild row went: its banners' clearing jobs may not have been queued yet.
+			await getCosmeticsService().purgeGuildNameplates(guildId);
 			return;
 		}
 		const channels = await this.channelRepository.channelData.listGuildChannels(guildId, 'complete');
@@ -929,10 +931,9 @@ export class GuildOperationsService {
 			await this.channelRepository.threads.purgeGuild(guildId);
 			await getKVThreadAutoArchiveQueue().removeGuild(guildId);
 		}
-		// Its banners are hidden now and deleted by clearing jobs, which first take them off every wearer in
-		// other communities. Not swallowed: without it those wearers keep a deleted community's banner, and a
-		// failure here leaves the guild row so the deletion job's retry comes back.
-		await getCosmeticsService().purgeGuildNameplates(guildId);
+		// Its banners are hidden now; their clearing jobs are queued at the end, once the member rows are gone.
+		// Not swallowed: a failure here leaves the guild row so the deletion job's retry comes back.
+		await getCosmeticsService().hideGuildNameplates(guildId);
 		await getSoundboardService()
 			.purgeGuildSounds(guildId)
 			.catch((error) => {
@@ -952,6 +953,11 @@ export class GuildOperationsService {
 				Logger.error({guildId, error}, 'Failed to delete guild members from search');
 			});
 		}
+		// Clearing jobs for its banners: they take them off every wearer in other communities, then delete them.
+		// Only now, after `guildRepository.delete` removed the member rows: a job running alongside that delete
+		// could write a member row back (spec 5.6). Not swallowed: a failure fails the deletion job, whose retry
+		// finds no guild row and queues these again.
+		await getCosmeticsService().purgeGuildNameplates(guildId);
 	}
 
 	private async buildDefaultEntities(

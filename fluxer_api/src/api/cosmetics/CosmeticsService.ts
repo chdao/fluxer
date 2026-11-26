@@ -479,8 +479,21 @@ export class CosmeticsService {
 	}
 
 	/**
-	 * A deleted community's banners (spec 5.6): each is hidden at once and deleted by a clearing job, which
-	 * clears its wearers in every community first. No `GUILD_NAMEPLATES_UPDATE`: the community is gone.
+	 * The first half of deleting a community's banners (spec 5.6): each is hidden, so no new wear passes the
+	 * check while the community is being deleted. No `GUILD_NAMEPLATES_UPDATE`: the community is going.
+	 */
+	async hideGuildNameplates(guildId: GuildID): Promise<void> {
+		const rows = await this.nameplates.listByGuild(guildId);
+		for (const row of rows) {
+			if (row.available) await this.nameplates.markUnavailable(guildId, row.nameplate_id);
+		}
+	}
+
+	/**
+	 * The second half: a clearing job per banner clears its wearers in every community, then deletes it. Called
+	 * only once the community's member rows are deleted: a job that ran earlier could read one of them under the
+	 * member lock and write it back after the (unlocked) member delete, leaving a ghost membership. Idempotent,
+	 * so a deletion retry calls it again for banners whose jobs were not queued.
 	 */
 	async purgeGuildNameplates(guildId: GuildID): Promise<void> {
 		const rows = await this.nameplates.listByGuild(guildId);
