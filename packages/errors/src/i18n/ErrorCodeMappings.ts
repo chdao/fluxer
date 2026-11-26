@@ -743,4 +743,6 @@ export const ErrorCodeToI18nKey = {
 	[ValidationErrorCodes.FONT_DUPLICATE_FAMILY]: 'cosmetics.font_duplicate_family',
 	[ValidationErrorCodes.FONT_EMBEDDING_RESTRICTED]: 'cosmetics.font_embedding_restricted',
 	[ValidationErrorCodes.FONT_LICENCE_REQUIRED]: 'cosmetics.font_licence_required',
+	[ValidationErrorCodes.NAMEPLATE_ANIMATION_TOO_LONG]: 'cosmetics.nameplate_animation_too_long',
+	[ValidationErrorCodes.NAMEPLATE_TOO_LARGE_AFTER_CONVERSION]: 'cosmetics.nameplate_too_large_after_conversion',
 } as const satisfies Record<AllErrorCodes, ErrorI18nKey>;
