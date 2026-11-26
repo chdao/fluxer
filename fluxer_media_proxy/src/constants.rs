@@ -58,6 +58,7 @@ pub enum AssetKind {
     Sticker,
     Branding,
     RoleIcon,
+    Nameplate,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
@@ -154,6 +155,8 @@ pub fn dims_for(kind: AssetKind) -> Dims {
         AssetKind::Sticker => Dims { min: 128, max: 512 },
         AssetKind::Branding => Dims { min: 16, max: 4096 },
         AssetKind::RoleIcon => Dims { min: 16, max: 512 },
+        // Stored at exactly 640×128 (5:1); a `size` asks for the 1x (320) or 2x (640) width.
+        AssetKind::Nameplate => Dims { min: 320, max: 640 },
     }
 }
 

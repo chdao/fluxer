@@ -6,8 +6,8 @@ use crate::{
     request_log::RequestId,
     server::{
         asset_path::{
-            StorageKeyDecodeError, decode_storage_key, parse_guild_member_asset_path,
-            parse_operator_wall_avatar_path, parse_simple_asset_path, parse_sound_path,
+            RawAssetPath, StorageKeyDecodeError, decode_storage_key, parse_guild_member_asset_path,
+            parse_operator_wall_avatar_path, parse_raw_asset_path, parse_simple_asset_path,
             parse_standard_asset_path,
         },
         attachment_signature,
@@ -174,9 +174,8 @@ async fn serve_public_read(app: &Arc<AppState>, read: PublicRead<'_>) -> Respons
     if let Some(key) = parse_operator_wall_avatar_path(path) {
         return serve_operator_wall_avatar(app, method, &key, headers).await;
     }
-    if let Some(key) = parse_sound_path(path) {
-        return stored::serve_stored_raw(app, method, &app.cfg.storage.bucket_cdn, &key, headers)
-            .await;
+    if let Some(raw) = parse_raw_asset_path(path) {
+        return serve_raw_asset(app, method, &raw, headers).await;
     }
     if let Some(asset) = parse_guild_member_asset_path(path) {
         return stored::serve_asset_image(app, method, asset, params, headers).await;
@@ -193,7 +192,49 @@ async fn serve_public_read(app: &Arc<AppState>, read: PublicRead<'_>) -> Respons
     text(StatusCode::NOT_FOUND, "Not Found")
 }
 
-const OPERATOR_WALL_CACHE_CONTROL: &str = "public, max-age=31536000, immutable";
+const IMMUTABLE_CACHE_CONTROL: &str = "public, max-age=31536000, immutable";
+
+/// Serves a raw allow-listed object verbatim. Sounds keep the stored content type and the
+/// default media caching; cosmetics fonts are content-addressed, so they carry their font
+/// content type and immutable caching (only on a body, never on a refusal).
+async fn serve_raw_asset(
+    app: &Arc<AppState>,
+    method: Method,
+    raw: &RawAssetPath,
+    headers: &HeaderMap,
+) -> Response {
+    let mut response = stored::serve_stored_raw(
+        app,
+        method,
+        &app.cfg.storage.bucket_cdn,
+        &raw.storage_key,
+        headers,
+    )
+    .await;
+    let Some(content_type) = raw.content_type() else {
+        return response;
+    };
+    if matches!(
+        response.status(),
+        StatusCode::OK | StatusCode::PARTIAL_CONTENT
+    ) {
+        let response_headers = response.headers_mut();
+        response_headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
+        response_headers.insert(
+            header::X_CONTENT_TYPE_OPTIONS,
+            HeaderValue::from_static("nosniff"),
+        );
+        response_headers.insert(
+            header::CACHE_CONTROL,
+            HeaderValue::from_static(IMMUTABLE_CACHE_CONTROL),
+        );
+        response_headers.insert(
+            "CDN-Cache-Control",
+            HeaderValue::from_static(IMMUTABLE_CACHE_CONTROL),
+        );
+    }
+    response
+}
 
 async fn serve_operator_wall_avatar(
     app: &Arc<AppState>,
@@ -211,11 +252,11 @@ async fn serve_operator_wall_avatar(
         response_headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("image/webp"));
         response_headers.insert(
             header::CACHE_CONTROL,
-            HeaderValue::from_static(OPERATOR_WALL_CACHE_CONTROL),
+            HeaderValue::from_static(IMMUTABLE_CACHE_CONTROL),
         );
         response_headers.insert(
             "CDN-Cache-Control",
-            HeaderValue::from_static(OPERATOR_WALL_CACHE_CONTROL),
+            HeaderValue::from_static(IMMUTABLE_CACHE_CONTROL),
         );
     }
     response
@@ -932,6 +973,154 @@ mod tests {
             "/entrance-sounds/42/abc123def456.png",
         ] {
             let response = dispatch_uri(&app, Method::GET, uri, &[], None).await;
+            assert_eq!(StatusCode::NOT_FOUND, response.status(), "{uri}");
+        }
+    }
+
+    const FONT_ID: &str = "1420000000000000002";
+    const FONT_BYTES: &[u8] = b"\x00\x01\x00\x00raw-font-bytes";
+    const IMMUTABLE: &str = "public, max-age=31536000, immutable";
+
+    #[tokio::test]
+    async fn serves_fonts_raw_with_type_and_nosniff() {
+        let tmp = tempfile::tempdir().expect("storage root");
+        let root = tmp.path().canonicalize().expect("canonical storage root");
+        let root = root.as_path();
+        for ext in ["ttf", "otf"] {
+            write_object(
+                root,
+                "cdn",
+                &format!("cosmetic-fonts/{FONT_ID}/9a8b7c6d.{ext}"),
+                FONT_BYTES,
+            );
+        }
+        let app = dispatch_app("mp", root, &[]);
+        for (ext, content_type) in [("ttf", "font/ttf"), ("otf", "font/otf")] {
+            let path = format!("/cosmetic-fonts/{FONT_ID}/9a8b7c6d.{ext}");
+            for method in [Method::GET, Method::HEAD] {
+                let label = format!("{method} {path}");
+                let response = dispatch_uri(&app, method.clone(), &path, &[], None).await;
+                assert_eq!(StatusCode::OK, response.status(), "{label}");
+                assert_eq!(
+                    Some(content_type.to_owned()),
+                    header_value(&response, header::CONTENT_TYPE),
+                    "{label}"
+                );
+                assert_eq!(
+                    Some("nosniff".to_owned()),
+                    header_value(&response, header::X_CONTENT_TYPE_OPTIONS),
+                    "{label}"
+                );
+                assert_eq!(
+                    Some(IMMUTABLE.to_owned()),
+                    header_value(&response, header::CACHE_CONTROL),
+                    "{label}"
+                );
+                assert_eq!(
+                    Some(IMMUTABLE.to_owned()),
+                    header_value(&response, "cdn-cache-control"),
+                    "{label}"
+                );
+                let body = body_of(response).await;
+                if method == Method::GET {
+                    assert_eq!(FONT_BYTES, body.as_ref(), "{label}: served verbatim");
+                }
+            }
+        }
+        let ranged = dispatch_uri(
+            &app,
+            Method::GET,
+            &format!("/cosmetic-fonts/{FONT_ID}/9a8b7c6d.ttf"),
+            &[],
+            Some("bytes=0-3"),
+        )
+        .await;
+        assert_eq!(StatusCode::PARTIAL_CONTENT, ranged.status());
+        assert_eq!(
+            Some("font/ttf".to_owned()),
+            header_value(&ranged, header::CONTENT_TYPE)
+        );
+        assert_eq!(&FONT_BYTES[..4], body_of(ranged).await.as_ref());
+    }
+
+    #[tokio::test]
+    async fn refuses_other_font_extensions() {
+        let tmp = tempfile::tempdir().expect("storage root");
+        let root = tmp.path().canonicalize().expect("canonical storage root");
+        let root = root.as_path();
+        let names = [
+            "9a8b7c6d.woff",
+            "9a8b7c6d.woff2",
+            "9a8b7c6d.ttc",
+            "9a8b7c6d.svg",
+            "9a8b7c6d.TTF",
+        ];
+        for name in names {
+            write_object(
+                root,
+                "cdn",
+                &format!("cosmetic-fonts/{FONT_ID}/{name}"),
+                FONT_BYTES,
+            );
+        }
+        let app = dispatch_app("mp", root, &[]);
+        for name in names {
+            let path = format!("/cosmetic-fonts/{FONT_ID}/{name}");
+            let response = dispatch_uri(&app, Method::GET, &path, &[], None).await;
+            assert_eq!(StatusCode::NOT_FOUND, response.status(), "{path}");
+            assert_ne!(
+                FONT_BYTES,
+                body_of(response).await.as_ref(),
+                "{path}: never served"
+            );
+        }
+        let missing = format!("/cosmetic-fonts/{FONT_ID}/00000000.ttf");
+        let response = dispatch_uri(&app, Method::GET, &missing, &[], None).await;
+        assert_eq!(StatusCode::NOT_FOUND, response.status(), "{missing}");
+        assert_ne!(
+            Some(IMMUTABLE.to_owned()),
+            header_value(&response, header::CACHE_CONTROL),
+            "a missing font is never cached as immutable"
+        );
+    }
+
+    #[tokio::test]
+    async fn serves_nameplates_still_and_animated_at_their_stored_size() {
+        let tmp = tempfile::tempdir().expect("storage root");
+        let root = tmp.path().canonicalize().expect("canonical storage root");
+        let root = root.as_path();
+        let nameplate_id = "1420000000000000001";
+        write_object(
+            root,
+            "cdn",
+            &format!("nameplates/{nameplate_id}/1f2e3d4c"),
+            &crate::test_fixtures::synthetic_image(640, 128, ".webp"),
+        );
+        let app = dispatch_app("mp", root, &[]);
+        for uri in [
+            format!("/nameplates/{nameplate_id}/1f2e3d4c.webp"),
+            format!("/nameplates/{nameplate_id}/a_1f2e3d4c.webp?animated=true"),
+        ] {
+            let response = dispatch_uri(&app, Method::GET, &uri, &[], None).await;
+            assert_eq!(StatusCode::OK, response.status(), "{uri}");
+            assert_eq!(
+                Some("image/webp".to_owned()),
+                header_value(&response, header::CONTENT_TYPE),
+                "{uri}"
+            );
+            let sniffed = crate::mime::sniff(&body_of(response).await);
+            assert_eq!((640, 128), (sniffed.width, sniffed.height), "{uri}");
+        }
+        let small = format!("/nameplates/{nameplate_id}/1f2e3d4c.webp?size=320");
+        let response = dispatch_uri(&app, Method::GET, &small, &[], None).await;
+        assert_eq!(StatusCode::OK, response.status(), "{small}");
+        let sniffed = crate::mime::sniff(&body_of(response).await);
+        assert_eq!((320, 64), (sniffed.width, sniffed.height), "{small}");
+        for uri in [
+            format!("/nameplates/{nameplate_id}/ffffffff.webp"),
+            "/nameplates/not-an-id/1f2e3d4c.webp".to_owned(),
+        ] {
+            let response = dispatch_uri(&app, Method::GET, &uri, &[], None).await;
             assert_eq!(StatusCode::NOT_FOUND, response.status(), "{uri}");
         }
     }
