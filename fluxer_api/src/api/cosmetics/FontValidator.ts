@@ -123,14 +123,14 @@ export function validateFont(bytes: Buffer, existingFamilies: ReadonlyArray<stri
 	if (bytes.readUInt16BE(os2.offset + 8) & FS_TYPE_RESTRICTED) return refuse(C.FONT_EMBEDDING_RESTRICTED);
 
 	const nameTable = tables.get('name')!;
-	const family = readFamily(bytes.subarray(nameTable.offset, nameTable.offset + nameTable.length));
-	if (family === null) return refuse(C.FONT_BAD_FAMILY);
-	const normalised = normaliseFamily(family);
-	if (RESERVED_FAMILIES.has(normalised)) return refuse(C.FONT_RESERVED_FAMILY);
-	if (existingFamilies.some((existing) => normaliseFamily(existing) === normalised)) {
-		return refuse(C.FONT_DUPLICATE_FAMILY);
-	}
-	return {ok: true, family, format, numGlyphs};
+	const families = readFamilies(bytes.subarray(nameTable.offset, nameTable.offset + nameTable.length));
+	if (families === null) return refuse(C.FONT_BAD_FAMILY);
+	// The client matches a face on any of its families, so every one is held to the rules.
+	const normalised = families.all.map(normaliseFamily);
+	if (normalised.some((family) => RESERVED_FAMILIES.has(family))) return refuse(C.FONT_RESERVED_FAMILY);
+	const existing = new Set(existingFamilies.map(normaliseFamily));
+	if (normalised.some((family) => existing.has(family))) return refuse(C.FONT_DUPLICATE_FAMILY);
+	return {ok: true, family: families.primary, format, numGlyphs};
 }
 
 /** True when two non-empty tables share a byte, or one starts inside the header or directory. */
@@ -149,54 +149,106 @@ interface NameRecord {
 	encodingID: number;
 	languageID: number;
 	nameID: number;
-	length: number;
-	offset: number;
+	/** The string's bytes, already checked to lie inside the table. */
+	raw: Buffer;
+}
+
+interface Families {
+	/** The family fontdb lists first, which the client queries by. */
+	primary: string;
+	/** Every family fontdb can register for the face (and a few Macintosh ones it may not). */
+	all: Array<string>;
+}
+
+const LANGUAGE_ENGLISH_US = 0x409;
+
+/** Platform 0, and Windows Symbol and Unicode BMP: what ttf-parser calls a Unicode name. */
+function isUnicode(record: NameRecord): boolean {
+	return record.platformID === 0 || (record.platformID === 3 && (record.encodingID === 0 || record.encodingID === 1));
+}
+
+function isMacRoman(record: NameRecord): boolean {
+	return record.platformID === 1 && record.encodingID === 0;
+}
+
+/** ttf-parser's `Language::English_UnitedStates`: Windows 0x409, or Macintosh Roman language 0. */
+function isEnglishUs(record: NameRecord): boolean {
+	return (
+		(record.platformID === 3 && record.languageID === LANGUAGE_ENGLISH_US) ||
+		(isMacRoman(record) && record.languageID === 0)
+	);
 }
 
 /**
- * The family name: name id 16 if any record has it, else id 1. Among records with that id, a
- * Windows English one wins, then any Windows one, then Unicode, then Macintosh Roman. Returns
- * `null` when there is none, it cannot be decoded, or it breaks the printable/length rule.
+ * The records as ttf-parser 0.25 reads them: version 0 or 1 (records after the language tags),
+ * string storage at the string offset or, when that points into the records, right after them.
+ * Any record it cannot read (an unknown platform, a string outside the storage) ends its
+ * iteration and hides the records after it, so such a table is refused (`null`) here.
  */
-function readFamily(name: Buffer): string | null {
+function readNameRecords(name: Buffer): Array<NameRecord> | null {
 	if (name.length < 6) return null;
+	const version = name.readUInt16BE(0);
 	const count = name.readUInt16BE(2);
 	const stringOffset = name.readUInt16BE(4);
+	let recordsStart: number;
+	if (version === 0) recordsStart = 6;
+	else if (version === 1) {
+		if (name.length < 8) return null;
+		recordsStart = 8 + name.readUInt16BE(6) * 4;
+	} else return null;
+	const recordsEnd = recordsStart + count * 12;
+	if (recordsEnd > name.length) return null;
+	const storage = Math.max(stringOffset, recordsEnd);
+	if (storage > name.length) return null;
 	const records: Array<NameRecord> = [];
 	for (let i = 0; i < count; i++) {
-		const at = 6 + i * 12;
-		if (at + 12 > name.length) break;
+		const at = recordsStart + i * 12;
+		const platformID = name.readUInt16BE(at);
+		if (platformID > 4) return null;
+		const length = name.readUInt16BE(at + 8);
+		const start = storage + name.readUInt16BE(at + 10);
+		if (start + length > name.length) return null;
 		records.push({
-			platformID: name.readUInt16BE(at),
+			platformID,
 			encodingID: name.readUInt16BE(at + 2),
 			languageID: name.readUInt16BE(at + 4),
 			nameID: name.readUInt16BE(at + 6),
-			length: name.readUInt16BE(at + 8),
-			offset: name.readUInt16BE(at + 10),
+			raw: name.subarray(start, start + length),
 		});
 	}
-	for (const nameID of [16, 1]) {
-		const candidates = records.filter((record) => record.nameID === nameID && rank(record) < Infinity);
-		if (candidates.length === 0) continue;
-		candidates.sort((a, b) => rank(a) - rank(b));
-		const best = candidates[0]!;
-		const start = stringOffset + best.offset;
-		if (start + best.length > name.length) return null;
-		const raw = name.subarray(start, start + best.length);
-		const family = best.platformID === 1 ? decodeMacRoman(raw) : decodeUtf16be(raw);
-		return family !== null && isPrintableFamily(family) ? family : null;
-	}
-	return null;
+	return records;
 }
 
-/** Lower is better; `Infinity` marks encodings the validator does not read. */
-function rank(record: NameRecord): number {
-	if (record.platformID === 3 && (record.encodingID === 1 || record.encodingID === 10)) {
-		return record.languageID === 0x409 ? 0 : 1;
+/**
+ * The family names, chosen as fontdb 0.23 chooses them (`parse_names`/`collect_families`): name
+ * id 16 if any record of it is in an encoding fontdb reads, else id 1. fontdb registers every
+ * Unicode record of that id, plus the first Macintosh Roman one when no Unicode record is English
+ * (US), and lists the English (US) one first. Every Unicode and Macintosh Roman record of the id
+ * must decode strictly and pass the printable/length rule, or this returns `null`.
+ */
+function readFamilies(name: Buffer): Families | null {
+	const records = readNameRecords(name);
+	if (records === null) return null;
+	const readable = records.filter((record) => isUnicode(record) || isMacRoman(record));
+	const nameID = readable.some((record) => record.nameID === 16) ? 16 : 1;
+	const chosen = readable.filter((record) => record.nameID === nameID);
+	if (chosen.length === 0) return null;
+
+	const decoded: Array<{record: NameRecord; family: string}> = [];
+	for (const record of chosen) {
+		const family = isMacRoman(record) ? decodeMacRoman(record.raw) : decodeUtf16be(record.raw);
+		if (family === null || !isPrintableFamily(family)) return null;
+		decoded.push({record, family});
 	}
-	if (record.platformID === 0) return 2;
-	if (record.platformID === 1 && record.encodingID === 0) return record.languageID === 0 ? 3 : 4;
-	return Infinity;
+
+	const registered = decoded.filter((entry) => isUnicode(entry.record));
+	if (!registered.some((entry) => isEnglishUs(entry.record))) {
+		const mac = decoded.find((entry) => isMacRoman(entry.record));
+		if (mac) registered.push(mac);
+	}
+	const primary = registered.find((entry) => isEnglishUs(entry.record)) ?? registered[0];
+	if (!primary) return null;
+	return {primary: primary.family, all: decoded.map((entry) => entry.family)};
 }
 
 /** Strict UTF-16BE: an odd length or an unpaired surrogate is `null`. */

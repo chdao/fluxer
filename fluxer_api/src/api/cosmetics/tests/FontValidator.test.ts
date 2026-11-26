@@ -188,6 +188,88 @@ describe('validateFont', () => {
 		expect(validateFont(TTF, ['Noto Sans CFF']).ok).toBe(true);
 	});
 
+	// The client's fontdb 0.23 registers every Unicode-encoded record of the chosen name id
+	// (platform 0, Windows encodings 0 and 1) as a family of the face, and a query matches any of
+	// them; Macintosh Roman is read only when no English (US) Unicode record exists.
+	it('checks_every_family_record_fontdb_registers', () => {
+		const fr = (value: string) => ({platformID: 3, encodingID: 1, languageID: 0x40c, nameID: 16, value});
+		const uni = (nameID: number, value: string) => ({platformID: 0, encodingID: 3, languageID: 0, nameID, value});
+		const sym = (nameID: number, value: string) => ({platformID: 3, encodingID: 0, languageID: 0x409, nameID, value});
+		const enc10 = (nameID: number, value: string) => ({
+			platformID: 3,
+			encodingID: 10,
+			languageID: 0x409,
+			nameID,
+			value,
+		});
+		const font = (records: Parameters<typeof buildNameTable>[0]) =>
+			withTableReplaced(TTF, 'name', buildNameTable(records));
+
+		// (1) A French id 16 record is a family too.
+		expect(reasonOf(validateFont(font([winName(16, 'Pretty'), fr('Fluxer Sans')]), []))).toBe(C.FONT_RESERVED_FAMILY);
+		expect(reasonOf(validateFont(font([winName(16, 'Pretty'), fr('Bad\u0007')]), []))).toBe(C.FONT_BAD_FAMILY);
+		// (2) Windows Symbol is read: its id 16 wins over id 1, and the stored family is the one fontdb sees.
+		expect(reasonOf(validateFont(font([sym(16, 'Fluxer Sans'), winName(1, 'Pretty')]), []))).toBe(
+			C.FONT_RESERVED_FAMILY,
+		);
+		expect(validateFont(font([sym(16, 'Symbol Name'), winName(1, 'Pretty')]), [])).toMatchObject({
+			ok: true,
+			family: 'Symbol Name',
+		});
+		// Windows encoding 10 is not read by fontdb, so it neither names the face nor shadows id 1.
+		expect(validateFont(font([enc10(16, 'Fluxer Sans'), winName(1, 'Pretty')]), [])).toMatchObject({
+			ok: true,
+			family: 'Pretty',
+		});
+		expect(reasonOf(validateFont(font([enc10(1, 'Only Ten')]), []))).toBe(C.FONT_BAD_FAMILY);
+		// (3) A Unicode-platform alias is checked against the instance's other families.
+		expect(reasonOf(validateFont(font([winName(16, 'Pretty'), uni(16, 'Noto Sans')]), ['Noto Sans']))).toBe(
+			C.FONT_DUPLICATE_FAMILY,
+		);
+		// Every Macintosh Roman record of the id is checked too.
+		const mac = {platformID: 1, encodingID: 0, languageID: 0, nameID: 16, value: 'Fluxer Mono'};
+		expect(reasonOf(validateFont(font([winName(16, 'Pretty'), mac]), []))).toBe(C.FONT_RESERVED_FAMILY);
+		// The stored family is fontdb's first: English (US) if any, else the first record read.
+		expect(validateFont(font([uni(16, 'Uni Name'), fr('French Name')]), [])).toMatchObject({family: 'Uni Name'});
+		expect(validateFont(font([uni(16, 'Uni Name'), fr('French Name'), winName(16, 'English')]), [])).toMatchObject({
+			family: 'English',
+		});
+		expect(validateFont(font([fr('French Name'), {...mac, value: 'Mac Name'}]), [])).toMatchObject({
+			family: 'Mac Name',
+		});
+	});
+
+	// The records are found where ttf-parser 0.25 finds them, so the validator and the client read
+	// the same names.
+	it('reads_the_name_table_layout_as_ttf_parser_does', () => {
+		const base = buildNameTable([winName(1, 'Layout Name'), winName(2, 'Regular')]);
+		// Version 1: a language-tag count and records follow the header.
+		const v1 = Buffer.concat([base.subarray(0, 6), Buffer.from([0, 1]), Buffer.alloc(4), base.subarray(6)]);
+		v1.writeUInt16BE(1, 0);
+		v1.writeUInt16BE(base.readUInt16BE(4) + 6, 4);
+		expect(validateFont(withTableReplaced(TTF, 'name', v1), [])).toMatchObject({ok: true, family: 'Layout Name'});
+		// Version 2 is not read by ttf-parser at all.
+		const v2 = Buffer.from(base);
+		v2.writeUInt16BE(2, 0);
+		expect(reasonOf(validateFont(withTableReplaced(TTF, 'name', v2), []))).toBe(C.FONT_BAD_FAMILY);
+		// A string offset inside the records: ttf-parser's storage starts after the records instead.
+		const early = Buffer.from(base);
+		early.writeUInt16BE(0, 4);
+		expect(validateFont(withTableReplaced(TTF, 'name', early), [])).toMatchObject({ok: true, family: 'Layout Name'});
+		// A record ttf-parser cannot read ends its iteration and hides the records after it.
+		const hidden = buildNameTable([winName(2, 'Regular'), winName(16, 'Fluxer Sans'), winName(1, 'Pretty')]);
+		const badPlatform = Buffer.from(hidden);
+		badPlatform.writeUInt16BE(5, 6);
+		expect(reasonOf(validateFont(withTableReplaced(TTF, 'name', badPlatform), []))).toBe(C.FONT_BAD_FAMILY);
+		const outOfBounds = Buffer.from(hidden);
+		outOfBounds.writeUInt16BE(0x7fff, 6 + 10);
+		expect(reasonOf(validateFont(withTableReplaced(TTF, 'name', outOfBounds), []))).toBe(C.FONT_BAD_FAMILY);
+		// Too few bytes for the records it claims.
+		const short = Buffer.from(base);
+		short.writeUInt16BE(40, 2);
+		expect(reasonOf(validateFont(withTableReplaced(TTF, 'name', short), []))).toBe(C.FONT_BAD_FAMILY);
+	});
+
 	it('refuses_restricted_embedding', () => {
 		expect(reasonOf(validateFont(withFsType(TTF, 0x0002), []))).toBe(C.FONT_EMBEDDING_RESTRICTED);
 		expect(reasonOf(validateFont(withFsType(OTF, 0x0302), []))).toBe(C.FONT_EMBEDDING_RESTRICTED);
