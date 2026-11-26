@@ -805,6 +805,27 @@ export const ERROR_I18N_MESSAGES = {
 		"You've reached the maximum of {count, plural, one {# soundboard sound} other {# soundboard sounds}}.",
 	'soundboard.size_exceeds_limit': 'Soundboard sounds can be at most {max_bytes, number} bytes.',
 	'soundboard.unknown_sound': 'Unknown soundboard sound.',
+	'cosmetics.font_bad_family': 'Fonts must name a printable family of at most 64 characters.',
+	'cosmetics.font_bad_magic':
+		'Fonts must be static TrueType (.ttf) or CFF OpenType (.otf) files. WOFF, WOFF2 and font collections are not accepted.',
+	'cosmetics.font_duplicate_family': 'Another instance font already uses this family name.',
+	'cosmetics.font_embedding_restricted': "This font's licence does not allow embedding.",
+	'cosmetics.font_forbidden_table': 'Variable, colour and bitmap fonts are not accepted.',
+	'cosmetics.font_licence_required': 'A licence, a licence URL and an attribution are required.',
+	'cosmetics.font_missing_table': 'Fonts must have the cmap, head, hhea, hmtx, maxp, name, post and OS/2 tables.',
+	'cosmetics.font_reserved_family': "This font's family name is reserved.",
+	'cosmetics.font_table_bounds': 'A table in this font lies outside the file.',
+	'cosmetics.font_table_count': 'Fonts must have between 6 and 48 tables.',
+	'cosmetics.font_table_overlap': 'Tables in this font overlap.',
+	'cosmetics.font_too_large': 'Fonts can be at most 1 MiB.',
+	'cosmetics.font_too_many_glyphs': 'Fonts can have at most 20,000 glyphs.',
+	'cosmetics.max_guild_nameplates_reached':
+		"You've reached the maximum of {count, plural, one {# name banner} other {# name banners}}.",
+	'cosmetics.max_instance_fonts_reached':
+		"You've reached the maximum of {count, plural, one {# name font} other {# name fonts}}.",
+	'cosmetics.nameplate_blocked_in_guild': 'This name banner is blocked in this community.',
+	'cosmetics.unknown_font': 'Unknown name font.',
+	'cosmetics.unknown_nameplate': 'Unknown name banner.',
 } as const;
 
 export type ErrorI18nCatalog = typeof ERROR_I18N_MESSAGES;

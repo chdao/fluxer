@@ -10,7 +10,8 @@ export type AssetKind =
 	| 'role_icon'
 	| 'emoji'
 	| 'sticker'
-	| 'attachment';
+	| 'attachment'
+	| 'nameplate';
 type AssetExtension = 'png' | 'jpeg' | 'webp' | 'gif' | 'apng' | 'avif' | 'heic' | 'heif' | 'jxl' | 'svg';
 type CanonicalExtension = 'png' | 'jpeg' | 'webp' | 'gif' | 'apng';
 type AnimationPolicy = 'never' | 'always' | 'premium';
@@ -86,10 +87,12 @@ const RASTER_STATIC_ONLY = Object.freeze<Array<AssetExtension>>([
 ]);
 const BACKDROP_UPLOAD = Object.freeze<Array<AssetExtension>>(['png', 'jpeg', 'webp', 'avif']);
 const ROLE_ICON_UPLOAD = BACKDROP_UPLOAD;
+const NAMEPLATE_UPLOAD = Object.freeze<Array<AssetExtension>>(['png', 'jpeg', 'webp', 'gif', 'apng']);
 const STICKER_UPLOAD = Object.freeze<Array<AssetExtension>>(['png', 'jpeg', 'apng', 'gif', 'webp', 'avif', 'svg']);
 const STORE_ANIMATED = Object.freeze<Array<CanonicalExtension>>(['webp', 'apng', 'gif']);
 const STORE_STATIC = Object.freeze<Array<CanonicalExtension>>(['webp', 'png', 'jpeg']);
 const STORE_STICKER = Object.freeze<Array<CanonicalExtension>>(['webp', 'apng', 'gif', 'png']);
+const STORE_NAMEPLATE = Object.freeze<Array<CanonicalExtension>>(['webp']);
 const EXTENSIONS_FILTERED_WHEN_ANIMATION_IS_UNAVAILABLE: ReadonlySet<AssetExtension> = new Set(['gif', 'apng']);
 const EXTENSIONS_WITH_STATIC_ONLY_ANIMATION_POLICY: ReadonlySet<AssetExtension> = new Set(['avif']);
 const KNOWN_ANIMATED_EXTENSIONS = Object.freeze<Array<AssetExtension>>(['gif', 'apng', 'webp']);
@@ -181,6 +184,13 @@ export const ASSET_FORMAT_POLICY: Readonly<Record<AssetKind, AssetFormatPolicyEn
 		storeAs: STORE_ANIMATED,
 		animated: 'always',
 		maxBytes: 500 * 1024 * 1024,
+	},
+	nameplate: {
+		upload: NAMEPLATE_UPLOAD,
+		mimes: pickMimes(NAMEPLATE_UPLOAD),
+		storeAs: STORE_NAMEPLATE,
+		animated: 'always',
+		maxBytes: 4 * 1024 * 1024,
 	},
 });
 
