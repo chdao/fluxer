@@ -476,6 +476,7 @@ export const getCosmeticsService = singleton(
 				guildRepository: getGuildRepository(),
 				userRepository: getUserRepository(),
 				locks: getCacheService(),
+				everywhere: getCacheService(),
 			},
 		),
 );

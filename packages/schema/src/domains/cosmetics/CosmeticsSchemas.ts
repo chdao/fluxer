@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import {NAMEPLATE_NAME_MAX, NAMEPLATE_NAME_MIN} from '@fluxer/constants/src/CosmeticsConstants';
+import {
+	MAX_NAMEPLATE_BLOCKLIST,
+	NAMEPLATE_NAME_MAX,
+	NAMEPLATE_NAME_MIN,
+} from '@fluxer/constants/src/CosmeticsConstants';
 import {GuildIdParam} from '@fluxer/schema/src/domains/common/CommonParamSchemas';
 import {UserPartialResponse} from '@fluxer/schema/src/domains/user/UserResponseSchemas';
 import {createBase64ImageType} from '@fluxer/schema/src/primitives/FileValidators';
@@ -92,3 +96,31 @@ export const MemberCosmeticsResetRequest = z.object({
 });
 
 export type MemberCosmeticsResetRequest = z.infer<typeof MemberCosmeticsResetRequest>;
+
+/** `GET`/`PUT /guilds/{g}/nameplate-blocklist`: the banners from other communities this community refuses. */
+export const NameplateBlocklistRequest = z.object({
+	nameplate_ids: z
+		.array(SnowflakeType)
+		.max(MAX_NAMEPLATE_BLOCKLIST)
+		.describe(`The banner IDs this community refuses (at most ${MAX_NAMEPLATE_BLOCKLIST}); replaces the whole list`),
+});
+
+export type NameplateBlocklistRequest = z.infer<typeof NameplateBlocklistRequest>;
+
+export const NameplateBlocklistResponse = z.object({
+	nameplate_ids: z.array(SnowflakeStringType).describe('The banner IDs this community refuses, in ascending order'),
+});
+
+export type NameplateBlocklistResponse = z.infer<typeof NameplateBlocklistResponse>;
+
+/** `PUT /users/@me/cosmetics/everywhere`: answered at once; a worker job writes each membership. */
+export const CosmeticsEverywhereResponse = z.object({
+	guild_count: z.number().int().min(0).describe('How many of your communities the choice will be applied to'),
+	skipped_count: z
+		.number()
+		.int()
+		.min(0)
+		.describe('How many of your communities were skipped because they block the chosen banner'),
+});
+
+export type CosmeticsEverywhereResponse = z.infer<typeof CosmeticsEverywhereResponse>;

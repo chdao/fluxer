@@ -11,9 +11,12 @@ import type {HonoApp} from '@app/api/types/HonoEnv';
 import {Validator} from '@app/api/Validator';
 import {GuildIdParam, GuildIdUserIdParam} from '@fluxer/schema/src/domains/common/CommonParamSchemas';
 import {
+	CosmeticsEverywhereResponse,
 	GuildIdNameplateIdParam,
 	MemberCosmeticsResetRequest,
 	MemberCosmeticsUpdateRequest,
+	NameplateBlocklistRequest,
+	NameplateBlocklistResponse,
 	NameplateCreateRequest,
 	NameplateListResponse,
 	NameplateResponse,
@@ -189,6 +192,82 @@ export function CosmeticsController(app: HonoApp) {
 				ctx.get('auditLogReason') ?? null,
 			);
 			return ctx.body(null, 204);
+		},
+	);
+	app.put(
+		'/users/@me/cosmetics/everywhere',
+		RateLimitMiddleware(RateLimitConfigs.MEMBER_COSMETICS_EVERYWHERE),
+		LoginRequired,
+		Validator('json', MemberCosmeticsUpdateRequest),
+		OpenAPI({
+			operationId: 'update_my_cosmetics_everywhere',
+			summary: 'Use my name banner and font in all my guilds',
+			description:
+				'Apply a name banner and/or name font to every guild you are currently a member of; guilds you join later are not affected. Guilds that block the banner are skipped. An omitted field is unchanged; null removes it everywhere. The changes are applied shortly after the response.',
+			requestSchema: MemberCosmeticsUpdateRequest,
+			responseSchema: CosmeticsEverywhereResponse,
+			statusCode: 202,
+			security: ['botToken', 'bearerToken', 'sessionToken'],
+			tags: ['Users'],
+		}),
+		async (ctx) => {
+			const body = ctx.req.valid('json');
+			const service: CosmeticsService = ctx.get('cosmeticsService');
+			const counts = await service.setCosmeticsEverywhere(ctx.get('user').id, {
+				nameplateId: body.nameplate_id,
+				nameFontId: body.name_font_id,
+			});
+			return ctx.json(counts, 202);
+		},
+	);
+	app.get(
+		'/guilds/:guild_id/nameplate-blocklist',
+		RateLimitMiddleware(RateLimitConfigs.NAMEPLATE_BLOCKLIST_GET),
+		LoginRequired,
+		Validator('param', GuildIdParam),
+		OpenAPI({
+			operationId: 'get_guild_nameplate_blocklist',
+			summary: 'Get guild name banner blocklist',
+			description:
+				'List the name banners from other communities that this guild refuses. Requires manage_guild permission.',
+			responseSchema: NameplateBlocklistResponse,
+			statusCode: 200,
+			security: ['botToken', 'bearerToken', 'sessionToken'],
+			tags: ['Guilds'],
+		}),
+		async (ctx) => {
+			const guildId = createGuildID(ctx.req.valid('param').guild_id);
+			const service: CosmeticsService = ctx.get('cosmeticsService');
+			return ctx.json(await service.getNameplateBlocklist(guildId, ctx.get('user').id));
+		},
+	);
+	app.put(
+		'/guilds/:guild_id/nameplate-blocklist',
+		RateLimitMiddleware(RateLimitConfigs.NAMEPLATE_BLOCKLIST_UPDATE),
+		LoginRequired,
+		Validator('param', GuildIdParam),
+		Validator('json', NameplateBlocklistRequest),
+		OpenAPI({
+			operationId: 'update_guild_nameplate_blocklist',
+			summary: 'Update guild name banner blocklist',
+			description:
+				'Replace the list of name banners this guild refuses (at most 200). Members wearing a newly blocked banner here lose it, and nobody can wear it here until it is unblocked. Requires manage_guild permission.',
+			requestSchema: NameplateBlocklistRequest,
+			responseSchema: NameplateBlocklistResponse,
+			statusCode: 200,
+			security: ['botToken', 'bearerToken', 'sessionToken'],
+			tags: ['Guilds'],
+		}),
+		async (ctx) => {
+			const guildId = createGuildID(ctx.req.valid('param').guild_id);
+			const service: CosmeticsService = ctx.get('cosmeticsService');
+			const updated = await service.updateNameplateBlocklist(
+				guildId,
+				ctx.get('user').id,
+				ctx.req.valid('json').nameplate_ids,
+				ctx.get('auditLogReason') ?? null,
+			);
+			return ctx.json(updated);
 		},
 	);
 }
