@@ -130,6 +130,9 @@ export function validateFont(bytes: Buffer, existingFamilies: ReadonlyArray<stri
 	if (normalised.some((family) => RESERVED_FAMILIES.has(family))) return refuse(C.FONT_RESERVED_FAMILY);
 	const existing = new Set(existingFamilies.map(normaliseFamily));
 	if (normalised.some((family) => existing.has(family))) return refuse(C.FONT_DUPLICATE_FAMILY);
+	if (!hasPostScriptName(bytes.subarray(nameTable.offset, nameTable.offset + nameTable.length))) {
+		return refuse(C.FONT_MISSING_POSTSCRIPT_NAME);
+	}
 	return {ok: true, family: families.primary, format, numGlyphs};
 }
 
@@ -249,6 +252,18 @@ function readFamilies(name: Buffer): Families | null {
 	const primary = registered.find((entry) => isEnglishUs(entry.record)) ?? registered[0];
 	if (!primary) return null;
 	return {primary: primary.family, all: decoded.map((entry) => entry.family)};
+}
+
+/**
+ * Whether fontdb 0.23 finds the face's PostScript name (`parse_names`): the first name id 6 record in a
+ * Unicode or Macintosh Roman encoding must decode, or fontdb drops the face as unnamed. Macintosh Roman
+ * always decodes; UTF-16 is read strictly (an odd length is refused here, which fontdb would truncate).
+ */
+function hasPostScriptName(name: Buffer): boolean {
+	const records = readNameRecords(name);
+	const first = records?.find((record) => record.nameID === 6 && (isUnicode(record) || isMacRoman(record)));
+	if (!first) return false;
+	return isMacRoman(first) || decodeUtf16be(first.raw) !== null;
 }
 
 /** Strict UTF-16BE: an odd length or an unpaired surrogate is `null`. */

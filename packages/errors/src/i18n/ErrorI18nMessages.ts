@@ -812,6 +812,8 @@ export const ERROR_I18N_MESSAGES = {
 	'cosmetics.font_embedding_restricted': "This font's licence does not allow embedding.",
 	'cosmetics.font_forbidden_table': 'Variable, colour and bitmap fonts are not accepted.',
 	'cosmetics.font_licence_required': 'A licence, a licence URL and an attribution are required.',
+	'cosmetics.font_missing_postscript_name':
+		'Fonts must have a PostScript name (name ID 6) in a Unicode or Macintosh Roman encoding.',
 	'cosmetics.font_missing_table': 'Fonts must have the cmap, head, hhea, hmtx, maxp, name, post and OS/2 tables.',
 	'cosmetics.font_reserved_family': "This font's family name is reserved.",
 	'cosmetics.font_table_bounds': 'A table in this font lies outside the file.',

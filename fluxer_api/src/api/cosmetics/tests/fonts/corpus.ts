@@ -146,8 +146,20 @@ export interface NameRecordInput {
 	value: string;
 }
 
-/** A format-0 `name` table. Platforms 0 and 3 are UTF-16BE; platform 1 is single-byte. */
-export function buildNameTable(records: ReadonlyArray<NameRecordInput>): Buffer {
+/** The PostScript name `buildNameTable` puts first when the records name none (fontdb needs one). */
+export const TEST_POSTSCRIPT_NAME = 'TestFont-Regular';
+
+/**
+ * A format-0 `name` table. Platforms 0 and 3 are UTF-16BE; platform 1 is single-byte. Unless the records
+ * carry a name id 6 or `postScriptName` is false, a Windows PostScript name record goes first, since a
+ * face without one is refused (fontdb does not load it).
+ */
+export function buildNameTable(
+	input: ReadonlyArray<NameRecordInput>,
+	options: {postScriptName?: boolean} = {},
+): Buffer {
+	const addPostScript = options.postScriptName !== false && !input.some((record) => record.nameID === 6);
+	const records = addPostScript ? [winName(6, TEST_POSTSCRIPT_NAME), ...input] : input;
 	const strings = records.map((record) => {
 		if (record.platformID === 1) return Buffer.from(record.value, 'latin1');
 		const le = Buffer.from(record.value, 'utf16le');

@@ -745,4 +745,5 @@ export const ErrorCodeToI18nKey = {
 	[ValidationErrorCodes.FONT_LICENCE_REQUIRED]: 'cosmetics.font_licence_required',
 	[ValidationErrorCodes.NAMEPLATE_ANIMATION_TOO_LONG]: 'cosmetics.nameplate_animation_too_long',
 	[ValidationErrorCodes.NAMEPLATE_TOO_LARGE_AFTER_CONVERSION]: 'cosmetics.nameplate_too_large_after_conversion',
+	[ValidationErrorCodes.FONT_MISSING_POSTSCRIPT_NAME]: 'cosmetics.font_missing_postscript_name',
 } as const satisfies Record<AllErrorCodes, ErrorI18nKey>;

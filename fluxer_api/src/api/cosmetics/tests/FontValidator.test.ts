@@ -270,6 +270,31 @@ describe('validateFont', () => {
 		expect(reasonOf(validateFont(withTableReplaced(TTF, 'name', short), []))).toBe(C.FONT_BAD_FAMILY);
 	});
 
+	// fontdb 0.23 (`parse_names`) also needs a PostScript name: the first name id 6 record in a
+	// Unicode or Macintosh Roman encoding, decoded; without it the face is dropped as unnamed.
+	it('refuses_a_font_without_a_postscript_name_fontdb_reads', () => {
+		const font = (records: Parameters<typeof buildNameTable>[0]) =>
+			withTableReplaced(TTF, 'name', buildNameTable(records, {postScriptName: false}));
+		const family = winName(1, 'Named Face');
+		expect(reasonOf(validateFont(font([family, winName(2, 'Regular')]), []))).toBe(C.FONT_MISSING_POSTSCRIPT_NAME);
+		// Only in an encoding fontdb does not read (Windows encoding 10).
+		const enc10 = {platformID: 3, encodingID: 10, languageID: 0x409, nameID: 6, value: 'Named-Face'};
+		expect(reasonOf(validateFont(font([family, enc10]), []))).toBe(C.FONT_MISSING_POSTSCRIPT_NAME);
+		// The first readable id 6 record does not decode (a lone surrogate): fontdb stops there.
+		const lone = buildNameTable([family, winName(6, 'Ab')], {postScriptName: false});
+		lone.writeUInt16BE(0xd800, lone.length - 2);
+		expect(reasonOf(validateFont(withTableReplaced(TTF, 'name', lone), []))).toBe(C.FONT_MISSING_POSTSCRIPT_NAME);
+		// Windows Unicode, the Unicode platform and Macintosh Roman all name the face.
+		expect(validateFont(font([family, winName(6, 'Named-Face')]), [])).toMatchObject({ok: true, family: 'Named Face'});
+		const uni = {platformID: 0, encodingID: 3, languageID: 0, nameID: 6, value: 'Named-Face'};
+		expect(validateFont(font([family, uni]), []).ok).toBe(true);
+		const mac = {platformID: 1, encodingID: 0, languageID: 0, nameID: 6, value: 'Named-Face'};
+		expect(validateFont(font([family, mac]), []).ok).toBe(true);
+		// Both fixtures carry one.
+		expect(validateFont(TTF, []).ok).toBe(true);
+		expect(validateFont(OTF, []).ok).toBe(true);
+	});
+
 	it('refuses_restricted_embedding', () => {
 		expect(reasonOf(validateFont(withFsType(TTF, 0x0002), []))).toBe(C.FONT_EMBEDDING_RESTRICTED);
 		expect(reasonOf(validateFont(withFsType(OTF, 0x0302), []))).toBe(C.FONT_EMBEDDING_RESTRICTED);
