@@ -133,6 +133,18 @@ import {
 	type WebhooksBySourceChannelRow,
 } from '@app/api/database/types/ChannelTypes';
 import {USER_CONNECTION_STORAGE_COLUMNS, type UserConnectionStorageRow} from '@app/api/database/types/ConnectionTypes';
+import {
+	COSMETIC_FONT_COLUMNS,
+	type CosmeticFontRow,
+	FONT_WEARER_COLUMNS,
+	type FontWearerRow,
+	NAMEPLATE_BY_ID_COLUMNS,
+	NAMEPLATE_COLUMNS,
+	NAMEPLATE_WEARER_COLUMNS,
+	type NameplateByIdRow,
+	type NameplateRow,
+	type NameplateWearerRow,
+} from '@app/api/database/types/CosmeticsTypes';
 import {CUSTOM_BADGE_COLUMNS, type CustomBadgeRow} from '@app/api/database/types/CustomBadgeTypes';
 import {
 	ENFORCEMENT_DECISION_BY_SUBJECT_COLUMNS,
@@ -602,6 +614,39 @@ export const GuildMembers = defineTable<GuildMemberRow, 'guild_id' | 'user_id'>(
 	name: 'guild_members',
 	columns: GUILD_MEMBER_COLUMNS,
 	primaryKey: ['guild_id', 'user_id'],
+});
+export const GuildNameplates = defineTable<NameplateRow, 'guild_id' | 'nameplate_id', 'guild_id'>({
+	name: 'guild_nameplates',
+	columns: NAMEPLATE_COLUMNS,
+	primaryKey: ['guild_id', 'nameplate_id'],
+	partitionKey: ['guild_id'],
+});
+export const GuildNameplatesById = defineTable<NameplateByIdRow, 'nameplate_id'>({
+	name: 'guild_nameplates_by_id',
+	columns: NAMEPLATE_BY_ID_COLUMNS,
+	primaryKey: ['nameplate_id'],
+});
+export const NameplateWearers = defineTable<
+	NameplateWearerRow,
+	'nameplate_id' | 'guild_id' | 'user_id',
+	'nameplate_id'
+>({
+	name: 'nameplate_wearers',
+	columns: NAMEPLATE_WEARER_COLUMNS,
+	primaryKey: ['nameplate_id', 'guild_id', 'user_id'],
+	partitionKey: ['nameplate_id'],
+});
+export const FontWearers = defineTable<FontWearerRow, 'font_id' | 'guild_id' | 'user_id', 'font_id'>({
+	name: 'font_wearers',
+	columns: FONT_WEARER_COLUMNS,
+	primaryKey: ['font_id', 'guild_id', 'user_id'],
+	partitionKey: ['font_id'],
+});
+export const CosmeticFonts = defineTable<CosmeticFontRow, 'scope' | 'font_id', 'scope'>({
+	name: 'cosmetic_fonts',
+	columns: COSMETIC_FONT_COLUMNS,
+	primaryKey: ['scope', 'font_id'],
+	partitionKey: ['scope'],
 });
 export const Channels = defineTable<ChannelRow, 'channel_id' | 'soft_deleted'>({
 	name: 'channels',
