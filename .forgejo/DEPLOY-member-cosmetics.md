@@ -58,11 +58,13 @@ The orchestrator appends the tag and the five image digests here:
 
 | Image | Tag | Digest |
 | --- | --- | --- |
-| api | *(to be filled)* | |
-| gateway | | |
-| media-proxy | | |
-| app-proxy-self-hosted | | |
-| admin | | |
+| api | `2026.1120.185209-sb.44ef0d5cd` | `sha256:9686624af068cee0db24e664810d7048126f8243b2f223d0e7fdd9fcaf227148` |
+| gateway | `2026.1120.185209-sb.44ef0d5cd` | `sha256:03cfadc2b8033315bbc6ee4919ca82acce2f797f1c97cf1fc7f11dfc0e0db5d1` |
+| media-proxy | `2026.1120.185209-sb.44ef0d5cd` | `sha256:47eeab4ca44c98991092265a3cbd35adc75d898fa8fb11563a4f1173deef3de6` |
+| app-proxy-self-hosted | `2026.1120.185209-sb.44ef0d5cd` | `sha256:c095b2fbcf1b35a7f133711457ce91650d8e447242d52ced856b77059110e1ec` |
+| admin | `2026.1120.185209-sb.44ef0d5cd` | `sha256:923cd651c1b05cff8ed6ed258761da0cd710bd683982b0b4c281c04651e82f30` |
+
+Built by run 67 of `build-images.yaml` on `feature/member-cosmetics` at `44ef0d5cd` (2026-11-26). Checked after the run: `:soundboard` of api, gateway, media-proxy and app-proxy-self-hosted still has the digest of `2026.1120.185209-sb.a654f1286`, and `fluxer-admin:soundboard` does not exist. `TAG=2026.1120.185209-sb.44ef0d5cd`.
 
 Below, `TAG` is that tag: `TAG=2026.1120.185209-sb.<sha9>`.
 
