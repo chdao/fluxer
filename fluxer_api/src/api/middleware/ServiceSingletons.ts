@@ -13,6 +13,7 @@ import {StreamPreviewService} from '@app/api/channel/services/StreamPreviewServi
 import type {APIConfig} from '@app/api/config/APIConfig';
 import {ConnectionRepository} from '@app/api/connection/ConnectionRepository';
 import {CosmeticFontRepository} from '@app/api/cosmetics/CosmeticFontRepository';
+import {CosmeticsCleanup} from '@app/api/cosmetics/CosmeticsCleanup';
 import {CosmeticsService} from '@app/api/cosmetics/CosmeticsService';
 import {NameplateImageService} from '@app/api/cosmetics/NameplateImageService';
 import {NameplateRepository} from '@app/api/cosmetics/NameplateRepository';
@@ -477,6 +478,19 @@ export const getCosmeticsService = singleton(
 				locks: getCacheService(),
 			},
 		),
+);
+export const getCosmeticsCleanup = singleton(
+	() =>
+		new CosmeticsCleanup({
+			nameplates: getNameplateRepository(),
+			fonts: getCosmeticFontRepository(),
+			guildRepository: getGuildRepository(),
+			userGuildIds: (userId) => getUserRepository().getUserGuildIds(userId),
+			members: getCosmeticsService(),
+			prefetchUsers: async (userIds, requestCache) => {
+				await getUserCacheService().getUserPartialResponses(userIds, requestCache);
+			},
+		}),
 );
 export const getGatewayRequestService = singleton(() => new GatewayRequestService(getBotAuthService()));
 export const getGuildDiscoveryService = singleton(

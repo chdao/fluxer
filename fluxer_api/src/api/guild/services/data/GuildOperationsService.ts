@@ -43,7 +43,11 @@ import {Logger} from '@app/api/Logger';
 import type {LimitConfigService} from '@app/api/limits/LimitConfigService';
 import {resolveLimitSafe} from '@app/api/limits/LimitConfigUtils';
 import {createLimitMatchContext} from '@app/api/limits/LimitMatchContextBuilder';
-import {getKVThreadAutoArchiveQueue, getSoundboardService} from '@app/api/middleware/ServiceSingletons';
+import {
+	getCosmeticsService,
+	getKVThreadAutoArchiveQueue,
+	getSoundboardService,
+} from '@app/api/middleware/ServiceSingletons';
 import {Guild} from '@app/api/models/Guild';
 import type {User} from '@app/api/models/User';
 import {getGuildMemberSearchService, getGuildSearchService} from '@app/api/SearchFactory';
@@ -925,6 +929,10 @@ export class GuildOperationsService {
 			await this.channelRepository.threads.purgeGuild(guildId);
 			await getKVThreadAutoArchiveQueue().removeGuild(guildId);
 		}
+		// Its banners are hidden now and deleted by clearing jobs, which first take them off every wearer in
+		// other communities. Not swallowed: without it those wearers keep a deleted community's banner, and a
+		// failure here leaves the guild row so the deletion job's retry comes back.
+		await getCosmeticsService().purgeGuildNameplates(guildId);
 		await getSoundboardService()
 			.purgeGuildSounds(guildId)
 			.catch((error) => {

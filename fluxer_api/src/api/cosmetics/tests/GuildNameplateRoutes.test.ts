@@ -12,11 +12,14 @@ import {
 	createRole,
 } from '@app/api/guild/tests/GuildTestUtils';
 import {ensureSessionStarted} from '@app/api/message/tests/MessageTestUtils';
-import {getGatewayService} from '@app/api/middleware/ServiceRegistry';
+import {getGatewayService, setInjectedWorkerService} from '@app/api/middleware/ServiceRegistry';
 import {getCosmeticsService} from '@app/api/middleware/ServiceSingletons';
 import {type ApiTestHarness, createApiTestHarness} from '@app/api/test/ApiTestHarness';
+import {NoopWorkerService} from '@app/api/test/NoopWorkerService';
+import {SyncTaskWorkerService} from '@app/api/test/SyncTaskWorkerService';
 import {HTTP_STATUS} from '@app/api/test/TestConstants';
 import {createBuilder} from '@app/api/test/TestRequestBuilder';
+import clearNameplateWearers from '@app/api/worker/tasks/ClearNameplateWearers';
 import {APIErrorCodes} from '@fluxer/constants/src/ApiErrorCodes';
 import {AuditLogActionType} from '@fluxer/constants/src/AuditLogActionType';
 import {Permissions} from '@fluxer/constants/src/ChannelConstants';
@@ -67,6 +70,8 @@ describe('Community banner routes', () => {
 
 	beforeEach(async () => {
 		await harness.reset();
+		// The clearing job finishes a deletion (media, then rows); run it inline, as the worker would.
+		setInjectedWorkerService(new SyncTaskWorkerService({clearNameplateWearers}));
 		world = await createWorld();
 	});
 
@@ -75,6 +80,7 @@ describe('Community banner routes', () => {
 	});
 
 	afterAll(async () => {
+		setInjectedWorkerService(new NoopWorkerService());
 		await harness?.shutdown();
 	});
 

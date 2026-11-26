@@ -12,6 +12,12 @@ const GET_IN_GUILD = GuildNameplates.select({
 	limit: 1,
 });
 const GET_BY_ID = GuildNameplatesById.select({where: GuildNameplatesById.where.eq('nameplate_id'), limit: 1});
+const WEARERS_IN_GUILD_FIRST = perLimit((limit) =>
+	NameplateWearers.select({
+		where: [NameplateWearers.where.eq('nameplate_id'), NameplateWearers.where.eq('guild_id')],
+		limit,
+	}),
+);
 const COUNT_WEARERS = NameplateWearers.selectCount({where: NameplateWearers.where.eq('nameplate_id')});
 const WEARER_QUERIES: WearerQueries = {
 	first: perLimit((limit) => NameplateWearers.select({where: NameplateWearers.where.eq('nameplate_id'), limit})),
@@ -104,6 +110,25 @@ export class NameplateRepository {
 	/** One page of wearers in `(guild_id, user_id)` order; pass the last row's key to continue. */
 	async listWearers(id: bigint, afterKey?: WearerKey, limit = WEARER_PAGE_SIZE): Promise<Array<WearerRow>> {
 		return pageWearers<WearerRow>(WEARER_QUERIES, {nameplate_id: id}, afterKey, limit);
+	}
+
+	/**
+	 * One page of the wearers of a banner in one community, in `user_id` order; pass the last user id to
+	 * continue. A key-prefix read (`nameplate_id = ? AND guild_id = ?`), so a block walks only that community.
+	 */
+	async listWearersInGuild(
+		id: bigint,
+		guildId: bigint,
+		afterUserId?: bigint,
+		limit = WEARER_PAGE_SIZE,
+	): Promise<Array<WearerRow>> {
+		const pageSize = Math.max(1, Math.floor(limit));
+		if (afterUserId === undefined) {
+			return fetchMany<WearerRow>(WEARERS_IN_GUILD_FIRST(pageSize).bind({nameplate_id: id, guild_id: guildId}));
+		}
+		return fetchMany<WearerRow>(
+			WEARER_QUERIES.sameGuildAfter(pageSize).bind({nameplate_id: id, guild_id: guildId, user_id: afterUserId}),
+		);
 	}
 
 	async countWearers(id: bigint): Promise<number> {

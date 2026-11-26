@@ -2,8 +2,8 @@
 
 import {createTestAccount, type TestAccount} from '@app/api/auth/tests/AuthTestUtils';
 import {createGuildID, createUserID} from '@app/api/BrandedTypes';
-import {createTestGuildStack} from '@app/api/channel/tests/CrosspostTestUtils';
 import {Config} from '@app/api/Config';
+import {createTestGuildStack} from '@app/api/channel/tests/CrosspostTestUtils';
 import {CosmeticFontRepository} from '@app/api/cosmetics/CosmeticFontRepository';
 import {CLEAR_BATCH_SIZE, enqueueClear} from '@app/api/cosmetics/CosmeticsCleanup';
 import {clearMemberCosmeticsCacheForTesting} from '@app/api/cosmetics/MemberCosmeticsView';
@@ -309,7 +309,9 @@ describe('Cosmetics clearing jobs', () => {
 		// Until the job runs the banner is hidden and refused, and its media is still there for its wearers.
 		expect((await nameplates.getById(BigInt(banner.id)))?.available).toBe(false);
 		expect(harness.storageService.hasObject(Config.s3.buckets.cdn, mediaKey)).toBe(true);
-		expect(worker.byTask(TASK).map((job) => job.payload)).toEqual([{kind: 'nameplate_deleted', nameplateId: banner.id}]);
+		expect(worker.byTask(TASK).map((job) => job.payload)).toEqual([
+			{kind: 'nameplate_deleted', nameplateId: banner.id},
+		]);
 
 		await drain();
 		expect(await wornNameplate(world.wearer, world.targetA)).toBeNull();
