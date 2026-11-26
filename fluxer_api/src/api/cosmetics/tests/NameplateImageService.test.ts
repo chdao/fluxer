@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import crypto from 'node:crypto';
+import zlib from 'node:zlib';
 import {Config} from '@app/api/Config';
 import {NameplateImageService, type PreparedNameplate} from '@app/api/cosmetics/NameplateImageService';
 import type {
@@ -37,6 +38,8 @@ const BLUE: Rgb = [0, 0, 255];
 interface StubOptions {
 	format?: string;
 	nsfw?: boolean;
+	/** What the proxy says about animation; by default, whether sharp sees more than one page. */
+	animated?: boolean;
 }
 
 /** A media-proxy stand-in that reads the real format with sharp, as the proxy would, unless told to lie. */
@@ -60,7 +63,7 @@ function createMediaStub(options: StubOptions = {}) {
 			content_type: `image/${format}`,
 			content_hash: crypto.createHash('md5').update(bytes).digest('hex'),
 			size: bytes.length,
-			animated,
+			animated: options.animated ?? animated,
 			nsfw: options.nsfw ?? false,
 			nsfw_probability: options.nsfw ? 0.99 : 0.01,
 		};
@@ -131,6 +134,50 @@ async function animatedWebp(width: number, height: number, delays: Array<number>
 		.toBuffer();
 }
 
+function pngChunk(type: string, data: Buffer): Buffer {
+	const length = Buffer.alloc(4);
+	length.writeUInt32BE(data.length);
+	const body = Buffer.concat([Buffer.from(type, 'ascii'), data]);
+	const crc = Buffer.alloc(4);
+	crc.writeUInt32BE(zlib.crc32(body));
+	return Buffer.concat([length, body, crc]);
+}
+
+/**
+ * A real animated PNG built by hand (sharp cannot write one): `frames` full-size RGB frames of `delayMs`
+ * each, with `acTL`, `fcTL` and `fdAT` chunks. libvips reads only its default image.
+ */
+function animatedPng(width: number, height: number, frames: number, delayMs: number): Buffer {
+	const raw = framesRaw(width, height, frames);
+	const frameData = (f: number): Buffer => {
+		const rows: Array<Buffer> = [];
+		for (let y = 0; y < height; y++) {
+			const start = (f * width * height + y * width) * 3;
+			rows.push(Buffer.from([0]), raw.subarray(start, start + width * 3));
+		}
+		return zlib.deflateSync(Buffer.concat(rows));
+	};
+	const u32 = (...values: Array<number>): Buffer => {
+		const out = Buffer.alloc(values.length * 4);
+		values.forEach((value, i) => out.writeUInt32BE(value, i * 4));
+		return out;
+	};
+	const ihdr = Buffer.concat([u32(width, height), Buffer.from([8, 2, 0, 0, 0])]);
+	const chunks: Array<Buffer> = [pngChunk('IHDR', ihdr), pngChunk('acTL', u32(frames, 0))];
+	let sequence = 0;
+	for (let f = 0; f < frames; f++) {
+		const delay = Buffer.alloc(4);
+		delay.writeUInt16BE(delayMs, 0);
+		delay.writeUInt16BE(1000, 2);
+		chunks.push(pngChunk('fcTL', Buffer.concat([u32(sequence++, width, height, 0, 0), delay, Buffer.from([0, 0])])));
+		chunks.push(
+			f === 0 ? pngChunk('IDAT', frameData(f)) : pngChunk('fdAT', Buffer.concat([u32(sequence++), frameData(f)])),
+		);
+	}
+	chunks.push(pngChunk('IEND', Buffer.alloc(0)));
+	return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), ...chunks]);
+}
+
 async function expectValidationCode(promise: Promise<unknown>, code: string): Promise<void> {
 	const error = await promise.catch((caught: unknown) => caught);
 	expect(error).toBeInstanceOf(InputValidationError);
@@ -189,6 +236,40 @@ describe('NameplateImageService.prepare', () => {
 		expect(prepared.animated).toBe(true);
 		expect(prepared.hash).toMatch(/^a_[0-9a-f]{8}$/);
 		expect(prepared.hash).toBe(`a_${crypto.createHash('md5').update(prepared.bytes).digest('hex').slice(0, 8)}`);
+	});
+
+	test('refuses_animated_apng', async () => {
+		// libvips decodes an APNG as a one-page PNG, so it cannot become an animated WebP; storing its first
+		// frame as a still would tell the uploader it worked. It is refused instead.
+		const apng = animatedPng(400, 80, 10, 100);
+		const sharpMeta = await sharp(apng, {animated: true}).metadata();
+		expect(sharpMeta.format).toBe('png');
+		expect(sharpMeta.pages ?? 1).toBe(1);
+		const {service, storage} = createHarness();
+		await expectValidationCode(
+			service.prepare(dataUri(apng, 'image/apng'), NAMEPLATE_UPLOAD_MAX_SIZE),
+			ValidationErrorCodes.INVALID_IMAGE_FORMAT,
+		);
+		expect(storage.uploadObject).not.toHaveBeenCalled();
+		// The media proxy's word that it animates is enough, whatever the bytes look like to us.
+		const png = await solidPng(640, 128);
+		await expectValidationCode(
+			createHarness({format: 'apng', animated: true}).service.prepare(
+				dataUri(png, 'image/apng'),
+				NAMEPLATE_UPLOAD_MAX_SIZE,
+			),
+			ValidationErrorCodes.INVALID_IMAGE_FORMAT,
+		);
+	});
+
+	test('single_frame_apng_is_a_still', async () => {
+		const {service} = createHarness();
+		const prepared = await service.prepare(
+			dataUri(animatedPng(400, 80, 1, 100), 'image/apng'),
+			NAMEPLATE_UPLOAD_MAX_SIZE,
+		);
+		expect(prepared.animated).toBe(false);
+		expect(prepared.hash).toMatch(/^[0-9a-f]{8}$/);
 	});
 
 	test('cover_crop_is_centred', async () => {

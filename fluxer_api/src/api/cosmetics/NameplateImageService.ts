@@ -51,6 +51,28 @@ function invalidFormat(): InputValidationError {
 	});
 }
 
+const PNG_SIGNATURE_BYTES = 8;
+/** Chunk length, type and CRC around each PNG chunk's data. */
+const PNG_CHUNK_OVERHEAD = 12;
+
+/**
+ * Whether a PNG carries an APNG animation control chunk (`acTL`, which must precede the first `IDAT`)
+ * announcing more than one frame. libvips reads only an APNG's default image, so sharp cannot see this.
+ */
+function pngAnnouncesAnimation(bytes: Buffer): boolean {
+	let offset = PNG_SIGNATURE_BYTES;
+	while (offset + PNG_CHUNK_OVERHEAD <= bytes.length) {
+		const length = bytes.readUInt32BE(offset);
+		const type = bytes.toString('latin1', offset + 4, offset + 8);
+		if (type === 'IDAT' || type === 'IEND') return false;
+		if (type === 'acTL') {
+			return length >= 4 && offset + 12 <= bytes.length && bytes.readUInt32BE(offset + 8) > 1;
+		}
+		offset += PNG_CHUNK_OVERHEAD + length;
+	}
+	return false;
+}
+
 function md5Short(bytes: Uint8Array): string {
 	return crypto.createHash('md5').update(bytes).digest('hex').slice(0, 8);
 }
@@ -92,6 +114,11 @@ export class NameplateImageService {
 			throw invalidFormat();
 		}
 		const frames = Math.max(1, sourceMeta.pages ?? 1);
+		// An animated APNG reaches sharp as its first frame alone. Storing that still would tell the uploader
+		// the animation worked, so it is refused (spec 5.2: animated sources stay animated or are refused).
+		if (frames === 1 && sourceMeta.format === 'png' && (metadata.animated === true || pngAnnouncesAnimation(source))) {
+			throw invalidFormat();
+		}
 		const width = sourceMeta.width ?? 0;
 		const height = sourceMeta.pageHeight ?? (sourceMeta.height ?? 0) / frames;
 		if (width < NAMEPLATE_MIN_SOURCE.width || height < NAMEPLATE_MIN_SOURCE.height) {
