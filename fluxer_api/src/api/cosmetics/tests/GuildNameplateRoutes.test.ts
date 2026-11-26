@@ -309,6 +309,60 @@ describe('Community banner routes', () => {
 			.execute();
 	});
 
+	test('delete_retry_finishes_a_delete_that_failed_after_mark_unavailable', async () => {
+		const created = await createBanner(world.creator.token).expect(HTTP_STATUS.OK).execute();
+		const key = `nameplates/${created.id}/${created.asset}`;
+		const repository = new NameplateRepository();
+		vi.spyOn(NameplateRepository.prototype, 'delete').mockRejectedValueOnce(new Error('db down'));
+		await deleteBanner(world.creator.token, created.id).expect(HTTP_STATUS.INTERNAL_SERVER_ERROR).execute();
+		expect((await repository.get(BigInt(world.guild.id), BigInt(created.id)))?.available).toBe(false);
+		expect(await listBanners(world.plain.token).expect(HTTP_STATUS.OK).execute()).toEqual([]);
+
+		await deleteBanner(world.plain.token, created.id)
+			.expect(HTTP_STATUS.FORBIDDEN, APIErrorCodes.MISSING_PERMISSIONS)
+			.execute();
+		await deleteBanner(world.creator.token, created.id).expect(HTTP_STATUS.NO_CONTENT).execute();
+		expect(await repository.getById(BigInt(created.id))).toBeNull();
+		expect(await repository.listByGuild(BigInt(world.guild.id))).toEqual([]);
+		expect(harness.storageService.hasObject(Config.s3.buckets.cdn, key)).toBe(false);
+		await deleteBanner(world.creator.token, created.id)
+			.expect(HTTP_STATUS.NOT_FOUND, APIErrorCodes.UNKNOWN_NAMEPLATE)
+			.execute();
+	});
+
+	test('admin_retry_finishes_a_half_deleted_banner', async () => {
+		const created = await createBanner(world.owner.token).expect(HTTP_STATUS.OK).execute();
+		const repository = new NameplateRepository();
+		await repository.markUnavailable(BigInt(world.guild.id), BigInt(created.id));
+		const admin = await account();
+		await getCosmeticsService().deleteGuildNameplate(createGuildID(BigInt(world.guild.id)), BigInt(created.id), {
+			kind: 'admin',
+			userId: createUserID(BigInt(admin.userId)),
+		});
+		expect(await repository.getById(BigInt(created.id))).toBeNull();
+	});
+
+	test('half_deleted_banner_does_not_count_toward_the_limit', async () => {
+		const repository = new NameplateRepository();
+		for (let index = 0; index < MAX_GUILD_NAMEPLATES; index++) {
+			await repository.create({
+				guild_id: BigInt(world.guild.id),
+				nameplate_id: 1420000000000002000n + BigInt(index),
+				name: `Seeded ${index}`,
+				hash: '0a1b2c3d',
+				animated: false,
+				size_bytes: 1000,
+				creator_id: BigInt(world.owner.userId),
+				created_at: new Date(),
+				available: index !== 0,
+				version: 1,
+			});
+		}
+		await createBanner(world.owner.token, 'Replacement').expect(HTTP_STATUS.OK).execute();
+		const list = await listBanners(world.plain.token).expect(HTTP_STATUS.OK).execute();
+		expect(list).toHaveLength(MAX_GUILD_NAMEPLATES);
+	});
+
 	test('admin_actor_deletes_without_guild_permission_or_guild_audit', async () => {
 		const created = await createBanner(world.owner.token).expect(HTTP_STATUS.OK).execute();
 		const admin = await account();
