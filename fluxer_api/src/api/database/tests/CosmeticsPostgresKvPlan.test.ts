@@ -120,6 +120,8 @@ describe('cosmetics on the Postgres key-value backend', () => {
 		await nameplates.addWearer(nameplateId, guildId, userId);
 		await nameplates.listWearers(nameplateId);
 		await nameplates.listWearers(nameplateId, {guild_id: guildId, user_id: userId});
+		await nameplates.listWearersInGuild(nameplateId, guildId);
+		await nameplates.listWearersInGuild(nameplateId, guildId, userId);
 		await nameplates.countWearers(nameplateId);
 		await nameplates.removeWearer(nameplateId, guildId, userId);
 		await nameplates.delete(guildId, nameplateId);
@@ -190,6 +192,8 @@ describe('cosmetics on the Postgres key-value backend', () => {
 			memberRow,
 		);
 		await guilds.getMember(createGuildID(guildId), createUserID(userId));
+		// Removing the membership also deletes its wearer index rows (clearing jobs, Task 10).
+		await guilds.deleteMember(createGuildID(guildId), createUserID(userId));
 		await guilds.upsertPartial(createGuildID(guildId), {
 			nameplate_blocklist: new Set([nameplateId]),
 		} as Partial<GuildRow>);
