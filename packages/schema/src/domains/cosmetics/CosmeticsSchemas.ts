@@ -69,3 +69,26 @@ export const GuildNameplatesUpdateEvent = z.object({
 });
 
 export type GuildNameplatesUpdateEvent = z.infer<typeof GuildNameplatesUpdateEvent>;
+
+/**
+ * `PUT /guilds/{g}/members/@me/cosmetics` and "set everywhere": an omitted field is unchanged, null takes the
+ * item off.
+ */
+export const MemberCosmeticsUpdateRequest = z.object({
+	nameplate_id: SnowflakeType.nullable()
+		.optional()
+		.describe('The banner to wear (an instance banner or a community banner), null to remove it, omit to keep it'),
+	name_font_id: SnowflakeType.nullable()
+		.optional()
+		.describe('The instance font for the name, null to remove it, omit to keep it'),
+});
+
+export type MemberCosmeticsUpdateRequest = z.infer<typeof MemberCosmeticsUpdateRequest>;
+
+/** `DELETE /guilds/{g}/members/{u}/cosmetics`: the parts a moderator takes off; an empty body takes off both. */
+export const MemberCosmeticsResetRequest = z.object({
+	nameplate: z.literal(true).optional().describe('Remove the member banner in this guild'),
+	name_font: z.literal(true).optional().describe('Remove the member name font in this guild'),
+});
+
+export type MemberCosmeticsResetRequest = z.infer<typeof MemberCosmeticsResetRequest>;

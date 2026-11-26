@@ -1,12 +1,23 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import {createUserID, type GuildID, type UserID} from '@app/api/BrandedTypes';
+import {createGuildID, createUserID, type GuildID, type UserID} from '@app/api/BrandedTypes';
+import type {CosmeticFontRepository} from '@app/api/cosmetics/CosmeticFontRepository';
 import {mapNameplateToResponse, serializeNameplateForAudit} from '@app/api/cosmetics/CosmeticsMappers';
 import type {NameplateImageService} from '@app/api/cosmetics/NameplateImageService';
 import type {NameplateRepository} from '@app/api/cosmetics/NameplateRepository';
+import {type CosmeticsChoice, WearCheck, type WearError, type WearOutcome} from '@app/api/cosmetics/WearCheck';
 import type {NameplateRow} from '@app/api/database/types/CosmeticsTypes';
+import type {GuildMemberRow} from '@app/api/database/types/GuildTypes';
+import {mapGuildMemberToResponse} from '@app/api/guild/GuildModel';
+import type {GuildRepository} from '@app/api/guild/repositories/GuildRepository';
 import type {ContentHelpers} from '@app/api/guild/services/content/ContentHelpers';
 import {resolveGuildLimit} from '@app/api/guild/services/content/ExpressionHelpers';
+import {getGuildAuth} from '@app/api/guild/services/GuildMfaEnforcement';
+import {GuildMemberEventService} from '@app/api/guild/services/member/GuildMemberEventService';
+import {
+	type GuildMemberRoleWriteLocks,
+	withGuildMemberRoleWriteLock,
+} from '@app/api/guild/services/member/GuildMemberRoleWriteLock';
 import {contentModerationService} from '@app/api/infrastructure/ContentModerationService';
 import type {IGatewayService} from '@app/api/infrastructure/IGatewayService';
 import type {ISnowflakeService} from '@app/api/infrastructure/ISnowflakeService';
@@ -14,12 +25,19 @@ import type {UserCacheService} from '@app/api/infrastructure/UserCacheService';
 import {Logger} from '@app/api/Logger';
 import type {LimitConfigService} from '@app/api/limits/LimitConfigService';
 import {createRequestCache} from '@app/api/middleware/RequestCacheMiddleware';
+import type {GuildMember} from '@app/api/models/GuildMember';
+import type {UserRepository} from '@app/api/user/repositories/UserRepository';
 import {AuditLogActionType} from '@fluxer/constants/src/AuditLogActionType';
 import {Permissions} from '@fluxer/constants/src/ChannelConstants';
 import {MAX_GUILD_NAMEPLATES, NAMEPLATE_UPLOAD_MAX_SIZE} from '@fluxer/constants/src/CosmeticsConstants';
+import {MissingPermissionsError} from '@fluxer/errors/src/domains/core/MissingPermissionsError';
 import {MaxGuildNameplatesError} from '@fluxer/errors/src/domains/cosmetics/MaxGuildNameplatesError';
+import {NameplateBlockedInGuildError} from '@fluxer/errors/src/domains/cosmetics/NameplateBlockedInGuildError';
+import {UnknownCosmeticFontError} from '@fluxer/errors/src/domains/cosmetics/UnknownCosmeticFontError';
 import {UnknownNameplateError} from '@fluxer/errors/src/domains/cosmetics/UnknownNameplateError';
+import {UnknownGuildMemberError} from '@fluxer/errors/src/domains/guild/UnknownGuildMemberError';
 import type {NameplateResponse} from '@fluxer/schema/src/domains/cosmetics/CosmeticsSchemas';
+import type {GuildMemberResponse} from '@fluxer/schema/src/domains/guild/GuildMemberSchemas';
 
 /**
  * Who deletes a community banner:
@@ -29,6 +47,21 @@ import type {NameplateResponse} from '@fluxer/schema/src/domains/cosmetics/Cosme
  *   itself through `recordAdminWrite`.
  */
 export type Actor = {kind: 'member'; userId: UserID; auditLogReason?: string | null} | {kind: 'admin'; userId: UserID};
+
+/** What wearing and the moderator reset need besides the banner pipeline. */
+export interface MemberCosmeticsDeps {
+	fonts: CosmeticFontRepository;
+	guildRepository: GuildRepository;
+	userRepository: UserRepository;
+	/** The member write lock that nickname and role updates hold, so no write reverts another. */
+	locks: GuildMemberRoleWriteLocks;
+}
+
+/** Which parts a moderator takes off. */
+export interface CosmeticsResetParts {
+	nameplate: boolean;
+	nameFont: boolean;
+}
 
 export interface NameplateCreateBody {
 	name: string;
@@ -41,6 +74,9 @@ export interface NameplateCreateBody {
  * `GUILD_NAMEPLATES_UPDATE` carrying the community's full list, sent to that community only.
  */
 export class CosmeticsService {
+	private readonly wearCheck: WearCheck;
+	private readonly memberEvents: GuildMemberEventService;
+
 	constructor(
 		private readonly nameplates: NameplateRepository,
 		private readonly nameplateImages: NameplateImageService,
@@ -48,8 +84,18 @@ export class CosmeticsService {
 		private readonly snowflakeService: ISnowflakeService,
 		private readonly contentHelpers: ContentHelpers,
 		private readonly limitConfigService: LimitConfigService,
-		private readonly userCacheService: Pick<UserCacheService, 'getUserPartialResponses'>,
-	) {}
+		private readonly userCacheService: UserCacheService,
+		private readonly members: MemberCosmeticsDeps,
+	) {
+		this.wearCheck = new WearCheck(
+			nameplates,
+			members.fonts,
+			gatewayService,
+			members.guildRepository,
+			members.userRepository,
+		);
+		this.memberEvents = new GuildMemberEventService(gatewayService, userCacheService);
+	}
 
 	/** The community's available banners, with their uploader and wearer count. Members only. */
 	async listGuildNameplates(guildId: GuildID, viewerId: UserID): Promise<Array<NameplateResponse>> {
@@ -236,7 +282,163 @@ export class CosmeticsService {
 		return row;
 	}
 
+	/** The wear check (spec 5.4 steps 1-5) for one target community. */
+	async checkWear(userId: bigint, targetGuildId: bigint, choice: CosmeticsChoice): Promise<WearOutcome> {
+		return this.wearCheck.checkWear(userId, targetGuildId, choice);
+	}
+
+	/** `PUT /guilds/{g}/members/@me/cosmetics`: checks the choice, then wears it in that community. */
+	async updateMyCosmetics(guildId: GuildID, userId: UserID, choice: CosmeticsChoice): Promise<GuildMemberResponse> {
+		// Membership of the target community: a non-member gets UNKNOWN_GUILD, as for every guild route.
+		await this.gatewayService.getGuildData({userId, guildId});
+		const outcome = await this.wearCheck.checkWear(userId, guildId, choice);
+		if (!outcome.ok) throw wearError(outcome.error);
+		return this.applyCosmetics(userId, guildId, choice, outcome);
+	}
+
+	/**
+	 * Writes a checked choice to the member row and the wearer indexes, then dispatches `GUILD_MEMBER_UPDATE`.
+	 * A wearer row is added before the member row is written and removed after, so a clearing job that walks
+	 * the indexes never misses a wearer.
+	 */
+	async applyCosmetics(
+		userId: bigint,
+		guildId: bigint,
+		choice: CosmeticsChoice,
+		outcome: WearOutcome,
+	): Promise<GuildMemberResponse> {
+		if (!outcome.ok) throw wearError(outcome.error);
+		const guild = createGuildID(guildId);
+		const user = createUserID(userId);
+		const next: Partial<GuildMemberRow> = {};
+		if (choice.nameplateId !== undefined) {
+			const row = outcome.nameplate ?? null;
+			next.nameplate_id = row?.nameplate_id ?? null;
+			next.nameplate_hash = row?.hash ?? null;
+			next.nameplate_source_guild_id = row ? row.guild_id : null;
+		}
+		if (choice.nameFontId !== undefined) {
+			const row = outcome.font ?? null;
+			next.name_font_id = row?.font_id ?? null;
+			next.name_font_hash = row?.hash ?? null;
+		}
+		const {member} = await this.writeMemberCosmetics(guild, user, next);
+		return mapGuildMemberToResponse(member, this.userCacheService, createRequestCache());
+	}
+
+	/**
+	 * `DELETE /guilds/{g}/members/{u}/cosmetics`: a moderator with `MANAGE_NICKNAMES` (and above the member)
+	 * takes off the member's banner and/or font in this community. Recorded as `MEMBER_UPDATE` with changes on
+	 * `nameplate_id` and `name_font_id`.
+	 */
+	async resetCosmetics(
+		guildId: GuildID,
+		userId: UserID,
+		actorId: UserID,
+		parts: CosmeticsResetParts,
+		auditLogReason?: string | null,
+	): Promise<void> {
+		const {checkPermission, checkTargetMember} = await getGuildAuth(this.gatewayService, this.members.userRepository, {
+			userId: actorId,
+			guildId,
+		});
+		await checkPermission(Permissions.MANAGE_NICKNAMES);
+		if (actorId !== userId) await checkTargetMember(userId);
+		const next: Partial<GuildMemberRow> = {};
+		if (parts.nameplate) {
+			next.nameplate_id = null;
+			next.nameplate_hash = null;
+			next.nameplate_source_guild_id = null;
+		}
+		if (parts.nameFont) {
+			next.name_font_id = null;
+			next.name_font_hash = null;
+		}
+		const {previous, member, changed} = await this.writeMemberCosmetics(guildId, userId, next);
+		if (!changed) return;
+		await this.contentHelpers.guildAuditLogService.record({
+			guildId,
+			userId: actorId,
+			action: AuditLogActionType.MEMBER_UPDATE,
+			targetId: userId,
+			auditLogReason: auditLogReason ?? null,
+			changes: this.contentHelpers.guildAuditLogService.computeChanges(
+				serializeCosmeticsForAudit(previous),
+				serializeCosmeticsForAudit(member),
+			),
+		});
+	}
+
+	/**
+	 * Applies cosmetics columns to one member row under the member write lock, keeps `nameplate_wearers` and
+	 * `font_wearers` in step, and dispatches `GUILD_MEMBER_UPDATE` when something changed.
+	 */
+	private async writeMemberCosmetics(
+		guildId: GuildID,
+		userId: UserID,
+		next: Partial<GuildMemberRow>,
+	): Promise<{previous: GuildMember; member: GuildMember; changed: boolean}> {
+		const result = await withGuildMemberRoleWriteLock(this.members.locks, guildId, userId, async () => {
+			const current = await this.members.guildRepository.getMember(guildId, userId);
+			if (!current) throw new UnknownGuildMemberError();
+			const previousRow = current.toRow();
+			const nextRow: GuildMemberRow = {...previousRow, ...next};
+			const nameplateChanged = nextRow.nameplate_id !== previousRow.nameplate_id;
+			const fontChanged = nextRow.name_font_id !== previousRow.name_font_id;
+			const changed =
+				nameplateChanged ||
+				fontChanged ||
+				(nextRow.nameplate_hash ?? null) !== (previousRow.nameplate_hash ?? null) ||
+				(nextRow.nameplate_source_guild_id ?? null) !== (previousRow.nameplate_source_guild_id ?? null) ||
+				(nextRow.name_font_hash ?? null) !== (previousRow.name_font_hash ?? null);
+			if (!changed) return {previous: current, member: current, changed: false};
+			if (nameplateChanged && nextRow.nameplate_id != null) {
+				await this.nameplates.addWearer(nextRow.nameplate_id, guildId, userId);
+			}
+			if (fontChanged && nextRow.name_font_id != null) {
+				await this.members.fonts.addWearer(nextRow.name_font_id, guildId, userId);
+			}
+			const member = await this.members.guildRepository.upsertMember(nextRow, previousRow);
+			if (nameplateChanged && previousRow.nameplate_id != null) {
+				await this.nameplates.removeWearer(previousRow.nameplate_id, guildId, userId);
+			}
+			if (fontChanged && previousRow.name_font_id != null) {
+				await this.members.fonts.removeWearer(previousRow.name_font_id, guildId, userId);
+			}
+			return {previous: current, member, changed: true};
+		});
+		if (result.changed) {
+			await this.memberEvents.dispatchGuildMemberUpdate({
+				guildId,
+				member: result.member,
+				requestCache: createRequestCache(),
+			});
+		}
+		return result;
+	}
+
 	private moderationContext(userId: UserID, guildId: GuildID) {
 		return {userId, guildId, channelId: null, messageId: null, surface: 'nameplate' as const};
 	}
+}
+
+function wearError(error: WearError): Error {
+	switch (error) {
+		case 'UNKNOWN_NAMEPLATE':
+			return new UnknownNameplateError();
+		case 'UNKNOWN_COSMETIC_FONT':
+			return new UnknownCosmeticFontError();
+		case 'NAMEPLATE_BLOCKED_IN_GUILD':
+			return new NameplateBlockedInGuildError();
+		case 'MISSING_PERMISSIONS':
+			return new MissingPermissionsError();
+	}
+}
+
+/** The audit snapshot of what a member wears: ids only, never the banner's source community. */
+function serializeCosmeticsForAudit(member: GuildMember): Record<string, unknown> {
+	return {
+		nameplate_id: member.nameplateId?.toString() ?? null,
+		name_font_id: member.nameFontId?.toString() ?? null,
+	};
 }

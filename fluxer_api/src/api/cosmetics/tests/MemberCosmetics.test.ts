@@ -16,9 +16,9 @@ import {
 	createRole,
 } from '@app/api/guild/tests/GuildTestUtils';
 import {ensureSessionStarted} from '@app/api/message/tests/MessageTestUtils';
+import {createRequestCache} from '@app/api/middleware/RequestCacheMiddleware';
 import {getGatewayService} from '@app/api/middleware/ServiceRegistry';
 import {getUserCacheService} from '@app/api/middleware/ServiceSingletons';
-import {createRequestCache} from '@app/api/middleware/RequestCacheMiddleware';
 import {type ApiTestHarness, createApiTestHarness} from '@app/api/test/ApiTestHarness';
 import {setLimitOverride} from '@app/api/test/LimitTestUtils';
 import {HTTP_STATUS} from '@app/api/test/TestConstants';
@@ -155,7 +155,9 @@ describe('Member cosmetics', () => {
 	}
 
 	function wear(token: string, body: Record<string, unknown>, guildId = world.guild.id) {
-		return createBuilder<GuildMemberResponse>(harness, token).put(`/guilds/${guildId}/members/@me/cosmetics`).body(body);
+		return createBuilder<GuildMemberResponse>(harness, token)
+			.put(`/guilds/${guildId}/members/@me/cosmetics`)
+			.body(body);
 	}
 
 	function reset(token: string, userId: string, body: Record<string, unknown> = {}) {
@@ -404,9 +406,7 @@ describe('Member cosmetics', () => {
 			.execute();
 		expect((await getMember(world.wearer.userId)).cosmetics?.nameplate).not.toBeNull();
 
-		await reset(world.moderator.token, world.wearer.userId, {nameplate: true})
-			.expect(HTTP_STATUS.NO_CONTENT)
-			.execute();
+		await reset(world.moderator.token, world.wearer.userId, {nameplate: true}).expect(HTTP_STATUS.NO_CONTENT).execute();
 		const afterBanner = await getMember(world.wearer.userId);
 		expect(afterBanner.cosmetics?.nameplate).toBeNull();
 		expect(afterBanner.cosmetics?.name_font?.id).toBe(FONT_ID.toString());

@@ -23476,9 +23476,56 @@
 						"nullable": true,
 						"description": "Per-guild reply mention preference override; NO_PREFERENCE means inherit the user-level mention_flags.",
 						"allOf": [{"$ref": "#/components/schemas/MentionReplyPreferences"}]
+					},
+					"cosmetics": {
+						"description": "The banner and name font the member wears in this guild; omitted when neither is set",
+						"allOf": [{"$ref": "#/components/schemas/MemberCosmeticsResponse"}]
 					}
 				},
 				"required": ["user", "roles", "joined_at", "mute", "deaf"],
+				"additionalProperties": false
+			},
+			"MemberCosmeticsResponse": {
+				"type": "object",
+				"properties": {
+					"nameplate": {
+						"nullable": true,
+						"description": "The banner shown behind the member list row, or null",
+						"type": "object",
+						"properties": {
+							"id": {
+								"description": "The ID of the worn banner",
+								"allOf": [{"$ref": "#/components/schemas/SnowflakeStringType"}]
+							},
+							"asset": {
+								"type": "string",
+								"description": "The banner image hash; prefixed with a_ when animated. Still: {media}/nameplates/{id}/{hash without a_}.webp"
+							}
+						},
+						"required": ["id", "asset"],
+						"additionalProperties": false
+					},
+					"name_font": {
+						"nullable": true,
+						"description": "The font of the member name in the member list, or null",
+						"type": "object",
+						"properties": {
+							"id": {
+								"description": "The ID of the instance font",
+								"allOf": [{"$ref": "#/components/schemas/SnowflakeStringType"}]
+							},
+							"asset": {
+								"type": "string",
+								"description": "The font file hash: {media}/cosmetic-fonts/{id}/{hash}.{format}"
+							},
+							"format": {"type": "string", "enum": ["ttf", "otf"], "description": "The font file format"},
+							"family": {"type": "string", "description": "The font family name to select the font by"}
+						},
+						"required": ["id", "asset", "format", "family"],
+						"additionalProperties": false
+					}
+				},
+				"required": ["nameplate", "name_font"],
 				"additionalProperties": false
 			},
 			"GuildMemberProfileFlags": {
