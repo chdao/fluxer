@@ -1,0 +1,35 @@
+Member cosmetics: run the fork's fluxer-admin image (charles/fluxer-native#1429).
+Apply in ~/projects/fluxer with `patch -p1 < <fork>/.forgejo/k8s-changes-member-cosmetics.patch`,
+then `scripts/pin-images.sh <fork tag>`, which now also pins admin (the placeholder tag below
+is never meant to be applied). The admin pod gains the fork registry's pull secret.
+
+diff -ru a/k8s/50-core.yaml b/k8s/50-core.yaml
+--- a/k8s/50-core.yaml	2026-11-25 19:02:05.163990804 -0500
++++ b/k8s/50-core.yaml	2026-11-25 19:02:05.171156222 -0500
+@@ -302,9 +302,11 @@
+   template:
+     metadata: {labels: {app: admin}}
+     spec:
++      imagePullSecrets:
++        - name: forked-registry-pull
+       containers:
+       - name: admin
+-        image: ghcr.io/fluxerapp/fluxer-admin:v1@sha256:5a40bc48e49d79edc48723e9523b43bcca2996970708e7a67069416209591fe8
++        image: registry.forked.io/charles/fluxer-admin:UNPINNED-run-scripts-pin-images.sh
+         imagePullPolicy: Always
+         envFrom:
+         - configMapRef: {name: fluxer-common}
+diff -ru a/scripts/pin-images.sh b/scripts/pin-images.sh
+--- a/scripts/pin-images.sh	2026-11-25 19:02:05.162990801 -0500
++++ b/scripts/pin-images.sh	2026-11-25 19:02:05.170913000 -0500
+@@ -8,8 +8,8 @@
+ #   scripts/pin-images.sh 2026.1029.220801-sb.732a85bcb
+ set -euo pipefail
+ FORK_TAG=${1:?usage: pin-images.sh <fork image tag>}
+-FORK_IMAGES="api gateway media-proxy app-proxy-self-hosted"
+-UPSTREAM_IMAGES="snowflakes users gifs messages unfurl push static admin"
++FORK_IMAGES="api gateway media-proxy app-proxy-self-hosted admin"
++UPSTREAM_IMAGES="snowflakes users gifs messages unfurl push static"
+ cd "$(dirname "$0")/.."
+ 
+ accept_index='application/vnd.oci.image.index.v1+json,application/vnd.docker.distribution.manifest.list.v2+json'
