@@ -346,7 +346,7 @@ export class GuildRepository {
 
 	/**
 	 * Writes `columns` over the member row `current` was read from, **only while that membership still exists**:
-	 * an update-only conditional patch (`UPDATE … IF version = ?` on Cassandra, `UPDATE … WHERE` on the Postgres
+	 * an update-only conditional patch (`UPDATE ... IF version = ?` on Cassandra, `UPDATE ... WHERE` on the Postgres
 	 * key-value backend), never an insert, and it never touches `guild_members_by_user_id`. So a write that races a
 	 * leave, kick, ban, account deletion or guild deletion cannot bring the membership back (a plain patch is an
 	 * upsert there and would recreate a partial row). Guarded by the version read; if another writer bumped it, the

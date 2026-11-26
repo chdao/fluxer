@@ -36,7 +36,7 @@ const WEARER_QUERIES: WearerQueries = {
 };
 
 /**
- * Instance fonts (spec §5.1): `cosmetic_fonts` has one partition, `scope = INSTANCE_SCOPE`, and
+ * Instance fonts (spec section 5.1): `cosmetic_fonts` has one partition, `scope = INSTANCE_SCOPE`, and
  * `font_wearers` finds the members wearing a font without scanning members. Every statement is
  * a key or key-prefix read, so the Postgres key-value backend plans it without a scan.
  */

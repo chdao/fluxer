@@ -40,7 +40,7 @@ const WEARER_QUERIES: WearerQueries = {
 };
 
 /**
- * Banners (spec §5.1): `guild_nameplates` is the per-owner list (partition 0 is the instance
+ * Banners (spec section 5.1): `guild_nameplates` is the per-owner list (partition 0 is the instance
  * catalogue), `guild_nameplates_by_id` serves wear checks and deletes, and `nameplate_wearers`
  * finds wearers without scanning members. Every statement is a key or key-prefix read, so the
  * Postgres key-value backend plans it without a scan.

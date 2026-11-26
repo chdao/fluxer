@@ -26,7 +26,7 @@ import {ServiceUnavailableError} from '@fluxer/errors/src/domains/core/ServiceUn
 import {ExplicitContentCannotBeSentError} from '@fluxer/errors/src/domains/moderation/ExplicitContentCannotBeSentError';
 import sharp from 'sharp';
 
-/** A banner ready to store: exactly 640×128 WebP, metadata stripped. */
+/** A banner ready to store: exactly 640x128 WebP, metadata stripped. */
 export interface PreparedNameplate {
 	bytes: Buffer;
 	/** `md5[0..8]` of `bytes`, `a_`-prefixed when animated. */
@@ -166,7 +166,7 @@ export class NameplateImageService {
 	) {}
 
 	/**
-	 * Validates an uploaded banner (data URI) and normalises it to a 640×128 WebP, animated when the source
+	 * Validates an uploaded banner (data URI) and normalises it to a 640x128 WebP, animated when the source
 	 * animates. Refuses rather than truncates: too small, too many pixels (checked from the header, before any
 	 * decode), wrong format, NSFW, banned, too long an animation, or too large once converted. At most
 	 * `NAMEPLATE_ENCODE_CONCURRENCY` encodes run at once in this process; a long queue is a retryable 503.

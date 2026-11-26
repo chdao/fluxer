@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 /**
- * The instance font rules (spec §5.3), checked by reading the sfnt table directory and three small
+ * The instance font rules (spec section 5.3), checked by reading the sfnt table directory and three small
  * tables (`maxp`, `OS/2`, `name`). It never parses outlines and never throws on bad bytes: every
  * read is bounds-checked against the file or the table it belongs to.
  */

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 /**
- * Rows of the member cosmetics tables (spec §5.1). Ids are snowflakes; a `guild_id` of
+ * Rows of the member cosmetics tables (spec section 5.1). Ids are snowflakes; a `guild_id` of
  * `INSTANCE_SCOPE` (0) means the instance catalogue, and `cosmetic_fonts.scope` is always 0.
  */
 
