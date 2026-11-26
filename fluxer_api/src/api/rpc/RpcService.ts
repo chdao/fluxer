@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {createHash} from 'node:crypto';
+import {memberCosmeticsAvailable} from '@app/api/cosmetics/MemberCosmeticsView';
 import type {ApiContext} from '@app/api/ApiContext';
 import * as AuthSession from '@app/api/auth/AuthSession';
 import {visibleWebAuthnCredentials} from '@app/api/auth/services/PasskeyRelyingParty';
@@ -1203,6 +1204,8 @@ export class RpcService {
 			adult_content_allowed: canUserAccessNsfwContent(user),
 			account_tier: getAccountTier(user),
 			ip_key: ip ? (getSameIpDecisionKey(ip) ?? ip) : null,
+			// The gateway drops these from READY's gateway_features (and drops this key).
+			...(memberCosmeticsAvailable() ? {} : {disabled_gateway_features: ['member_cosmetics']}),
 		};
 		timings.record('build_session_response_payload', responseBuildStartedAtNs, responseBuildSteps);
 		if ((user.flags & UserFlags.STAFF) === 0n) {

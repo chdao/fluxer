@@ -9,8 +9,13 @@
     get_private_channels/1,
     dispatch_call_creates_for_channels/3,
     guild_state_event/1,
-    gateway_features/0
+    gateway_features/0,
+    gateway_features/1
 ]).
+
+-ifdef(TEST).
+-export([build_final_ready_data/3]).
+-endif.
 
 -export_type([session_state/0, channel_id/0]).
 
@@ -143,7 +148,8 @@ build_final_ready_data(
     CollectedPresences,
     Users
 ) ->
-    ReadyData = prepare_ready_base(State),
+    ReadyBase = prepare_ready_base(State),
+    ReadyData = maps:without([<<"disabled_gateway_features">>], ReadyBase),
     GuildsForReady = guilds_for_ready_payload(IsBot, CollectedGuilds, Guilds),
     FinalReadyData = ReadyData#{
         <<"guilds">> => GuildsForReady,
@@ -152,7 +158,7 @@ build_final_ready_data(
         <<"users">> => Users,
         <<"version">> => Version,
         <<"session_id">> => SessionId,
-        <<"gateway_features">> => gateway_features()
+        <<"gateway_features">> => gateway_features(ReadyBase)
     },
     gateway_sharding:maybe_put_ready_shard(FinalReadyData, maps:get(shard, State, undefined)).
 
@@ -160,6 +166,17 @@ build_final_ready_data(
 -spec gateway_features() -> [binary()].
 gateway_features() ->
     [<<"presence_activities">>, <<"member_cosmetics">>].
+
+%% READY's list: the features above, less those the API's session data turns off for this instance
+%% (`disabled_gateway_features`: member cosmetics when the limits disable them for everyone).
+-spec gateway_features(map()) -> [binary()].
+gateway_features(Ready) ->
+    Disabled =
+        case maps:get(<<"disabled_gateway_features">>, Ready, []) of
+            List when is_list(List) -> List;
+            _ -> []
+        end,
+    [Feature || Feature <- gateway_features(), not lists:member(Feature, Disabled)].
 
 -spec prepare_ready_base(session_state()) -> map().
 prepare_ready_base(#{ready := undefined}) ->

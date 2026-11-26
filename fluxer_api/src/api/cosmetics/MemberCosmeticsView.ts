@@ -11,7 +11,7 @@ import type {RequestCache} from '@app/api/middleware/RequestCacheMiddleware';
 import type {GuildMember} from '@app/api/models/GuildMember';
 import type {User} from '@app/api/models/User';
 import {DEFAULT_RESTRICTED_LIMITS} from '@fluxer/limits/src/LimitDefaults';
-import type {LimitConfigSnapshot} from '@fluxer/limits/src/LimitTypes';
+import type {LimitConfigSnapshot, LimitMatchContext} from '@fluxer/limits/src/LimitTypes';
 import type {MemberCosmeticsResponse} from '@fluxer/schema/src/domains/guild/GuildMemberSchemas';
 
 const FEATURE_KEY = 'feature_member_cosmetics';
@@ -64,6 +64,29 @@ function featureMayBeOff(snapshot: LimitConfigSnapshot | null): boolean {
 		const value = rule.limits[FEATURE_KEY];
 		return value !== undefined && !(value >= 1);
 	});
+}
+
+/**
+ * Whether member cosmetics can work for at least someone under this configuration, so the instance advertises
+ * the capability (discovery's `features.member_cosmetics`, READY's `gateway_features`). False only when the limits
+ * turn `feature_member_cosmetics` off for everyone. Each rule's own filters, none and all of them together are the
+ * contexts tried: a user matching any one rule's filters, or none, or every filter.
+ */
+export function memberCosmeticsAvailable(snapshot: LimitConfigSnapshot | null = currentSnapshot()): boolean {
+	if (!featureMayBeOff(snapshot)) return true;
+	if (!snapshot) return DEFAULT_RESTRICTED_LIMITS[FEATURE_KEY] >= 1;
+	const contexts: Array<LimitMatchContext> = [{traits: new Set(), guildFeatures: new Set()}];
+	const allTraits = new Set<string>();
+	const allGuildFeatures = new Set<string>();
+	for (const rule of snapshot.rules) {
+		const traits = new Set(rule.filters?.traits ?? []);
+		const guildFeatures = new Set(rule.filters?.guildFeatures ?? []);
+		for (const trait of traits) allTraits.add(trait);
+		for (const feature of guildFeatures) allGuildFeatures.add(feature);
+		contexts.push({traits, guildFeatures});
+	}
+	contexts.push({traits: allTraits, guildFeatures: allGuildFeatures});
+	return contexts.some((ctx) => resolveLimitSafe(snapshot, ctx, FEATURE_KEY, 1) >= 1);
 }
 
 /** The user's `feature_member_cosmetics` (spec 5.4 step 4): 1 lets them wear, 0 refuses and hides. */

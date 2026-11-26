@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {createHash} from 'node:crypto';
+import {memberCosmeticsAvailable} from '@app/api/cosmetics/MemberCosmeticsView';
 import {Config} from '@app/api/Config';
 import type {AgePolicyConfig} from '@app/api/config/APIConfig';
 import type {NatsGifProvider} from '@app/api/gif/NatsGifProvider';
@@ -137,7 +138,7 @@ function buildDiscoveryStaticInput(
 			phone_verification_enabled: false,
 			discovery_enabled: Config.discovery.enabled,
 			presence_activities: true,
-			member_cosmetics: true,
+			member_cosmetics: memberCosmeticsAvailable(),
 			soundboard: true,
 			account_identity: runtime.accountIdentity.mode,
 			tag_style: runtime.accountIdentity.tagStyle,

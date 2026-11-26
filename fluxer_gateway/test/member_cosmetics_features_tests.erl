@@ -16,6 +16,39 @@ ready_gateway_features_lists_member_cosmetics_test() ->
         session_ready_dispatch:gateway_features()
     ).
 
+%% The API turns member_cosmetics off for the instance when the limits disable it for everyone:
+%% READY then leaves it out, and the session data key never reaches the client.
+
+ready_leaves_out_features_the_api_disables_test() ->
+    ?assertEqual(
+        [<<"presence_activities">>],
+        session_ready_dispatch:gateway_features(
+            #{<<"disabled_gateway_features">> => [<<"member_cosmetics">>]}
+        )
+    ),
+    ?assertEqual(
+        [<<"presence_activities">>, <<"member_cosmetics">>],
+        session_ready_dispatch:gateway_features(#{})
+    ),
+    ?assertEqual(
+        [<<"presence_activities">>, <<"member_cosmetics">>],
+        session_ready_dispatch:gateway_features(#{<<"disabled_gateway_features">> => null})
+    ).
+
+final_ready_drops_the_disabled_features_key_test() ->
+    State = #{
+        id => <<"session">>,
+        version => 1,
+        bot => false,
+        guilds => #{},
+        collected_guild_states => [],
+        collected_sessions => [],
+        ready => #{<<"disabled_gateway_features">> => [<<"member_cosmetics">>]}
+    },
+    Ready = session_ready_dispatch:build_final_ready_data(State, [], []),
+    ?assertNot(maps:is_key(<<"disabled_gateway_features">>, Ready)),
+    ?assertEqual([<<"presence_activities">>], maps:get(<<"gateway_features">>, Ready)).
+
 %% The API publishes GUILD_NAMEPLATES_UPDATE by name; the gateway knows the atom.
 
 guild_nameplates_update_atom_round_trips_test() ->
