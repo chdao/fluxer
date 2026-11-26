@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import {createAdminWithAcls} from '@app/api/admin/tests/AdminTestUtils';
 import {createTestAccount, type TestAccount} from '@app/api/auth/tests/AuthTestUtils';
 import {createGuildID, createUserID} from '@app/api/BrandedTypes';
 import {CosmeticFontRepository} from '@app/api/cosmetics/CosmeticFontRepository';
@@ -18,6 +19,7 @@ import {HTTP_STATUS} from '@app/api/test/TestConstants';
 import {createBuilder} from '@app/api/test/TestRequestBuilder';
 import applyCosmeticsEverywhere from '@app/api/worker/tasks/ApplyCosmeticsEverywhere';
 import clearNameplateWearers from '@app/api/worker/tasks/ClearNameplateWearers';
+import {AdminACLs} from '@fluxer/constants/src/AdminACLs';
 import {APIErrorCodes} from '@fluxer/constants/src/ApiErrorCodes';
 import {INSTANCE_SCOPE} from '@fluxer/constants/src/CosmeticsConstants';
 import type {CosmeticsEverywhereResponse} from '@fluxer/schema/src/domains/cosmetics/CosmeticsSchemas';
@@ -343,6 +345,119 @@ describe('Cosmetics set everywhere', () => {
 		await everywhere({nameplate_id: INSTANCE_BANNER.toString()}).expect(202).execute();
 		await drain();
 		for (const guild of all()) expect(await wornNameplate(guild)).toBe(INSTANCE_BANNER.toString());
+	});
+
+	async function adminSends(method: 'delete' | 'patch', path: string, body?: Record<string, unknown>) {
+		const admin = await createAdminWithAcls(harness, [AdminACLs.COSMETICS_UPDATE, AdminACLs.COSMETICS_DELETE]);
+		const builder = createBuilder(harness, admin.token)[method](path);
+		if (body) builder.body(body);
+		await builder.expect(method === 'delete' ? HTTP_STATUS.NO_CONTENT : HTTP_STATUS.OK).execute();
+	}
+
+	/** Runs the queued clearing jobs at once, as a worker would while a "set everywhere" job is still running. */
+	async function runQueuedClears() {
+		for (const job of worker.pending.filter((entry) => entry.taskType === CLEAR_TASK)) {
+			await clearNameplateWearers(job.payload, createTestWorkerHelpers());
+		}
+	}
+
+	async function expectWornNowhere() {
+		for (const guild of all()) {
+			expect(await wornNameplate(guild)).toBeNull();
+			expect(await wornFont(guild)).toBeNull();
+		}
+		expect(await wearers(INSTANCE_BANNER)).toEqual([]);
+		expect(await wearers(SOURCE_BANNER)).toEqual([]);
+		expect(await fonts.listWearers(FONT_ID, undefined, CLEAR_BATCH_SIZE)).toEqual([]);
+	}
+
+	test('admin_deletes_while_everywhere_jobs_are_queued_are_not_reapplied', async () => {
+		await everywhere({nameplate_id: INSTANCE_BANNER.toString()}).expect(202).execute();
+		await everywhere({name_font_id: FONT_ID.toString()}).expect(202).execute();
+		await adminSends('delete', `/admin/cosmetics/nameplates/${INSTANCE_BANNER}`);
+		await adminSends('delete', `/admin/cosmetics/fonts/${FONT_ID}`);
+		// The clearing jobs are queued behind the "set everywhere" jobs, which run first and re-check.
+		expect(worker.pending.map((job) => job.taskType)).toEqual([
+			EVERYWHERE_TASK,
+			EVERYWHERE_TASK,
+			CLEAR_TASK,
+			CLEAR_TASK,
+		]);
+		await drain(2);
+		await expectWornNowhere();
+		await drain();
+		expect(await nameplates.getById(INSTANCE_BANNER)).toBeNull();
+		expect(await fonts.get(FONT_ID)).toBeNull();
+	});
+
+	test('admin_guild_banner_delete_while_everywhere_job_is_queued_is_not_reapplied', async () => {
+		const admin = await createAdminWithAcls(harness, [AdminACLs.ASSET_PURGE]);
+		await everywhere({nameplate_id: SOURCE_BANNER.toString()}).expect(202).execute();
+		await createBuilder(harness, admin.token)
+			.delete(`/admin/guilds/${world.source.id}/nameplates/${SOURCE_BANNER}`)
+			.expect(HTTP_STATUS.NO_CONTENT)
+			.execute();
+		await drain(1);
+		await expectWornNowhere();
+		await drain();
+		expect(await nameplates.getById(SOURCE_BANNER)).toBeNull();
+	});
+
+	test('admin_font_disable_while_everywhere_job_is_queued_is_not_reapplied', async () => {
+		await everywhere({name_font_id: FONT_ID.toString()}).expect(202).execute();
+		await adminSends('patch', `/admin/cosmetics/fonts/${FONT_ID}`, {available: false});
+		await drain();
+		await expectWornNowhere();
+	});
+
+	test('admin_banner_delete_while_everywhere_job_is_writing_is_not_reapplied', async () => {
+		await everywhere({nameplate_id: INSTANCE_BANNER.toString()}).expect(202).execute();
+		const addWearer = NameplateRepository.prototype.addWearer;
+		let raced = false;
+		vi.spyOn(NameplateRepository.prototype, 'addWearer').mockImplementation(async function (
+			this: NameplateRepository,
+			nameplateId: bigint,
+			guildId: bigint,
+			userId: bigint,
+		) {
+			if (!raced) {
+				raced = true;
+				// The first community's wear has passed its check and is not indexed yet: the admin deletes the
+				// banner, and its clearing job walks the wearer index before this write lands.
+				await adminSends('delete', `/admin/cosmetics/nameplates/${INSTANCE_BANNER}`);
+				await runQueuedClears();
+			}
+			return addWearer.call(this, nameplateId, guildId, userId);
+		});
+		await drain(1);
+		expect(raced).toBe(true);
+		await expectWornNowhere();
+		await drain();
+		await expectWornNowhere();
+	});
+
+	test('admin_font_delete_while_everywhere_job_is_writing_is_not_reapplied', async () => {
+		await everywhere({name_font_id: FONT_ID.toString()}).expect(202).execute();
+		const addWearer = CosmeticFontRepository.prototype.addWearer;
+		let raced = false;
+		vi.spyOn(CosmeticFontRepository.prototype, 'addWearer').mockImplementation(async function (
+			this: CosmeticFontRepository,
+			fontId: bigint,
+			guildId: bigint,
+			userId: bigint,
+		) {
+			if (!raced) {
+				raced = true;
+				await adminSends('delete', `/admin/cosmetics/fonts/${FONT_ID}`);
+				await runQueuedClears();
+			}
+			return addWearer.call(this, fontId, guildId, userId);
+		});
+		await drain(1);
+		expect(raced).toBe(true);
+		await expectWornNowhere();
+		await drain();
+		await expectWornNowhere();
 	});
 
 	test('everywhere_refuses_what_may_not_be_worn_anywhere', async () => {

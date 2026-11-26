@@ -482,7 +482,13 @@ export class CosmeticsService {
 			}
 			const outcome = await this.wearCheck.checkWear(userId, guildId, choice);
 			if (!outcome.ok) return {outcome: 'refused' as const, member: null};
-			const written = await this.writeLocked(guild, user, current, chosenColumns(choice, outcome));
+			// Checked again once the wearer index lists this membership: a deletion or block whose clearing job
+			// walked the index between the check above and that index write would otherwise never see this wear.
+			const written = await this.writeLocked(guild, user, current, chosenColumns(choice, outcome), async () => {
+				const again = await this.wearCheck.checkWear(userId, guildId, choice);
+				return again.ok;
+			});
+			if (written.refused) return {outcome: 'refused' as const, member: null};
 			return {outcome: written.changed ? ('applied' as const) : ('unchanged' as const), member: written.member};
 		});
 		if (result.outcome === 'applied' && result.member) {
@@ -566,14 +572,16 @@ export class CosmeticsService {
 	/**
 	 * Writes `next` over the member row the caller read under the member write lock. A wearer row is added
 	 * before the member row is written and removed after, so a clearing job that walks the indexes never misses
-	 * a wearer.
+	 * a wearer. `confirm`, when given, runs after a new wearer row is added and before the member row is written:
+	 * if it answers false, the rows just added are removed and nothing is written (`refused`).
 	 */
 	private async writeLocked(
 		guildId: GuildID,
 		userId: UserID,
 		current: GuildMember,
 		next: Partial<GuildMemberRow>,
-	): Promise<{previous: GuildMember; member: GuildMember; changed: boolean}> {
+		confirm?: () => Promise<boolean>,
+	): Promise<LockedWrite> {
 		const previousRow = current.toRow();
 		const nextRow: GuildMemberRow = {...previousRow, ...next};
 		const nameplateChanged = nextRow.nameplate_id !== previousRow.nameplate_id;
@@ -585,11 +593,14 @@ export class CosmeticsService {
 			(nextRow.nameplate_source_guild_id ?? null) !== (previousRow.nameplate_source_guild_id ?? null) ||
 			(nextRow.name_font_hash ?? null) !== (previousRow.name_font_hash ?? null);
 		if (!changed) return {previous: current, member: current, changed: false};
-		if (nameplateChanged && nextRow.nameplate_id != null) {
-			await this.nameplates.addWearer(nextRow.nameplate_id, guildId, userId);
-		}
-		if (fontChanged && nextRow.name_font_id != null) {
-			await this.members.fonts.addWearer(nextRow.name_font_id, guildId, userId);
+		const addedNameplate = nameplateChanged ? (nextRow.nameplate_id ?? null) : null;
+		const addedFont = fontChanged ? (nextRow.name_font_id ?? null) : null;
+		if (addedNameplate != null) await this.nameplates.addWearer(addedNameplate, guildId, userId);
+		if (addedFont != null) await this.members.fonts.addWearer(addedFont, guildId, userId);
+		if (confirm && (addedNameplate != null || addedFont != null) && !(await confirm())) {
+			if (addedNameplate != null) await this.nameplates.removeWearer(addedNameplate, guildId, userId);
+			if (addedFont != null) await this.members.fonts.removeWearer(addedFont, guildId, userId);
+			return {previous: current, member: current, changed: false, refused: true};
 		}
 		const member = await this.members.guildRepository.upsertMember(nextRow, previousRow);
 		if (nameplateChanged && previousRow.nameplate_id != null) {
@@ -679,6 +690,14 @@ export class CosmeticsService {
 	private moderationContext(userId: UserID, guildId: GuildID) {
 		return {userId, guildId, channelId: null, messageId: null, surface: 'nameplate' as const};
 	}
+}
+
+/** A member write done under the member write lock; `refused` when its `confirm` failed and nothing was written. */
+interface LockedWrite {
+	previous: GuildMember;
+	member: GuildMember;
+	changed: boolean;
+	refused?: true;
 }
 
 function wearError(error: WearError): Error {
