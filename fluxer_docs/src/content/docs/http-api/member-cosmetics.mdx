@@ -1,0 +1,295 @@
+---
+# SPDX-License-Identifier: AGPL-3.0-or-later
+title: Member cosmetics
+description: Name banners and name fonts members wear in member lists, and the routes to list, upload, wear, block and reset them.
+---
+
+import RouteHeader from '@/components/RouteHeader.astro';
+
+Member cosmetics let a member dress up their row in a guild's member list:
+
+- A **name banner** is a 640x128 picture drawn behind the row. The instance offers banners anyone can wear, and each guild can upload its own. A member can wear a banner of any guild they are a member of, in any guild they are in.
+- A **name font** is a font the instance offers for the member's name in member lists. Fonts are instance-only; guilds can't upload them.
+
+A member chooses both per guild, or in every guild at once with [Use cosmetics everywhere](#use-cosmetics-everywhere). The choice reaches other clients through the optional [`cosmetics`](/http-api/guild-members/#member-cosmetics-object) key of the [guild member object](/http-api/guild-members/#guild-member-object), so it shows in READY, member lists and member events without extra requests.
+
+Check `features.member_cosmetics` in [instance discovery](/http-api/instance/#instance-features-object), or `member_cosmetics` in the READY [`gateway_features`](/gateway/events/#ready-object), before you call any route on this page. An instance that doesn't list it doesn't have these routes, and a client sends it no cosmetics request at all.
+
+## Name banner object
+
+### Structure
+
+| Field | Type | Description |
+| --- | --- | --- |
+| id | snowflake | The ID of the banner |
+| guild_id<sup>1</sup> | ?snowflake | The guild that owns the banner, or null for an instance banner |
+| name | string | The name of the banner (2-32 characters) |
+| asset | string | The image hash, starting with `a_` when the banner is animated |
+| animated | boolean | Whether the banner is animated |
+| user?<sup>2</sup> | [partial user](/http-api/users/#partial-user-object) object | The account that uploaded the banner |
+| worn_by?<sup>2</sup> | integer | How many memberships wear the banner now |
+
+<sup>1</sup> Only the owning guild's members and instance admins ever see a guild's banner object. Nothing a member wears names the guild a banner comes from
+
+<sup>2</sup> Only in a guild's list ([List guild name banners](#list-guild-name-banners), [Guild Nameplates Update](/gateway/events/#guild-nameplates-update)) and in admin lists. The catalogue leaves them out
+
+The image is at `{media}/nameplates/{id}/{hash}.webp`, where `{hash}` is `asset` without its `a_` prefix. Add `?animated=true` to get the animation of an animated banner. See [Get name banner image](/media-proxy/routes/#get-name-banner-image).
+
+### Example
+
+```json
+{
+  "id": "1501314428688998190",
+  "guild_id": "1489002177550843900",
+  "name": "Aurora",
+  "asset": "a_1f2e3d4c",
+  "animated": true,
+  "user": {"id": "1489002177550843906", "username": "ada", "discriminator": "0042"},
+  "worn_by": 12
+}
+```
+
+## Name font object
+
+### Structure
+
+| Field | Type | Description |
+| --- | --- | --- |
+| id | snowflake | The ID of the font |
+| display_name | string | The name shown in font pickers (1-64 characters) |
+| family | string | The family name read from the font file. Register the font under this name |
+| asset | string | The hash of the font file |
+| format | string | `ttf` (TrueType outlines) or `otf` (CFF outlines) |
+| licence | string | The licence, as an SPDX identifier such as `OFL-1.1` |
+| licence_url | string | Where the licence text is |
+| attribution | string | Who made the font |
+
+The file is at `{media}/cosmetic-fonts/{id}/{asset}.{format}`, served verbatim. See [Get name font file](/media-proxy/routes/#get-name-font-file). Validate the file before you load it: the instance checks it on upload, but a client should not trust bytes it fetches.
+
+## Cosmetics catalogue object
+
+### Structure
+
+| Field | Type | Description |
+| --- | --- | --- |
+| nameplates | array[[name banner](#name-banner-object) object] | The instance banners, with `guild_id` null |
+| fonts | array[[name font](#name-font-object) object] | The instance name fonts |
+| limits | [cosmetics limits](#cosmetics-limits-object) object | The default guild banner limits |
+
+## Cosmetics limits object
+
+### Structure
+
+| Field | Type | Description |
+| --- | --- | --- |
+| max_guild_nameplates | integer | How many banners a guild can own, the `max_guild_nameplates` [limit key](/http-api/instance/#limit-keys) (20 by default) |
+| upload_max_bytes | integer | The largest banner upload in bytes before conversion, the `nameplate_upload_max_size` limit key (4194304 by default) |
+
+## Member cosmetics update object
+
+### Structure
+
+| Field | Type | Description |
+| --- | --- | --- |
+| nameplate_id? | ?snowflake | The banner to wear: an instance banner, or a banner of a guild you are a member of. Null removes it |
+| name_font_id? | ?snowflake | The instance font for your name. Null removes it |
+
+An omitted field is left as it is.
+
+## Name banner rules
+
+A banner upload is a data URL or base64 string of a PNG, JPEG, WebP, GIF or still APNG image, at most `nameplate_upload_max_size` bytes and at least 320x64 pixels. AVIF, HEIC, JXL and SVG are refused, and so is an animated APNG: animate with GIF or WebP.
+
+- The image is scaled to cover exactly 640x128, cropped from the centre, and stored as WebP with its metadata stripped. A still image is stored at quality 85.
+- An animation can have at most 150 frames and last at most 8 seconds, or it's refused with `NAMEPLATE_ANIMATION_TOO_LONG`. It is never cut short.
+- The stored WebP can be at most 1.5 MiB, or the upload is refused with `NAMEPLATE_TOO_LARGE_AFTER_CONVERSION`.
+- Explicit images and banned image hashes are refused.
+- A banner's image never changes after the upload. Only its name can.
+
+## Get cosmetics catalogue
+
+<RouteHeader method="GET" path="/v1/cosmetics/catalogue" bot />
+
+Returns the [cosmetics catalogue object](#cosmetics-catalogue-object): the instance banners and fonts anyone can wear, and the default guild limits. There is no event for catalogue changes. Fetch it when a picker opens, and again when a member payload names a font you don't know (at most once a minute).
+
+### Response
+
+| Status | Body | Condition |
+| --- | --- | --- |
+| 200 | [cosmetics catalogue](#cosmetics-catalogue-object) object | The catalogue was returned |
+
+The rate limit is 30 requests per 10 seconds, on the `user:cosmetics:catalogue` bucket.
+
+## List guild name banners
+
+<RouteHeader method="GET" path="/v1/guilds/{guild_id}/nameplates" bot />
+
+Returns the guild's [name banner objects](#name-banner-object), each with `user` and `worn_by`. You need to be a member of the guild.
+
+### Response
+
+| Status | Body | Condition |
+| --- | --- | --- |
+| 200 | array[[name banner](#name-banner-object) object] | The banners were returned |
+
+The rate limit is 60 requests per 10 seconds, on the `guild:nameplate:list::guild_id` bucket.
+
+## Create guild name banner
+
+<RouteHeader method="POST" path="/v1/guilds/{guild_id}/nameplates" bot auditReason />
+
+Uploads a banner to the guild and returns its [name banner object](#name-banner-object). You need [CREATE_EXPRESSIONS](/http-api/permissions/). A guild can own `max_guild_nameplates` banners, 20 by default.
+
+### JSON body
+
+| Field | Type | Description |
+| --- | --- | --- |
+| name | string | The name of the banner (2-32 characters) |
+| image | base64 string | The image, following the [name banner rules](#name-banner-rules) |
+
+### Response
+
+| Status | Body | Condition |
+| --- | --- | --- |
+| 200 | [name banner](#name-banner-object) object | The banner was created |
+| 400 | [error response](/http-api/#error-response) | `MAX_GUILD_NAMEPLATES` when the guild is full, or `INVALID_FORM_BODY` with `INVALID_IMAGE_FORMAT`, `NAMEPLATE_ANIMATION_TOO_LONG` or `NAMEPLATE_TOO_LARGE_AFTER_CONVERSION` on `image` |
+| 403 | [error response](/http-api/#error-response) | `MISSING_PERMISSIONS`, or `CONTENT_BLOCKED` / `EXPLICIT_CONTENT_CANNOT_BE_SENT` when the name or image is blocked |
+
+Fluxer sends a [Guild Nameplates Update](/gateway/events/#guild-nameplates-update) event and records a [`NAMEPLATE_CREATE`](/http-api/guild-audit-logs/#audit-actions) audit entry.
+
+The rate limit is 10 requests per 10 minutes, on the `guild:nameplate:upload::guild_id` bucket.
+
+## Rename guild name banner
+
+<RouteHeader method="PATCH" path="/v1/guilds/{guild_id}/nameplates/{nameplate_id}" bot auditReason />
+
+Renames a banner and returns its [name banner object](#name-banner-object). The uploader needs [CREATE_EXPRESSIONS](/http-api/permissions/); anyone else needs MANAGE_EXPRESSIONS. The body has only `name` (2-32 characters); any other field, `image` included, is refused.
+
+### Response
+
+| Status | Body | Condition |
+| --- | --- | --- |
+| 200 | [name banner](#name-banner-object) object | The banner was renamed |
+| 403 | [error response](/http-api/#error-response) | `MISSING_PERMISSIONS` |
+| 404 | [error response](/http-api/#error-response) | `UNKNOWN_NAMEPLATE` |
+
+Fluxer sends a [Guild Nameplates Update](/gateway/events/#guild-nameplates-update) event and records a [`NAMEPLATE_UPDATE`](/http-api/guild-audit-logs/#audit-actions) audit entry.
+
+The rate limit is 20 requests per 10 seconds, on the `guild:nameplate:update::guild_id` bucket.
+
+## Delete guild name banner
+
+<RouteHeader method="DELETE" path="/v1/guilds/{guild_id}/nameplates/{nameplate_id}" bot auditReason />
+
+Deletes a banner, with the same permissions as [Rename guild name banner](#rename-guild-name-banner). The banner disappears from lists at once and can't be worn any more. A background job then takes it off every member wearing it, in every guild, sending each a [Guild Member Update](/gateway/events/#guild-member-update), and removes its image.
+
+### Response
+
+| Status | Body | Condition |
+| --- | --- | --- |
+| 204 | none | The banner was deleted |
+| 403 | [error response](/http-api/#error-response) | `MISSING_PERMISSIONS` |
+| 404 | [error response](/http-api/#error-response) | `UNKNOWN_NAMEPLATE` |
+
+Fluxer sends a [Guild Nameplates Update](/gateway/events/#guild-nameplates-update) event and records a [`NAMEPLATE_DELETE`](/http-api/guild-audit-logs/#audit-actions) audit entry.
+
+The rate limit is 10 requests per 30 seconds, on the `guild:nameplate:delete::guild_id` bucket.
+
+## Update my guild cosmetics
+
+<RouteHeader method="PUT" path="/v1/guilds/{guild_id}/members/@me/cosmetics" bot />
+
+Sets the banner and font you wear in this guild and returns your [guild member object](/http-api/guild-members/#guild-member-object). The body is a [member cosmetics update object](#member-cosmetics-update-object). Before it writes, Fluxer checks that:
+
+1. The banner exists and can be worn.
+2. For a guild's banner, you are a member of that guild now.
+3. This guild doesn't block the banner ([name banner blocklist](#get-name-banner-blocklist)).
+4. Your `feature_member_cosmetics` [limit key](/http-api/instance/#limit-keys) is 1.
+5. The font exists and is enabled.
+
+### Response
+
+| Status | Body | Condition |
+| --- | --- | --- |
+| 200 | [guild member](/http-api/guild-members/#guild-member-object) object | The choice was saved |
+| 403 | [error response](/http-api/#error-response) | `NAMEPLATE_BLOCKED_IN_GUILD`, or `MISSING_PERMISSIONS` when `feature_member_cosmetics` is 0 |
+| 404 | [error response](/http-api/#error-response) | `UNKNOWN_NAMEPLATE` for a missing banner or a guild banner you can't wear, or `UNKNOWN_COSMETIC_FONT` |
+
+A banner of a guild you aren't a member of gets `UNKNOWN_NAMEPLATE`, so the answer doesn't tell you whether it exists. When something changed, Fluxer sends a [Guild Member Update](/gateway/events/#guild-member-update) event in this guild.
+
+The rate limit is 10 requests per 60 seconds, on the `guild:member_cosmetics:update` bucket.
+
+## Use cosmetics everywhere
+
+<RouteHeader method="PUT" path="/v1/users/@me/cosmetics/everywhere" bot />
+
+Applies a [member cosmetics update object](#member-cosmetics-update-object) to every guild you are a member of now. Guilds you join later keep their own choice. Guilds that block the banner are skipped. A null value removes the item everywhere.
+
+Fluxer runs the checks of [Update my guild cosmetics](#update-my-guild-cosmetics) and answers at once; a background job then writes each membership, checking each guild again first, and sends a [Guild Member Update](/gateway/events/#guild-member-update) in each guild where something changed.
+
+### Response
+
+| Status | Body | Condition |
+| --- | --- | --- |
+| 202 | `{guild_count: integer, skipped_count: integer}` | The change was queued for `guild_count` guilds; `skipped_count` guilds block the banner |
+| 403 | [error response](/http-api/#error-response) | `MISSING_PERMISSIONS` when `feature_member_cosmetics` is 0 |
+| 404 | [error response](/http-api/#error-response) | `UNKNOWN_NAMEPLATE` or `UNKNOWN_COSMETIC_FONT` |
+
+The rate limit is 2 requests per 10 minutes, on the `user:member_cosmetics:everywhere` bucket.
+
+## Reset member cosmetics
+
+<RouteHeader method="DELETE" path="/v1/guilds/{guild_id}/members/{user_id}/cosmetics" bot auditReason />
+
+Takes a member's banner and/or font off in this guild. You need [MANAGE_NICKNAMES](/http-api/permissions/) and a role above the member's. The member can choose the same item again; to stop a banner for good here, add it to the [blocklist](#update-name-banner-blocklist).
+
+### JSON body
+
+| Field | Type | Description |
+| --- | --- | --- |
+| nameplate? | `true` | Remove the banner |
+| name_font? | `true` | Remove the font |
+
+An empty body removes both.
+
+### Response
+
+| Status | Body | Condition |
+| --- | --- | --- |
+| 204 | none | The member's cosmetics were reset |
+| 403 | [error response](/http-api/#error-response) | `MISSING_PERMISSIONS` |
+
+When something changed, Fluxer sends a [Guild Member Update](/gateway/events/#guild-member-update) event and records a [`MEMBER_UPDATE`](/http-api/guild-audit-logs/#audit-actions) audit entry with changes on `nameplate_id` and `name_font_id`.
+
+The rate limit is 20 requests per 10 seconds, on the `guild:member:update::guild_id` bucket.
+
+## Get name banner blocklist
+
+<RouteHeader method="GET" path="/v1/guilds/{guild_id}/nameplate-blocklist" bot />
+
+Returns `{nameplate_ids: array[snowflake]}`, the banners this guild refuses, in ascending order. You need MANAGE_GUILD.
+
+The rate limit is 30 requests per 10 seconds, on the `guild:nameplate_blocklist:get::guild_id` bucket.
+
+## Update name banner blocklist
+
+<RouteHeader method="PUT" path="/v1/guilds/{guild_id}/nameplate-blocklist" bot auditReason />
+
+Replaces the list of banners this guild refuses with `{nameplate_ids: array[snowflake]}` (at most 200) and returns the new list. You need MANAGE_GUILD. Nobody can wear a blocked banner here. A background job takes each newly blocked banner off the members wearing it here. The IDs aren't checked, so the answer reveals nothing about other guilds' banners.
+
+Fluxer records a [`GUILD_UPDATE`](/http-api/guild-audit-logs/#audit-actions) audit entry with changes on `nameplate_blocklist`.
+
+The rate limit is 10 requests per 30 seconds, on the `guild:nameplate_blocklist:update::guild_id` bucket.
+
+## When cosmetics are taken off
+
+| Event | What happens |
+| --- | --- |
+| A member leaves, is kicked or is banned from the guild a banner comes from | The banner is taken off in every guild where they wear it |
+| A banner is deleted, by its guild or an instance admin | It is taken off everyone wearing it, then its image is removed |
+| A guild is deleted | Its banners are deleted as above |
+| A guild blocks a banner | It is taken off the members wearing it in that guild only |
+| An instance font is deleted | It is taken off everyone wearing it |
+| A member leaves a guild | Their choice there is gone; rejoining starts without cosmetics |
+
+Each change sends a [Guild Member Update](/gateway/events/#guild-member-update) in the guild where it happened.

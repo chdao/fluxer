@@ -249,7 +249,9 @@ These are the values of the top-level `code`, and the [OpenAPI document](/http-a
 | `MAX_GUILDS` | You can't have more than {count} communities |
 | `MAX_GUILD_CHANNELS` | You can't have more than {count} community channels |
 | `MAX_GUILD_MEMBERS` | You can't have more than {count} community members |
+| `MAX_GUILD_NAMEPLATES` | You've reached the maximum of {count} name banners |
 | `MAX_GUILD_ROLES` | You can't have more than {count} community roles |
+| `MAX_INSTANCE_FONTS` | You've reached the maximum of {count} name fonts |
 | `MAX_INVITES` | You can't have more than {count} invites |
 | `MAX_PINNED_THREADS_IN_FORUM` | This channel is at its pinned post limit of {count} |
 | `MAX_REACTIONS` | You can't have more than {count} reactions |
@@ -268,6 +270,7 @@ These are the values of the top-level `code`, and the [OpenAPI document](/http-a
 | `MISSING_AUTHORIZATION` | Missing or invalid authorization header |
 | `MISSING_OAUTH_SCOPE` | The requested scope isn't supported or you don't have permission to request it |
 | `MISSING_PERMISSIONS` | You don't have the permissions required to perform this action |
+| `NAMEPLATE_BLOCKED_IN_GUILD` | This name banner is blocked in this community |
 | `NEW_CONVERSATIONS_LIMITED` | You can't start new conversations right now |
 | `NOT_A_BOT_APPLICATION` | This application isn't a bot |
 | `NOT_FOUND` | Not found |
@@ -362,6 +365,7 @@ These are the values of the top-level `code`, and the [OpenAPI document](/http-a
 | `UNKNOWN_BAN` | Ban wasn't found |
 | `UNKNOWN_CHANNEL` | Channel wasn't found |
 | `UNKNOWN_CONNECTION_PROVIDER` | This kind of connection isn't available on this instance |
+| `UNKNOWN_COSMETIC_FONT` | Unknown name font |
 | `UNKNOWN_EMOJI` | Unknown emoji |
 | `UNKNOWN_ENFORCEMENT_DECISION` | Unknown enforcement decision |
 | `UNKNOWN_FAVORITE_MEME` | Unknown saved media |
@@ -372,6 +376,7 @@ These are the values of the top-level `code`, and the [OpenAPI document](/http-a
 | `UNKNOWN_INVITE` | Invite wasn't found or is no longer valid |
 | `UNKNOWN_MEMBER` | Member wasn't found in this community |
 | `UNKNOWN_MESSAGE` | Message wasn't found |
+| `UNKNOWN_NAMEPLATE` | Unknown name banner |
 | `UNKNOWN_ORIGIN_HANDOFF` | This sign-in transfer has expired or was already used |
 | `UNKNOWN_REPORT` | Unknown report |
 | `UNKNOWN_ROLE` | Role wasn't found |
@@ -520,6 +525,20 @@ These are the values of `code` inside `errors`.
 | `FILE_INDEX_EXCEEDS_MAXIMUM` | File index {index} exceeds the maximum allowed index of {maxIndex} |
 | `FILE_NOT_FOUND` | File not found |
 | `FLAG_REQUIRES_ENFORCEMENT_ROUTE` | This flag is part of a restriction |
+| `FONT_BAD_FAMILY` | Fonts must name a printable family of at most 64 characters |
+| `FONT_BAD_MAGIC` | Fonts must be static TrueType (.ttf) or CFF OpenType (.otf) files. WOFF, WOFF2 and font collections are not accepted |
+| `FONT_DUPLICATE_FAMILY` | Another instance font already uses this family name |
+| `FONT_EMBEDDING_RESTRICTED` | This font's licence does not allow embedding |
+| `FONT_FORBIDDEN_TABLE` | Variable, colour and bitmap fonts are not accepted |
+| `FONT_LICENCE_REQUIRED` | A licence, a licence URL and an attribution are required |
+| `FONT_MISSING_POSTSCRIPT_NAME` | Fonts must have a PostScript name (name ID 6) in a Unicode or Macintosh Roman encoding |
+| `FONT_MISSING_TABLE` | Fonts must have the cmap, head, hhea, hmtx, maxp, name, post and OS/2 tables |
+| `FONT_RESERVED_FAMILY` | This font's family name is reserved |
+| `FONT_TABLE_BOUNDS` | A table in this font lies outside the file |
+| `FONT_TABLE_COUNT` | Fonts must have between 6 and 48 tables |
+| `FONT_TABLE_OVERLAP` | Tables in this font overlap |
+| `FONT_TOO_LARGE` | Fonts can be at most 1 MiB |
+| `FONT_TOO_MANY_GLYPHS` | Fonts can have at most 20,000 glyphs |
 | `FORWARD_MESSAGES_CANNOT_CONTAIN_CONTENT` | Forwarded messages can't include content, embeds, attachments, or stickers |
 | `FORWARD_REFERENCE_REQUIRES_CHANNEL_AND_MESSAGE` | Forward message reference must include `channel_id` and `message_id` |
 | `GLOBAL_NAME_CANNOT_CONTAIN_RESERVED_TERMS` | Display name can't contain "system message" |
@@ -595,6 +614,8 @@ These are the values of `code` inside `errors`.
 | `MUST_ENABLE_2FA_BEFORE_REQUIRING_FOR_MODS` | You must enable 2FA on your account before requiring it for moderators |
 | `MUST_HAVE_EMAIL_TO_CHANGE_IT` | You must have an email address to change it |
 | `MUST_START_SESSION_BEFORE_SENDING` | You must start a session before sending messages |
+| `NAMEPLATE_ANIMATION_TOO_LONG` | Animated name banners can have at most {max_frames} frames and last at most {max_seconds} seconds |
+| `NAMEPLATE_TOO_LARGE_AFTER_CONVERSION` | This name banner is too large after conversion. Try a shorter or simpler image |
 | `NAME_EMPTY_AFTER_NORMALIZATION` | Name can't be empty after normalization |
 | `NEW_EMAIL_MUST_BE_DIFFERENT` | New email must be different from your current email |
 | `NOT_A_VALID_UNICODE_EMOJI` | Not a valid Unicode emoji |

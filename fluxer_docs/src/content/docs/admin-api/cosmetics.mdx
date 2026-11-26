@@ -1,0 +1,149 @@
+---
+# SPDX-License-Identifier: AGPL-3.0-or-later
+title: Admin cosmetics
+description: Admin API routes for the instance name banners and name fonts, and for any guild's name banners.
+---
+
+import RouteHeader from '@/components/RouteHeader.astro';
+
+[Member cosmetics](/http-api/member-cosmetics/) are the name banners and name fonts members wear in member lists. Instance admins manage the catalogue everyone can wear: up to 200 instance banners and 24 instance fonts. They can also list and delete any guild's banners. The Cosmetics page of the admin panel uses these routes.
+
+These routes take an Admin API key, or the session token of an account with `admin:authenticate`, so a client can call them for its signed-in admin. Every write is recorded in the [Admin audit log](/admin-api/#admin-audit-entry-object). No gateway event announces catalogue changes: clients fetch [Get cosmetics catalogue](/http-api/member-cosmetics/#get-cosmetics-catalogue) again.
+
+## Admin name font object
+
+A [name font object](/http-api/member-cosmetics/#name-font-object) with one more field.
+
+### Structure
+
+| Field | Type | Description |
+| --- | --- | --- |
+| available | boolean | Whether members can choose the font. A disabled font is hidden from pickers and left out of member objects (see [Update instance name font](#update-instance-name-font)) |
+
+## List instance name banners
+
+<RouteHeader method="GET" path="/v1/admin/cosmetics/nameplates" />
+
+Returns the instance [name banner objects](/http-api/member-cosmetics/#name-banner-object), with `guild_id` null, `user` and `worn_by`. You need `cosmetics:list`.
+
+The rate limit is 200 requests per minute, on the `admin:lookup` bucket.
+
+## Create instance name banner
+
+<RouteHeader method="POST" path="/v1/admin/cosmetics/nameplates" auditReason />
+
+Uploads a banner every member can wear and returns it. The body is `{name, image}`, as for [Create guild name banner](/http-api/member-cosmetics/#create-guild-name-banner), and the image follows the same [name banner rules](/http-api/member-cosmetics/#name-banner-rules). You need `cosmetics:create`.
+
+### Response
+
+| Status | Body | Condition |
+| --- | --- | --- |
+| 200 | [name banner](/http-api/member-cosmetics/#name-banner-object) object | The banner was made |
+| 400 | [error response](/admin-api/#error-response) | `MAX_GUILD_NAMEPLATES` when the instance has 200 banners, or `INVALID_FORM_BODY` for a bad name or image |
+
+The rate limit is 100 requests per minute, on the `admin:user:modify` bucket.
+
+## Rename instance name banner
+
+<RouteHeader method="PATCH" path="/v1/admin/cosmetics/nameplates/{nameplate_id}" auditReason />
+
+Renames an instance banner with `{name}` (2-32 characters) and returns it. The image never changes. You need `cosmetics:update`. An unknown ID gets 404 `UNKNOWN_NAMEPLATE`.
+
+The rate limit is 100 requests per minute, on the `admin:user:modify` bucket.
+
+## Delete instance name banner
+
+<RouteHeader method="DELETE" path="/v1/admin/cosmetics/nameplates/{nameplate_id}" auditReason />
+
+Deletes an instance banner and returns 204. It is hidden at once; a background job takes it off every member wearing it, then removes its image. You need `cosmetics:delete`. An unknown ID gets 404 `UNKNOWN_NAMEPLATE`.
+
+The rate limit is 100 requests per minute, on the `admin:user:modify` bucket.
+
+## List instance name fonts
+
+<RouteHeader method="GET" path="/v1/admin/cosmetics/fonts" />
+
+Returns every [Admin name font object](#admin-name-font-object), disabled fonts included. You need `cosmetics:list`.
+
+The rate limit is 200 requests per minute, on the `admin:lookup` bucket.
+
+## Create instance name font
+
+<RouteHeader method="POST" path="/v1/admin/cosmetics/fonts" auditReason />
+
+Uploads a font and returns its [Admin name font object](#admin-name-font-object). The file is stored exactly as sent. You need `cosmetics:create`.
+
+### JSON body
+
+| Field | Type | Description |
+| --- | --- | --- |
+| display_name | string | The name shown in font pickers (1-64 characters) |
+| file | base64 string | The font file as a data URL or base64 |
+| licence | string | The licence, as an SPDX identifier such as `OFL-1.1` (up to 64 characters) |
+| licence_url | string | An `http` or `https` URL of the licence text |
+| attribution | string | Who made the font (up to 256 characters) |
+
+The three licence fields are required. A missing or blank one gets `FONT_LICENCE_REQUIRED`.
+
+### Font rules
+
+Each failed rule is `INVALID_FORM_BODY` with one [validation code](/http-api/errors/#validation-error-codes) on `file`:
+
+| Rule | Code |
+| --- | --- |
+| A static TrueType (`0x00010000` with `glyf` and `loca`) or CFF OpenType (`OTTO` with `CFF `) file. WOFF, WOFF2 and collections are refused | `FONT_BAD_MAGIC` |
+| At most 1 MiB | `FONT_TOO_LARGE` |
+| Between 6 and 48 tables | `FONT_TABLE_COUNT` |
+| Every table inside the file | `FONT_TABLE_BOUNDS` |
+| No two tables overlap | `FONT_TABLE_OVERLAP` |
+| Has `cmap`, `head`, `hhea`, `hmtx`, `maxp`, `name`, `post` and `OS/2` | `FONT_MISSING_TABLE` |
+| No variable, colour or bitmap table (`fvar`, `gvar`, `avar`, `HVAR`, `VVAR`, `MVAR`, `CFF2`, `STAT`, `COLR`, `CPAL`, `SVG `, `sbix`, `CBDT`, `CBLC`, `EBDT`, `EBLC`, `Silf`, `Glat`, `Gloc`, `Feat`) | `FONT_FORBIDDEN_TABLE` |
+| At most 20,000 glyphs | `FONT_TOO_MANY_GLYPHS` |
+| A printable family name (name ID 16, else 1) of at most 64 characters | `FONT_BAD_FAMILY` |
+| A PostScript name (name ID 6) | `FONT_MISSING_POSTSCRIPT_NAME` |
+| The family isn't `Fluxer Sans` or `Fluxer Mono` | `FONT_RESERVED_FAMILY` |
+| No other instance font has the family | `FONT_DUPLICATE_FAMILY` |
+| `OS/2.fsType` allows embedding (bit `0x0002` clear) | `FONT_EMBEDDING_RESTRICTED` |
+
+### Response
+
+| Status | Body | Condition |
+| --- | --- | --- |
+| 200 | [Admin name font](#admin-name-font-object) object | The font was added |
+| 400 | [error response](/admin-api/#error-response) | `MAX_INSTANCE_FONTS` when the instance has 24 fonts, or `INVALID_FORM_BODY` for a failed rule |
+
+The rate limit is 100 requests per minute, on the `admin:user:modify` bucket.
+
+## Update instance name font
+
+<RouteHeader method="PATCH" path="/v1/admin/cosmetics/fonts/{font_id}" auditReason />
+
+Changes `display_name`, `licence`, `licence_url` or `attribution`, or sets `available` to disable or enable the font, and returns it. The file, family and format never change. You need `cosmetics:update`. An unknown ID gets 404 `UNKNOWN_COSMETIC_FONT`.
+
+A disabled font stays on the member rows that wear it but is left out of every member object sent after that. No Guild Member Update is sent, so a client that already has a member keeps drawing the font until it gets that member again; delete the font to take it off everyone. The API process that handled the request forgets the font at once, the others within 10 seconds.
+
+The rate limit is 100 requests per minute, on the `admin:user:modify` bucket.
+
+## Delete instance name font
+
+<RouteHeader method="DELETE" path="/v1/admin/cosmetics/fonts/{font_id}" auditReason />
+
+Deletes a font and its file and returns 204. A background job takes it off every member wearing it. You need `cosmetics:delete`. An unknown ID gets 404 `UNKNOWN_COSMETIC_FONT`.
+
+The rate limit is 100 requests per minute, on the `admin:user:modify` bucket.
+
+## List guild name banners
+
+<RouteHeader method="GET" path="/v1/admin/guilds/{guild_id}/nameplates" />
+
+Returns a guild's [name banner objects](/http-api/member-cosmetics/#name-banner-object) with `user` and `worn_by`. You need `asset:purge`.
+
+The rate limit is 200 requests per minute, on the `admin:lookup` bucket.
+
+## Delete guild name banner
+
+<RouteHeader method="DELETE" path="/v1/admin/guilds/{guild_id}/nameplates/{nameplate_id}" auditReason />
+
+Deletes any guild's banner and returns 204, as [Delete guild name banner](/http-api/member-cosmetics/#delete-guild-name-banner) does: the guild gets a [Guild Nameplates Update](/gateway/events/#guild-nameplates-update), and a background job takes the banner off every wearer. The write goes to the Admin audit log, not the guild's. You need `asset:purge`.
+
+The rate limit is 100 requests per minute, on the `admin:guild:modify` bucket.
