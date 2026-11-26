@@ -230,8 +230,18 @@ function getExtensionDisplayName(
 	return options.labelStyle === 'extension' ? ext : EXTENSION_DISPLAY[ext];
 }
 
+/**
+ * Upload extensions accepted but not listed in messages: a name banner may be a still APNG (it is a PNG), but an
+ * animated APNG is refused, so APNG is not offered as a way to animate one (GIF and WebP are).
+ */
+const EXTENSIONS_NOT_ADVERTISED: Partial<Record<AssetKind, ReadonlySet<AssetExtension>>> = {
+	nameplate: new Set(['apng']),
+};
+
 export function formatAssetUploadExtensions(kind: AssetKind, options: AssetUploadExtensionFormatOptions = {}): string {
+	const hidden = EXTENSIONS_NOT_ADVERTISED[kind];
 	return getUploadExtensions(kind, options)
+		.filter((ext) => !hidden?.has(ext))
 		.map((ext) => getExtensionDisplayName(ext, options))
 		.join(', ');
 }

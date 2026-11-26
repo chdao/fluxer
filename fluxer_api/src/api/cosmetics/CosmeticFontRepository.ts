@@ -48,7 +48,10 @@ export class CosmeticFontRepository {
 		return fetchMany<CosmeticFontRow>(LIST_FONTS.bind({scope: INSTANCE_SCOPE}));
 	}
 
-	/** Changes a font's metadata (the bytes, family and hash never change). Null if there is no font. */
+	/**
+	 * Changes a font's metadata (the bytes, family and hash never change). Null if there is no font, including
+	 * one deleted between the read and the write (the partial row such a write leaves is deleted).
+	 */
 	async update(fontId: bigint, meta: CosmeticFontMetaUpdate): Promise<CosmeticFontRow | null> {
 		const current = await this.get(fontId);
 		if (!current) return null;
@@ -71,6 +74,12 @@ export class CosmeticFontRepository {
 			version: Db.set(version),
 		};
 		await upsertOne(CosmeticFonts.patchByPk({scope: INSTANCE_SCOPE, font_id: fontId}, patch));
+		// A patch writes a missing row: if the font was deleted meanwhile, the delete wins.
+		const written = await this.get(fontId);
+		if (written == null || written.hash == null || written.family == null) {
+			if (written) await this.delete(fontId);
+			return null;
+		}
 		return next;
 	}
 

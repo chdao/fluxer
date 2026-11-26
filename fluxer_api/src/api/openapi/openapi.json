@@ -7291,6 +7291,59 @@
 				}
 			}
 		},
+		"/cosmetics/catalogue": {
+			"get": {
+				"operationId": "get_cosmetics_catalogue",
+				"summary": "Get the cosmetics catalogue",
+				"tags": ["Users"],
+				"responses": {
+					"200": {
+						"description": "Success",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/CosmeticsCatalogueResponse"}}}
+					},
+					"400": {
+						"description": "Bad Request - The request was malformed or contained invalid data",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"401": {
+						"description": "Unauthorized - Authentication is required or the token is invalid",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"403": {
+						"description": "Forbidden - You do not have permission to perform this action",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"429": {
+						"description": "Too Many Requests - You are being rate limited",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/ThrottledError"}}},
+						"headers": {
+							"Retry-After": {
+								"description": "Number of seconds to wait before retrying (only on 429)",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Limit": {
+								"description": "The number of requests that can be made in the current window",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Remaining": {
+								"description": "The number of remaining requests that can be made",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Reset": {
+								"description": "Unix timestamp when the rate limit resets",
+								"schema": {"type": "integer"}
+							}
+						}
+					},
+					"500": {
+						"description": "Internal Server Error - An unexpected error occurred",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					}
+				},
+				"description": "The instance name banners and name fonts anyone may wear, and the default community banner limits. Fetched when a picker opens or an unknown font id is met; not a capability probe (read features.member_cosmetics in /.well-known/fluxer). There is no event for changes.",
+				"security": [{"botToken": []}, {"sessionToken": []}]
+			}
+		},
 		"/discovery/categories": {
 			"get": {
 				"operationId": "list_discovery_categories",
@@ -10903,7 +10956,7 @@
 						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
 					}
 				},
-				"description": "Upload a name banner to the community. Requires create_expressions permission. The image (PNG, JPEG, WebP, GIF or APNG, at least 320x64) is stored as a 640x128 WebP; the image cannot be changed afterwards.",
+				"description": "Upload a name banner to the community. Requires create_expressions permission. The image (PNG, JPEG, WebP, GIF or a still APNG, at least 320x64; an animated APNG is refused, animate with GIF or WebP) is stored as a 640x128 WebP; the image cannot be changed afterwards.",
 				"security": [{"botToken": []}, {"sessionToken": []}],
 				"parameters": [
 					{
@@ -36792,7 +36845,7 @@
 				"properties": {
 					"name": {"description": "The name of the banner (2-32 characters)", "type": "string"},
 					"image": {
-						"description": "The banner image as a data URI or base64: PNG, JPEG, WebP, GIF or APNG, at least 320x64. It is stored as a 640x128 WebP",
+						"description": "The banner image as a data URI or base64: PNG, JPEG, WebP, GIF or a still APNG, at least 320x64 (an animated APNG is refused: animate with GIF or WebP). It is stored as a 640x128 WebP",
 						"$ref": "#/components/schemas/Base64ImageType"
 					}
 				},
@@ -37940,6 +37993,42 @@
 			"DiscoveryCategoryListResponse": {
 				"type": "array",
 				"items": {"$ref": "#/components/schemas/DiscoveryCategoryResponse"}
+			},
+			"CosmeticsCatalogueResponse": {
+				"type": "object",
+				"properties": {
+					"nameplates": {
+						"description": "The instance banners (guild_id null, no worn_by)",
+						"$ref": "#/components/schemas/NameplateListResponse"
+					},
+					"fonts": {
+						"type": "array",
+						"items": {"$ref": "#/components/schemas/CosmeticFontResponse"},
+						"description": "The instance name fonts"
+					},
+					"limits": {
+						"type": "object",
+						"properties": {
+							"max_guild_nameplates": {
+								"type": "integer",
+								"minimum": 0,
+								"maximum": 9007199254740991,
+								"description": "How many banners a community may own"
+							},
+							"upload_max_bytes": {
+								"type": "integer",
+								"minimum": 0,
+								"maximum": 9007199254740991,
+								"description": "The largest banner upload, in bytes, before conversion"
+							}
+						},
+						"required": ["max_guild_nameplates", "upload_max_bytes"],
+						"additionalProperties": false,
+						"description": "The default community banner limits"
+					}
+				},
+				"required": ["nameplates", "fonts", "limits"],
+				"additionalProperties": false
 			},
 			"WebhookCreateRequest": {
 				"type": "object",
@@ -44063,6 +44152,31 @@
 				"format": "int32",
 				"x-enumNames": ["INCOMING", "CHANNEL_FOLLOWER"],
 				"x-enumDescriptions": ["Incoming webhook", "Channel follower webhook"]
+			},
+			"CosmeticFontResponse": {
+				"type": "object",
+				"properties": {
+					"id": {"description": "The ID of the font", "$ref": "#/components/schemas/SnowflakeStringType"},
+					"display_name": {"type": "string", "description": "The name shown in the font picker"},
+					"family": {
+						"type": "string",
+						"description": "The family name read from the font file, which clients register it under"
+					},
+					"asset": {
+						"type": "string",
+						"description": "The font file hash. File: {media}/cosmetic-fonts/{id}/{asset}.{format}"
+					},
+					"format": {
+						"type": "string",
+						"enum": ["ttf", "otf"],
+						"description": "ttf (TrueType outlines) or otf (CFF outlines)"
+					},
+					"licence": {"type": "string", "description": "The licence, as an SPDX identifier such as OFL-1.1"},
+					"licence_url": {"type": "string", "description": "Where the licence text is"},
+					"attribution": {"type": "string", "description": "Who made the font"}
+				},
+				"required": ["id", "display_name", "family", "asset", "format", "licence", "licence_url", "attribution"],
+				"additionalProperties": false
 			},
 			"DiscoveryCategoryResponse": {
 				"type": "object",

@@ -3,7 +3,11 @@
 import {createGuildID, createUserID, type GuildID, type UserID} from '@app/api/BrandedTypes';
 import type {CosmeticFontRepository} from '@app/api/cosmetics/CosmeticFontRepository';
 import {type ClearOutcome, enqueueClear, type WornMatch} from '@app/api/cosmetics/CosmeticsCleanup';
-import {mapNameplateToResponse, serializeNameplateForAudit} from '@app/api/cosmetics/CosmeticsMappers';
+import {
+	mapCosmeticFontToResponse,
+	mapNameplateToResponse,
+	serializeNameplateForAudit,
+} from '@app/api/cosmetics/CosmeticsMappers';
 import type {NameplateImageService} from '@app/api/cosmetics/NameplateImageService';
 import type {NameplateRepository} from '@app/api/cosmetics/NameplateRepository';
 import {type CosmeticsChoice, WearCheck, type WearError, type WearOutcome} from '@app/api/cosmetics/WearCheck';
@@ -30,14 +34,21 @@ import type {GuildMember} from '@app/api/models/GuildMember';
 import type {UserRepository} from '@app/api/user/repositories/UserRepository';
 import {AuditLogActionType} from '@fluxer/constants/src/AuditLogActionType';
 import {Permissions} from '@fluxer/constants/src/ChannelConstants';
-import {MAX_GUILD_NAMEPLATES, NAMEPLATE_UPLOAD_MAX_SIZE} from '@fluxer/constants/src/CosmeticsConstants';
+import {
+	INSTANCE_SCOPE,
+	MAX_GUILD_NAMEPLATES,
+	NAMEPLATE_UPLOAD_MAX_SIZE,
+} from '@fluxer/constants/src/CosmeticsConstants';
 import {MissingPermissionsError} from '@fluxer/errors/src/domains/core/MissingPermissionsError';
 import {MaxGuildNameplatesError} from '@fluxer/errors/src/domains/cosmetics/MaxGuildNameplatesError';
 import {NameplateBlockedInGuildError} from '@fluxer/errors/src/domains/cosmetics/NameplateBlockedInGuildError';
 import {UnknownCosmeticFontError} from '@fluxer/errors/src/domains/cosmetics/UnknownCosmeticFontError';
 import {UnknownNameplateError} from '@fluxer/errors/src/domains/cosmetics/UnknownNameplateError';
 import {UnknownGuildMemberError} from '@fluxer/errors/src/domains/guild/UnknownGuildMemberError';
-import type {NameplateResponse} from '@fluxer/schema/src/domains/cosmetics/CosmeticsSchemas';
+import type {
+	CosmeticsCatalogueResponse,
+	NameplateResponse,
+} from '@fluxer/schema/src/domains/cosmetics/CosmeticsSchemas';
 import type {GuildMemberResponse} from '@fluxer/schema/src/domains/guild/GuildMemberSchemas';
 
 /**
@@ -102,6 +113,35 @@ export class CosmeticsService {
 	async listGuildNameplates(guildId: GuildID, viewerId: UserID): Promise<Array<NameplateResponse>> {
 		await this.gatewayService.getGuildData({userId: viewerId, guildId});
 		return this.buildGuildList(guildId);
+	}
+
+	/**
+	 * `GET /cosmetics/catalogue`: the available instance banners (without `worn_by` or uploader) and fonts, and
+	 * the default community limits. No guild context, so the limits are the instance defaults.
+	 */
+	async getCatalogue(): Promise<CosmeticsCatalogueResponse> {
+		const [banners, fonts] = await Promise.all([
+			this.nameplates.listByGuild(INSTANCE_SCOPE),
+			this.members.fonts.list(),
+		]);
+		return {
+			nameplates: banners.filter((row) => row.available).map((row) => mapNameplateToResponse(row)),
+			fonts: fonts.filter((row) => row.available).map(mapCosmeticFontToResponse),
+			limits: {
+				max_guild_nameplates: resolveGuildLimit(
+					this.limitConfigService,
+					'max_guild_nameplates',
+					MAX_GUILD_NAMEPLATES,
+					null,
+				),
+				upload_max_bytes: resolveGuildLimit(
+					this.limitConfigService,
+					'nameplate_upload_max_size',
+					NAMEPLATE_UPLOAD_MAX_SIZE,
+					null,
+				),
+			},
+		};
 	}
 
 	async createGuildNameplate(

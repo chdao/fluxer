@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import {NAMEPLATE_NAME_MAX, NAMEPLATE_NAME_MIN} from '@fluxer/constants/src/CosmeticsConstants';
+import {FONT_MAX_BYTES, NAMEPLATE_NAME_MAX, NAMEPLATE_NAME_MIN} from '@fluxer/constants/src/CosmeticsConstants';
 import {GuildIdParam} from '@fluxer/schema/src/domains/common/CommonParamSchemas';
 import {UserPartialResponse} from '@fluxer/schema/src/domains/user/UserResponseSchemas';
-import {createBase64ImageType} from '@fluxer/schema/src/primitives/FileValidators';
+import {
+	base64LengthForBytes,
+	createBase64ImageType,
+	createBase64StringType,
+} from '@fluxer/schema/src/primitives/FileValidators';
 import {createStringType, SnowflakeStringType, SnowflakeType} from '@fluxer/schema/src/primitives/SchemaPrimitives';
+import {URLType} from '@fluxer/schema/src/primitives/UrlValidators';
 import {z} from 'zod';
 
 const NameplateNameType = createStringType(NAMEPLATE_NAME_MIN, NAMEPLATE_NAME_MAX).describe(
@@ -43,7 +48,7 @@ export type NameplateListResponse = z.infer<typeof NameplateListResponse>;
 export const NameplateCreateRequest = z.object({
 	name: NameplateNameType,
 	image: createBase64ImageType().describe(
-		'The banner image as a data URI or base64: PNG, JPEG, WebP, GIF or APNG, at least 320x64. It is stored as a 640x128 WebP',
+		'The banner image as a data URI or base64: PNG, JPEG, WebP, GIF or a still APNG, at least 320x64 (an animated APNG is refused: animate with GIF or WebP). It is stored as a 640x128 WebP',
 	),
 });
 
@@ -92,3 +97,88 @@ export const MemberCosmeticsResetRequest = z.object({
 });
 
 export type MemberCosmeticsResetRequest = z.infer<typeof MemberCosmeticsResetRequest>;
+
+const FONT_DISPLAY_NAME_MAX = 64;
+const FONT_LICENCE_MAX = 64;
+const FONT_ATTRIBUTION_MAX = 256;
+const FONT_LICENCE_URL_MAX = 2048;
+
+/** An instance name font (spec 5.4): the file is at `{media}/cosmetic-fonts/{id}/{asset}.{format}`. */
+export const CosmeticFontResponse = z.object({
+	id: SnowflakeStringType.describe('The ID of the font'),
+	display_name: z.string().describe('The name shown in the font picker'),
+	family: z.string().describe('The family name read from the font file, which clients register it under'),
+	asset: z.string().describe('The font file hash. File: {media}/cosmetic-fonts/{id}/{asset}.{format}'),
+	format: z.enum(['ttf', 'otf']).describe('ttf (TrueType outlines) or otf (CFF outlines)'),
+	licence: z.string().describe('The licence, as an SPDX identifier such as OFL-1.1'),
+	licence_url: z.string().describe('Where the licence text is'),
+	attribution: z.string().describe('Who made the font'),
+});
+
+export type CosmeticFontResponse = z.infer<typeof CosmeticFontResponse>;
+
+/** What admins see of a font: also whether members can choose it. */
+export const AdminCosmeticFontResponse = CosmeticFontResponse.extend({
+	available: z.boolean().describe('Whether members can wear the font; a disabled font is hidden from everyone'),
+});
+
+export type AdminCosmeticFontResponse = z.infer<typeof AdminCosmeticFontResponse>;
+
+export const AdminCosmeticFontListResponse = z.array(AdminCosmeticFontResponse);
+
+export type AdminCosmeticFontListResponse = z.infer<typeof AdminCosmeticFontListResponse>;
+
+/** `GET /cosmetics/catalogue`: the instance banners and fonts, and the community limits. */
+export const CosmeticsCatalogueResponse = z.object({
+	nameplates: NameplateListResponse.describe('The instance banners (guild_id null, no worn_by)'),
+	fonts: z.array(CosmeticFontResponse).describe('The instance name fonts'),
+	limits: z
+		.object({
+			max_guild_nameplates: z.number().int().min(0).describe('How many banners a community may own'),
+			upload_max_bytes: z.number().int().min(0).describe('The largest banner upload, in bytes, before conversion'),
+		})
+		.describe('The default community banner limits'),
+});
+
+export type CosmeticsCatalogueResponse = z.infer<typeof CosmeticsCatalogueResponse>;
+
+/**
+ * `POST /admin/cosmetics/fonts`. The licence fields are required: a missing or blank one is refused with
+ * FONT_LICENCE_REQUIRED (so they are optional in the schema and checked by the service).
+ */
+export const CosmeticFontCreateRequest = z.object({
+	display_name: createStringType(1, FONT_DISPLAY_NAME_MAX).describe('The name shown in the font picker'),
+	file: createBase64StringType(1, base64LengthForBytes(2 * FONT_MAX_BYTES)).describe(
+		'The font file as a data URI or base64: a static TrueType (.ttf) or CFF OpenType (.otf) file of at most 1 MiB. WOFF, WOFF2, collections, variable, colour and bitmap fonts are refused',
+	),
+	licence: createStringType(0, FONT_LICENCE_MAX)
+		.optional()
+		.describe('Required. The licence, as an SPDX identifier such as OFL-1.1'),
+	licence_url: createStringType(0, FONT_LICENCE_URL_MAX).optional().describe('Required. An http(s) URL of the licence'),
+	attribution: createStringType(0, FONT_ATTRIBUTION_MAX).optional().describe('Required. Who made the font'),
+});
+
+export type CosmeticFontCreateRequest = z.infer<typeof CosmeticFontCreateRequest>;
+
+/** `PATCH /admin/cosmetics/fonts/{id}`: metadata only; the file, family and format never change. */
+export const CosmeticFontUpdateRequest = z.strictObject({
+	display_name: createStringType(1, FONT_DISPLAY_NAME_MAX).optional().describe('The name shown in the font picker'),
+	licence: createStringType(1, FONT_LICENCE_MAX).optional().describe('The licence, as an SPDX identifier'),
+	licence_url: URLType.optional().describe('An http(s) URL of the licence'),
+	attribution: createStringType(1, FONT_ATTRIBUTION_MAX).optional().describe('Who made the font'),
+	available: z.boolean().optional().describe('false hides the font from pickers and from every member wearing it'),
+});
+
+export type CosmeticFontUpdateRequest = z.infer<typeof CosmeticFontUpdateRequest>;
+
+export const NameplateIdParam = z.object({
+	nameplate_id: SnowflakeType.describe('The ID of the banner'),
+});
+
+export type NameplateIdParam = z.infer<typeof NameplateIdParam>;
+
+export const CosmeticFontIdParam = z.object({
+	font_id: SnowflakeType.describe('The ID of the font'),
+});
+
+export type CosmeticFontIdParam = z.infer<typeof CosmeticFontIdParam>;

@@ -2,7 +2,7 @@
 
 import {AdminACLs} from '@fluxer/constants/src/AdminACLs';
 import {APIErrorCodes} from '@fluxer/constants/src/ApiErrorCodes';
-import {getPolicy, isExtensionAllowed} from '@fluxer/constants/src/AssetFormatPolicy';
+import {formatAssetUploadExtensions, getPolicy, isExtensionAllowed} from '@fluxer/constants/src/AssetFormatPolicy';
 import {AuditLogActionType} from '@fluxer/constants/src/AuditLogActionType';
 import {
 	FONT_MAX_BYTES,
@@ -90,6 +90,13 @@ describe('nameplate asset kind', () => {
 		for (const ext of ['png', 'jpeg', 'jpg', 'webp', 'gif', 'apng']) {
 			expect(isExtensionAllowed('nameplate', ext)).toBe(true);
 		}
+	});
+
+	// A still APNG is accepted, an animated one refused: messages do not offer APNG to animate a banner.
+	it('nameplate_messages_do_not_advertise_apng', () => {
+		expect(formatAssetUploadExtensions('nameplate', {labelStyle: 'extension'})).toBe('png, jpeg, webp, gif');
+		expect(formatAssetUploadExtensions('nameplate')).toBe('PNG, JPEG, WebP, GIF');
+		expect(formatAssetUploadExtensions('sticker', {labelStyle: 'extension'})).toContain('apng');
 	});
 
 	it('nameplate_kind_refuses_avif_heic_jxl_svg', () => {

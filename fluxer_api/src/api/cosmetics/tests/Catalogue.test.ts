@@ -112,7 +112,11 @@ describe('GET /cosmetics/catalogue', () => {
 
 	test('empty_catalogue_still_has_limits', async () => {
 		const response = await catalogue(user.token).expect(HTTP_STATUS.OK).execute();
-		expect(response).toEqual({nameplates: [], fonts: [], limits: {max_guild_nameplates: 20, upload_max_bytes: 4_194_304}});
+		expect(response).toEqual({
+			nameplates: [],
+			fonts: [],
+			limits: {max_guild_nameplates: 20, upload_max_bytes: 4_194_304},
+		});
 	});
 
 	test('catalogue_needs_a_login', async () => {

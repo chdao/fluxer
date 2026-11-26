@@ -3100,6 +3100,474 @@
 				}
 			}
 		},
+		"/admin/cosmetics/fonts": {
+			"get": {
+				"operationId": "list_admin_cosmetic_fonts",
+				"summary": "List instance name fonts",
+				"tags": ["Admin"],
+				"responses": {
+					"200": {
+						"description": "Success",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/AdminCosmeticFontListResponse"}}}
+					},
+					"400": {
+						"description": "Bad Request - The request was malformed or contained invalid data",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"401": {
+						"description": "Unauthorized - Authentication is required or the token is invalid",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"403": {
+						"description": "Forbidden - You do not have permission to perform this action",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"429": {
+						"description": "Too Many Requests - You are being rate limited",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/ThrottledError"}}},
+						"headers": {
+							"Retry-After": {
+								"description": "Number of seconds to wait before retrying (only on 429)",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Limit": {
+								"description": "The number of requests that can be made in the current window",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Remaining": {
+								"description": "The number of remaining requests that can be made",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Reset": {
+								"description": "Unix timestamp when the rate limit resets",
+								"schema": {"type": "integer"}
+							}
+						}
+					},
+					"500": {
+						"description": "Internal Server Error - An unexpected error occurred",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					}
+				},
+				"description": "Lists every instance name font, disabled ones included, with its family, licence and file hash. Requires COSMETICS_LIST permission.",
+				"security": [{"adminApiKey": []}, {"sessionToken": []}]
+			},
+			"post": {
+				"operationId": "create_admin_cosmetic_font",
+				"summary": "Create instance name font",
+				"tags": ["Admin"],
+				"responses": {
+					"200": {
+						"description": "Success",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/AdminCosmeticFontResponse"}}}
+					},
+					"400": {
+						"description": "Bad Request - The request was malformed or contained invalid data",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"401": {
+						"description": "Unauthorized - Authentication is required or the token is invalid",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"403": {
+						"description": "Forbidden - You do not have permission to perform this action",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"429": {
+						"description": "Too Many Requests - You are being rate limited",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/ThrottledError"}}},
+						"headers": {
+							"Retry-After": {
+								"description": "Number of seconds to wait before retrying (only on 429)",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Limit": {
+								"description": "The number of requests that can be made in the current window",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Remaining": {
+								"description": "The number of remaining requests that can be made",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Reset": {
+								"description": "Unix timestamp when the rate limit resets",
+								"schema": {"type": "integer"}
+							}
+						}
+					},
+					"500": {
+						"description": "Internal Server Error - An unexpected error occurred",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					}
+				},
+				"description": "Uploads a name font members may use for their name in member lists. The file must be a static TrueType or CFF OpenType font of at most 1 MiB with a family and a PostScript name; each refused rule is INVALID_FORM_BODY with a FONT_* code on file. licence, licence_url and attribution are required (FONT_LICENCE_REQUIRED). The file is stored verbatim. The instance holds at most 24 fonts (MAX_INSTANCE_FONTS). Creates audit log entry. Requires COSMETICS_CREATE permission.",
+				"security": [{"adminApiKey": []}, {"sessionToken": []}],
+				"requestBody": {
+					"required": true,
+					"content": {"application/json": {"schema": {"$ref": "#/components/schemas/CosmeticFontCreateRequest"}}}
+				}
+			}
+		},
+		"/admin/cosmetics/fonts/{font_id}": {
+			"patch": {
+				"operationId": "update_admin_cosmetic_font",
+				"summary": "Update instance name font",
+				"tags": ["Admin"],
+				"responses": {
+					"200": {
+						"description": "Success",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/AdminCosmeticFontResponse"}}}
+					},
+					"400": {
+						"description": "Bad Request - The request was malformed or contained invalid data",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"401": {
+						"description": "Unauthorized - Authentication is required or the token is invalid",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"403": {
+						"description": "Forbidden - You do not have permission to perform this action",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"429": {
+						"description": "Too Many Requests - You are being rate limited",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/ThrottledError"}}},
+						"headers": {
+							"Retry-After": {
+								"description": "Number of seconds to wait before retrying (only on 429)",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Limit": {
+								"description": "The number of requests that can be made in the current window",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Remaining": {
+								"description": "The number of remaining requests that can be made",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Reset": {
+								"description": "Unix timestamp when the rate limit resets",
+								"schema": {"type": "integer"}
+							}
+						}
+					},
+					"500": {
+						"description": "Internal Server Error - An unexpected error occurred",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					}
+				},
+				"description": "Changes a font's display name and licence fields, or disables (available false) or re-enables it. The file, family and format never change. A disabled font is hidden from pickers and from every member wearing it. This API process forgets the font at once; other API processes stop showing it on members within 10 seconds. Creates audit log entry. Requires COSMETICS_UPDATE permission.",
+				"security": [{"adminApiKey": []}, {"sessionToken": []}],
+				"parameters": [
+					{
+						"name": "font_id",
+						"in": "path",
+						"required": true,
+						"schema": {"description": "The ID of the font", "allOf": [{"$ref": "#/components/schemas/SnowflakeType"}]},
+						"description": "The ID of the font"
+					}
+				],
+				"requestBody": {
+					"required": false,
+					"content": {"application/json": {"schema": {"$ref": "#/components/schemas/CosmeticFontUpdateRequest"}}}
+				}
+			},
+			"delete": {
+				"operationId": "delete_admin_cosmetic_font",
+				"summary": "Delete instance name font",
+				"tags": ["Admin"],
+				"responses": {
+					"204": {"description": "No Content"},
+					"400": {
+						"description": "Bad Request - The request was malformed or contained invalid data",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"401": {
+						"description": "Unauthorized - Authentication is required or the token is invalid",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"403": {
+						"description": "Forbidden - You do not have permission to perform this action",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"429": {
+						"description": "Too Many Requests - You are being rate limited",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/ThrottledError"}}},
+						"headers": {
+							"Retry-After": {
+								"description": "Number of seconds to wait before retrying (only on 429)",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Limit": {
+								"description": "The number of requests that can be made in the current window",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Remaining": {
+								"description": "The number of remaining requests that can be made",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Reset": {
+								"description": "Unix timestamp when the rate limit resets",
+								"schema": {"type": "integer"}
+							}
+						}
+					},
+					"500": {
+						"description": "Internal Server Error - An unexpected error occurred",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					}
+				},
+				"description": "Deletes a name font and its file. A background job takes it off every member wearing it. This API process forgets the font at once; other API processes stop showing it on members within 10 seconds. Creates audit log entry. Requires COSMETICS_DELETE permission.",
+				"security": [{"adminApiKey": []}, {"sessionToken": []}],
+				"parameters": [
+					{
+						"name": "font_id",
+						"in": "path",
+						"required": true,
+						"schema": {"description": "The ID of the font", "allOf": [{"$ref": "#/components/schemas/SnowflakeType"}]},
+						"description": "The ID of the font"
+					}
+				]
+			}
+		},
+		"/admin/cosmetics/nameplates": {
+			"get": {
+				"operationId": "list_admin_cosmetic_nameplates",
+				"summary": "List instance name banners",
+				"tags": ["Admin"],
+				"responses": {
+					"200": {
+						"description": "Success",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/NameplateListResponse"}}}
+					},
+					"400": {
+						"description": "Bad Request - The request was malformed or contained invalid data",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"401": {
+						"description": "Unauthorized - Authentication is required or the token is invalid",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"403": {
+						"description": "Forbidden - You do not have permission to perform this action",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"429": {
+						"description": "Too Many Requests - You are being rate limited",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/ThrottledError"}}},
+						"headers": {
+							"Retry-After": {
+								"description": "Number of seconds to wait before retrying (only on 429)",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Limit": {
+								"description": "The number of requests that can be made in the current window",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Remaining": {
+								"description": "The number of remaining requests that can be made",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Reset": {
+								"description": "Unix timestamp when the rate limit resets",
+								"schema": {"type": "integer"}
+							}
+						}
+					},
+					"500": {
+						"description": "Internal Server Error - An unexpected error occurred",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					}
+				},
+				"description": "Lists the instance name banners (guild_id null) with their uploader and how many memberships wear each. Requires COSMETICS_LIST permission.",
+				"security": [{"adminApiKey": []}, {"sessionToken": []}]
+			},
+			"post": {
+				"operationId": "create_admin_cosmetic_nameplate",
+				"summary": "Create instance name banner",
+				"tags": ["Admin"],
+				"responses": {
+					"200": {
+						"description": "Success",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/NameplateResponse"}}}
+					},
+					"400": {
+						"description": "Bad Request - The request was malformed or contained invalid data",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"401": {
+						"description": "Unauthorized - Authentication is required or the token is invalid",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"403": {
+						"description": "Forbidden - You do not have permission to perform this action",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"429": {
+						"description": "Too Many Requests - You are being rate limited",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/ThrottledError"}}},
+						"headers": {
+							"Retry-After": {
+								"description": "Number of seconds to wait before retrying (only on 429)",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Limit": {
+								"description": "The number of requests that can be made in the current window",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Remaining": {
+								"description": "The number of remaining requests that can be made",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Reset": {
+								"description": "Unix timestamp when the rate limit resets",
+								"schema": {"type": "integer"}
+							}
+						}
+					},
+					"500": {
+						"description": "Internal Server Error - An unexpected error occurred",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					}
+				},
+				"description": "Uploads a name banner every member of the instance may wear. The image (PNG, JPEG, WebP, GIF or a still APNG, at least 320x64; an animated APNG is refused, animate with GIF or WebP) is stored as a 640x128 WebP and cannot be changed afterwards. The instance holds at most 200 banners (MAX_GUILD_NAMEPLATES). Creates audit log entry. Requires COSMETICS_CREATE permission.",
+				"security": [{"adminApiKey": []}, {"sessionToken": []}],
+				"requestBody": {
+					"required": true,
+					"content": {"application/json": {"schema": {"$ref": "#/components/schemas/NameplateCreateRequest"}}}
+				}
+			}
+		},
+		"/admin/cosmetics/nameplates/{nameplate_id}": {
+			"patch": {
+				"operationId": "update_admin_cosmetic_nameplate",
+				"summary": "Rename instance name banner",
+				"tags": ["Admin"],
+				"responses": {
+					"200": {
+						"description": "Success",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/NameplateResponse"}}}
+					},
+					"400": {
+						"description": "Bad Request - The request was malformed or contained invalid data",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"401": {
+						"description": "Unauthorized - Authentication is required or the token is invalid",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"403": {
+						"description": "Forbidden - You do not have permission to perform this action",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"429": {
+						"description": "Too Many Requests - You are being rate limited",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/ThrottledError"}}},
+						"headers": {
+							"Retry-After": {
+								"description": "Number of seconds to wait before retrying (only on 429)",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Limit": {
+								"description": "The number of requests that can be made in the current window",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Remaining": {
+								"description": "The number of remaining requests that can be made",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Reset": {
+								"description": "Unix timestamp when the rate limit resets",
+								"schema": {"type": "integer"}
+							}
+						}
+					},
+					"500": {
+						"description": "Internal Server Error - An unexpected error occurred",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					}
+				},
+				"description": "Renames an instance name banner; its image never changes. Creates audit log entry. Requires COSMETICS_UPDATE permission.",
+				"security": [{"adminApiKey": []}, {"sessionToken": []}],
+				"parameters": [
+					{
+						"name": "nameplate_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"description": "The ID of the banner",
+							"allOf": [{"$ref": "#/components/schemas/SnowflakeType"}]
+						},
+						"description": "The ID of the banner"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {"application/json": {"schema": {"$ref": "#/components/schemas/NameplateUpdateRequest"}}}
+				}
+			},
+			"delete": {
+				"operationId": "delete_admin_cosmetic_nameplate",
+				"summary": "Delete instance name banner",
+				"tags": ["Admin"],
+				"responses": {
+					"204": {"description": "No Content"},
+					"400": {
+						"description": "Bad Request - The request was malformed or contained invalid data",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"401": {
+						"description": "Unauthorized - Authentication is required or the token is invalid",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"403": {
+						"description": "Forbidden - You do not have permission to perform this action",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"429": {
+						"description": "Too Many Requests - You are being rate limited",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/ThrottledError"}}},
+						"headers": {
+							"Retry-After": {
+								"description": "Number of seconds to wait before retrying (only on 429)",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Limit": {
+								"description": "The number of requests that can be made in the current window",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Remaining": {
+								"description": "The number of remaining requests that can be made",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Reset": {
+								"description": "Unix timestamp when the rate limit resets",
+								"schema": {"type": "integer"}
+							}
+						}
+					},
+					"500": {
+						"description": "Internal Server Error - An unexpected error occurred",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					}
+				},
+				"description": "Deletes an instance name banner. It is hidden at once; a background job takes it off every member wearing it, then removes its image. Creates audit log entry. Requires COSMETICS_DELETE permission.",
+				"security": [{"adminApiKey": []}, {"sessionToken": []}],
+				"parameters": [
+					{
+						"name": "nameplate_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"description": "The ID of the banner",
+							"allOf": [{"$ref": "#/components/schemas/SnowflakeType"}]
+						},
+						"description": "The ID of the banner"
+					}
+				]
+			}
+		},
 		"/admin/discovery/applications": {
 			"get": {
 				"operationId": "list_admin_discovery_applications",
@@ -5206,6 +5674,137 @@
 						"required": true,
 						"schema": {"description": "The ID of the user", "allOf": [{"$ref": "#/components/schemas/SnowflakeType"}]},
 						"description": "The ID of the user"
+					}
+				]
+			}
+		},
+		"/admin/guilds/{guild_id}/nameplates": {
+			"get": {
+				"operationId": "list_admin_guild_nameplates",
+				"summary": "List guild name banners",
+				"tags": ["Admin"],
+				"responses": {
+					"200": {
+						"description": "Success",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/NameplateListResponse"}}}
+					},
+					"400": {
+						"description": "Bad Request - The request was malformed or contained invalid data",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"401": {
+						"description": "Unauthorized - Authentication is required or the token is invalid",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"403": {
+						"description": "Forbidden - You do not have permission to perform this action",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"429": {
+						"description": "Too Many Requests - You are being rate limited",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/ThrottledError"}}},
+						"headers": {
+							"Retry-After": {
+								"description": "Number of seconds to wait before retrying (only on 429)",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Limit": {
+								"description": "The number of requests that can be made in the current window",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Remaining": {
+								"description": "The number of remaining requests that can be made",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Reset": {
+								"description": "Unix timestamp when the rate limit resets",
+								"schema": {"type": "integer"}
+							}
+						}
+					},
+					"500": {
+						"description": "Internal Server Error - An unexpected error occurred",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					}
+				},
+				"description": "Lists the name banners a community owns, with their uploader and how many memberships wear each. Requires ASSET_PURGE permission.",
+				"security": [{"adminApiKey": []}, {"sessionToken": []}],
+				"parameters": [
+					{
+						"name": "guild_id",
+						"in": "path",
+						"required": true,
+						"schema": {"description": "The ID of the guild", "allOf": [{"$ref": "#/components/schemas/SnowflakeType"}]},
+						"description": "The ID of the guild"
+					}
+				]
+			}
+		},
+		"/admin/guilds/{guild_id}/nameplates/{nameplate_id}": {
+			"delete": {
+				"operationId": "delete_admin_guild_nameplate",
+				"summary": "Delete guild name banner",
+				"tags": ["Admin"],
+				"responses": {
+					"204": {"description": "No Content"},
+					"400": {
+						"description": "Bad Request - The request was malformed or contained invalid data",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"401": {
+						"description": "Unauthorized - Authentication is required or the token is invalid",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"403": {
+						"description": "Forbidden - You do not have permission to perform this action",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"429": {
+						"description": "Too Many Requests - You are being rate limited",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/ThrottledError"}}},
+						"headers": {
+							"Retry-After": {
+								"description": "Number of seconds to wait before retrying (only on 429)",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Limit": {
+								"description": "The number of requests that can be made in the current window",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Remaining": {
+								"description": "The number of remaining requests that can be made",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Reset": {
+								"description": "Unix timestamp when the rate limit resets",
+								"schema": {"type": "integer"}
+							}
+						}
+					},
+					"500": {
+						"description": "Internal Server Error - An unexpected error occurred",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					}
+				},
+				"description": "Removes any community's name banner. It is hidden at once; a background job takes it off every member wearing it, in every community, then removes its image. Creates audit log entry. Requires ASSET_PURGE permission.",
+				"security": [{"adminApiKey": []}, {"sessionToken": []}],
+				"parameters": [
+					{
+						"name": "guild_id",
+						"in": "path",
+						"required": true,
+						"schema": {"description": "The ID of the guild", "allOf": [{"$ref": "#/components/schemas/SnowflakeType"}]},
+						"description": "The ID of the guild"
+					},
+					{
+						"name": "nameplate_id",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"description": "The ID of the banner",
+							"allOf": [{"$ref": "#/components/schemas/SnowflakeType"}]
+						},
+						"description": "The ID of the banner"
 					}
 				]
 			}
@@ -19047,6 +19646,7 @@
 				"required": ["success"],
 				"additionalProperties": false
 			},
+			"NameplateListResponse": {"type": "array", "items": {"$ref": "#/components/schemas/NameplateResponse"}},
 			"ListGuildMembersResponse": {
 				"type": "object",
 				"properties": {
@@ -20267,6 +20867,126 @@
 			"DiscoveryAdminPendingApplicationListResponse": {
 				"type": "array",
 				"items": {"$ref": "#/components/schemas/DiscoveryAdminPendingApplicationResponse"}
+			},
+			"NameplateUpdateRequest": {
+				"type": "object",
+				"properties": {"name": {"description": "The name of the banner (2-32 characters)", "type": "string"}},
+				"required": ["name"],
+				"additionalProperties": false
+			},
+			"NameplateResponse": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"description": "The ID of the banner",
+						"allOf": [{"$ref": "#/components/schemas/SnowflakeStringType"}]
+					},
+					"guild_id": {
+						"nullable": true,
+						"description": "The community that owns the banner, or null for an instance banner",
+						"allOf": [{"$ref": "#/components/schemas/SnowflakeStringType"}]
+					},
+					"name": {"type": "string", "description": "The name of the banner"},
+					"asset": {
+						"type": "string",
+						"description": "The banner image hash; prefixed with a_ when animated. Still: {media}/nameplates/{id}/{hash without a_}.webp"
+					},
+					"animated": {"type": "boolean", "description": "Whether the banner is animated"},
+					"user": {
+						"description": "The user who uploaded the banner",
+						"allOf": [{"$ref": "#/components/schemas/UserPartialResponse"}]
+					},
+					"worn_by": {
+						"description": "How many memberships currently wear the banner",
+						"type": "integer",
+						"minimum": 0,
+						"maximum": 9007199254740991
+					}
+				},
+				"required": ["id", "guild_id", "name", "asset", "animated"],
+				"additionalProperties": false
+			},
+			"NameplateCreateRequest": {
+				"type": "object",
+				"properties": {
+					"name": {"description": "The name of the banner (2-32 characters)", "type": "string"},
+					"image": {
+						"description": "The banner image as a data URI or base64: PNG, JPEG, WebP, GIF or a still APNG, at least 320x64 (an animated APNG is refused: animate with GIF or WebP). It is stored as a 640x128 WebP",
+						"allOf": [{"$ref": "#/components/schemas/Base64ImageType"}]
+					}
+				},
+				"required": ["name", "image"]
+			},
+			"CosmeticFontUpdateRequest": {
+				"type": "object",
+				"properties": {
+					"display_name": {"description": "The name shown in the font picker", "type": "string"},
+					"licence": {"description": "The licence, as an SPDX identifier", "type": "string"},
+					"licence_url": {"description": "An http(s) URL of the licence", "type": "string"},
+					"attribution": {"description": "Who made the font", "type": "string"},
+					"available": {
+						"description": "false hides the font from pickers and from every member wearing it",
+						"type": "boolean"
+					}
+				},
+				"additionalProperties": false
+			},
+			"AdminCosmeticFontResponse": {
+				"type": "object",
+				"properties": {
+					"id": {"description": "The ID of the font", "allOf": [{"$ref": "#/components/schemas/SnowflakeStringType"}]},
+					"display_name": {"type": "string", "description": "The name shown in the font picker"},
+					"family": {
+						"type": "string",
+						"description": "The family name read from the font file, which clients register it under"
+					},
+					"asset": {
+						"type": "string",
+						"description": "The font file hash. File: {media}/cosmetic-fonts/{id}/{asset}.{format}"
+					},
+					"format": {
+						"type": "string",
+						"enum": ["ttf", "otf"],
+						"description": "ttf (TrueType outlines) or otf (CFF outlines)"
+					},
+					"licence": {"type": "string", "description": "The licence, as an SPDX identifier such as OFL-1.1"},
+					"licence_url": {"type": "string", "description": "Where the licence text is"},
+					"attribution": {"type": "string", "description": "Who made the font"},
+					"available": {
+						"type": "boolean",
+						"description": "Whether members can wear the font; a disabled font is hidden from everyone"
+					}
+				},
+				"required": [
+					"id",
+					"display_name",
+					"family",
+					"asset",
+					"format",
+					"licence",
+					"licence_url",
+					"attribution",
+					"available"
+				],
+				"additionalProperties": false
+			},
+			"CosmeticFontCreateRequest": {
+				"type": "object",
+				"properties": {
+					"display_name": {"description": "The name shown in the font picker", "type": "string"},
+					"file": {
+						"description": "The font file as a data URI or base64: a static TrueType (.ttf) or CFF OpenType (.otf) file of at most 1 MiB. WOFF, WOFF2, collections, variable, colour and bitmap fonts are refused",
+						"allOf": [{"$ref": "#/components/schemas/Base64ImageType"}]
+					},
+					"licence": {"description": "Required. The licence, as an SPDX identifier such as OFL-1.1", "type": "string"},
+					"licence_url": {"description": "Required. An http(s) URL of the licence", "type": "string"},
+					"attribution": {"description": "Required. Who made the font", "type": "string"}
+				},
+				"required": ["display_name", "file"]
+			},
+			"AdminCosmeticFontListResponse": {
+				"type": "array",
+				"items": {"$ref": "#/components/schemas/AdminCosmeticFontResponse"}
 			},
 			"AdminMessageDeleteRequest": {
 				"type": "object",
@@ -23556,6 +24276,7 @@
 				],
 				"description": "Why the message is deleted. To remove a message for breaking a rule, shred it with an enforcement basis instead"
 			},
+			"Base64ImageType": {"type": "string"},
 			"DiscoveryAdminPendingApplicationResponse": {
 				"type": "object",
 				"properties": {
@@ -26697,7 +27418,6 @@
 				"enum": ["notice", "removed"],
 				"type": "string"
 			},
-			"Base64ImageType": {"type": "string"},
 			"OperatorPassWallDeclineReasonSchema": {
 				"description": "Why staff took a name or avatar off the Operators' wall or hid a listing, under section 3.1 of the Operator Pass terms",
 				"x-enumNames": ["GUIDELINES", "IMPERSONATION", "RIGHTS", "AGE_SUITABILITY"],

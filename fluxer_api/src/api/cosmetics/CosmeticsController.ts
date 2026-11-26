@@ -11,6 +11,7 @@ import type {HonoApp} from '@app/api/types/HonoEnv';
 import {Validator} from '@app/api/Validator';
 import {GuildIdParam, GuildIdUserIdParam} from '@fluxer/schema/src/domains/common/CommonParamSchemas';
 import {
+	CosmeticsCatalogueResponse,
 	GuildIdNameplateIdParam,
 	MemberCosmeticsResetRequest,
 	MemberCosmeticsUpdateRequest,
@@ -23,6 +24,25 @@ import {GuildMemberResponse} from '@fluxer/schema/src/domains/guild/GuildMemberS
 
 /** Member cosmetics routes (spec 5.4). */
 export function CosmeticsController(app: HonoApp) {
+	app.get(
+		'/cosmetics/catalogue',
+		RateLimitMiddleware(RateLimitConfigs.COSMETICS_CATALOGUE),
+		LoginRequired,
+		OpenAPI({
+			operationId: 'get_cosmetics_catalogue',
+			summary: 'Get the cosmetics catalogue',
+			description:
+				'The instance name banners and name fonts anyone may wear, and the default community banner limits. Fetched when a picker opens or an unknown font id is met; not a capability probe (read features.member_cosmetics in /.well-known/fluxer). There is no event for changes.',
+			responseSchema: CosmeticsCatalogueResponse,
+			statusCode: 200,
+			security: ['botToken', 'bearerToken', 'sessionToken'],
+			tags: ['Users'],
+		}),
+		async (ctx) => {
+			const service: CosmeticsService = ctx.get('cosmeticsService');
+			return ctx.json(await service.getCatalogue());
+		},
+	);
 	app.get(
 		'/guilds/:guild_id/nameplates',
 		RateLimitMiddleware(RateLimitConfigs.NAMEPLATE_LIST),
@@ -55,7 +75,7 @@ export function CosmeticsController(app: HonoApp) {
 			operationId: 'create_guild_nameplate',
 			summary: 'Create guild name banner',
 			description:
-				'Upload a name banner to the community. Requires create_expressions permission. The image (PNG, JPEG, WebP, GIF or APNG, at least 320x64) is stored as a 640x128 WebP; the image cannot be changed afterwards.',
+				'Upload a name banner to the community. Requires create_expressions permission. The image (PNG, JPEG, WebP, GIF or a still APNG, at least 320x64; an animated APNG is refused, animate with GIF or WebP) is stored as a 640x128 WebP; the image cannot be changed afterwards.',
 			requestSchema: NameplateCreateRequest,
 			responseSchema: NameplateResponse,
 			statusCode: 200,

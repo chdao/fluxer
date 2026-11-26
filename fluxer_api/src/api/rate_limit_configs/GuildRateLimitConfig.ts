@@ -212,6 +212,10 @@ export const GuildRateLimitConfigs = {
 		bucket: 'user:member_cosmetics:everywhere',
 		config: {limit: 2, windowMs: ms('600 seconds')},
 	} as RouteRateLimitConfig,
+	COSMETICS_CATALOGUE: {
+		bucket: 'user:cosmetics:catalogue',
+		config: {limit: 30, windowMs: ms('10 seconds')},
+	} as RouteRateLimitConfig,
 	GUILD_STICKER_METADATA: {
 		bucket: 'guild:sticker:metadata::user_id',
 		config: {limit: 60, windowMs: ms('10 seconds')},

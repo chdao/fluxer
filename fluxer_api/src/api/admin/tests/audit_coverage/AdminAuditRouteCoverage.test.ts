@@ -13,6 +13,7 @@ import {BanAdminAuditCases} from '@app/api/admin/tests/audit_coverage/BanAdminAu
 import {BillingDocumentAdminAuditCases} from '@app/api/admin/tests/audit_coverage/BillingDocumentAdminAuditCases';
 import {BulkAdminAuditCases} from '@app/api/admin/tests/audit_coverage/BulkAdminAuditCases';
 import {CodesAdminAuditCases} from '@app/api/admin/tests/audit_coverage/CodesAdminAuditCases';
+import {CosmeticsAdminAuditCases} from '@app/api/admin/tests/audit_coverage/CosmeticsAdminAuditCases';
 import {DiscoveryAdminAuditCases} from '@app/api/admin/tests/audit_coverage/DiscoveryAdminAuditCases';
 import {EnforcementAdminAuditCases} from '@app/api/admin/tests/audit_coverage/EnforcementAdminAuditCases';
 import {GatewayAdminAuditCases} from '@app/api/admin/tests/audit_coverage/GatewayAdminAuditCases';
@@ -47,6 +48,7 @@ const ALL_CASES = [
 	...BillingDocumentAdminAuditCases,
 	...BulkAdminAuditCases,
 	...CodesAdminAuditCases,
+	...CosmeticsAdminAuditCases,
 	...DiscoveryAdminAuditCases,
 	...EnforcementAdminAuditCases,
 	...GatewayAdminAuditCases,

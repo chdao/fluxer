@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import type {NameplateRow} from '@app/api/database/types/CosmeticsTypes';
+import type {CosmeticFontRow, NameplateRow} from '@app/api/database/types/CosmeticsTypes';
 import {INSTANCE_SCOPE} from '@fluxer/constants/src/CosmeticsConstants';
-import type {NameplateResponse} from '@fluxer/schema/src/domains/cosmetics/CosmeticsSchemas';
+import type {
+	AdminCosmeticFontResponse,
+	CosmeticFontResponse,
+	NameplateResponse,
+} from '@fluxer/schema/src/domains/cosmetics/CosmeticsSchemas';
 import type {UserPartialResponse} from '@fluxer/schema/src/domains/user/UserResponseSchemas';
 
 /** What a community list adds to a banner: its uploader and how many memberships wear it. */
@@ -37,4 +41,23 @@ export function serializeNameplateForAudit(row: NameplateRow): Record<string, un
 		animated: row.animated,
 		creator_id: row.creator_id.toString(),
 	};
+}
+
+/** Maps a font row to the `Font` shape (spec 5.4). */
+export function mapCosmeticFontToResponse(row: CosmeticFontRow): CosmeticFontResponse {
+	return {
+		id: row.font_id.toString(),
+		display_name: row.display_name,
+		family: row.family,
+		asset: row.hash,
+		format: row.format,
+		licence: row.licence,
+		licence_url: row.licence_url,
+		attribution: row.attribution,
+	};
+}
+
+/** The admin view of a font: the `Font` shape and whether it is available. */
+export function mapCosmeticFontToAdminResponse(row: CosmeticFontRow): AdminCosmeticFontResponse {
+	return {...mapCosmeticFontToResponse(row), available: row.available};
 }

@@ -335,10 +335,7 @@ describe('Admin cosmetics routes', () => {
 			.expect(HTTP_STATUS.OK)
 			.execute();
 		expect(listed).toHaveLength(1);
-		await createBuilder(harness, lister.token)
-			.get('/admin/cosmetics/fonts')
-			.expect(HTTP_STATUS.OK)
-			.execute();
+		await createBuilder(harness, lister.token).get('/admin/cosmetics/fonts').expect(HTTP_STATUS.OK).execute();
 	});
 
 	test('admin_writes_are_recorded', async () => {
@@ -429,7 +426,11 @@ describe('Admin cosmetics routes', () => {
 		await fonts.create(fontRow(0, {family: 'Noto Sans', available: false}));
 		await expectValidation(createFont(), 'file', ValidationErrorCodes.FONT_DUPLICATE_FAMILY);
 		const woff = Buffer.concat([Buffer.from('wOFF'), TTF.subarray(4)]);
-		await expectValidation(createFont(fontBody({file: fontDataUri(woff)})), 'file', ValidationErrorCodes.FONT_BAD_MAGIC);
+		await expectValidation(
+			createFont(fontBody({file: fontDataUri(woff)})),
+			'file',
+			ValidationErrorCodes.FONT_BAD_MAGIC,
+		);
 		const otf = await createFont(fontBody({display_name: 'Noto CFF', file: fontDataUri(OTF, 'font/otf')}))
 			.expect(HTTP_STATUS.OK)
 			.execute();
@@ -632,9 +633,9 @@ describe('Admin cosmetics routes', () => {
 		// Task 10's clearing job took it off the wearer, then removed the media and rows.
 		expect((await memberOf(owner, guild)).cosmetics).toBeUndefined();
 		expect(await nameplates.getById(BigInt(banner.id))).toBeNull();
-		expect(
-			harness.storageService.hasObject(Config.s3.buckets.cdn, `nameplates/${banner.id}/${banner.asset}`),
-		).toBe(false);
+		expect(harness.storageService.hasObject(Config.s3.buckets.cdn, `nameplates/${banner.id}/${banner.asset}`)).toBe(
+			false,
+		);
 		expect(
 			await createBuilder<NameplateListResponse>(harness, purger.token)
 				.get(`/admin/guilds/${guild.id}/nameplates`)
