@@ -118,9 +118,7 @@ function manyFrameGif(width: number, height: number, frames: number): Buffer {
 		Buffer.from('NETSCAPE2.0', 'latin1'),
 		Buffer.from([3, 1, 0, 0, 0]),
 	]);
-	const frame = Buffer.from([
-		0x21, 0xf9, 4, 0, 5, 0, 0, 0, 0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2, 0x44, 1, 0,
-	]);
+	const frame = Buffer.from([0x21, 0xf9, 4, 0, 5, 0, 0, 0, 0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2, 0x44, 1, 0]);
 	return Buffer.concat([
 		Buffer.from('GIF89a', 'latin1'),
 		screen,

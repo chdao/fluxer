@@ -162,10 +162,9 @@ export class CosmeticsCleanup {
 				);
 			}
 			case 'font_deleted': {
-				const result = await this.walk(
-					(after) => this.deps.fonts.listWearers(job.fontId, after, CLEAR_BATCH_SIZE),
-					{fontId: job.fontId},
-				);
+				const result = await this.walk((after) => this.deps.fonts.listWearers(job.fontId, after, CLEAR_BATCH_SIZE), {
+					fontId: job.fontId,
+				});
 				// Only once nobody wears it: the file, then the row.
 				await this.deps.finishFontDeletion(job.fontId);
 				return result;

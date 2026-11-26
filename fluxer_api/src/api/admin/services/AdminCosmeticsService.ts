@@ -62,7 +62,6 @@ export interface AdminCosmeticsServiceDeps {
 	locks: GuildMemberRoleWriteLocks;
 }
 
-
 function md5Short(bytes: Uint8Array): string {
 	return crypto.createHash('md5').update(bytes).digest('hex').slice(0, 8);
 }

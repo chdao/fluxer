@@ -26,7 +26,9 @@ class RecordingPostgres implements IPostgresClient {
 		this.sent.push({text, values});
 		const isUpdate = /^\s*UPDATE\b/i.test(text);
 		const isInsert = /^\s*INSERT\b/i.test(text);
-		const rowCount = isUpdate ? (this.rowPresent ? 1 : 0) : isInsert ? 1 : 0;
+		let rowCount = 0;
+		if (isUpdate) rowCount = this.rowPresent ? 1 : 0;
+		else if (isInsert) rowCount = 1;
 		return {rows: [], rowCount, command: '', oid: 0, fields: []} as unknown as T;
 	}
 

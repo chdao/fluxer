@@ -195,7 +195,10 @@ export class NameplateImageService {
 			throw invalidFormat();
 		}
 		// Before any decode: a source a few bytes long can declare billions of pixels.
-		if (width * height > NAMEPLATE_MAX_SOURCE_FRAME_PIXELS || width * height * frames > NAMEPLATE_MAX_SOURCE_TOTAL_PIXELS) {
+		if (
+			width * height > NAMEPLATE_MAX_SOURCE_FRAME_PIXELS ||
+			width * height * frames > NAMEPLATE_MAX_SOURCE_TOTAL_PIXELS
+		) {
 			throw sourceTooLarge();
 		}
 

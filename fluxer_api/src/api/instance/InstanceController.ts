@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {createHash} from 'node:crypto';
-import {memberCosmeticsAvailable} from '@app/api/cosmetics/MemberCosmeticsView';
 import {Config} from '@app/api/Config';
 import type {AgePolicyConfig} from '@app/api/config/APIConfig';
+import {memberCosmeticsAvailable} from '@app/api/cosmetics/MemberCosmeticsView';
 import type {NatsGifProvider} from '@app/api/gif/NatsGifProvider';
 import {withAccountIdentitySetupLock} from '@app/api/instance/AccountIdentitySetupLock';
 import {isApiProxiedAttachments} from '@app/api/instance/AttachmentAccessMode';

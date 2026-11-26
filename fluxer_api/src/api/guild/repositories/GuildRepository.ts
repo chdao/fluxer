@@ -362,7 +362,8 @@ export class GuildRepository {
 			const next: GuildMemberRow = {...base, ...columns};
 			const version = nextVersion(base.version ?? null);
 			// Rows always carry a version; one written without it is guarded by its join time instead.
-			const expected: Partial<GuildMemberRow> = base.version != null ? {version: base.version} : {joined_at: base.joined_at};
+			const expected: Partial<GuildMemberRow> =
+				base.version != null ? {version: base.version} : {joined_at: base.joined_at};
 			const patch = {
 				...buildPatchFromData(next, base, GUILD_MEMBER_COLUMNS, ['guild_id', 'user_id']),
 				version: Db.set(version),

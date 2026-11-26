@@ -293,7 +293,10 @@ describe('Community banner routes', () => {
 					() => 'created',
 					(error: Error) => error.message,
 				);
-		const outcomes = await Promise.all([outcome(world.owner.token, 'Racer one'), outcome(world.creator.token, 'Racer two')]);
+		const outcomes = await Promise.all([
+			outcome(world.owner.token, 'Racer one'),
+			outcome(world.creator.token, 'Racer two'),
+		]);
 		expect(outcomes.filter((entry) => entry === 'created')).toHaveLength(1);
 		expect(outcomes.find((entry) => entry !== 'created')).toContain(APIErrorCodes.MAX_GUILD_NAMEPLATES);
 		const list = await listBanners(world.plain.token).expect(HTTP_STATUS.OK).execute();
@@ -468,7 +471,9 @@ describe('Community banner routes', () => {
 	test('upload_limit_is_shared_by_the_guild_across_users', async () => {
 		// Two uploaders, each well inside their own 10 per 10 min: the community's 10 per 10 min is shared.
 		const attempt = (token: string) =>
-			createBuilder(harness, token).post(`/guilds/${world.guild.id}/nameplates`).body({name: 'Sunset', image: 'bm90IGFuIGltYWdl'});
+			createBuilder(harness, token)
+				.post(`/guilds/${world.guild.id}/nameplates`)
+				.body({name: 'Sunset', image: 'bm90IGFuIGltYWdl'});
 		for (let index = 0; index < 5; index++) {
 			await attempt(world.owner.token).expect(HTTP_STATUS.BAD_REQUEST, APIErrorCodes.INVALID_FORM_BODY).execute();
 			await attempt(world.creator.token).expect(HTTP_STATUS.BAD_REQUEST, APIErrorCodes.INVALID_FORM_BODY).execute();
