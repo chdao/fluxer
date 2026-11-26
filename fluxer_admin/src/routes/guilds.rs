@@ -467,6 +467,21 @@ async fn dispatch_guild_action(
                 "Failed to delete sticker",
             )
         }
+        "delete_nameplate" => {
+            let Some(nameplate_id) = get("nameplate_id") else {
+                return FlashData::error("Banner ID is required");
+            };
+            match client.delete_guild_nameplate(guild_id, &nameplate_id).await {
+                Ok(()) => FlashData::success("Banner deleted"),
+                Err(error) => {
+                    tracing::warn!(%error, guild_id, "admin API request failed: delete guild banner");
+                    FlashData::error(error.detail_message().map_or_else(
+                        || "Failed to delete the banner".to_owned(),
+                        |message| format!("Failed to delete the banner: {message}"),
+                    ))
+                }
+            }
+        }
         "delete_thread" => {
             let Some(thread_id) = get("thread_id") else {
                 return FlashData::error("Thread ID is required");

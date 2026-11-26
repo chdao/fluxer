@@ -28,6 +28,7 @@ pub struct ApiErrorDetails {
 #[derive(Debug)]
 struct ApiFieldError {
     path: Option<String>,
+    code: Option<String>,
     message: Option<String>,
 }
 
@@ -40,6 +41,7 @@ impl ApiErrorDetails {
             .flatten()
             .map(|error| ApiFieldError {
                 path: error["path"].as_str().map(str::to_owned),
+                code: error["code"].as_str().map(str::to_owned),
                 message: error["message"].as_str().map(str::to_owned),
             })
             .collect();
@@ -111,6 +113,24 @@ impl ApiError {
             .and_then(|error| error.message.as_ref())
             .or(details.message.as_ref())
             .cloned()
+    }
+
+    /// Every field refusal of a 400 as `(code, message)`, for refusals that each carry a reason
+    /// code (such as the font validator's `FONT_*`).
+    pub fn field_refusals(&self) -> Vec<(Option<String>, String)> {
+        let Self::Http {
+            status: 400,
+            details: Some(details),
+            ..
+        } = self
+        else {
+            return Vec::new();
+        };
+        details
+            .errors
+            .iter()
+            .filter_map(|error| Some((error.code.clone(), error.message.clone()?)))
+            .collect()
     }
 
     pub fn field_errors(&self) -> Vec<(String, String)> {

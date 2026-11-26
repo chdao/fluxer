@@ -8,6 +8,7 @@ pub mod bans;
 mod bans_actions;
 mod billing_actions;
 pub mod codes;
+pub mod cosmetics;
 pub mod discovery;
 pub mod enforcement;
 mod guild_tabs;
@@ -78,6 +79,7 @@ pub fn build_router(config: AdminConfig) -> anyhow::Result<Router> {
         .merge(system::router())
         .merge(voice::router())
         .merge(badges::router())
+        .merge(cosmetics::router())
         .merge(admin::router())
         .route("/", get(dashboard))
         .route("/dashboard", get(dashboard))
@@ -140,7 +142,12 @@ async fn security_headers_middleware(
     response
 }
 
-fn build_admin_csp(config: &AdminConfig) -> String {
+/// The admin CSP. Fonts load from the admin itself and from the media host, which serves the
+/// instance's name fonts the Cosmetics page draws its samples in. It is the same on every page,
+/// because htmx navigation keeps the first page's policy.
+pub(crate) fn build_admin_csp(config: &AdminConfig) -> String {
+    let mut font_sources = vec!["'self'".to_owned()];
+    font_sources.extend(config.media_origin());
     let mut img_sources = vec!["'self'".to_owned(), "data:".to_owned(), "blob:".to_owned()];
     img_sources.extend(config.image_origins());
     [
@@ -148,7 +155,7 @@ fn build_admin_csp(config: &AdminConfig) -> String {
         "script-src 'self' 'unsafe-inline'".to_owned(),
         "style-src 'self' 'unsafe-inline'".to_owned(),
         format!("img-src {}", img_sources.join(" ")),
-        "font-src 'self'".to_owned(),
+        format!("font-src {}", font_sources.join(" ")),
         "connect-src 'self'".to_owned(),
         "object-src 'none'".to_owned(),
         "frame-src 'none'".to_owned(),

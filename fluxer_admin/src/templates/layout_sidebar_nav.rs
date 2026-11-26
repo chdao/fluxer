@@ -251,6 +251,12 @@ pub const NAV_SECTIONS: &[NavSection] = &[
             ),
             item!("Badges", "/badges", "badges", [acl::BADGE_LIST]),
             item!(
+                "Cosmetics",
+                "/cosmetics",
+                "cosmetics",
+                [acl::COSMETICS_LIST]
+            ),
+            item!(
                 "Admin API Keys",
                 "/admin-api-keys",
                 "admin-api-keys",
@@ -297,3 +303,45 @@ pub const NAV_SECTIONS: &[NavSection] = &[
         ],
     },
 ];
+
+#[cfg(test)]
+mod tests {
+    use crate::{acl, templates::layout_sidebar::render_sidebar};
+
+    fn sidebar(acls: &[&str]) -> String {
+        let acls: Vec<String> = acls.iter().map(|acl| (*acl).to_owned()).collect();
+        render_sidebar(
+            &crate::templates::pages::cosmetics::tests::config(),
+            "Admin",
+            &acls,
+            "users",
+            None,
+            None,
+            true,
+        )
+        .into_string()
+    }
+
+    #[test]
+    fn nav_entry_hidden_without_cosmetics_list() {
+        assert!(!sidebar(&[acl::USER_LOOKUP, acl::BADGE_LIST]).contains(r#"href="/cosmetics""#));
+        assert!(
+            !sidebar(&[acl::COSMETICS_CREATE, acl::COSMETICS_DELETE])
+                .contains(r#"href="/cosmetics""#)
+        );
+        assert!(sidebar(&[acl::COSMETICS_LIST]).contains(r#"href="/cosmetics""#));
+        assert!(sidebar(&["*"]).contains(r#"href="/cosmetics""#));
+    }
+
+    #[test]
+    fn the_cosmetics_acls_can_be_given_from_the_admin() {
+        for acl in [
+            acl::COSMETICS_LIST,
+            acl::COSMETICS_CREATE,
+            acl::COSMETICS_UPDATE,
+            acl::COSMETICS_DELETE,
+        ] {
+            assert!(acl::ALL_ACLS.contains(&acl), "{acl}");
+        }
+    }
+}

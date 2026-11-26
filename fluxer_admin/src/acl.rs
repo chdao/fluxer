@@ -18,6 +18,10 @@ pub const BADGE_CREATE: &str = "badge:create";
 pub const BADGE_DELETE: &str = "badge:delete";
 pub const BADGE_LIST: &str = "badge:list";
 pub const BADGE_UPDATE: &str = "badge:update";
+pub const COSMETICS_CREATE: &str = "cosmetics:create";
+pub const COSMETICS_DELETE: &str = "cosmetics:delete";
+pub const COSMETICS_LIST: &str = "cosmetics:list";
+pub const COSMETICS_UPDATE: &str = "cosmetics:update";
 pub const BAN_EMAIL_ADD: &str = "ban:email:add";
 pub const BAN_EMAIL_CHECK: &str = "ban:email:check";
 pub const BAN_EMAIL_REMOVE: &str = "ban:email:remove";
@@ -137,6 +141,10 @@ pub const ALL_ACLS: &[&str] = &[
     BADGE_DELETE,
     BADGE_LIST,
     BADGE_UPDATE,
+    COSMETICS_CREATE,
+    COSMETICS_DELETE,
+    COSMETICS_LIST,
+    COSMETICS_UPDATE,
     BAN_EMAIL_ADD,
     BAN_EMAIL_CHECK,
     BAN_EMAIL_REMOVE,
