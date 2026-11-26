@@ -22,6 +22,13 @@ export const NAMEPLATE_WIDTH = 640;
 export const NAMEPLATE_HEIGHT = 128;
 /** Smallest source picture accepted for a banner. */
 export const NAMEPLATE_MIN_SOURCE: Readonly<{width: number; height: number}> = Object.freeze({width: 320, height: 64});
+/**
+ * Largest banner source accepted, in pixels per frame and across all frames, read from the image header before
+ * any pixel is decoded (and passed to sharp as `limitInputPixels`). 8 Mi px per frame takes a 4K screenshot or
+ * a 4096×2048 picture; 48 Mi px in all takes 150 frames of a 2x banner (1280×256). Anything larger is refused.
+ */
+export const NAMEPLATE_MAX_SOURCE_FRAME_PIXELS = 8 * 1024 * 1024;
+export const NAMEPLATE_MAX_SOURCE_TOTAL_PIXELS = 48 * 1024 * 1024;
 /** Animated banners beyond these are refused, never truncated. */
 export const NAMEPLATE_MAX_FRAMES = 150;
 export const NAMEPLATE_MAX_DURATION_MS = 8000;

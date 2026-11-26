@@ -615,6 +615,7 @@ These are the values of `code` inside `errors`.
 | `MUST_HAVE_EMAIL_TO_CHANGE_IT` | You must have an email address to change it |
 | `MUST_START_SESSION_BEFORE_SENDING` | You must start a session before sending messages |
 | `NAMEPLATE_ANIMATION_TOO_LONG` | Animated name banners can have at most {max_frames} frames and last at most {max_seconds} seconds |
+| `NAMEPLATE_SOURCE_TOO_LARGE` | Name banner sources can have at most {max_megapixels} megapixels per frame and {max_total_megapixels} megapixels across all frames |
 | `NAMEPLATE_TOO_LARGE_AFTER_CONVERSION` | This name banner is too large after conversion. Try a shorter or simpler image |
 | `NAME_EMPTY_AFTER_NORMALIZATION` | Name can't be empty after normalization |
 | `NEW_EMAIL_MUST_BE_DIFFERENT` | New email must be different from your current email |

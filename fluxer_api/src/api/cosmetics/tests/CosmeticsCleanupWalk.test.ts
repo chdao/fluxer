@@ -94,6 +94,7 @@ describe('Clearing jobs walk the wearer partition once', () => {
 			userGuildIds: async () => [],
 			members: members(cleared),
 			prefetchUsers: async () => {},
+			finishFontDeletion: async () => {},
 		});
 	}
 
@@ -169,6 +170,7 @@ describe('Clearing jobs walk the wearer partition once', () => {
 			userGuildIds: async () => [],
 			members: members(cleared),
 			prefetchUsers: async () => {},
+			finishFontDeletion: async () => {},
 		});
 
 		const result = await job.run({kind: 'blocked', guildId: blockedIn, nameplateId: NAMEPLATE_ID});

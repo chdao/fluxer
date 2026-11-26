@@ -15,7 +15,7 @@ import {getAdminRepository} from '@app/api/middleware/ServiceSingletons';
 import {type ApiTestHarness, createApiTestHarness} from '@app/api/test/ApiTestHarness';
 import {NoopWorkerService} from '@app/api/test/NoopWorkerService';
 import {RecordingWorkerService} from '@app/api/test/RecordingWorkerService';
-import {SyncTaskWorkerService} from '@app/api/test/SyncTaskWorkerService';
+import {createTestWorkerHelpers, SyncTaskWorkerService} from '@app/api/test/SyncTaskWorkerService';
 import {HTTP_STATUS} from '@app/api/test/TestConstants';
 import {createBuilder} from '@app/api/test/TestRequestBuilder';
 import clearNameplateWearers from '@app/api/worker/tasks/ClearNameplateWearers';
@@ -566,10 +566,37 @@ describe('Admin cosmetics routes', () => {
 		expect(recording.byTask('clearNameplateWearers').map((job) => job.payload)).toEqual([
 			{kind: 'font_deleted', fontId: font.id},
 		]);
+		// Until its job has run, the font is hidden but not gone: a second delete queues the job again.
 		await createBuilder(harness, admin.token)
 			.delete(`/admin/cosmetics/fonts/${font.id}`)
+			.expect(HTTP_STATUS.NO_CONTENT)
+			.execute();
+		expect(recording.byTask('clearNameplateWearers')).toHaveLength(2);
+		await createBuilder(harness, admin.token)
+			.delete(`/admin/cosmetics/fonts/1420000000000009999`)
 			.expect(HTTP_STATUS.NOT_FOUND, APIErrorCodes.UNKNOWN_COSMETIC_FONT)
 			.execute();
+	});
+
+	test('a_deleted_font_file_outlives_every_process_cache_of_it_as_available', async () => {
+		const font = await createFont().expect(HTTP_STATUS.OK).execute();
+		const key = `cosmetic-fonts/${font.id}/${font.asset}.ttf`;
+		const recording = new RecordingWorkerService();
+		setInjectedWorkerService(recording);
+		const before = Date.now();
+		await createBuilder(harness, admin.token)
+			.delete(`/admin/cosmetics/fonts/${font.id}`)
+			.expect(HTTP_STATUS.NO_CONTENT)
+			.execute();
+		// Other API processes may serve the row as available from their cache for up to 10 s: the file and the
+		// row stay until the job runs, and the job is not run before those caches have expired.
+		expect(harness.storageService.hasObject(Config.s3.buckets.cdn, key)).toBe(true);
+		expect((await fonts.get(BigInt(font.id)))?.available).toBe(false);
+		const [job] = recording.byTask('clearNameplateWearers');
+		expect(job?.options?.runAt?.getTime()).toBeGreaterThanOrEqual(before + 10_000);
+		await clearNameplateWearers(job!.payload, createTestWorkerHelpers({jobId: 1n}));
+		expect(harness.storageService.hasObject(Config.s3.buckets.cdn, key)).toBe(false);
+		expect(await fonts.get(BigInt(font.id))).toBeNull();
 	});
 
 	test('font_delete_clears_wearers_media_and_row', async () => {

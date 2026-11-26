@@ -3,17 +3,18 @@
 import crypto from 'node:crypto';
 import {createUserID, type GuildID, type UserID} from '@app/api/BrandedTypes';
 import {Config} from '@app/api/Config';
-import type {CosmeticFontRepository} from '@app/api/cosmetics/CosmeticFontRepository';
+import {type CosmeticFontRepository, cosmeticFontStorageKey} from '@app/api/cosmetics/CosmeticFontRepository';
 import {enqueueClear} from '@app/api/cosmetics/CosmeticsCleanup';
 import {mapCosmeticFontToAdminResponse, mapNameplateToResponse} from '@app/api/cosmetics/CosmeticsMappers';
-import type {CosmeticsService} from '@app/api/cosmetics/CosmeticsService';
+import {type CosmeticsService, withNameplateCountLock} from '@app/api/cosmetics/CosmeticsService';
 import {validateFont} from '@app/api/cosmetics/FontValidator';
-import {forgetCachedCosmeticFont} from '@app/api/cosmetics/MemberCosmeticsView';
-import type {NameplateImageService} from '@app/api/cosmetics/NameplateImageService';
+import {FONT_CACHE_TTL_MS, forgetCachedCosmeticFont} from '@app/api/cosmetics/MemberCosmeticsView';
+import type {NameplateImageService, PreparedNameplate} from '@app/api/cosmetics/NameplateImageService';
 import type {NameplateRepository} from '@app/api/cosmetics/NameplateRepository';
 import type {CosmeticFontRow, NameplateRow} from '@app/api/database/types/CosmeticsTypes';
 import type {GuildRepository} from '@app/api/guild/repositories/GuildRepository';
 import {resolveGuildLimit} from '@app/api/guild/services/content/ExpressionHelpers';
+import type {GuildMemberRoleWriteLocks} from '@app/api/guild/services/member/GuildMemberRoleWriteLock';
 import type {ISnowflakeService} from '@app/api/infrastructure/ISnowflakeService';
 import type {IStorageService} from '@app/api/infrastructure/IStorageService';
 import type {UserCacheService} from '@app/api/infrastructure/UserCacheService';
@@ -42,9 +43,10 @@ import type {
 } from '@fluxer/schema/src/domains/cosmetics/CosmeticsSchemas';
 import {URLType} from '@fluxer/schema/src/primitives/UrlValidators';
 
-const FONT_STORAGE_PREFIX = 'cosmetic-fonts';
 const FONT_CONTENT_TYPES = {ttf: 'font/ttf', otf: 'font/otf'} as const;
 const LICENCE_FIELDS = ['licence', 'licence_url', 'attribution'] as const;
+/** How long after a font is hidden its clearing job (and so its file deletion) runs: past every process cache. */
+export const FONT_DELETION_DELAY_MS = FONT_CACHE_TTL_MS + 5_000;
 
 export interface AdminCosmeticsServiceDeps {
 	cosmetics: Pick<CosmeticsService, 'deleteGuildNameplate'>;
@@ -56,10 +58,8 @@ export interface AdminCosmeticsServiceDeps {
 	guildRepository: Pick<GuildRepository, 'findUnique'>;
 	userCacheService: UserCacheService;
 	limitConfigService: LimitConfigService;
-}
-
-function fontStorageKey(row: Pick<CosmeticFontRow, 'font_id' | 'hash' | 'format'>): string {
-	return `${FONT_STORAGE_PREFIX}/${row.font_id}/${row.hash}.${row.format}`;
+	/** The banner count lock (`withNameplateCountLock`), shared with community uploads. */
+	locks: GuildMemberRoleWriteLocks;
 }
 
 function md5Short(bytes: Uint8Array): string {
@@ -74,13 +74,17 @@ function md5Short(bytes: Uint8Array): string {
 export class AdminCosmeticsService {
 	constructor(private readonly deps: AdminCosmeticsServiceDeps) {}
 
+	/**
+	 * Every instance banner, a deletion that has not finished included (`available: false`), so an admin can find
+	 * one whose clearing job gave up and delete it again.
+	 */
 	async listInstanceNameplates(): Promise<Array<NameplateResponse>> {
-		return this.withExtras(await this.listAvailable(INSTANCE_SCOPE));
+		return this.withExtras(await this.deps.nameplates.listByGuild(INSTANCE_SCOPE));
 	}
 
 	/** Uploads an instance banner, through the same pipeline as a community's (640x128 WebP). */
 	async createInstanceNameplate(adminUserId: UserID, body: NameplateCreateRequest): Promise<NameplateResponse> {
-		const {nameplates, nameplateImages, snowflakeService, limitConfigService} = this.deps;
+		const {nameplateImages, limitConfigService} = this.deps;
 		const existing = await this.listAvailable(INSTANCE_SCOPE);
 		if (existing.length >= MAX_INSTANCE_NAMEPLATES) {
 			throw new MaxGuildNameplatesError(MAX_INSTANCE_NAMEPLATES);
@@ -92,12 +96,26 @@ export class AdminCosmeticsService {
 			null,
 		);
 		const prepared = await nameplateImages.prepare(body.image, maxUploadBytes);
+		return withNameplateCountLock(this.deps.locks, INSTANCE_SCOPE, async () => {
+			if ((await this.listAvailable(INSTANCE_SCOPE)).length >= MAX_INSTANCE_NAMEPLATES) {
+				throw new MaxGuildNameplatesError(MAX_INSTANCE_NAMEPLATES);
+			}
+			return this.storeInstanceNameplate(adminUserId, body.name, prepared);
+		});
+	}
+
+	private async storeInstanceNameplate(
+		adminUserId: UserID,
+		name: string,
+		prepared: PreparedNameplate,
+	): Promise<NameplateResponse> {
+		const {nameplates, nameplateImages, snowflakeService} = this.deps;
 		const nameplateId = await snowflakeService.generate();
 		await nameplateImages.upload(nameplateId, prepared);
 		const row: NameplateRow = {
 			guild_id: INSTANCE_SCOPE,
 			nameplate_id: nameplateId,
-			name: body.name,
+			name,
 			hash: prepared.hash,
 			animated: prepared.animated,
 			size_bytes: prepared.sizeBytes,
@@ -136,10 +154,13 @@ export class AdminCosmeticsService {
 		await enqueueClear({kind: 'nameplate_deleted', nameplateId: id});
 	}
 
-	/** A community's banners, with uploader and wearer count, for the guild page's Banners tab. */
+	/**
+	 * A community's banners, with uploader and wearer count, for the guild page's Banners tab. A deletion that has
+	 * not finished is listed with `available: false`, so it can be deleted again.
+	 */
 	async listGuildNameplates(guildId: GuildID): Promise<Array<NameplateResponse>> {
 		await this.requireGuild(guildId);
-		return this.withExtras(await this.listAvailable(guildId));
+		return this.withExtras(await this.deps.nameplates.listByGuild(guildId));
 	}
 
 	/** Removes any community's banner; its wearers are cleared by the clearing job (spec 5.6). */
@@ -191,7 +212,7 @@ export class AdminCosmeticsService {
 		};
 		await storageService.uploadObject({
 			bucket: Config.s3.buckets.cdn,
-			key: fontStorageKey(row),
+			key: cosmeticFontStorageKey(row),
 			body: bytes,
 			contentType: FONT_CONTENT_TYPES[row.format],
 		});
@@ -199,7 +220,7 @@ export class AdminCosmeticsService {
 			await fonts.create(row);
 		} catch (error) {
 			Logger.error({error, fontId: fontId.toString()}, 'Failed to persist cosmetic font; removing its file');
-			await storageService.deleteObject(Config.s3.buckets.cdn, fontStorageKey(row)).catch(() => {});
+			await storageService.deleteObject(Config.s3.buckets.cdn, cosmeticFontStorageKey(row)).catch(() => {});
 			throw error;
 		}
 		return mapCosmeticFontToAdminResponse(row);
@@ -217,19 +238,19 @@ export class AdminCosmeticsService {
 	}
 
 	/**
-	 * Deletes a font: hidden first (so no new wear passes the check), a clearing job takes it off every wearer
-	 * through `font_wearers`, then the file and the row go. Members not yet cleared show no font meanwhile.
+	 * Deletes a font: hidden first (so no new wear passes the check, and this process forgets it at once), then a
+	 * clearing job takes it off every wearer through `font_wearers` and only then deletes the file and the row
+	 * (`finishFontDeletion`). The job runs `FONT_DELETION_DELAY_MS` later: other API processes may serve the font as
+	 * available from their cache for `FONT_CACHE_TTL_MS`, and a client told so must still find the file. A font
+	 * already hidden is accepted (a deletion not finished yet, or one whose job gave up): the job is queued again.
 	 */
 	async deleteFont(fontId: bigint): Promise<void> {
-		const {fonts, storageService} = this.deps;
+		const {fonts} = this.deps;
 		const current = await fonts.get(fontId);
 		if (!current) throw new UnknownCosmeticFontError();
 		if (current.available) await fonts.update(fontId, {available: false});
 		forgetCachedCosmeticFont(fontId);
-		await enqueueClear({kind: 'font_deleted', fontId});
-		await storageService.deleteObject(Config.s3.buckets.cdn, fontStorageKey(current));
-		await fonts.delete(fontId);
-		forgetCachedCosmeticFont(fontId);
+		await enqueueClear({kind: 'font_deleted', fontId}, {runAt: new Date(Date.now() + FONT_DELETION_DELAY_MS)});
 	}
 
 	private async requireGuild(guildId: GuildID): Promise<void> {
@@ -250,7 +271,11 @@ export class AdminCosmeticsService {
 			Promise.all(rows.map((row) => this.deps.nameplates.countWearers(row.nameplate_id))),
 		]);
 		return rows.map((row, index) =>
-			mapNameplateToResponse(row, {user: users.get(createUserID(row.creator_id)), wornBy: wornBy[index]}),
+			mapNameplateToResponse(row, {
+				user: users.get(createUserID(row.creator_id)),
+				wornBy: wornBy[index],
+				available: row.available,
+			}),
 		);
 	}
 }

@@ -828,6 +828,8 @@ export const ERROR_I18N_MESSAGES = {
 	'cosmetics.nameplate_animation_too_long':
 		'Animated name banners can have at most {max_frames, number} frames and last at most {max_seconds, number} seconds.',
 	'cosmetics.nameplate_blocked_in_guild': 'This name banner is blocked in this community.',
+	'cosmetics.nameplate_source_too_large':
+		'Name banner sources can have at most {max_megapixels, number} megapixels per frame and {max_total_megapixels, number} megapixels across all frames.',
 	'cosmetics.nameplate_too_large_after_conversion':
 		'This name banner is too large after conversion. Try a shorter or simpler image.',
 	'cosmetics.unknown_font': 'Unknown name font.',

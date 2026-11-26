@@ -19,7 +19,7 @@ import {
 	mapNameplateToResponse,
 	serializeNameplateForAudit,
 } from '@app/api/cosmetics/CosmeticsMappers';
-import type {NameplateImageService} from '@app/api/cosmetics/NameplateImageService';
+import type {NameplateImageService, PreparedNameplate} from '@app/api/cosmetics/NameplateImageService';
 import type {NameplateRepository} from '@app/api/cosmetics/NameplateRepository';
 import {type CosmeticsChoice, WearCheck, type WearError, type WearOutcome} from '@app/api/cosmetics/WearCheck';
 import type {NameplateRow} from '@app/api/database/types/CosmeticsTypes';
@@ -52,6 +52,8 @@ import {
 	NAMEPLATE_UPLOAD_MAX_SIZE,
 } from '@fluxer/constants/src/CosmeticsConstants';
 import {MissingPermissionsError} from '@fluxer/errors/src/domains/core/MissingPermissionsError';
+import {RateLimitError} from '@fluxer/errors/src/domains/core/RateLimitError';
+import {ResourceLockedError} from '@fluxer/errors/src/domains/core/ResourceLockedError';
 import {MaxGuildNameplatesError} from '@fluxer/errors/src/domains/cosmetics/MaxGuildNameplatesError';
 import {NameplateBlockedInGuildError} from '@fluxer/errors/src/domains/cosmetics/NameplateBlockedInGuildError';
 import {UnknownCosmeticFontError} from '@fluxer/errors/src/domains/cosmetics/UnknownCosmeticFontError';
@@ -65,6 +67,23 @@ import type {
 	NameplateResponse,
 } from '@fluxer/schema/src/domains/cosmetics/CosmeticsSchemas';
 import type {GuildMemberResponse} from '@fluxer/schema/src/domains/guild/GuildMemberSchemas';
+import type {IRateLimitService} from '@pkgs/rate_limit/src/IRateLimitService';
+import {ms} from 'itty-time';
+
+/**
+ * Banner uploads a community accepts per window, all its members together (spec 5.4 "10 per 10 min per guild").
+ * The route's own limit (`NAMEPLATE_UPLOAD`) is per user per community; this one stops many accounts from driving
+ * the encoder through one community. Counted only for uploads that passed the permission and count checks, so
+ * nobody can use up a community's budget without being allowed to upload there.
+ */
+export const GUILD_NAMEPLATE_UPLOADS = {limit: 10, windowMs: ms('10 minutes')} as const;
+
+/**
+ * How long a banner's `worn_by` count is reused by this process. `GET /guilds/{g}/nameplates` and every
+ * `GUILD_NAMEPLATES_UPDATE` count each listed banner's wearers; a write in this process forgets its banner's count.
+ */
+export const WORN_BY_CACHE_TTL_MS = 30_000;
+const WORN_BY_CACHE_MAX_ENTRIES = 4096;
 
 /**
  * Who deletes a community banner:
@@ -84,6 +103,8 @@ export interface MemberCosmeticsDeps {
 	locks: GuildMemberRoleWriteLocks;
 	/** Which "set everywhere" request is the latest, per field and per community (see `CosmeticsEverywhere`). */
 	everywhere: EverywhereState;
+	/** The community-wide upload limit (`GUILD_NAMEPLATE_UPLOADS`). */
+	rateLimit: Pick<IRateLimitService, 'checkLimit'>;
 }
 
 /** Which parts a moderator takes off. */
@@ -105,6 +126,7 @@ export interface NameplateCreateBody {
 export class CosmeticsService {
 	private readonly wearCheck: WearCheck;
 	private readonly memberEvents: GuildMemberEventService;
+	private readonly wornByCache = new Map<string, {expiresAt: number; count: Promise<number>}>();
 
 	constructor(
 		private readonly nameplates: NameplateRepository,
@@ -181,6 +203,7 @@ export class CosmeticsService {
 		if (existing.length >= maxNameplates) {
 			throw new MaxGuildNameplatesError(maxNameplates);
 		}
+		await this.takeGuildUpload(guildId);
 		const maxUploadBytes = resolveGuildLimit(
 			this.limitConfigService,
 			'nameplate_upload_max_size',
@@ -188,12 +211,38 @@ export class CosmeticsService {
 			guildData.features,
 		);
 		const prepared = await this.nameplateImages.prepare(body.image, maxUploadBytes);
+		// Counted again and inserted under a per-community lock: two uploads that both passed the check above
+		// cannot make a 21st banner.
+		const row = await withNameplateCountLock(this.members.locks, guildId, async () => {
+			const listed = (await this.nameplates.listByGuild(guildId)).filter((entry) => entry.available);
+			if (listed.length >= maxNameplates) throw new MaxGuildNameplatesError(maxNameplates);
+			return this.storeNameplate(guildId, userId, body.name, prepared);
+		});
+		await this.dispatchGuildNameplatesUpdate(guildId);
+		await this.contentHelpers.guildAuditLogService.record({
+			guildId,
+			userId,
+			action: AuditLogActionType.NAMEPLATE_CREATE,
+			targetId: row.nameplate_id,
+			auditLogReason: auditLogReason ?? null,
+			changes: this.contentHelpers.guildAuditLogService.computeChanges(null, serializeNameplateForAudit(row)),
+		});
+		return this.mapWithExtras(row);
+	}
+
+	/** Uploads a prepared banner's media and writes its rows; the media is removed again if the rows fail. */
+	private async storeNameplate(
+		guildId: bigint,
+		userId: bigint,
+		name: string,
+		prepared: PreparedNameplate,
+	): Promise<NameplateRow> {
 		const nameplateId = await this.snowflakeService.generate();
 		await this.nameplateImages.upload(nameplateId, prepared);
 		const row: NameplateRow = {
 			guild_id: guildId,
 			nameplate_id: nameplateId,
-			name: body.name,
+			name,
 			hash: prepared.hash,
 			animated: prepared.animated,
 			size_bytes: prepared.sizeBytes,
@@ -212,16 +261,7 @@ export class CosmeticsService {
 			await this.nameplateImages.deleteMedia(nameplateId, prepared.hash).catch(() => {});
 			throw error;
 		}
-		await this.dispatchGuildNameplatesUpdate(guildId);
-		await this.contentHelpers.guildAuditLogService.record({
-			guildId,
-			userId,
-			action: AuditLogActionType.NAMEPLATE_CREATE,
-			targetId: nameplateId,
-			auditLogReason: auditLogReason ?? null,
-			changes: this.contentHelpers.guildAuditLogService.computeChanges(null, serializeNameplateForAudit(row)),
-		});
-		return this.mapWithExtras(row);
+		return row;
 	}
 
 	/** Renames a banner; its image never changes (spec 5.1). */
@@ -302,12 +342,49 @@ export class CosmeticsService {
 		});
 	}
 
+	/** One accepted upload from the community's shared budget, or a 429 like the route limits answer. */
+	private async takeGuildUpload(guildId: GuildID): Promise<void> {
+		const result = await this.members.rateLimit.checkLimit({
+			identifier: `nameplate_upload:guild:${guildId}`,
+			maxAttempts: GUILD_NAMEPLATE_UPLOADS.limit,
+			windowMs: GUILD_NAMEPLATE_UPLOADS.windowMs,
+		});
+		if (result.allowed) return;
+		throw new RateLimitError({
+			retryAfter: result.retryAfter,
+			retryAfterDecimal: result.retryAfterDecimal,
+			limit: result.limit,
+			resetTime: result.resetTime,
+			resetAfterDecimal: result.resetAfterDecimal,
+			scope: 'shared',
+		});
+	}
+
+	/** A banner's wearer count, reused for `WORN_BY_CACHE_TTL_MS`. */
+	private countWearersCached(nameplateId: bigint): Promise<number> {
+		const key = nameplateId.toString();
+		const now = Date.now();
+		const cached = this.wornByCache.get(key);
+		if (cached && cached.expiresAt > now) return cached.count;
+		if (this.wornByCache.size >= WORN_BY_CACHE_MAX_ENTRIES) this.wornByCache.clear();
+		const count = this.nameplates.countWearers(nameplateId).catch((error: unknown) => {
+			this.wornByCache.delete(key);
+			throw error;
+		});
+		this.wornByCache.set(key, {expiresAt: now + WORN_BY_CACHE_TTL_MS, count});
+		return count;
+	}
+
+	private forgetWornBy(nameplateId: bigint | null | undefined): void {
+		if (nameplateId != null) this.wornByCache.delete(nameplateId.toString());
+	}
+
 	private async buildGuildList(guildId: GuildID): Promise<Array<NameplateResponse>> {
 		const rows = (await this.nameplates.listByGuild(guildId)).filter((row) => row.available);
 		const creatorIds = [...new Set(rows.map((row) => createUserID(row.creator_id)))];
 		const [users, wornBy] = await Promise.all([
 			this.userCacheService.getUserPartialResponses(creatorIds, createRequestCache()),
-			Promise.all(rows.map((row) => this.nameplates.countWearers(row.nameplate_id))),
+			Promise.all(rows.map((row) => this.countWearersCached(row.nameplate_id))),
 		]);
 		return rows.map((row, index) =>
 			mapNameplateToResponse(row, {user: users.get(createUserID(row.creator_id)), wornBy: wornBy[index]}),
@@ -353,7 +430,10 @@ export class CosmeticsService {
 	/**
 	 * Writes a checked choice to the member row and the wearer indexes, then dispatches `GUILD_MEMBER_UPDATE`.
 	 * A wearer row is added before the member row is written and removed after, so a clearing job that walks
-	 * the indexes never misses a wearer.
+	 * the indexes never misses a wearer. The wear is checked again once the wearer index lists it, as the "set
+	 * everywhere" job does: a deletion or block whose clearing job walked the index between the first check and
+	 * that index write would otherwise never see this wear (charles/fluxer-native#1453). It is then refused with
+	 * the second check's error, and nothing is written.
 	 */
 	async applyCosmetics(
 		userId: bigint,
@@ -362,12 +442,19 @@ export class CosmeticsService {
 		outcome: WearOutcome,
 	): Promise<GuildMemberResponse> {
 		if (!outcome.ok) throw wearError(outcome.error);
-		const {member} = await this.writeMemberCosmetics(
+		let refusal: WearError | null = null;
+		const {member, refused} = await this.writeMemberCosmetics(
 			createGuildID(guildId),
 			createUserID(userId),
 			chosenColumns(choice, outcome),
 			{nameplate: choice.nameplateId !== undefined, nameFont: choice.nameFontId !== undefined},
+			async () => {
+				const again = await this.wearCheck.checkWear(userId, guildId, choice);
+				if (!again.ok) refusal = again.error;
+				return again.ok;
+			},
 		);
+		if (refused) throw wearError(refusal ?? 'UNKNOWN_NAMEPLATE');
 		return mapGuildMemberToResponse(member, this.userCacheService, createRequestCache());
 	}
 
@@ -488,6 +575,7 @@ export class CosmeticsService {
 				const again = await this.wearCheck.checkWear(userId, guildId, choice);
 				return again.ok;
 			});
+			if (written.gone) return {outcome: 'not_member' as const, member: null};
 			if (written.refused) return {outcome: 'refused' as const, member: null};
 			return {outcome: written.changed ? ('applied' as const) : ('unchanged' as const), member: written.member};
 		});
@@ -549,11 +637,15 @@ export class CosmeticsService {
 		userId: UserID,
 		next: Partial<GuildMemberRow>,
 		fields: {nameplate: boolean; nameFont: boolean},
-	): Promise<{previous: GuildMember; member: GuildMember; changed: boolean}> {
+		confirm?: () => Promise<boolean>,
+	): Promise<LockedWrite> {
 		const result = await withGuildMemberRoleWriteLock(this.members.locks, guildId, userId, async () => {
 			const current = await this.members.guildRepository.getMember(guildId, userId);
 			if (!current) throw new UnknownGuildMemberError();
-			const written = await this.writeLocked(guildId, userId, current, next);
+			const written = await this.writeLocked(guildId, userId, current, next, confirm);
+			if (written.gone) throw new UnknownGuildMemberError();
+			// Refused by `confirm`: nothing was written, and an earlier "set everywhere" request is not superseded.
+			if (written.refused) return written;
 			// This choice is later than any "set everywhere" request recorded so far: its job leaves these fields
 			// alone here, even when this write changed nothing.
 			await supersedeEverywhereInGuild(this.members.everywhere, userId, guildId, fields);
@@ -602,9 +694,19 @@ export class CosmeticsService {
 			if (addedFont != null) await this.members.fonts.removeWearer(addedFont, guildId, userId);
 			return {previous: current, member: current, changed: false, refused: true};
 		}
-		const member = await this.members.guildRepository.upsertMember(nextRow, previousRow);
+		// Update-only: a membership removed since `current` was read stays removed (no partial row, no guild index).
+		const member = await this.members.guildRepository.patchMemberIfPresent(previousRow, next);
+		if (!member) {
+			if (addedNameplate != null) await this.nameplates.removeWearer(addedNameplate, guildId, userId);
+			if (addedFont != null) await this.members.fonts.removeWearer(addedFont, guildId, userId);
+			return {previous: current, member: current, changed: false, gone: true};
+		}
 		if (nameplateChanged && previousRow.nameplate_id != null) {
 			await this.nameplates.removeWearer(previousRow.nameplate_id, guildId, userId);
+		}
+		if (nameplateChanged) {
+			this.forgetWornBy(previousRow.nameplate_id);
+			this.forgetWornBy(nextRow.nameplate_id);
 		}
 		if (fontChanged && previousRow.name_font_id != null) {
 			await this.members.fonts.removeWearer(previousRow.name_font_id, guildId, userId);
@@ -635,6 +737,10 @@ export class CosmeticsService {
 				return {outcome: current ? ('not_worn' as const) : ('not_member' as const), member: null};
 			}
 			const written = await this.writeLocked(guild, user, current, patch);
+			if (written.gone) {
+				await this.removeStaleWearerRow(guild, user, match);
+				return {outcome: 'not_member' as const, member: null};
+			}
 			// The write moved the indexes off what was worn; a stale row for `match` (another id) goes too.
 			await this.removeStaleWearerRow(guild, user, match);
 			return {outcome: written.changed ? ('cleared' as const) : ('not_worn' as const), member: written.member};
@@ -692,12 +798,17 @@ export class CosmeticsService {
 	}
 }
 
-/** A member write done under the member write lock; `refused` when its `confirm` failed and nothing was written. */
+/**
+ * A member write done under the member write lock; `refused` when its `confirm` failed and `gone` when the
+ * membership no longer exists, in both cases with nothing written.
+ */
 interface LockedWrite {
 	previous: GuildMember;
 	member: GuildMember;
 	changed: boolean;
 	refused?: true;
+	/** The membership was removed after `current` was read: nothing was written and nothing is dispatched. */
+	gone?: true;
 }
 
 function wearError(error: WearError): Error {
@@ -754,4 +865,33 @@ function clearPatch(member: GuildMember, match: WornMatch): Partial<GuildMemberR
 	if ('nameplateId' in match) return member.nameplateId === match.nameplateId ? clearNameplate : null;
 	if ('fontId' in match) return member.nameFontId === match.fontId ? {name_font_id: null, name_font_hash: null} : null;
 	return member.nameplateId != null && member.nameplateSourceGuildId === match.sourceGuildId ? clearNameplate : null;
+}
+
+const NAMEPLATE_COUNT_LOCK_TTL_SECONDS = 10;
+const NAMEPLATE_COUNT_LOCK_RETRY_DELAY_MS = 25;
+const NAMEPLATE_COUNT_LOCK_MAX_WAIT_MS = 5000;
+
+/**
+ * Runs `fn` holding the lock on one scope's banner count (a community, or `INSTANCE_SCOPE`), so a count check and
+ * the insert it allows are not interleaved with another upload's. Held only for the count and the insert, never
+ * for an encode.
+ */
+export async function withNameplateCountLock<T>(
+	locks: GuildMemberRoleWriteLocks,
+	scope: bigint,
+	fn: () => Promise<T>,
+): Promise<T> {
+	const lockKey = `cosmetics:nameplates:${scope}:count`;
+	const startedAt = Date.now();
+	let token: string | null = null;
+	while (token === null && Date.now() - startedAt < NAMEPLATE_COUNT_LOCK_MAX_WAIT_MS) {
+		token = await locks.acquireLock(lockKey, NAMEPLATE_COUNT_LOCK_TTL_SECONDS);
+		if (token === null) await new Promise((resolve) => setTimeout(resolve, NAMEPLATE_COUNT_LOCK_RETRY_DELAY_MS));
+	}
+	if (token === null) throw new ResourceLockedError();
+	try {
+		return await fn();
+	} finally {
+		await locks.releaseLock(lockKey, token).catch(() => {});
+	}
 }

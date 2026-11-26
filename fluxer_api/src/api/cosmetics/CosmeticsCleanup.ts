@@ -64,6 +64,11 @@ export interface CosmeticsCleanupDeps {
 	members: MemberCosmeticsClearer;
 	/** Loads the users of a batch into the request cache with one read, for the member updates. */
 	prefetchUsers(userIds: Array<UserID>, requestCache: RequestCache): Promise<void>;
+	/**
+	 * The end of a font deletion, once every wearer is cleared: the file, then the row. A font available again (or
+	 * never deleted) is left alone; one already gone is done. Errors propagate so the worker retries.
+	 */
+	finishFontDeletion(fontId: bigint): Promise<void>;
 }
 
 const Snowflake = z
@@ -94,9 +99,13 @@ export function parseClearJob(payload: unknown): ClearJob {
  * membership inside its de-duplication window (a re-block, a second leave after a rejoin), and every job is
  * idempotent anyway.
  */
-export async function enqueueClear(job: ClearJob): Promise<void> {
+export async function enqueueClear(job: ClearJob, options: {runAt?: Date} = {}): Promise<void> {
 	const {getWorkerService} = await import('@app/api/middleware/ServiceRegistry');
-	await getWorkerService().addJob(CLEAR_NAMEPLATE_WEARERS_TASK, clearJobToPayload(job));
+	await getWorkerService().addJob(
+		CLEAR_NAMEPLATE_WEARERS_TASK,
+		clearJobToPayload(job),
+		options.runAt ? {runAt: options.runAt} : undefined,
+	);
 }
 
 const memberRemovalNameplates = new NameplateRepository();
@@ -152,10 +161,14 @@ export class CosmeticsCleanup {
 					{nameplateId: job.nameplateId},
 				);
 			}
-			case 'font_deleted':
-				return this.walk((after) => this.deps.fonts.listWearers(job.fontId, after, CLEAR_BATCH_SIZE), {
+			case 'font_deleted': {
+				const result = await this.walk((after) => this.deps.fonts.listWearers(job.fontId, after, CLEAR_BATCH_SIZE), {
 					fontId: job.fontId,
 				});
+				// Only once nobody wears it: the file, then the row.
+				await this.deps.finishFontDeletion(job.fontId);
+				return result;
+			}
 		}
 	}
 

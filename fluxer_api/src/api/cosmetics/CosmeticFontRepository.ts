@@ -12,6 +12,11 @@ import type {
 import {CosmeticFonts, FontWearers} from '@app/api/Tables';
 import {INSTANCE_SCOPE} from '@fluxer/constants/src/CosmeticsConstants';
 
+/** Where a font file is stored in the CDN bucket: `cosmetic-fonts/{font_id}/{hash}.{ttf|otf}`. */
+export function cosmeticFontStorageKey(row: Pick<CosmeticFontRow, 'font_id' | 'hash' | 'format'>): string {
+	return `cosmetic-fonts/${row.font_id}/${row.hash}.${row.format}`;
+}
+
 const LIST_FONTS = CosmeticFonts.select({where: CosmeticFonts.where.eq('scope')});
 const GET_FONT = CosmeticFonts.select({
 	where: [CosmeticFonts.where.eq('scope'), CosmeticFonts.where.eq('font_id')],

@@ -42,6 +42,12 @@ export const NameplateResponse = z.object({
 		.optional()
 		.describe('The user who uploaded the banner'),
 	worn_by: z.number().int().min(0).optional().describe('How many memberships currently wear the banner'),
+	available: z
+		.boolean()
+		.optional()
+		.describe(
+			'Admin lists only: false for a banner whose deletion has not finished (its clearing job is still running or gave up). Deleting it again retries the deletion',
+		),
 });
 
 export type NameplateResponse = z.infer<typeof NameplateResponse>;

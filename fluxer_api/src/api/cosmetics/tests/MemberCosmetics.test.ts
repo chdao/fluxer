@@ -3,9 +3,10 @@
 import {createTestAccount, type TestAccount} from '@app/api/auth/tests/AuthTestUtils';
 import {createGuildID, createUserID} from '@app/api/BrandedTypes';
 import {CosmeticFontRepository} from '@app/api/cosmetics/CosmeticFontRepository';
-import {clearMemberCosmeticsCacheForTesting} from '@app/api/cosmetics/MemberCosmeticsView';
+import {clearMemberCosmeticsCacheForTesting, resolveMemberCosmetics} from '@app/api/cosmetics/MemberCosmeticsView';
 import {NameplateRepository} from '@app/api/cosmetics/NameplateRepository';
 import type {CosmeticFontRow, NameplateRow} from '@app/api/database/types/CosmeticsTypes';
+import {mapGuildMemberToResponse} from '@app/api/guild/GuildModel';
 import {GuildRepository} from '@app/api/guild/repositories/GuildRepository';
 import {GuildMemberEventService} from '@app/api/guild/services/member/GuildMemberEventService';
 import {
@@ -23,6 +24,7 @@ import {type ApiTestHarness, createApiTestHarness} from '@app/api/test/ApiTestHa
 import {setLimitOverride} from '@app/api/test/LimitTestUtils';
 import {HTTP_STATUS} from '@app/api/test/TestConstants';
 import {createBuilder} from '@app/api/test/TestRequestBuilder';
+import {UserRepository} from '@app/api/user/repositories/UserRepository';
 import {APIErrorCodes} from '@fluxer/constants/src/ApiErrorCodes';
 import {AuditLogActionType} from '@fluxer/constants/src/AuditLogActionType';
 import {Permissions} from '@fluxer/constants/src/ChannelConstants';
@@ -385,6 +387,78 @@ describe('Member cosmetics', () => {
 				.expect(HTTP_STATUS.OK)
 				.execute();
 			expect('cosmetics' in cleared).toBe(false);
+		} finally {
+			await restore();
+		}
+	});
+
+	/** Spies on every read the member mapper could make for cosmetics. */
+	function cosmeticsReads() {
+		return [
+			vi.spyOn(CosmeticFontRepository.prototype, 'get'),
+			vi.spyOn(NameplateRepository.prototype, 'get'),
+			vi.spyOn(NameplateRepository.prototype, 'getById'),
+			vi.spyOn(UserRepository.prototype, 'findUnique'),
+			vi.spyOn(UserRepository.prototype, 'listUsers'),
+		];
+	}
+
+	/** The member's user partial, without the user cache's own read (not a cosmetics read). */
+	const noUserReads = {
+		getUserPartialResponse: async (userId: bigint) =>
+			({
+				id: userId.toString(),
+				username: 'plain',
+				discriminator: '0001',
+				global_name: null,
+				avatar: null,
+				avatar_color: null,
+				flags: 0,
+			}) as never,
+	};
+
+	test('member_wearing_nothing_costs_no_read', async () => {
+		const guilds = new GuildRepository();
+		const member = await guilds.getMember(
+			createGuildID(BigInt(world.guild.id)),
+			createUserID(BigInt(world.plain.userId)),
+		);
+		for (const limits of [null, {feature_member_cosmetics: 0}]) {
+			const restore = limits ? await setLimitOverride(harness, limits) : async () => {};
+			try {
+				const reads = cosmeticsReads();
+				const response = await mapGuildMemberToResponse(member!, noUserReads, createRequestCache());
+				expect('cosmetics' in response).toBe(false);
+				for (const read of reads) expect(read).not.toHaveBeenCalled();
+				vi.restoreAllMocks();
+			} finally {
+				await restore();
+			}
+		}
+	});
+
+	test('feature_off_rule_reads_wearers_in_one_batch_per_request', async () => {
+		for (const member of [world.wearer, world.plain, world.moderator]) {
+			await wear(member.token, {nameplate_id: INSTANCE_NAMEPLATE_ID.toString()}).expect(HTTP_STATUS.OK).execute();
+		}
+		const guilds = new GuildRepository();
+		const members = await Promise.all(
+			[world.wearer, world.plain, world.moderator].map((member) =>
+				guilds.getMember(createGuildID(BigInt(world.guild.id)), createUserID(BigInt(member.userId))),
+			),
+		);
+		const restore = await setLimitOverride(harness, {feature_member_cosmetics: 0});
+		try {
+			const findUnique = vi.spyOn(UserRepository.prototype, 'findUnique');
+			const listUsers = vi.spyOn(UserRepository.prototype, 'listUsers');
+			const requestCache = createRequestCache();
+			const resolved = await Promise.all(members.map((member) => resolveMemberCosmetics(member!, requestCache)));
+			expect(resolved).toEqual([null, null, null]);
+			expect(findUnique).not.toHaveBeenCalled();
+			expect(listUsers).toHaveBeenCalledTimes(1);
+			// The same request maps them again (another guild in READY, say): no further read.
+			await Promise.all(members.map((member) => resolveMemberCosmetics(member!, requestCache)));
+			expect(listUsers).toHaveBeenCalledTimes(1);
 		} finally {
 			await restore();
 		}

@@ -6,12 +6,13 @@ import {enqueueClearForRemovedMember} from '@app/api/cosmetics/CosmeticsCleanup'
 import {
 	BatchBuilder,
 	deleteOneOrMany,
+	executeConditional,
 	executeGroupedBatches,
 	fetchMany,
 	fetchOne,
 	upsertOne,
 } from '@app/api/database/CassandraQueryExecution';
-import type {QueryTemplate, WhereExpr} from '@app/api/database/CassandraTypes';
+import {Db, nextVersion, type QueryTemplate, type WhereExpr} from '@app/api/database/CassandraTypes';
 import {buildPatchFromData, executeVersionedUpdate} from '@app/api/database/CassandraVersionedUpdate';
 import {
 	GUILD_COLUMNS,
@@ -86,6 +87,9 @@ const createFetchAllGuildsPaginatedQuery = (limit: number) =>
 function createFetchAllGuildsFirstPageQuery(limit: number) {
 	return Guilds.select({limit});
 }
+
+/** Tries of `patchMemberIfPresent` when a concurrent writer moved the version on. */
+const MEMBER_PATCH_ATTEMPTS = 3;
 
 const FETCH_GUILD_MEMBER_BY_GUILD_AND_USER_ID_QUERY = GuildMembers.selectCql({
 	where: [GuildMembers.where.eq('guild_id'), GuildMembers.where.eq('user_id')],
@@ -338,6 +342,42 @@ export class GuildRepository {
 			}),
 		);
 		return new GuildMember({...data, version: result.finalVersion ?? 1});
+	}
+
+	/**
+	 * Writes `columns` over the member row `current` was read from, **only while that membership still exists**:
+	 * an update-only conditional patch (`UPDATE … IF version = ?` on Cassandra, `UPDATE … WHERE` on the Postgres
+	 * key-value backend), never an insert, and it never touches `guild_members_by_user_id`. So a write that races a
+	 * leave, kick, ban, account deletion or guild deletion cannot bring the membership back (a plain patch is an
+	 * upsert there and would recreate a partial row). Guarded by the version read; if another writer bumped it, the
+	 * row is read again and the patch retried while it is the same membership (same `joined_at`). Null when the
+	 * membership is gone (or was replaced by a rejoin). Only for columns no other writer sets, such as cosmetics.
+	 */
+	async patchMemberIfPresent(current: GuildMemberRow, columns: Partial<GuildMemberRow>): Promise<GuildMember | null> {
+		const guildId = current.guild_id;
+		const userId = current.user_id;
+		let base: GuildMemberRow | null = current;
+		for (let attempt = 0; attempt < MEMBER_PATCH_ATTEMPTS && base; attempt++) {
+			if (base.joined_at?.getTime() !== current.joined_at?.getTime()) return null;
+			const next: GuildMemberRow = {...base, ...columns};
+			const version = nextVersion(base.version ?? null);
+			// Rows always carry a version; one written without it is guarded by its join time instead.
+			const expected: Partial<GuildMemberRow> =
+				base.version != null ? {version: base.version} : {joined_at: base.joined_at};
+			const patch = {
+				...buildPatchFromData(next, base, GUILD_MEMBER_COLUMNS, ['guild_id', 'user_id']),
+				version: Db.set(version),
+			};
+			const applied = await executeConditional(
+				GuildMembers.conditionalPatchByPk({guild_id: guildId, user_id: userId}, patch, expected),
+			);
+			if (applied) return new GuildMember({...next, version});
+			base = await fetchOne<GuildMemberRow>(FETCH_GUILD_MEMBER_BY_GUILD_AND_USER_ID_QUERY, {
+				guild_id: guildId,
+				user_id: userId,
+			});
+		}
+		return null;
 	}
 
 	async listMembersPaginated(guildId: GuildID, limit: number, afterUserId?: UserID): Promise<Array<GuildMember>> {
