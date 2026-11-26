@@ -13,6 +13,8 @@ import {
 	NAMEPLATE_HEIGHT,
 	NAMEPLATE_MAX_DURATION_MS,
 	NAMEPLATE_MAX_FRAMES,
+	NAMEPLATE_MAX_SOURCE_FRAME_PIXELS,
+	NAMEPLATE_MAX_SOURCE_TOTAL_PIXELS,
 	NAMEPLATE_MIN_SOURCE,
 	NAMEPLATE_STORED_MAX_BYTES,
 	NAMEPLATE_WIDTH,
@@ -20,6 +22,7 @@ import {
 import {ValidationErrorCodes} from '@fluxer/constants/src/ValidationErrorCodes';
 import {ContentBlockedError} from '@fluxer/errors/src/domains/content/ContentBlockedError';
 import {InputValidationError} from '@fluxer/errors/src/domains/core/InputValidationError';
+import {ServiceUnavailableError} from '@fluxer/errors/src/domains/core/ServiceUnavailableError';
 import {ExplicitContentCannotBeSentError} from '@fluxer/errors/src/domains/moderation/ExplicitContentCannotBeSentError';
 import sharp from 'sharp';
 
@@ -48,6 +51,71 @@ function playedDelay(delayMs: number | undefined): number {
 function invalidFormat(): InputValidationError {
 	return InputValidationError.fromCode(ERROR_PATH, ValidationErrorCodes.INVALID_IMAGE_FORMAT, {
 		supportedExtensions: formatAssetUploadExtensions('nameplate', {labelStyle: 'extension'}),
+	});
+}
+
+/**
+ * Banner encodes (the only full decode of an uploaded banner in this process) run at most this many at a time
+ * per API process. Up to `NAMEPLATE_ENCODE_QUEUE_MAX` more wait their turn, each at most
+ * `NAMEPLATE_ENCODE_QUEUE_WAIT_MS`; beyond that an upload is answered 503 with `Retry-After`.
+ */
+export const NAMEPLATE_ENCODE_CONCURRENCY = 2;
+export const NAMEPLATE_ENCODE_QUEUE_MAX = 8;
+export const NAMEPLATE_ENCODE_QUEUE_WAIT_MS = 15_000;
+const ENCODE_RETRY_AFTER_SECONDS = 5;
+
+function encoderBusy(): ServiceUnavailableError {
+	return new ServiceUnavailableError({headers: {'Retry-After': String(ENCODE_RETRY_AFTER_SECONDS)}});
+}
+
+/** A counting semaphore with a bounded queue: the encoder slots of this process. */
+class EncodeSlots {
+	private active = 0;
+	private readonly waiting: Array<() => void> = [];
+
+	async run<T>(task: () => Promise<T>): Promise<T> {
+		await this.acquire();
+		try {
+			return await task();
+		} finally {
+			this.release();
+		}
+	}
+
+	private async acquire(): Promise<void> {
+		if (this.active < NAMEPLATE_ENCODE_CONCURRENCY) {
+			this.active++;
+			return;
+		}
+		if (this.waiting.length >= NAMEPLATE_ENCODE_QUEUE_MAX) throw encoderBusy();
+		await new Promise<void>((resolve, reject) => {
+			const grant = () => {
+				clearTimeout(timer);
+				resolve();
+			};
+			const timer = setTimeout(() => {
+				const index = this.waiting.indexOf(grant);
+				if (index >= 0) this.waiting.splice(index, 1);
+				reject(encoderBusy());
+			}, NAMEPLATE_ENCODE_QUEUE_WAIT_MS);
+			this.waiting.push(grant);
+		});
+	}
+
+	private release(): void {
+		const next = this.waiting.shift();
+		// The slot passes straight to the next waiter, so `active` stays the same.
+		if (next) next();
+		else this.active--;
+	}
+}
+
+const encodeSlots = new EncodeSlots();
+
+function sourceTooLarge(): InputValidationError {
+	return InputValidationError.fromCode(ERROR_PATH, ValidationErrorCodes.NAMEPLATE_SOURCE_TOO_LARGE, {
+		max_megapixels: Math.floor(NAMEPLATE_MAX_SOURCE_FRAME_PIXELS / 100_000) / 10,
+		max_total_megapixels: Math.floor(NAMEPLATE_MAX_SOURCE_TOTAL_PIXELS / 100_000) / 10,
 	});
 }
 
@@ -89,8 +157,9 @@ export class NameplateImageService {
 
 	/**
 	 * Validates an uploaded banner (data URI) and normalises it to a 640×128 WebP, animated when the source
-	 * animates. Refuses rather than truncates: too small, wrong format, NSFW, banned, too long an animation, or
-	 * too large once converted.
+	 * animates. Refuses rather than truncates: too small, too many pixels (checked from the header, before any
+	 * decode), wrong format, NSFW, banned, too long an animation, or too large once converted. At most
+	 * `NAMEPLATE_ENCODE_CONCURRENCY` encodes run at once in this process; a long queue is a retryable 503.
 	 */
 	async prepare(dataUri: string, maxUploadBytes: number): Promise<PreparedNameplate> {
 		const {imageBuffer, metadata} = await decodeValidatedImage(this.mediaService, {
@@ -105,7 +174,8 @@ export class NameplateImageService {
 		const source = Buffer.from(imageBuffer);
 		this.refuseBanned(source);
 
-		const sourceMeta = await sharp(source, {animated: true})
+		// Header only: no pixel is decoded here, so sharp's own pixel limit is lifted and ours applies below.
+		const sourceMeta = await sharp(source, {animated: true, limitInputPixels: false})
 			.metadata()
 			.catch(() => {
 				throw invalidFormat();
@@ -124,6 +194,10 @@ export class NameplateImageService {
 		if (width < NAMEPLATE_MIN_SOURCE.width || height < NAMEPLATE_MIN_SOURCE.height) {
 			throw invalidFormat();
 		}
+		// Before any decode: a source a few bytes long can declare billions of pixels.
+		if (width * height > NAMEPLATE_MAX_SOURCE_FRAME_PIXELS || width * height * frames > NAMEPLATE_MAX_SOURCE_TOTAL_PIXELS) {
+			throw sourceTooLarge();
+		}
 
 		const animated = frames > 1;
 		let delays: Array<number> = [];
@@ -138,19 +212,24 @@ export class NameplateImageService {
 			}
 		}
 
-		let bytes: Buffer;
-		try {
-			const pipeline = sharp(source, {animated}).resize(NAMEPLATE_WIDTH, NAMEPLATE_HEIGHT, {
-				fit: 'cover',
-				position: 'centre',
-			});
-			bytes = await (animated
-				? pipeline.webp({quality: STATIC_WEBP_QUALITY, delay: delays, loop: 0})
-				: pipeline.webp({quality: STATIC_WEBP_QUALITY})
-			).toBuffer();
-		} catch {
-			throw invalidFormat();
-		}
+		const bytes = await encodeSlots.run(async () => {
+			try {
+				// sharp counts every frame of an animated input against `limitInputPixels`.
+				const pipeline = sharp(source, {
+					animated,
+					limitInputPixels: animated ? NAMEPLATE_MAX_SOURCE_TOTAL_PIXELS : NAMEPLATE_MAX_SOURCE_FRAME_PIXELS,
+				}).resize(NAMEPLATE_WIDTH, NAMEPLATE_HEIGHT, {
+					fit: 'cover',
+					position: 'centre',
+				});
+				return await (animated
+					? pipeline.webp({quality: STATIC_WEBP_QUALITY, delay: delays, loop: 0})
+					: pipeline.webp({quality: STATIC_WEBP_QUALITY})
+				).toBuffer();
+			} catch {
+				throw invalidFormat();
+			}
+		});
 		if (bytes.length > NAMEPLATE_STORED_MAX_BYTES) {
 			throw InputValidationError.fromCode(ERROR_PATH, ValidationErrorCodes.NAMEPLATE_TOO_LARGE_AFTER_CONVERSION, {
 				max_bytes: NAMEPLATE_STORED_MAX_BYTES,

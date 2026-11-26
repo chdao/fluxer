@@ -100,6 +100,7 @@ An omitted field is left as it is.
 
 A banner upload is a data URL or base64 string of a PNG, JPEG, WebP, GIF or still APNG image, at most `nameplate_upload_max_size` bytes and at least 320x64 pixels. AVIF, HEIC, JXL and SVG are refused, and so is an animated APNG: animate with GIF or WebP.
 
+- The source can have at most 8 Mi pixels (8,388,608) per frame and 48 Mi pixels (50,331,648) across all its frames, read from the image header before anything is decoded, or it's refused with `NAMEPLATE_SOURCE_TOO_LARGE`. That allows a 4K screenshot, or 150 frames of a 1280x256 banner.
 - The image is scaled to cover exactly 640x128, cropped from the centre, and stored as WebP with its metadata stripped. A still image is stored at quality 85.
 - An animation can have at most 150 frames and last at most 8 seconds, or it's refused with `NAMEPLATE_ANIMATION_TOO_LONG`. It is never cut short.
 - The stored WebP can be at most 1.5 MiB, or the upload is refused with `NAMEPLATE_TOO_LARGE_AFTER_CONVERSION`.
@@ -152,8 +153,9 @@ Uploads a banner to the guild and returns its [name banner object](#name-banner-
 | Status | Body | Condition |
 | --- | --- | --- |
 | 200 | [name banner](#name-banner-object) object | The banner was created |
-| 400 | [error response](/http-api/#error-response) | `MAX_GUILD_NAMEPLATES` when the guild is full, or `INVALID_FORM_BODY` with `INVALID_IMAGE_FORMAT`, `NAMEPLATE_ANIMATION_TOO_LONG` or `NAMEPLATE_TOO_LARGE_AFTER_CONVERSION` on `image` |
+| 400 | [error response](/http-api/#error-response) | `MAX_GUILD_NAMEPLATES` when the guild is full, or `INVALID_FORM_BODY` with `INVALID_IMAGE_FORMAT`, `NAMEPLATE_SOURCE_TOO_LARGE`, `NAMEPLATE_ANIMATION_TOO_LONG` or `NAMEPLATE_TOO_LARGE_AFTER_CONVERSION` on `image` |
 | 403 | [error response](/http-api/#error-response) | `MISSING_PERMISSIONS`, or `CONTENT_BLOCKED` / `EXPLICIT_CONTENT_CANNOT_BE_SENT` when the name or image is blocked |
+| 503 | [error response](/http-api/#error-response) | `SERVICE_UNAVAILABLE` with a `Retry-After` header when the server is busy converting other banners: try again later |
 
 Fluxer sends a [Guild Nameplates Update](/gateway/events/#guild-nameplates-update) event and records a [`NAMEPLATE_CREATE`](/http-api/guild-audit-logs/#audit-actions) audit entry.
 
