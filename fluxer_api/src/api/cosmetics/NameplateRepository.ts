@@ -65,7 +65,11 @@ export class NameplateRepository {
 		return fetchMany<NameplateRow>(LIST_BY_GUILD.bind({guild_id: guildId}));
 	}
 
-	/** Renames a banner (its image is immutable). Returns the new row, or null if there is none. */
+	/**
+	 * Renames a banner (its image is immutable). Returns the new row, or null if there is none. A patch writes
+	 * a missing row, so a delete that lands between the read and the write would leave a partial row: the row is
+	 * read back, and one without its hash is deleted (the delete wins).
+	 */
 	async rename(guildId: bigint, id: bigint, name: string): Promise<NameplateRow | null> {
 		const current = await this.get(guildId, id);
 		if (!current) return null;
@@ -73,13 +77,21 @@ export class NameplateRepository {
 		await upsertOne(
 			GuildNameplates.patchByPk({guild_id: guildId, nameplate_id: id}, {name: Db.set(name), version: Db.set(version)}),
 		);
-		return {...current, name, version};
+		const written = await this.get(guildId, id);
+		if (!isWhole(written)) {
+			if (written) await deleteOneOrMany(GuildNameplates.deleteByPk({guild_id: guildId, nameplate_id: id}));
+			return null;
+		}
+		return written;
 	}
 
-	/** Hides a banner from wear checks and lists while its wearers are being cleared. */
-	async markUnavailable(guildId: bigint, id: bigint): Promise<void> {
+	/**
+	 * Hides a banner from wear checks and lists while its wearers are being cleared. Returns false when there is
+	 * no banner. As in `rename`, a delete racing the write wins: a partial row it would leave is deleted.
+	 */
+	async markUnavailable(guildId: bigint, id: bigint): Promise<boolean> {
 		const current = await this.get(guildId, id);
-		if (!current) return;
+		if (!current) return false;
 		const batch = new BatchBuilder();
 		batch.addPrepared(
 			GuildNameplates.patchByPk(
@@ -89,6 +101,13 @@ export class NameplateRepository {
 		);
 		batch.addPrepared(GuildNameplatesById.patchByPk({nameplate_id: id}, {available: Db.set(false)}));
 		await batch.execute();
+		const [written, writtenById] = await Promise.all([this.get(guildId, id), this.getById(id)]);
+		if (isWhole(written) && isWhole(writtenById)) return true;
+		const cleanup = new BatchBuilder();
+		if (written) cleanup.addPrepared(GuildNameplates.deleteByPk({guild_id: guildId, nameplate_id: id}));
+		if (writtenById) cleanup.addPrepared(GuildNameplatesById.deleteByPk({nameplate_id: id}));
+		await cleanup.execute();
+		return false;
 	}
 
 	/** Deletes the banner rows. Wearer rows are cleared by the caller, through `listWearers`. */
@@ -135,6 +154,11 @@ export class NameplateRepository {
 		const result = await fetchOne<{count: bigint | number}>(COUNT_WEARERS.bind({nameplate_id: id}));
 		return result ? Number(result.count) : 0;
 	}
+}
+
+/** A row a patch did not create from nothing: every banner row is written with its hash. */
+function isWhole<T extends {hash?: string | null}>(row: T | null): row is T {
+	return row != null && row.hash != null;
 }
 
 function byIdRow(row: NameplateRow): NameplateByIdRow {

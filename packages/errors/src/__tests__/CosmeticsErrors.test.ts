@@ -35,7 +35,7 @@ describe('cosmetics errors', () => {
 
 	it('font_reason_codes_have_messages', () => {
 		const fontCodes = Object.values(ValidationErrorCodes).filter((code) => code.startsWith('FONT_'));
-		expect(fontCodes).toHaveLength(13);
+		expect(fontCodes).toHaveLength(14);
 		for (const code of fontCodes) {
 			const message = getErrorMessageUnsafe(code, 'en-US', {});
 			expect(message, code).not.toBe(code);

@@ -325,6 +325,7 @@
 	"cosmetics.font_embedding_restricted": "",
 	"cosmetics.font_forbidden_table": "",
 	"cosmetics.font_licence_required": "",
+	"cosmetics.font_missing_postscript_name": "",
 	"cosmetics.font_missing_table": "",
 	"cosmetics.font_reserved_family": "",
 	"cosmetics.font_table_bounds": "",
