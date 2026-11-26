@@ -24,7 +24,7 @@ A [name font object](/http-api/member-cosmetics/#name-font-object) with one more
 
 <RouteHeader method="GET" path="/v1/admin/cosmetics/nameplates" />
 
-Returns the instance [name banner objects](/http-api/member-cosmetics/#name-banner-object), with `guild_id` null, `user` and `worn_by`. You need `cosmetics:list`.
+Returns the instance [name banner objects](/http-api/member-cosmetics/#name-banner-object), with `guild_id` null, `user`, `worn_by` and `available`. A banner whose deletion has not finished is listed with `available: false` (see [Unfinished deletions](#unfinished-deletions)). You need `cosmetics:list`.
 
 The rate limit is 200 requests per minute, on the `admin:lookup` bucket.
 
@@ -136,7 +136,7 @@ The rate limit is 100 requests per minute, on the `admin:user:modify` bucket.
 
 <RouteHeader method="GET" path="/v1/admin/guilds/{guild_id}/nameplates" />
 
-Returns a guild's [name banner objects](/http-api/member-cosmetics/#name-banner-object) with `user` and `worn_by`. You need `asset:purge`.
+Returns a guild's [name banner objects](/http-api/member-cosmetics/#name-banner-object) with `user`, `worn_by` and `available`. A banner whose deletion has not finished is listed with `available: false` (see [Unfinished deletions](#unfinished-deletions)). You need `asset:purge`.
 
 The rate limit is 200 requests per minute, on the `admin:lookup` bucket.
 
@@ -147,3 +147,9 @@ The rate limit is 200 requests per minute, on the `admin:lookup` bucket.
 Deletes any guild's banner and returns 204, as [Delete guild name banner](/http-api/member-cosmetics/#delete-guild-name-banner) does: the guild gets a [Guild Nameplates Update](/gateway/events/#guild-nameplates-update), and a background job takes the banner off every wearer. The write goes to the Admin audit log, not the guild's. You need `asset:purge`.
 
 The rate limit is 100 requests per minute, on the `admin:guild:modify` bucket.
+
+## Unfinished deletions
+
+Deleting a banner hides it at once (members can't list or wear it any more), then a background job takes it off every member wearing it and only then removes its image and its rows. If that job fails on every one of its 25 deliveries (the database or the storage bucket was down for a long time, say), the banner stays hidden but is not gone: members who still wear it keep it, and it still counts in `worn_by`.
+
+Such a banner still appears in the admin lists above, with `available: false`, and on the admin panel's banner lists. To finish the deletion, delete it again: [Delete instance name banner](#delete-instance-name-banner) for an instance banner, [Delete guild name banner](#delete-guild-name-banner) for a guild's. Each delete queues the job again, and the job only clears what is still worn, so retrying is safe. The worker log line `Cleared member cosmetics` with `kind: nameplate_deleted` shows when it finished.

@@ -412,7 +412,10 @@ export class CosmeticsService {
 	/**
 	 * Writes a checked choice to the member row and the wearer indexes, then dispatches `GUILD_MEMBER_UPDATE`.
 	 * A wearer row is added before the member row is written and removed after, so a clearing job that walks
-	 * the indexes never misses a wearer.
+	 * the indexes never misses a wearer. The wear is checked again once the wearer index lists it, as the "set
+	 * everywhere" job does: a deletion or block whose clearing job walked the index between the first check and
+	 * that index write would otherwise never see this wear (charles/fluxer-native#1453). It is then refused with
+	 * the second check's error, and nothing is written.
 	 */
 	async applyCosmetics(
 		userId: bigint,
@@ -421,12 +424,19 @@ export class CosmeticsService {
 		outcome: WearOutcome,
 	): Promise<GuildMemberResponse> {
 		if (!outcome.ok) throw wearError(outcome.error);
-		const {member} = await this.writeMemberCosmetics(
+		let refusal: WearError | null = null;
+		const {member, refused} = await this.writeMemberCosmetics(
 			createGuildID(guildId),
 			createUserID(userId),
 			chosenColumns(choice, outcome),
 			{nameplate: choice.nameplateId !== undefined, nameFont: choice.nameFontId !== undefined},
+			async () => {
+				const again = await this.wearCheck.checkWear(userId, guildId, choice);
+				if (!again.ok) refusal = again.error;
+				return again.ok;
+			},
 		);
+		if (refused) throw wearError(refusal ?? 'UNKNOWN_NAMEPLATE');
 		return mapGuildMemberToResponse(member, this.userCacheService, createRequestCache());
 	}
 
@@ -609,12 +619,15 @@ export class CosmeticsService {
 		userId: UserID,
 		next: Partial<GuildMemberRow>,
 		fields: {nameplate: boolean; nameFont: boolean},
-	): Promise<{previous: GuildMember; member: GuildMember; changed: boolean}> {
+		confirm?: () => Promise<boolean>,
+	): Promise<LockedWrite> {
 		const result = await withGuildMemberRoleWriteLock(this.members.locks, guildId, userId, async () => {
 			const current = await this.members.guildRepository.getMember(guildId, userId);
 			if (!current) throw new UnknownGuildMemberError();
-			const written = await this.writeLocked(guildId, userId, current, next);
+			const written = await this.writeLocked(guildId, userId, current, next, confirm);
 			if (written.gone) throw new UnknownGuildMemberError();
+			// Refused by `confirm`: nothing was written, and an earlier "set everywhere" request is not superseded.
+			if (written.refused) return written;
 			// This choice is later than any "set everywhere" request recorded so far: its job leaves these fields
 			// alone here, even when this write changed nothing.
 			await supersedeEverywhereInGuild(this.members.everywhere, userId, guildId, fields);

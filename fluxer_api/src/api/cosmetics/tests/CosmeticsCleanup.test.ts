@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import {createAdminWithAcls} from '@app/api/admin/tests/AdminTestUtils';
 import {createTestAccount, type TestAccount} from '@app/api/auth/tests/AuthTestUtils';
 import {createGuildID, createUserID} from '@app/api/BrandedTypes';
 import {Config} from '@app/api/Config';
@@ -21,6 +22,7 @@ import {SyncTaskWorkerService} from '@app/api/test/SyncTaskWorkerService';
 import {HTTP_STATUS} from '@app/api/test/TestConstants';
 import {createBuilder} from '@app/api/test/TestRequestBuilder';
 import clearNameplateWearers from '@app/api/worker/tasks/ClearNameplateWearers';
+import {AdminACLs} from '@fluxer/constants/src/AdminACLs';
 import {APIErrorCodes} from '@fluxer/constants/src/ApiErrorCodes';
 import {INSTANCE_SCOPE} from '@fluxer/constants/src/CosmeticsConstants';
 import type {NameplateResponse} from '@fluxer/schema/src/domains/cosmetics/CosmeticsSchemas';
@@ -537,6 +539,66 @@ describe('Cosmetics clearing jobs', () => {
 		expect(await nameplateWearers(banner.id)).toEqual([]);
 		expect(await wornNameplate(world.wearer, world.targetA)).toBeNull();
 		expect(await wornNameplate(world.bystander, world.targetA)).toBeNull();
+	});
+
+	test('wear_racing_a_banner_deletion_and_its_job_is_refused', async () => {
+		const banner = await uploadBanner(world.source);
+		// The wear passed its check; the banner is deleted and its clearing job walks the wearer index (and deletes
+		// the media) before this wear is indexed. The check after indexing sees the deletion and refuses the wear.
+		const addWearer = NameplateRepository.prototype.addWearer;
+		let raced = false;
+		vi.spyOn(NameplateRepository.prototype, 'addWearer').mockImplementation(async function (
+			this: NameplateRepository,
+			...args: Parameters<NameplateRepository['addWearer']>
+		) {
+			if (!raced) {
+				raced = true;
+				await createBuilder(harness, world.owner.token)
+					.delete(`/guilds/${world.source.id}/nameplates/${banner.id}`)
+					.expect(HTTP_STATUS.NO_CONTENT)
+					.execute();
+				await drain();
+			}
+			return addWearer.apply(this, args);
+		});
+		await wear(world.wearer, world.targetA, {nameplate_id: banner.id})
+			.expect(HTTP_STATUS.NOT_FOUND, APIErrorCodes.UNKNOWN_NAMEPLATE)
+			.execute();
+		expect(raced).toBe(true);
+		expect(await wornNameplate(world.wearer, world.targetA)).toBeNull();
+		expect(await nameplateWearers(banner.id)).toEqual([]);
+		expect(await nameplates.getById(BigInt(banner.id))).toBeNull();
+	});
+
+	test('a_deletion_whose_job_gave_up_stays_findable_and_can_be_retried', async () => {
+		const banner = await uploadBanner(world.source);
+		await wearOk(world.wearer, world.targetA, {nameplate_id: banner.id});
+		await createBuilder(harness, world.owner.token)
+			.delete(`/guilds/${world.source.id}/nameplates/${banner.id}`)
+			.expect(HTTP_STATUS.NO_CONTENT)
+			.execute();
+		// Every delivery of the clearing job failed: the banner is hidden but not gone.
+		worker.clear();
+		const admin = await createAdminWithAcls(harness, [AdminACLs.ASSET_PURGE]);
+		const listed = await createBuilder<Array<NameplateResponse & {available?: boolean}>>(harness, admin.token)
+			.get(`/admin/guilds/${world.source.id}/nameplates`)
+			.expect(HTTP_STATUS.OK)
+			.execute();
+		expect(listed).toEqual([expect.objectContaining({id: banner.id, available: false})]);
+		// Still hidden from the community and refused to wearers.
+		const forMembers = await createBuilder<Array<NameplateResponse>>(harness, world.owner.token)
+			.get(`/guilds/${world.source.id}/nameplates`)
+			.expect(HTTP_STATUS.OK)
+			.execute();
+		expect(forMembers).toEqual([]);
+		// The admin retries the delete: the job runs again and finishes.
+		await createBuilder(harness, admin.token)
+			.delete(`/admin/guilds/${world.source.id}/nameplates/${banner.id}`)
+			.expect(HTTP_STATUS.NO_CONTENT)
+			.execute();
+		await drain();
+		expect(await nameplates.getById(BigInt(banner.id))).toBeNull();
+		expect(await wornNameplate(world.wearer, world.targetA)).toBeNull();
 	});
 
 	test('a_stale_wearer_row_is_removed_without_touching_the_member', async () => {

@@ -16,7 +16,6 @@ import {
 } from '@app/api/guild/tests/GuildTestUtils';
 import {ensureSessionStarted} from '@app/api/message/tests/MessageTestUtils';
 import {setInjectedWorkerService} from '@app/api/middleware/ServiceRegistry';
-import {getCosmeticsService} from '@app/api/middleware/ServiceSingletons';
 import {type ApiTestHarness, createApiTestHarness} from '@app/api/test/ApiTestHarness';
 import {NoopWorkerService} from '@app/api/test/NoopWorkerService';
 import {SyncTaskWorkerService} from '@app/api/test/SyncTaskWorkerService';
@@ -30,7 +29,7 @@ import {INSTANCE_SCOPE, MAX_NAMEPLATE_BLOCKLIST} from '@fluxer/constants/src/Cos
 import type {NameplateBlocklistResponse} from '@fluxer/schema/src/domains/cosmetics/CosmeticsSchemas';
 import type {GuildAuditLogListResponse} from '@fluxer/schema/src/domains/guild/GuildAuditLogSchemas';
 import type {GuildResponse} from '@fluxer/schema/src/domains/guild/GuildResponseSchemas';
-import {afterAll, beforeAll, beforeEach, describe, expect, test} from 'vitest';
+import {afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi} from 'vitest';
 
 const TASK = 'clearNameplateWearers';
 const BANNER_A = 1420000000000000501n;
@@ -65,6 +64,10 @@ describe('Nameplate blocklist', () => {
 		setInjectedWorkerService(worker);
 		world = await createWorld();
 		for (const id of [BANNER_A, BANNER_B, BANNER_C]) await nameplates.create(instanceBanner(id));
+	});
+
+	afterEach(() => {
+		vi.restoreAllMocks();
 	});
 
 	afterAll(async () => {
@@ -247,18 +250,52 @@ describe('Nameplate blocklist', () => {
 
 	test('block_during_clearing_leaves_no_wearer', async () => {
 		await wearOk(world.wearer, world.guild, BANNER_A);
-		// The bystander's wear passes its check before the block lands, and writes after it.
-		const service = getCosmeticsService();
-		const choice = {nameplateId: BANNER_A};
-		const outcome = await service.checkWear(BigInt(world.bystander.userId), BigInt(world.guild.id), choice);
-		expect(outcome.ok).toBe(true);
-
-		await putBlocklist(world.admin.token, [BANNER_A]).expect(HTTP_STATUS.OK).execute();
-		await service.applyCosmetics(BigInt(world.bystander.userId), BigInt(world.guild.id), choice, outcome);
+		// The bystander's wear passes its checks (including the one after indexing) before the block lands, and
+		// its member write lands after the block and before the clearing job runs: the job clears it.
+		const patchMember = GuildRepository.prototype.patchMemberIfPresent;
+		let raced = false;
+		vi.spyOn(GuildRepository.prototype, 'patchMemberIfPresent').mockImplementation(async function (
+			this: GuildRepository,
+			...args: Parameters<GuildRepository['patchMemberIfPresent']>
+		) {
+			if (!raced && args[0].user_id === BigInt(world.bystander.userId)) {
+				raced = true;
+				await putBlocklist(world.admin.token, [BANNER_A]).expect(HTTP_STATUS.OK).execute();
+			}
+			return patchMember.apply(this, args);
+		});
+		await wearOk(world.bystander, world.guild, BANNER_A);
+		expect(raced).toBe(true);
 		expect(await worn(world.bystander, world.guild)).toBe(BANNER_A.toString());
 
 		await drain();
 		expect(await worn(world.wearer, world.guild)).toBeNull();
+		expect(await worn(world.bystander, world.guild)).toBeNull();
+		expect(await wearers(BANNER_A)).toEqual([]);
+	});
+
+	test('wear_racing_a_new_block_and_its_job_is_refused', async () => {
+		// charles/fluxer-native#1453: the wear passed its check; the block is written and its job walks the wearer
+		// index before this wear is indexed. The check after indexing sees the block and refuses the wear.
+		const addWearer = NameplateRepository.prototype.addWearer;
+		let raced = false;
+		vi.spyOn(NameplateRepository.prototype, 'addWearer').mockImplementation(async function (
+			this: NameplateRepository,
+			...args: Parameters<NameplateRepository['addWearer']>
+		) {
+			if (!raced) {
+				raced = true;
+				await putBlocklist(world.admin.token, [BANNER_A]).expect(HTTP_STATUS.OK).execute();
+				await drain();
+			}
+			return addWearer.apply(this, args);
+		});
+		await createBuilder(harness, world.bystander.token)
+			.put(`/guilds/${world.guild.id}/members/@me/cosmetics`)
+			.body({nameplate_id: BANNER_A.toString()})
+			.expect(HTTP_STATUS.FORBIDDEN, APIErrorCodes.NAMEPLATE_BLOCKED_IN_GUILD)
+			.execute();
+		expect(raced).toBe(true);
 		expect(await worn(world.bystander, world.guild)).toBeNull();
 		expect(await wearers(BANNER_A)).toEqual([]);
 	});

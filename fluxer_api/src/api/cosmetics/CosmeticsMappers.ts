@@ -13,6 +13,8 @@ import type {UserPartialResponse} from '@fluxer/schema/src/domains/user/UserResp
 export interface NameplateListExtras {
 	user?: UserPartialResponse;
 	wornBy?: number;
+	/** Admin lists only: whether the banner is listed (false while its deletion is unfinished). */
+	available?: boolean;
 }
 
 /**
@@ -29,6 +31,7 @@ export function mapNameplateToResponse(row: NameplateRow, extras: NameplateListE
 	};
 	if (extras.user) response.user = extras.user;
 	if (extras.wornBy !== undefined) response.worn_by = extras.wornBy;
+	if (extras.available !== undefined) response.available = extras.available;
 	return response;
 }
 

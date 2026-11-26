@@ -74,8 +74,12 @@ function md5Short(bytes: Uint8Array): string {
 export class AdminCosmeticsService {
 	constructor(private readonly deps: AdminCosmeticsServiceDeps) {}
 
+	/**
+	 * Every instance banner, a deletion that has not finished included (`available: false`), so an admin can find
+	 * one whose clearing job gave up and delete it again.
+	 */
 	async listInstanceNameplates(): Promise<Array<NameplateResponse>> {
-		return this.withExtras(await this.listAvailable(INSTANCE_SCOPE));
+		return this.withExtras(await this.deps.nameplates.listByGuild(INSTANCE_SCOPE));
 	}
 
 	/** Uploads an instance banner, through the same pipeline as a community's (640x128 WebP). */
@@ -136,10 +140,13 @@ export class AdminCosmeticsService {
 		await enqueueClear({kind: 'nameplate_deleted', nameplateId: id});
 	}
 
-	/** A community's banners, with uploader and wearer count, for the guild page's Banners tab. */
+	/**
+	 * A community's banners, with uploader and wearer count, for the guild page's Banners tab. A deletion that has
+	 * not finished is listed with `available: false`, so it can be deleted again.
+	 */
 	async listGuildNameplates(guildId: GuildID): Promise<Array<NameplateResponse>> {
 		await this.requireGuild(guildId);
-		return this.withExtras(await this.listAvailable(guildId));
+		return this.withExtras(await this.deps.nameplates.listByGuild(guildId));
 	}
 
 	/** Removes any community's banner; its wearers are cleared by the clearing job (spec 5.6). */
@@ -250,7 +257,11 @@ export class AdminCosmeticsService {
 			Promise.all(rows.map((row) => this.deps.nameplates.countWearers(row.nameplate_id))),
 		]);
 		return rows.map((row, index) =>
-			mapNameplateToResponse(row, {user: users.get(createUserID(row.creator_id)), wornBy: wornBy[index]}),
+			mapNameplateToResponse(row, {
+				user: users.get(createUserID(row.creator_id)),
+				wornBy: wornBy[index],
+				available: row.available,
+			}),
 		);
 	}
 }
