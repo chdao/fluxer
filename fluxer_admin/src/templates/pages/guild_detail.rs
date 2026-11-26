@@ -27,6 +27,7 @@ pub const GUILD_TABS: &[(&str, &str)] = &[
     ("archives", "Archives"),
     ("emojis", "Emojis"),
     ("stickers", "Stickers"),
+    ("banners", "Banners"),
     ("threads", "Threads"),
     ("audit_logs", "Admin Audit Logs"),
     ("audit_log", "Guild Audit Log"),
@@ -220,7 +221,7 @@ fn guild_tab_visible(_config: &AdminConfig, tab_id: &str, admin_acls: &[String])
         "overview" | "members" | "settings" | "features" | "moderation" => true,
         "reports" => acl::has_permission(admin_acls, acl::REPORT_VIEW),
         "badges" => acl::has_permission(admin_acls, acl::BADGE_LIST),
-        "emojis" | "stickers" => acl::has_permission(admin_acls, acl::ASSET_PURGE),
+        "emojis" | "stickers" | "banners" => acl::has_permission(admin_acls, acl::ASSET_PURGE),
         "threads" => acl::has_permission(admin_acls, acl::GUILD_LOOKUP),
         "audit_logs" => acl::has_permission(admin_acls, acl::AUDIT_LOG_VIEW),
         "audit_log" => acl::has_permission(admin_acls, acl::GUILD_AUDIT_LOG_VIEW),
@@ -242,4 +243,13 @@ fn load_failed_state(guild_id: &str) -> Markup {
             a href="javascript:history.back()" class="text-sm text-blue-600 hover:text-blue-800 hover:underline" { "Go back" }
         }
     }
+}
+
+#[cfg(test)]
+pub(crate) fn guild_tab_visible_for_test(tab_id: &str, auth: &AuthContext) -> bool {
+    guild_tab_visible(
+        &crate::templates::pages::cosmetics::tests::config(),
+        tab_id,
+        auth.acls(),
+    )
 }

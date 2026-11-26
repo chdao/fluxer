@@ -3,6 +3,7 @@
 pub mod archives;
 pub mod audit_log;
 pub mod badges;
+pub mod banners;
 pub mod emojis;
 pub mod features;
 pub mod members;
