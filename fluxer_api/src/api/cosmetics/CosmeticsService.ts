@@ -66,7 +66,8 @@ export class CosmeticsService {
 		contentModerationService.scanText(body.name, this.moderationContext(userId, guildId));
 		const guildData = await this.gatewayService.getGuildData({userId, guildId});
 		await this.contentHelpers.checkPermission({userId, guildId, permission: Permissions.CREATE_EXPRESSIONS});
-		const existing = await this.nameplates.listByGuild(guildId);
+		// Only listed banners count: one a failed delete left unavailable is hidden and on its way out.
+		const existing = (await this.nameplates.listByGuild(guildId)).filter((row) => row.available);
 		const maxNameplates = resolveGuildLimit(
 			this.limitConfigService,
 			'max_guild_nameplates',
@@ -154,20 +155,21 @@ export class CosmeticsService {
 
 	/**
 	 * Deletes a banner: it is first marked unavailable so no new wear passes the check, then its rows and its
-	 * media are removed. Task 10 clears its wearers between those two steps.
+	 * media are removed. Task 10 clears its wearers between those two steps. A row already marked unavailable
+	 * is a delete that failed partway, so it is accepted here and the retry finishes the job.
 	 */
 	async deleteGuildNameplate(guildId: GuildID, id: bigint, actor: Actor): Promise<void> {
 		let current: NameplateRow;
 		if (actor.kind === 'member') {
 			await this.gatewayService.getGuildData({userId: actor.userId, guildId});
-			current = await this.requireAvailable(guildId, id);
+			current = await this.requireExisting(guildId, id);
 			await this.contentHelpers.checkModifyExpressionPermission({
 				userId: actor.userId,
 				guildId,
 				creatorId: createUserID(current.creator_id),
 			});
 		} else {
-			current = await this.requireAvailable(guildId, id);
+			current = await this.requireExisting(guildId, id);
 		}
 		await this.nameplates.markUnavailable(guildId, id);
 		await this.nameplates.delete(guildId, id);
@@ -224,6 +226,13 @@ export class CosmeticsService {
 	private async requireAvailable(guildId: GuildID, id: bigint): Promise<NameplateRow> {
 		const row = await this.nameplates.get(guildId, id);
 		if (!row?.available) throw new UnknownNameplateError();
+		return row;
+	}
+
+	/** The row in this community, available or not (a half-finished delete leaves it unavailable). */
+	private async requireExisting(guildId: GuildID, id: bigint): Promise<NameplateRow> {
+		const row = await this.nameplates.get(guildId, id);
+		if (!row) throw new UnknownNameplateError();
 		return row;
 	}
 
