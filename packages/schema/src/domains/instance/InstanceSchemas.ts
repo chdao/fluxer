@@ -277,6 +277,10 @@ export const InstanceFeaturesSchema = z
 			.describe(
 				'Whether the instance supports member cosmetics (name banners and name fonts in the member list). Missing means false',
 			),
+		soundboard: z
+			.boolean()
+			.optional()
+			.describe('Whether the instance has the soundboard. Missing means the instance does not say'),
 		account_deletion_grace_period_hours: z
 			.number()
 			.int()
