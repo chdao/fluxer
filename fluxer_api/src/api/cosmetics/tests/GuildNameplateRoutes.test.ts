@@ -170,9 +170,7 @@ describe('Community banner routes', () => {
 
 	test('create_needs_create_expressions', async () => {
 		await createBanner(world.plain.token).expect(HTTP_STATUS.FORBIDDEN, APIErrorCodes.MISSING_PERMISSIONS).execute();
-		await createBanner(world.manager.token)
-			.expect(HTTP_STATUS.FORBIDDEN, APIErrorCodes.MISSING_PERMISSIONS)
-			.execute();
+		await createBanner(world.manager.token).expect(HTTP_STATUS.FORBIDDEN, APIErrorCodes.MISSING_PERMISSIONS).execute();
 		const created = await createBanner(world.creator.token).expect(HTTP_STATUS.OK).execute();
 		expect(created.user?.id).toBe(world.creator.userId);
 	});
@@ -217,7 +215,9 @@ describe('Community banner routes', () => {
 			await renameBanner(world.owner.token, id, 'Renamed')
 				.expect(HTTP_STATUS.NOT_FOUND, APIErrorCodes.UNKNOWN_NAMEPLATE)
 				.execute();
-			await deleteBanner(world.owner.token, id).expect(HTTP_STATUS.NOT_FOUND, APIErrorCodes.UNKNOWN_NAMEPLATE).execute();
+			await deleteBanner(world.owner.token, id)
+				.expect(HTTP_STATUS.NOT_FOUND, APIErrorCodes.UNKNOWN_NAMEPLATE)
+				.execute();
 		}
 	});
 

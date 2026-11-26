@@ -19,10 +19,10 @@ import type {ThreadService} from '@app/api/channel/services/thread/ThreadService
 import type {ConnectionRequestService} from '@app/api/connection/ConnectionRequestService';
 import type {ConnectionService} from '@app/api/connection/ConnectionService';
 import type {OAuthConnectionService} from '@app/api/connection/OAuthConnectionService';
+import type {CosmeticsService} from '@app/api/cosmetics/CosmeticsService';
 import type {DonationService} from '@app/api/donation/DonationService';
 import type {NetworkBlock} from '@app/api/enforcement/NetworkBlockError';
 import type {FavoriteMemeRequestService} from '@app/api/favorite_meme/FavoriteMemeRequestService';
-import type {CosmeticsService} from '@app/api/cosmetics/CosmeticsService';
 import type {FavoriteMemeService} from '@app/api/favorite_meme/FavoriteMemeService';
 import type {GatewayRequestService} from '@app/api/gateway/GatewayRequestService';
 import type {NatsGifProvider} from '@app/api/gif/NatsGifProvider';

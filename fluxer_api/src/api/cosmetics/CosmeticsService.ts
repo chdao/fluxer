@@ -28,9 +28,7 @@ import type {NameplateResponse} from '@fluxer/schema/src/domains/cosmetics/Cosme
  * - an instance admin, already authorised by the admin route (ACL `asset:purge`), which records the write
  *   itself through `recordAdminWrite`.
  */
-export type Actor =
-	| {kind: 'member'; userId: UserID; auditLogReason?: string | null}
-	| {kind: 'admin'; userId: UserID};
+export type Actor = {kind: 'member'; userId: UserID; auditLogReason?: string | null} | {kind: 'admin'; userId: UserID};
 
 export interface NameplateCreateBody {
 	name: string;
@@ -132,7 +130,11 @@ export class CosmeticsService {
 		contentModerationService.scanText(name, this.moderationContext(userId, guildId));
 		await this.gatewayService.getGuildData({userId, guildId});
 		const current = await this.requireAvailable(guildId, id);
-		await this.contentHelpers.checkModifyExpressionPermission({userId, guildId, creatorId: createUserID(current.creator_id)});
+		await this.contentHelpers.checkModifyExpressionPermission({
+			userId,
+			guildId,
+			creatorId: createUserID(current.creator_id),
+		});
 		const renamed = await this.nameplates.rename(guildId, id, name);
 		if (!renamed) throw new UnknownNameplateError();
 		await this.dispatchGuildNameplatesUpdate(guildId);
@@ -221,7 +223,7 @@ export class CosmeticsService {
 
 	private async requireAvailable(guildId: GuildID, id: bigint): Promise<NameplateRow> {
 		const row = await this.nameplates.get(guildId, id);
-		if (!row || !row.available) throw new UnknownNameplateError();
+		if (!row?.available) throw new UnknownNameplateError();
 		return row;
 	}
 

@@ -17,7 +17,9 @@ const NameplateNameType = createStringType(NAMEPLATE_NAME_MIN, NAMEPLATE_NAME_MA
  */
 export const NameplateResponse = z.object({
 	id: SnowflakeStringType.describe('The ID of the banner'),
-	guild_id: SnowflakeStringType.nullable().describe('The community that owns the banner, or null for an instance banner'),
+	guild_id: SnowflakeStringType.nullable().describe(
+		'The community that owns the banner, or null for an instance banner',
+	),
 	name: z.string().describe('The name of the banner'),
 	asset: z
 		.string()
