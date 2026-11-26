@@ -12,6 +12,8 @@ export interface RequestCache {
 	messageMentionChannels: Map<string, Array<{id: string; name: string; type: number}>>;
 	channels: Map<ChannelID, Channel | null>;
 	guilds: Map<GuildID, Guild>;
+	/** Whether a member's cosmetics may be shown (`feature_member_cosmetics`), per user id. */
+	memberCosmeticsAllowed: Map<bigint, Promise<boolean>>;
 	takeChannel(channelId: ChannelID): Channel | null | undefined;
 	takeGuild(guildId: GuildID): Guild | undefined;
 	clear(): void;
@@ -22,6 +24,7 @@ class RequestCacheImpl implements RequestCache {
 	messageMentionChannels = new Map<string, Array<{id: string; name: string; type: number}>>();
 	channels = new Map<ChannelID, Channel | null>();
 	guilds = new Map<GuildID, Guild>();
+	memberCosmeticsAllowed = new Map<bigint, Promise<boolean>>();
 
 	takeChannel(channelId: ChannelID): Channel | null | undefined {
 		if (!this.channels.has(channelId)) {
@@ -46,6 +49,7 @@ class RequestCacheImpl implements RequestCache {
 		this.messageMentionChannels.clear();
 		this.channels.clear();
 		this.guilds.clear();
+		this.memberCosmeticsAllowed.clear();
 	}
 }
 

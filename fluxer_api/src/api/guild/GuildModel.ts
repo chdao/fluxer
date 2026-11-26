@@ -179,7 +179,7 @@ export async function mapGuildMemberToResponse(
 ): Promise<GuildMemberResponse> {
 	const [userPartial, cosmetics] = await Promise.all([
 		userCacheService.getUserPartialResponse(member.userId, requestCache),
-		resolveMemberCosmetics(member),
+		resolveMemberCosmetics(member, requestCache),
 	]);
 	return mapMemberWithUser(member, userPartial, cosmetics);
 }
