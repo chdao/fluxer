@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {createTestAccount, type TestAccount} from '@app/api/auth/tests/AuthTestUtils';
+import {createGuildID, createUserID} from '@app/api/BrandedTypes';
 import {Config} from '@app/api/Config';
 import {NameplateRepository} from '@app/api/cosmetics/NameplateRepository';
 import {
@@ -12,6 +13,7 @@ import {
 } from '@app/api/guild/tests/GuildTestUtils';
 import {ensureSessionStarted} from '@app/api/message/tests/MessageTestUtils';
 import {getGatewayService} from '@app/api/middleware/ServiceRegistry';
+import {getCosmeticsService} from '@app/api/middleware/ServiceSingletons';
 import {type ApiTestHarness, createApiTestHarness} from '@app/api/test/ApiTestHarness';
 import {HTTP_STATUS} from '@app/api/test/TestConstants';
 import {createBuilder} from '@app/api/test/TestRequestBuilder';
@@ -24,7 +26,7 @@ import type {
 	NameplateListResponse,
 	NameplateResponse,
 } from '@fluxer/schema/src/domains/cosmetics/CosmeticsSchemas';
-import type {GuildAuditLogResponse} from '@fluxer/schema/src/domains/guild/GuildAuditLogSchemas';
+import type {GuildAuditLogListResponse} from '@fluxer/schema/src/domains/guild/GuildAuditLogSchemas';
 import type {GuildResponse} from '@fluxer/schema/src/domains/guild/GuildResponseSchemas';
 import sharp from 'sharp';
 import {afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi} from 'vitest';
@@ -125,8 +127,8 @@ describe('Community banner routes', () => {
 		return createBuilder<NameplateListResponse>(harness, token).get(`/guilds/${guildId}/nameplates`);
 	}
 
-	async function auditLog(actionType: AuditLogActionType): Promise<GuildAuditLogResponse> {
-		return createBuilder<GuildAuditLogResponse>(harness, world.owner.token)
+	async function auditLog(actionType: AuditLogActionType): Promise<GuildAuditLogListResponse> {
+		return createBuilder<GuildAuditLogListResponse>(harness, world.owner.token)
 			.get(`/guilds/${world.guild.id}/audit-logs?action_type=${actionType}`)
 			.expect(HTTP_STATUS.OK)
 			.execute();
@@ -307,6 +309,19 @@ describe('Community banner routes', () => {
 			.execute();
 	});
 
+	test('admin_actor_deletes_without_guild_permission_or_guild_audit', async () => {
+		const created = await createBanner(world.owner.token).expect(HTTP_STATUS.OK).execute();
+		const admin = await account();
+		const dispatchGuild = vi.spyOn(getGatewayService(), 'dispatchGuild');
+		await getCosmeticsService().deleteGuildNameplate(createGuildID(BigInt(world.guild.id)), BigInt(created.id), {
+			kind: 'admin',
+			userId: createUserID(BigInt(admin.userId)),
+		});
+		expect(await listBanners(world.plain.token).expect(HTTP_STATUS.OK).execute()).toEqual([]);
+		expect(dispatchGuild.mock.calls.filter(([params]) => params.event === NAMEPLATES_UPDATE)).toHaveLength(1);
+		expect((await auditLog(AuditLogActionType.NAMEPLATE_DELETE)).audit_log_entries).toEqual([]);
+	});
+
 	test('nameplates_event_goes_only_to_the_owning_guild', async () => {
 		const otherGuild = await createGuild(harness, world.owner.token, 'Bystander Guild');
 		const gateway = getGatewayService();
@@ -346,10 +361,12 @@ describe('Community banner routes', () => {
 			await attempt(world.guild.id).expect(HTTP_STATUS.BAD_REQUEST, APIErrorCodes.INVALID_FORM_BODY).execute();
 		}
 		const {response, json} = await attempt(world.guild.id).expect(429).executeWithResponse();
-		const body = json as unknown as {retry_after: number};
-		expect(body.retry_after).toBeGreaterThan(540);
-		expect(body.retry_after).toBeLessThanOrEqual(600);
-		expect(Number(response.headers.get('Retry-After'))).toBeGreaterThan(540);
+		const body = json as unknown as {retry_after: number; global: boolean};
+		expect(body.global).toBe(false);
+		// The bucket refills one upload per 600 s / 10 = 60 s, so the wait for the next one is about a minute.
+		expect(body.retry_after).toBeGreaterThan(55);
+		expect(body.retry_after).toBeLessThanOrEqual(60);
+		expect(response.headers.get('X-RateLimit-Limit')).toBe('10');
 		await attempt(otherGuild.id).expect(HTTP_STATUS.BAD_REQUEST, APIErrorCodes.INVALID_FORM_BODY).execute();
 	});
 });

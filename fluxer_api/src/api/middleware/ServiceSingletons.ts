@@ -12,6 +12,9 @@ import {AttachmentUploadTraceRepository} from '@app/api/channel/repositories/mes
 import {StreamPreviewService} from '@app/api/channel/services/StreamPreviewService';
 import type {APIConfig} from '@app/api/config/APIConfig';
 import {ConnectionRepository} from '@app/api/connection/ConnectionRepository';
+import {CosmeticsService} from '@app/api/cosmetics/CosmeticsService';
+import {NameplateImageService} from '@app/api/cosmetics/NameplateImageService';
+import {NameplateRepository} from '@app/api/cosmetics/NameplateRepository';
 import {DonationRepository} from '@app/api/donation/DonationRepository';
 import {createEmailProvider} from '@app/api/email/EmailProviderFactory';
 import {EnforcementDecisionRepository} from '@app/api/enforcement/EnforcementDecisionRepository';
@@ -450,6 +453,22 @@ export const getSoundboardService = singleton(
 );
 export const getSoundboardSendService = singleton(
 	() => new SoundboardSendService(getSoundboardService(), getGatewayService(), getChannelRepository()),
+);
+export const getNameplateRepository = singleton(() => new NameplateRepository());
+export const getNameplateImageService = singleton(
+	() => new NameplateImageService(getStorageService(), getMediaService()),
+);
+export const getCosmeticsService = singleton(
+	() =>
+		new CosmeticsService(
+			getNameplateRepository(),
+			getNameplateImageService(),
+			getGatewayService(),
+			getSnowflakeService(),
+			new ContentHelpers(getGatewayService(), getGuildAuditLogService()),
+			getLimitConfigService(),
+			getUserCacheService(),
+		),
 );
 export const getGatewayRequestService = singleton(() => new GatewayRequestService(getBotAuthService()));
 export const getGuildDiscoveryService = singleton(

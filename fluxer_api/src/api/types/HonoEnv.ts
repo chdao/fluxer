@@ -22,6 +22,7 @@ import type {OAuthConnectionService} from '@app/api/connection/OAuthConnectionSe
 import type {DonationService} from '@app/api/donation/DonationService';
 import type {NetworkBlock} from '@app/api/enforcement/NetworkBlockError';
 import type {FavoriteMemeRequestService} from '@app/api/favorite_meme/FavoriteMemeRequestService';
+import type {CosmeticsService} from '@app/api/cosmetics/CosmeticsService';
 import type {FavoriteMemeService} from '@app/api/favorite_meme/FavoriteMemeService';
 import type {GatewayRequestService} from '@app/api/gateway/GatewayRequestService';
 import type {NatsGifProvider} from '@app/api/gif/NatsGifProvider';
@@ -139,6 +140,7 @@ export interface HonoEnv {
 		entranceSoundPlayService: EntranceSoundPlayService;
 		soundboardService: SoundboardService;
 		soundboardSendService: SoundboardSendService;
+		cosmeticsService: CosmeticsService;
 		favoriteMemeService: FavoriteMemeService;
 		favoriteMemeRequestService: FavoriteMemeRequestService;
 		gatewayService: IGatewayService;

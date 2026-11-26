@@ -46,6 +46,7 @@ const NOOP_SKIPPABLE_ACTIONS: ReadonlySet<AuditLogActionType> = new Set([
 	AuditLogActionType.EMOJI_UPDATE,
 	AuditLogActionType.STICKER_UPDATE,
 	AuditLogActionType.SOUNDBOARD_SOUND_UPDATE,
+	AuditLogActionType.NAMEPLATE_UPDATE,
 ]);
 
 const USER_TARGET_ACTIONS: ReadonlySet<AuditLogActionType> = new Set([
@@ -65,6 +66,7 @@ const CREATOR_CHANGE_ACTIONS: ReadonlySet<AuditLogActionType> = new Set([
 	AuditLogActionType.EMOJI_DELETE,
 	AuditLogActionType.STICKER_DELETE,
 	AuditLogActionType.SOUNDBOARD_SOUND_DELETE,
+	AuditLogActionType.NAMEPLATE_DELETE,
 ]);
 
 const OVERWRITE_ACTIONS: ReadonlySet<AuditLogActionType> = new Set([
