@@ -488,6 +488,7 @@ export class CosmeticsService {
 				const again = await this.wearCheck.checkWear(userId, guildId, choice);
 				return again.ok;
 			});
+			if (written.gone) return {outcome: 'not_member' as const, member: null};
 			if (written.refused) return {outcome: 'refused' as const, member: null};
 			return {outcome: written.changed ? ('applied' as const) : ('unchanged' as const), member: written.member};
 		});
@@ -554,6 +555,7 @@ export class CosmeticsService {
 			const current = await this.members.guildRepository.getMember(guildId, userId);
 			if (!current) throw new UnknownGuildMemberError();
 			const written = await this.writeLocked(guildId, userId, current, next);
+			if (written.gone) throw new UnknownGuildMemberError();
 			// This choice is later than any "set everywhere" request recorded so far: its job leaves these fields
 			// alone here, even when this write changed nothing.
 			await supersedeEverywhereInGuild(this.members.everywhere, userId, guildId, fields);
@@ -602,7 +604,13 @@ export class CosmeticsService {
 			if (addedFont != null) await this.members.fonts.removeWearer(addedFont, guildId, userId);
 			return {previous: current, member: current, changed: false, refused: true};
 		}
-		const member = await this.members.guildRepository.upsertMember(nextRow, previousRow);
+		// Update-only: a membership removed since `current` was read stays removed (no partial row, no guild index).
+		const member = await this.members.guildRepository.patchMemberIfPresent(previousRow, next);
+		if (!member) {
+			if (addedNameplate != null) await this.nameplates.removeWearer(addedNameplate, guildId, userId);
+			if (addedFont != null) await this.members.fonts.removeWearer(addedFont, guildId, userId);
+			return {previous: current, member: current, changed: false, gone: true};
+		}
 		if (nameplateChanged && previousRow.nameplate_id != null) {
 			await this.nameplates.removeWearer(previousRow.nameplate_id, guildId, userId);
 		}
@@ -635,6 +643,10 @@ export class CosmeticsService {
 				return {outcome: current ? ('not_worn' as const) : ('not_member' as const), member: null};
 			}
 			const written = await this.writeLocked(guild, user, current, patch);
+			if (written.gone) {
+				await this.removeStaleWearerRow(guild, user, match);
+				return {outcome: 'not_member' as const, member: null};
+			}
 			// The write moved the indexes off what was worn; a stale row for `match` (another id) goes too.
 			await this.removeStaleWearerRow(guild, user, match);
 			return {outcome: written.changed ? ('cleared' as const) : ('not_worn' as const), member: written.member};
@@ -692,12 +704,17 @@ export class CosmeticsService {
 	}
 }
 
-/** A member write done under the member write lock; `refused` when its `confirm` failed and nothing was written. */
+/**
+ * A member write done under the member write lock; `refused` when its `confirm` failed and `gone` when the
+ * membership no longer exists, in both cases with nothing written.
+ */
 interface LockedWrite {
 	previous: GuildMember;
 	member: GuildMember;
 	changed: boolean;
 	refused?: true;
+	/** The membership was removed after `current` was read: nothing was written and nothing is dispatched. */
+	gone?: true;
 }
 
 function wearError(error: WearError): Error {
