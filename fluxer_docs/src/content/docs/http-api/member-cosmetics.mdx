@@ -107,6 +107,14 @@ A banner upload is a data URL or base64 string of a PNG, JPEG, WebP, GIF or stil
 - Explicit images and banned image hashes are refused.
 - A banner's image never changes after the upload. Only its name can.
 
+## Rate limits
+
+Each route below names its rate limit bucket. Like every Fluxer bucket, it is counted per user (and per token type: a session and each OAuth2 bearer token have their own), so a bucket ending in `::guild_id` is per user per community. On top of that:
+
+- Banner uploads have a community-wide limit: a community accepts 10 uploads per 10 minutes from all its members together. Only uploads from members who may upload there, into a community that isn't full, count toward it. Over the limit, the answer is `429` with `Retry-After`.
+- A banner's `worn_by` count can be up to 30 seconds old.
+- The server converts at most 2 banners at a time per API process. When too many are waiting, an upload is answered `503` with `Retry-After`.
+
 ## Get cosmetics catalogue
 
 <RouteHeader method="GET" path="/v1/cosmetics/catalogue" bot />

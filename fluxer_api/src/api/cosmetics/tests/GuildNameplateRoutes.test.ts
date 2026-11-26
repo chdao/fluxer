@@ -3,6 +3,7 @@
 import {createTestAccount, type TestAccount} from '@app/api/auth/tests/AuthTestUtils';
 import {createGuildID, createUserID} from '@app/api/BrandedTypes';
 import {Config} from '@app/api/Config';
+import {WORN_BY_CACHE_TTL_MS} from '@app/api/cosmetics/CosmeticsService';
 import {NameplateRepository} from '@app/api/cosmetics/NameplateRepository';
 import {
 	acceptInvite,
@@ -149,6 +150,9 @@ describe('Community banner routes', () => {
 		const repository = new NameplateRepository();
 		await repository.addWearer(BigInt(created.id), BigInt(world.guild.id), BigInt(world.plain.userId));
 		await repository.addWearer(BigInt(created.id), 1420000000000000777n, BigInt(world.plain.userId));
+		// Written behind the service's back: seen once the cached count (from the create) expires.
+		const now = Date.now();
+		vi.spyOn(Date, 'now').mockReturnValue(now + WORN_BY_CACHE_TTL_MS + 1);
 
 		const list = await listBanners(world.plain.token).expect(HTTP_STATUS.OK).execute();
 		expect(list).toHaveLength(1);
@@ -428,5 +432,47 @@ describe('Community banner routes', () => {
 		expect(body.retry_after).toBeLessThanOrEqual(60);
 		expect(response.headers.get('X-RateLimit-Limit')).toBe('10');
 		await attempt(otherGuild.id).expect(HTTP_STATUS.BAD_REQUEST, APIErrorCodes.INVALID_FORM_BODY).execute();
+	});
+
+	test('upload_limit_is_shared_by_the_guild_across_users', async () => {
+		// Two uploaders, each well inside their own 10 per 10 min: the community's 10 per 10 min is shared.
+		const attempt = (token: string) =>
+			createBuilder(harness, token).post(`/guilds/${world.guild.id}/nameplates`).body({name: 'Sunset', image: 'bm90IGFuIGltYWdl'});
+		for (let index = 0; index < 5; index++) {
+			await attempt(world.owner.token).expect(HTTP_STATUS.BAD_REQUEST, APIErrorCodes.INVALID_FORM_BODY).execute();
+			await attempt(world.creator.token).expect(HTTP_STATUS.BAD_REQUEST, APIErrorCodes.INVALID_FORM_BODY).execute();
+		}
+		const {response, json} = await attempt(world.creator.token).expect(429).executeWithResponse();
+		const body = json as unknown as {retry_after: number; global: boolean};
+		expect(body.global).toBe(false);
+		expect(body.retry_after).toBeGreaterThan(0);
+		expect(response.headers.get('Retry-After')).not.toBeNull();
+		// Refused without a permission check passing, a request does not use the community's budget.
+		await attempt(world.plain.token).expect(HTTP_STATUS.FORBIDDEN, APIErrorCodes.MISSING_PERMISSIONS).execute();
+		const otherGuild = await createGuild(harness, world.creator.token, 'Elsewhere');
+		await attempt(world.creator.token).expect(429).execute();
+		await createBuilder(harness, world.creator.token)
+			.post(`/guilds/${otherGuild.id}/nameplates`)
+			.body({name: 'Sunset', image: 'bm90IGFuIGltYWdl'})
+			.expect(HTTP_STATUS.BAD_REQUEST, APIErrorCodes.INVALID_FORM_BODY)
+			.execute();
+	});
+
+	test('listing_banners_reads_each_wearer_count_at_most_once_per_cache_window', async () => {
+		const first = await createBanner(world.owner.token, 'First').expect(HTTP_STATUS.OK).execute();
+		await createBanner(world.owner.token, 'Second').expect(HTTP_STATUS.OK).execute();
+		const countWearers = vi.spyOn(NameplateRepository.prototype, 'countWearers');
+		for (let index = 0; index < 5; index++) {
+			await listBanners(world.plain.token).expect(HTTP_STATUS.OK).execute();
+		}
+		expect(countWearers.mock.calls.length).toBeLessThanOrEqual(2);
+		// A wear in this process is seen at once.
+		await createBuilder(harness, world.plain.token)
+			.put(`/guilds/${world.guild.id}/members/@me/cosmetics`)
+			.body({nameplate_id: first.id})
+			.expect(HTTP_STATUS.OK)
+			.execute();
+		const list = await listBanners(world.plain.token).expect(HTTP_STATUS.OK).execute();
+		expect(list.find((banner) => banner.id === first.id)?.worn_by).toBe(1);
 	});
 });

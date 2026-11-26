@@ -52,6 +52,7 @@ import {
 	NAMEPLATE_UPLOAD_MAX_SIZE,
 } from '@fluxer/constants/src/CosmeticsConstants';
 import {MissingPermissionsError} from '@fluxer/errors/src/domains/core/MissingPermissionsError';
+import {RateLimitError} from '@fluxer/errors/src/domains/core/RateLimitError';
 import {MaxGuildNameplatesError} from '@fluxer/errors/src/domains/cosmetics/MaxGuildNameplatesError';
 import {NameplateBlockedInGuildError} from '@fluxer/errors/src/domains/cosmetics/NameplateBlockedInGuildError';
 import {UnknownCosmeticFontError} from '@fluxer/errors/src/domains/cosmetics/UnknownCosmeticFontError';
@@ -65,6 +66,23 @@ import type {
 	NameplateResponse,
 } from '@fluxer/schema/src/domains/cosmetics/CosmeticsSchemas';
 import type {GuildMemberResponse} from '@fluxer/schema/src/domains/guild/GuildMemberSchemas';
+import type {IRateLimitService} from '@pkgs/rate_limit/src/IRateLimitService';
+import {ms} from 'itty-time';
+
+/**
+ * Banner uploads a community accepts per window, all its members together (spec 5.4 "10 per 10 min per guild").
+ * The route's own limit (`NAMEPLATE_UPLOAD`) is per user per community; this one stops many accounts from driving
+ * the encoder through one community. Counted only for uploads that passed the permission and count checks, so
+ * nobody can use up a community's budget without being allowed to upload there.
+ */
+export const GUILD_NAMEPLATE_UPLOADS = {limit: 10, windowMs: ms('10 minutes')} as const;
+
+/**
+ * How long a banner's `worn_by` count is reused by this process. `GET /guilds/{g}/nameplates` and every
+ * `GUILD_NAMEPLATES_UPDATE` count each listed banner's wearers; a write in this process forgets its banner's count.
+ */
+export const WORN_BY_CACHE_TTL_MS = 30_000;
+const WORN_BY_CACHE_MAX_ENTRIES = 4096;
 
 /**
  * Who deletes a community banner:
@@ -84,6 +102,8 @@ export interface MemberCosmeticsDeps {
 	locks: GuildMemberRoleWriteLocks;
 	/** Which "set everywhere" request is the latest, per field and per community (see `CosmeticsEverywhere`). */
 	everywhere: EverywhereState;
+	/** The community-wide upload limit (`GUILD_NAMEPLATE_UPLOADS`). */
+	rateLimit: Pick<IRateLimitService, 'checkLimit'>;
 }
 
 /** Which parts a moderator takes off. */
@@ -105,6 +125,7 @@ export interface NameplateCreateBody {
 export class CosmeticsService {
 	private readonly wearCheck: WearCheck;
 	private readonly memberEvents: GuildMemberEventService;
+	private readonly wornByCache = new Map<string, {expiresAt: number; count: Promise<number>}>();
 
 	constructor(
 		private readonly nameplates: NameplateRepository,
@@ -181,6 +202,7 @@ export class CosmeticsService {
 		if (existing.length >= maxNameplates) {
 			throw new MaxGuildNameplatesError(maxNameplates);
 		}
+		await this.takeGuildUpload(guildId);
 		const maxUploadBytes = resolveGuildLimit(
 			this.limitConfigService,
 			'nameplate_upload_max_size',
@@ -302,12 +324,49 @@ export class CosmeticsService {
 		});
 	}
 
+	/** One accepted upload from the community's shared budget, or a 429 like the route limits answer. */
+	private async takeGuildUpload(guildId: GuildID): Promise<void> {
+		const result = await this.members.rateLimit.checkLimit({
+			identifier: `nameplate_upload:guild:${guildId}`,
+			maxAttempts: GUILD_NAMEPLATE_UPLOADS.limit,
+			windowMs: GUILD_NAMEPLATE_UPLOADS.windowMs,
+		});
+		if (result.allowed) return;
+		throw new RateLimitError({
+			retryAfter: result.retryAfter,
+			retryAfterDecimal: result.retryAfterDecimal,
+			limit: result.limit,
+			resetTime: result.resetTime,
+			resetAfterDecimal: result.resetAfterDecimal,
+			scope: 'shared',
+		});
+	}
+
+	/** A banner's wearer count, reused for `WORN_BY_CACHE_TTL_MS`. */
+	private countWearersCached(nameplateId: bigint): Promise<number> {
+		const key = nameplateId.toString();
+		const now = Date.now();
+		const cached = this.wornByCache.get(key);
+		if (cached && cached.expiresAt > now) return cached.count;
+		if (this.wornByCache.size >= WORN_BY_CACHE_MAX_ENTRIES) this.wornByCache.clear();
+		const count = this.nameplates.countWearers(nameplateId).catch((error: unknown) => {
+			this.wornByCache.delete(key);
+			throw error;
+		});
+		this.wornByCache.set(key, {expiresAt: now + WORN_BY_CACHE_TTL_MS, count});
+		return count;
+	}
+
+	private forgetWornBy(nameplateId: bigint | null | undefined): void {
+		if (nameplateId != null) this.wornByCache.delete(nameplateId.toString());
+	}
+
 	private async buildGuildList(guildId: GuildID): Promise<Array<NameplateResponse>> {
 		const rows = (await this.nameplates.listByGuild(guildId)).filter((row) => row.available);
 		const creatorIds = [...new Set(rows.map((row) => createUserID(row.creator_id)))];
 		const [users, wornBy] = await Promise.all([
 			this.userCacheService.getUserPartialResponses(creatorIds, createRequestCache()),
-			Promise.all(rows.map((row) => this.nameplates.countWearers(row.nameplate_id))),
+			Promise.all(rows.map((row) => this.countWearersCached(row.nameplate_id))),
 		]);
 		return rows.map((row, index) =>
 			mapNameplateToResponse(row, {user: users.get(createUserID(row.creator_id)), wornBy: wornBy[index]}),
@@ -613,6 +672,10 @@ export class CosmeticsService {
 		}
 		if (nameplateChanged && previousRow.nameplate_id != null) {
 			await this.nameplates.removeWearer(previousRow.nameplate_id, guildId, userId);
+		}
+		if (nameplateChanged) {
+			this.forgetWornBy(previousRow.nameplate_id);
+			this.forgetWornBy(nextRow.nameplate_id);
 		}
 		if (fontChanged && previousRow.name_font_id != null) {
 			await this.members.fonts.removeWearer(previousRow.name_font_id, guildId, userId);

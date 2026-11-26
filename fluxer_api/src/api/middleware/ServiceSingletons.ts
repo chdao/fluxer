@@ -477,6 +477,7 @@ export const getCosmeticsService = singleton(
 				userRepository: getUserRepository(),
 				locks: getCacheService(),
 				everywhere: getCacheService(),
+				rateLimit: getRateLimitService(),
 			},
 		),
 );
