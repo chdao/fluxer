@@ -12,7 +12,8 @@ import {AttachmentUploadTraceRepository} from '@app/api/channel/repositories/mes
 import {StreamPreviewService} from '@app/api/channel/services/StreamPreviewService';
 import type {APIConfig} from '@app/api/config/APIConfig';
 import {ConnectionRepository} from '@app/api/connection/ConnectionRepository';
-import {CosmeticFontRepository} from '@app/api/cosmetics/CosmeticFontRepository';
+import {CosmeticFontRepository, cosmeticFontStorageKey} from '@app/api/cosmetics/CosmeticFontRepository';
+import {forgetCachedCosmeticFont} from '@app/api/cosmetics/MemberCosmeticsView';
 import {CosmeticsCleanup} from '@app/api/cosmetics/CosmeticsCleanup';
 import {CosmeticsService} from '@app/api/cosmetics/CosmeticsService';
 import {NameplateImageService} from '@app/api/cosmetics/NameplateImageService';
@@ -491,6 +492,14 @@ export const getCosmeticsCleanup = singleton(
 			members: getCosmeticsService(),
 			prefetchUsers: async (userIds, requestCache) => {
 				await getUserCacheService().getUserPartialResponses(userIds, requestCache);
+			},
+			finishFontDeletion: async (fontId) => {
+				const fonts = getCosmeticFontRepository();
+				const row = await fonts.get(fontId);
+				if (!row || row.available) return;
+				await getStorageService().deleteObject(Config.s3.buckets.cdn, cosmeticFontStorageKey(row));
+				await fonts.delete(fontId);
+				forgetCachedCosmeticFont(fontId);
 			},
 		}),
 );

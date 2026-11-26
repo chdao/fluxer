@@ -128,7 +128,7 @@ The rate limit is 100 requests per minute, on the `admin:user:modify` bucket.
 
 <RouteHeader method="DELETE" path="/v1/admin/cosmetics/fonts/{font_id}" auditReason />
 
-Deletes a font and its file and returns 204. A background job takes it off every member wearing it. You need `cosmetics:delete`. An unknown ID gets 404 `UNKNOWN_COSMETIC_FONT`.
+Deletes a font and returns 204. It is hidden at once: no one can choose it, and it is left out of member objects (the API process that handled the request at once, the others within 10 seconds). About 15 seconds later, once no API process can still offer it, a background job takes it off every member wearing it and then deletes its file and its row. Until then it is listed with `available: false`, and deleting it again queues the job again (see [Unfinished deletions](#unfinished-deletions)). You need `cosmetics:delete`. An unknown ID gets 404 `UNKNOWN_COSMETIC_FONT`.
 
 The rate limit is 100 requests per minute, on the `admin:user:modify` bucket.
 
@@ -151,5 +151,7 @@ The rate limit is 100 requests per minute, on the `admin:guild:modify` bucket.
 ## Unfinished deletions
 
 Deleting a banner hides it at once (members can't list or wear it any more), then a background job takes it off every member wearing it and only then removes its image and its rows. If that job fails on every one of its 25 deliveries (the database or the storage bucket was down for a long time, say), the banner stays hidden but is not gone: members who still wear it keep it, and it still counts in `worn_by`.
+
+A font whose job gave up the same way stays in [List instance name fonts](#list-instance-name-fonts) with `available: false`; delete it again with [Delete instance name font](#delete-instance-name-font).
 
 Such a banner still appears in the admin lists above, with `available: false`, and on the admin panel's banner lists. To finish the deletion, delete it again: [Delete instance name banner](#delete-instance-name-banner) for an instance banner, [Delete guild name banner](#delete-guild-name-banner) for a guild's. Each delete queues the job again, and the job only clears what is still worn, so retrying is safe. The worker log line `Cleared member cosmetics` with `kind: nameplate_deleted` shows when it finished.

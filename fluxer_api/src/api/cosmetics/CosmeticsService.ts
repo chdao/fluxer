@@ -19,7 +19,7 @@ import {
 	mapNameplateToResponse,
 	serializeNameplateForAudit,
 } from '@app/api/cosmetics/CosmeticsMappers';
-import type {NameplateImageService} from '@app/api/cosmetics/NameplateImageService';
+import type {NameplateImageService, PreparedNameplate} from '@app/api/cosmetics/NameplateImageService';
 import type {NameplateRepository} from '@app/api/cosmetics/NameplateRepository';
 import {type CosmeticsChoice, WearCheck, type WearError, type WearOutcome} from '@app/api/cosmetics/WearCheck';
 import type {NameplateRow} from '@app/api/database/types/CosmeticsTypes';
@@ -52,6 +52,7 @@ import {
 	NAMEPLATE_UPLOAD_MAX_SIZE,
 } from '@fluxer/constants/src/CosmeticsConstants';
 import {MissingPermissionsError} from '@fluxer/errors/src/domains/core/MissingPermissionsError';
+import {ResourceLockedError} from '@fluxer/errors/src/domains/core/ResourceLockedError';
 import {RateLimitError} from '@fluxer/errors/src/domains/core/RateLimitError';
 import {MaxGuildNameplatesError} from '@fluxer/errors/src/domains/cosmetics/MaxGuildNameplatesError';
 import {NameplateBlockedInGuildError} from '@fluxer/errors/src/domains/cosmetics/NameplateBlockedInGuildError';
@@ -210,12 +211,38 @@ export class CosmeticsService {
 			guildData.features,
 		);
 		const prepared = await this.nameplateImages.prepare(body.image, maxUploadBytes);
+		// Counted again and inserted under a per-community lock: two uploads that both passed the check above
+		// cannot make a 21st banner.
+		const row = await withNameplateCountLock(this.members.locks, guildId, async () => {
+			const listed = (await this.nameplates.listByGuild(guildId)).filter((entry) => entry.available);
+			if (listed.length >= maxNameplates) throw new MaxGuildNameplatesError(maxNameplates);
+			return this.storeNameplate(guildId, userId, body.name, prepared);
+		});
+		await this.dispatchGuildNameplatesUpdate(guildId);
+		await this.contentHelpers.guildAuditLogService.record({
+			guildId,
+			userId,
+			action: AuditLogActionType.NAMEPLATE_CREATE,
+			targetId: row.nameplate_id,
+			auditLogReason: auditLogReason ?? null,
+			changes: this.contentHelpers.guildAuditLogService.computeChanges(null, serializeNameplateForAudit(row)),
+		});
+		return this.mapWithExtras(row);
+	}
+
+	/** Uploads a prepared banner's media and writes its rows; the media is removed again if the rows fail. */
+	private async storeNameplate(
+		guildId: bigint,
+		userId: bigint,
+		name: string,
+		prepared: PreparedNameplate,
+	): Promise<NameplateRow> {
 		const nameplateId = await this.snowflakeService.generate();
 		await this.nameplateImages.upload(nameplateId, prepared);
 		const row: NameplateRow = {
 			guild_id: guildId,
 			nameplate_id: nameplateId,
-			name: body.name,
+			name,
 			hash: prepared.hash,
 			animated: prepared.animated,
 			size_bytes: prepared.sizeBytes,
@@ -234,16 +261,7 @@ export class CosmeticsService {
 			await this.nameplateImages.deleteMedia(nameplateId, prepared.hash).catch(() => {});
 			throw error;
 		}
-		await this.dispatchGuildNameplatesUpdate(guildId);
-		await this.contentHelpers.guildAuditLogService.record({
-			guildId,
-			userId,
-			action: AuditLogActionType.NAMEPLATE_CREATE,
-			targetId: nameplateId,
-			auditLogReason: auditLogReason ?? null,
-			changes: this.contentHelpers.guildAuditLogService.computeChanges(null, serializeNameplateForAudit(row)),
-		});
-		return this.mapWithExtras(row);
+		return row;
 	}
 
 	/** Renames a banner; its image never changes (spec 5.1). */
@@ -847,4 +865,33 @@ function clearPatch(member: GuildMember, match: WornMatch): Partial<GuildMemberR
 	if ('nameplateId' in match) return member.nameplateId === match.nameplateId ? clearNameplate : null;
 	if ('fontId' in match) return member.nameFontId === match.fontId ? {name_font_id: null, name_font_hash: null} : null;
 	return member.nameplateId != null && member.nameplateSourceGuildId === match.sourceGuildId ? clearNameplate : null;
+}
+
+const NAMEPLATE_COUNT_LOCK_TTL_SECONDS = 10;
+const NAMEPLATE_COUNT_LOCK_RETRY_DELAY_MS = 25;
+const NAMEPLATE_COUNT_LOCK_MAX_WAIT_MS = 5000;
+
+/**
+ * Runs `fn` holding the lock on one scope's banner count (a community, or `INSTANCE_SCOPE`), so a count check and
+ * the insert it allows are not interleaved with another upload's. Held only for the count and the insert, never
+ * for an encode.
+ */
+export async function withNameplateCountLock<T>(
+	locks: GuildMemberRoleWriteLocks,
+	scope: bigint,
+	fn: () => Promise<T>,
+): Promise<T> {
+	const lockKey = `cosmetics:nameplates:${scope}:count`;
+	const startedAt = Date.now();
+	let token: string | null = null;
+	while (token === null && Date.now() - startedAt < NAMEPLATE_COUNT_LOCK_MAX_WAIT_MS) {
+		token = await locks.acquireLock(lockKey, NAMEPLATE_COUNT_LOCK_TTL_SECONDS);
+		if (token === null) await new Promise((resolve) => setTimeout(resolve, NAMEPLATE_COUNT_LOCK_RETRY_DELAY_MS));
+	}
+	if (token === null) throw new ResourceLockedError();
+	try {
+		return await fn();
+	} finally {
+		await locks.releaseLock(lockKey, token).catch(() => {});
+	}
 }

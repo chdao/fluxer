@@ -270,6 +270,37 @@ describe('Community banner routes', () => {
 		expect(list).toHaveLength(MAX_GUILD_NAMEPLATES);
 	});
 
+	test('two_concurrent_uploads_cannot_make_a_twenty_first_banner', async () => {
+		const repository = new NameplateRepository();
+		for (let index = 0; index < MAX_GUILD_NAMEPLATES - 1; index++) {
+			await repository.create({
+				guild_id: BigInt(world.guild.id),
+				nameplate_id: 1420000000000003000n + BigInt(index),
+				name: `Seeded ${index}`,
+				hash: '0a1b2c3d',
+				animated: false,
+				size_bytes: 1000,
+				creator_id: BigInt(world.owner.userId),
+				created_at: new Date(),
+				available: true,
+				version: 1,
+			});
+		}
+		const outcome = (token: string, name: string) =>
+			createBanner(token, name)
+				.execute()
+				.then(
+					() => 'created',
+					(error: Error) => error.message,
+				);
+		const outcomes = await Promise.all([outcome(world.owner.token, 'Racer one'), outcome(world.creator.token, 'Racer two')]);
+		expect(outcomes.filter((entry) => entry === 'created')).toHaveLength(1);
+		expect(outcomes.find((entry) => entry !== 'created')).toContain(APIErrorCodes.MAX_GUILD_NAMEPLATES);
+		const list = await listBanners(world.plain.token).expect(HTTP_STATUS.OK).execute();
+		expect(list).toHaveLength(MAX_GUILD_NAMEPLATES);
+		expect((await repository.listByGuild(BigInt(world.guild.id))).length).toBe(MAX_GUILD_NAMEPLATES);
+	});
+
 	test('patch_cannot_change_the_image', async () => {
 		const created = await createBanner(world.owner.token).expect(HTTP_STATUS.OK).execute();
 		await createBuilder(harness, world.owner.token)

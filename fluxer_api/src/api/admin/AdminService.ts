@@ -270,6 +270,7 @@ export class AdminService {
 			guildRepository: this.guildRepository,
 			userCacheService: this.userCacheService,
 			limitConfigService: getLimitConfigService(),
+			locks: this.apiContext.services.cache,
 		});
 		this.searchService = new AdminSearchService({
 			apiContext: this.apiContext,

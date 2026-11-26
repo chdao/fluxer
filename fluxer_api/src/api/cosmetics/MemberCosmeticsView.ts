@@ -15,8 +15,12 @@ import type {LimitConfigSnapshot, LimitMatchContext} from '@fluxer/limits/src/Li
 import type {MemberCosmeticsResponse} from '@fluxer/schema/src/domains/guild/GuildMemberSchemas';
 
 const FEATURE_KEY = 'feature_member_cosmetics';
-/** Font rows are read at most this often per id: READY and member lists map many wearers of few fonts. */
-const FONT_CACHE_TTL_MS = 10_000;
+/**
+ * Font rows are read at most this often per id: READY and member lists map many wearers of few fonts. So another
+ * API process may serve a font as available this long after it was hidden; a deleted font's file is kept at least
+ * this long (`FONT_DELETION_DELAY_MS`).
+ */
+export const FONT_CACHE_TTL_MS = 10_000;
 const FONT_CACHE_MAX_ENTRIES = 256;
 
 const fontRepository = new CosmeticFontRepository();
