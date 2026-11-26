@@ -67,7 +67,7 @@ pub(in crate::server) async fn serve_asset_image(
     let requested_download = bool_param(params, "download", false);
     let asset_filename = asset_filename_hint(&asset);
     let requested_size = match (asset.kind, params.get("size")) {
-        (AssetKind::Branding, None) => None,
+        (AssetKind::Branding | AssetKind::Nameplate, None) => None,
         (_, raw) => Some(constants::parse_image_size(raw.map(String::as_str))),
     };
     let requested_manual_format = asset_manual_format_override(params, asset.original_ext);
