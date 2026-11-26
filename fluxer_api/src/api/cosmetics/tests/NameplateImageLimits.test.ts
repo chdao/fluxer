@@ -6,6 +6,7 @@ import {
 	NAMEPLATE_ENCODE_CONCURRENCY,
 	NAMEPLATE_ENCODE_QUEUE_MAX,
 	NameplateImageService,
+	nameplateEncodeLoadForTesting,
 } from '@app/api/cosmetics/NameplateImageService';
 import type {IMediaService, MediaProxyMetadataResponse} from '@app/api/infrastructure/IMediaService';
 import type {IStorageService} from '@app/api/infrastructure/IStorageService';
@@ -220,8 +221,15 @@ describe('NameplateImageService pixel limits', () => {
 		recorder.active = true;
 		const accepted = NAMEPLATE_ENCODE_CONCURRENCY + NAMEPLATE_ENCODE_QUEUE_MAX;
 		const running = Array.from({length: accepted}, () => service.prepare(dataUri(png, 'image/png'), BIG_UPLOAD));
-		// Let every accepted upload reach the encoder or its queue.
-		for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve));
+		// Wait until every accepted upload is encoding or queued.
+		await vi.waitFor(
+			() =>
+				expect(nameplateEncodeLoadForTesting()).toEqual({
+					active: NAMEPLATE_ENCODE_CONCURRENCY,
+					waiting: NAMEPLATE_ENCODE_QUEUE_MAX,
+				}),
+			{timeout: 10_000, interval: 5},
+		);
 		expect(recorder.inFlight).toBe(NAMEPLATE_ENCODE_CONCURRENCY);
 		const refused = await service.prepare(dataUri(png, 'image/png'), BIG_UPLOAD).then(
 			() => null,

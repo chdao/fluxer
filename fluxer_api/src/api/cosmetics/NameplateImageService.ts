@@ -73,6 +73,11 @@ class EncodeSlots {
 	private active = 0;
 	private readonly waiting: Array<() => void> = [];
 
+	/** Encodes running and waiting now. */
+	load(): {active: number; waiting: number} {
+		return {active: this.active, waiting: this.waiting.length};
+	}
+
 	async run<T>(task: () => Promise<T>): Promise<T> {
 		await this.acquire();
 		try {
@@ -111,6 +116,11 @@ class EncodeSlots {
 }
 
 const encodeSlots = new EncodeSlots();
+
+/** Banner encodes running and waiting in this process (tests). */
+export function nameplateEncodeLoadForTesting(): {active: number; waiting: number} {
+	return encodeSlots.load();
+}
 
 function sourceTooLarge(): InputValidationError {
 	return InputValidationError.fromCode(ERROR_PATH, ValidationErrorCodes.NAMEPLATE_SOURCE_TOO_LARGE, {
