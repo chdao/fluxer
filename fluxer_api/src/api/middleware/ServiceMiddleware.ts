@@ -70,6 +70,7 @@ import {
 	getChannelRepository,
 	getConnectionRepository,
 	getContactChangeLogService,
+	getCosmeticsService,
 	getDiscriminatorService,
 	getDonationRepository,
 	getEmailChangeRepository,
@@ -422,6 +423,10 @@ class RequestServices implements RequestScopedServices {
 
 	get soundboardSendService() {
 		return getSoundboardSendService();
+	}
+
+	get cosmeticsService() {
+		return getCosmeticsService();
 	}
 
 	get errorI18nService() {
