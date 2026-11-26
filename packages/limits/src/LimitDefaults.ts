@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import {MAX_GUILD_NAMEPLATES, NAMEPLATE_UPLOAD_MAX_SIZE} from '@fluxer/constants/src/CosmeticsConstants';
 import type {LimitKey} from '@fluxer/constants/src/LimitConfigMetadata';
 import {
 	ATTACHMENT_MAX_SIZE_BOT,
@@ -57,6 +58,7 @@ export const DEFAULT_RESTRICTED_LIMITS: Record<LimitKey, number> = {
 	feature_global_expressions: 0,
 	feature_guild_create: 0,
 	feature_higher_video_quality: 0,
+	feature_member_cosmetics: 1,
 	feature_per_guild_profiles: 0,
 	feature_voice_entrance_sounds: 0,
 	guild_visit_history_days_unverified: 30,
@@ -81,6 +83,7 @@ export const DEFAULT_RESTRICTED_LIMITS: Record<LimitKey, number> = {
 	max_guild_emojis_static: MAX_GUILD_EMOJIS_STATIC,
 	max_guild_invites: MAX_GUILD_INVITES,
 	max_guild_members: MAX_GUILD_MEMBERS,
+	max_guild_nameplates: MAX_GUILD_NAMEPLATES,
 	max_guild_roles: MAX_GUILD_ROLES,
 	max_guild_soundboard_sounds: MAX_GUILD_SOUNDBOARD_SOUNDS,
 	max_guild_stickers_more: MAX_GUILD_STICKERS_MORE_STICKERS,
@@ -98,6 +101,7 @@ export const DEFAULT_RESTRICTED_LIMITS: Record<LimitKey, number> = {
 	max_voice_message_duration: MAX_VOICE_MESSAGE_DURATION,
 	max_webhooks_per_channel: MAX_WEBHOOKS_PER_CHANNEL,
 	max_webhooks_per_guild: MAX_WEBHOOKS_PER_GUILD,
+	nameplate_upload_max_size: NAMEPLATE_UPLOAD_MAX_SIZE,
 	sticker_max_size: STICKER_MAX_SIZE,
 };
 
@@ -110,6 +114,7 @@ export const DEFAULT_STOCK_LIMITS: Record<LimitKey, number> = {
 	feature_early_access: 1,
 	feature_global_expressions: 1,
 	feature_higher_video_quality: 1,
+	feature_member_cosmetics: 1,
 	feature_per_guild_profiles: 1,
 	feature_voice_entrance_sounds: 1,
 	max_attachment_file_size: ATTACHMENT_MAX_SIZE_PREMIUM,

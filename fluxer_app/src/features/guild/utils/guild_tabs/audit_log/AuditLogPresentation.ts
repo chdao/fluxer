@@ -107,6 +107,9 @@ const PRESENTERS = {
 	[AuditLogActionType.SOUNDBOARD_SOUND_CREATE]: presentSoundboardSoundCreate,
 	[AuditLogActionType.SOUNDBOARD_SOUND_UPDATE]: presentSoundboardSoundUpdate,
 	[AuditLogActionType.SOUNDBOARD_SOUND_DELETE]: presentSoundboardSoundDelete,
+	[AuditLogActionType.NAMEPLATE_CREATE]: presentUnknownAction,
+	[AuditLogActionType.NAMEPLATE_UPDATE]: presentUnknownAction,
+	[AuditLogActionType.NAMEPLATE_DELETE]: presentUnknownAction,
 } satisfies Record<AuditLogActionType, AuditLogPresenter>;
 
 function presentUnknownAction(entry: GuildAuditLogEntryResponse): AuditLogDomainResult {
