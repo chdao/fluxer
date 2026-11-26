@@ -9,9 +9,10 @@ branch `feature/member-cosmetics` of `charles/fluxer`, cut from `main` at `a654f
 
 - API and worker: the cosmetics routes, the optional `cosmetics` key on member objects, the
   `GUILD_NAMEPLATES_UPDATE` event, the clearing and "set everywhere" jobs, the admin routes,
-  `features.member_cosmetics: true` in `/.well-known/fluxer`.
+  `features.member_cosmetics: true` in `/.well-known/fluxer` (false if the instance limits turn
+  `feature_member_cosmetics` off for everyone), and `features.soundboard: true` there too.
 - Gateway: the `GUILD_NAMEPLATES_UPDATE` atom and `member_cosmetics` in READY
-  `gateway_features`.
+  `gateway_features` (left out under the same condition).
 - Media proxy: `nameplates/…` images and raw `cosmetic-fonts/…` files.
 - Admin panel: the fork now builds `fluxer-admin` (a "Cosmetics" page and a guild "Banners"
   tab). Until now the cluster ran upstream's admin image.
@@ -35,7 +36,9 @@ tools/fj.sh POST /repos/charles/fluxer/actions/workflows/build-images.yaml/dispa
   the first nine characters of the branch head the run checks out.
 - The moving `:soundboard` tag is pushed only when `GITHUB_REF` is `refs/heads/main`
   (`.forgejo/workflows/build-images.yaml`, checked by `.forgejo/tests/build_images_workflow.test.sh`),
-  so a branch build leaves it on the `a654f1286` images. Check it after the run:
+  so a branch build leaves it on the `a654f1286` images. Check it after the run (log in to the
+  registry first, or `imagetools inspect` cannot read the private images:
+  `docker login registry.forked.io`, user `charles`):
 
   ```sh
   for i in api gateway media-proxy app-proxy-self-hosted; do
@@ -63,6 +66,14 @@ The orchestrator appends the tag and the five image digests here:
 
 Below, `TAG` is that tag: `TAG=2026.1120.185209-sb.<sha9>`.
 
+**Pinning.** The fork images are pinned **by tag**, as every fork release so far: `pin-images.sh`
+writes `registry.forked.io/charles/fluxer-<image>:$TAG` (the tag names the commit), and only the
+upstream images are pinned by digest. The manifests could carry `:$TAG@sha256:…`, but that would
+change `pin-images.sh`'s fork branch for this release only, so it is left as it is. The digest
+column is for checking: after step 4, the image each pod actually runs must match it (the
+command is in step 4). A tag pushed again by a second run of the same commit gets a new digest;
+the table then holds the last push, which is what a pull fetches.
+
 ## 1. Merge (or deploy the branch tag)
 
 Either merge the PR `feature/member-cosmetics` into `main` on `charles/fluxer` (a push to `main`
@@ -79,12 +90,15 @@ cd ~/projects/fluxer
 STAMP=$(date +%Y%m%d-%H%M)
 cp -a k8s k8s.bak-$STAMP-pre-cosmetics
 cp -a scripts/pin-images.sh k8s.bak-$STAMP-pre-cosmetics/pin-images.sh.orig
+umask 077   # the dump holds every account: readable by you only
 kubectl -n fluxer exec deploy/postgres -- pg_dump -U fluxer -Fc fluxer \
   > backups/fluxer-pg-$STAMP-pre-cosmetics.dump
 ```
 
 - Check: `ls -la backups/ | tail -2` shows a dump of a size close to the last one
-  (`fluxer-pg-20261121-1510-pre-sync-2026-11-20.dump`), and `k8s.bak-…-pre-cosmetics/` exists.
+  (`fluxer-pg-20261121-1510-pre-sync-2026-11-20.dump`), mode `-rw-------`, and
+  `k8s.bak-…-pre-cosmetics/` exists. (Earlier dumps there are `0644`; `chmod 600 backups/*.dump`
+  fixes them.)
 - No SeaweedFS copy is needed: nothing changes in its version or layout; new objects are only
   added under `nameplates/` and `cosmetic-fonts/`.
 - Clients: nothing changes.
@@ -93,14 +107,17 @@ kubectl -n fluxer exec deploy/postgres -- pg_dump -U fluxer -Fc fluxer \
 
 ```sh
 cd ~/projects/fluxer
-patch -p1 --dry-run < ~/src/fluxer-activities/.forgejo/k8s-changes-member-cosmetics.patch
-patch -p1 < ~/src/fluxer-activities/.forgejo/k8s-changes-member-cosmetics.patch
+REF=origin/feature/member-cosmetics   # or origin/main once the PR is merged
+git -C ~/src/fluxer-activities fetch origin
+git -C ~/src/fluxer-activities show "$REF:.forgejo/k8s-changes-member-cosmetics.patch" | patch -p1 --dry-run
+git -C ~/src/fluxer-activities show "$REF:.forgejo/k8s-changes-member-cosmetics.patch" | patch -p1
 scripts/pin-images.sh "$TAG"
 diff -ru k8s.bak-$STAMP-pre-cosmetics k8s   # STAMP from step 2
 ```
 
-(Read the patch from a clone of `charles/fluxer` at the deployed commit; `~/src/fluxer-activities`
-is one, after `git fetch` and a checkout of `feature/member-cosmetics` or `main`.)
+(`git show` reads the patch straight from the fetched branch, so `~/src/fluxer-activities`
+keeps whatever it has checked out: do not check out a branch there, other work uses it. A fresh
+clone of `charles/fluxer` at that commit works as well.)
 
 The patch moves `admin` from the upstream list to the fork list in `scripts/pin-images.sh`, points
 `k8s/50-core.yaml`'s admin container at `registry.forked.io/charles/fluxer-admin` and gives the
@@ -140,6 +157,13 @@ not needed: every changed deployment gets a new immutable tag, so the apply alre
 `upgrade.sh` would restart the gateway a second time (a second reconnect for every client). Run it
 only if a deployment did not roll.
 
+- Check: the images running are the ones in the step 0 table (each digest after `@` must be
+  the table's digest for that image; worker and api share the api image):
+
+  ```sh
+  kubectl -n fluxer get pods -o jsonpath='{range .items[*]}{.metadata.name}{"\t"}{.status.containerStatuses[0].imageID}{"\n"}{end}' \
+    | grep -E '^(api|worker|gateway|media-proxy|app-proxy|admin)-'
+  ```
 - Check: every `rollout status` ends with `successfully rolled out`, and
   `kubectl -n fluxer get pods` shows no `CrashLoopBackOff` or `ImagePullBackOff` (an admin
   `ImagePullBackOff` means the pull secret line of the patch is missing).
@@ -157,7 +181,11 @@ only if a deployment did not roll.
 - Clients, once it is done:
   - `/.well-known/fluxer` says `features.member_cosmetics: true`, and READY lists
     `member_cosmetics` in `gateway_features`. A Flaxative build with the cosmetics client tasks
-    turns its cosmetics UI on from these; today's builds ignore them.
+    turns its cosmetics UI on from these; today's builds ignore them. (Both say no if an instance
+    limit rule sets `feature_member_cosmetics` to 0 for everyone; with the defaults they say yes.)
+  - `/.well-known/fluxer` now also says `features.soundboard: true`. Released Flaxative builds
+    read it and stop probing the soundboard routes to find out whether the instance has them;
+    the soundboard itself works as before.
   - Member objects carry `cosmetics` only once someone wears something, which nobody can until
     the client half ships or an admin uploads a banner and a test account wears it through the
     API. Clients that do not know the key ignore it.
@@ -184,10 +212,16 @@ Rows written before this release have none of these fields; the new code reads a
 as "none", and a member write that does not touch cosmetics keeps what is stored.
 
 - Check: nothing to run. Optionally, after step 6's test upload:
-  `kubectl -n fluxer exec deploy/postgres -- psql -U fluxer fluxer -c "select table_name, count(*) from <kv table> where table_name like '%nameplate%' group by 1"`
+  `kubectl -n fluxer exec deploy/postgres -- psql -U fluxer fluxer -c "select table_name, count(*) from <kv table> where table_name in ('guild_nameplates', 'guild_nameplates_by_id', 'nameplate_wearers', 'font_wearers', 'cosmetic_fonts') group by 1"`
   (the key-value table's name is the one `ensurePostgresKvSchema` created; look it up with `\dt`).
+  Those five are the only new logical tables.
 
 ## 6. Check the feature
+
+Only once **every** `rollout status` in step 4 has reported `successfully rolled out`: until
+then an old API pod can answer, and nothing should emit a `cosmetics` key, a `nameplates/` URL or
+a `GUILD_NAMEPLATES_UPDATE` while old pods (an old gateway or media proxy) are still serving.
+Nothing does until someone uploads or wears, so the test upload below is the first.
 
 In a browser (admin panel at `https://fluxer.forked.io/admin`):
 
@@ -228,19 +262,40 @@ done
 
 - Check: `grep -n 'image:' k8s/50-core.yaml` shows `…-sb.a654f1286` and the ghcr admin digest;
   `/.well-known/fluxer` no longer has `member_cosmetics`.
-- Data: nothing to undo. The old code ignores the new logical tables and the extra jsonb fields.
-  An old-code write of a member or guild row may drop that row's cosmetics fields; if you
-  deploy again later, those choices are gone and the wearer index rows that pointed at them are
-  removed by the next clearing job that meets them. Restore the step 2 dump only if the old
-  code misbehaves on rows the new code wrote (not expected).
+- Data: nothing to undo, and the old code never drops the new fields:
+  - its member and guild writes are column diffs (`buildPatchFromData` in
+    `CassandraVersionedUpdate.ts`) over the columns it knows, and it does not know the new ones;
+  - on the key-value backend a write merges `row_data` (`kv.row_data || EXCLUDED.row_data`), so
+    keys it does not write stay;
+  - its `decodeValue` reads the unknown keys and its models ignore them.
+
+  What a rollback leaves behind, all harmless to the old code:
+  - the rows of the five new logical tables and the new fields on `guild_members` and `guilds`
+    rows (worn choices come back when you deploy again);
+  - `cosmetics:everywhere:*` Valkey keys, which expire within 24 hours;
+  - banner and font objects under `nameplates/` and `cosmetic-fonts/` in the media bucket;
+  - wearer index rows for memberships that ended under the old code (it deletes the member row
+    but not the index row); the next clearing job that meets one removes it;
+  - queued `clearNameplateWearers` and `applyCosmeticsEverywhere` jobs, which the old worker
+    terminates ("Unknown task type, terminating message", `WorkerRunner.ts`).
+
+  One thing does not catch up after a redeploy: someone who leaves (or is kicked or banned from)
+  a community while the old code runs keeps wearing that community's banner elsewhere, because
+  only the new code queues the clearing job for a removal. Take such a banner off with the
+  moderator reset or by deleting the banner. Restore the step 2 dump only if the old code
+  misbehaves on rows the new code wrote (not expected).
 - Clients: another gateway reconnect. Flaxative turns its cosmetics UI off again (READY no
-  longer lists the feature) and sends no cosmetics request.
+  longer lists the feature) and sends no cosmetics request. Discovery no longer says
+  `features.soundboard`, so released Flaxative builds go back to probing for the soundboard.
 
 ## Known gaps
 
-- **A wear racing a block or a delete** on the single-community route can leave a member
-  wearing a banner that was just blocked in that community (or just deleted) until something
-  else clears it. The window is one request long. Follow-up charles/fluxer-native#1453.
+- **Limits that are per user.** Every route rate limit counts per user (and per token type), so
+  `guild:nameplate:upload::guild_id` is 10 uploads per 10 minutes per user per community. A
+  community also accepts at most 10 uploads per 10 minutes from all its members together, and
+  each API process converts at most 2 banners at once (a long queue answers 503 with
+  `Retry-After`). Banner sources over 8 Mi pixels per frame or 48 Mi pixels in all are refused
+  before decoding (`NAMEPLATE_SOURCE_TOO_LARGE`). `worn_by` counts can be 30 seconds old.
 - **The web client is not typechecked on the build machine.** The agents' machine has no wasm
   target, so `pnpm typecheck` stops at `fluxer_app`'s wasm codegen; every other project was
   typechecked. The first CI image build (app-proxy) is the web app's first full typecheck on
@@ -254,4 +309,4 @@ done
   with `available: false` leaves the member rows as they are and leaves the font out of member
   objects sent afterwards. No `GUILD_MEMBER_UPDATE` is sent, so clients keep drawing it for
   members they already have until they get those members again. Deleting the font clears it
-  from everyone (with an update per member).
+  from everyone (with an update per member), about 15 seconds after the delete.
