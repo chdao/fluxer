@@ -6,7 +6,8 @@ import type {WorkerTaskHandler} from '@pkgs/worker/src/contracts/WorkerTask';
 
 /**
  * "Set everywhere" (spec 5.6): writes the choice to each community counted by the request, re-checking each
- * under the member write lock. Idempotent, so a redelivery after a failure rewrites the same choice.
+ * under the member write lock. A field chosen again since (by a later "set everywhere", or in that community) is
+ * left alone, so the job may run late, alongside another, or be redelivered after a failure.
  */
 const applyCosmeticsEverywhere: WorkerTaskHandler = async (payload, helpers) => {
 	const job = parseApplyEverywhereJob(payload);

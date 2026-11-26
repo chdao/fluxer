@@ -7,8 +7,12 @@ import {
 	type ApplyEverywhereJob,
 	type ApplyEverywhereResult,
 	EVERYWHERE_CONCURRENCY,
+	type EverywhereState,
 	type EverywhereWriteOutcome,
 	enqueueApplyEverywhere,
+	liveEverywhereChoice,
+	recordEverywhereRequest,
+	supersedeEverywhereInGuild,
 } from '@app/api/cosmetics/CosmeticsEverywhere';
 import {mapNameplateToResponse, serializeNameplateForAudit} from '@app/api/cosmetics/CosmeticsMappers';
 import type {NameplateImageService} from '@app/api/cosmetics/NameplateImageService';
@@ -69,6 +73,8 @@ export interface MemberCosmeticsDeps {
 	userRepository: UserRepository;
 	/** The member write lock that nickname and role updates hold, so no write reverts another. */
 	locks: GuildMemberRoleWriteLocks;
+	/** Which "set everywhere" request is the latest, per field and per community (see `CosmeticsEverywhere`). */
+	everywhere: EverywhereState;
 }
 
 /** Which parts a moderator takes off. */
@@ -322,6 +328,7 @@ export class CosmeticsService {
 			createGuildID(guildId),
 			createUserID(userId),
 			chosenColumns(choice, outcome),
+			{nameplate: choice.nameplateId !== undefined, nameFont: choice.nameFontId !== undefined},
 		);
 		return mapGuildMemberToResponse(member, this.userCacheService, createRequestCache());
 	}
@@ -382,7 +389,9 @@ export class CosmeticsService {
 	/**
 	 * `PUT /users/@me/cosmetics/everywhere` (spec 5.6, Decision 7): checks the choice once and each of the user's
 	 * current communities' blocklists, answers both counts, and queues a job that writes the communities counted
-	 * here (never one joined later, Q5), re-checking each before writing.
+	 * here (never one joined later, Q5), re-checking each before writing. The request is recorded as the latest
+	 * for the fields it sets before the job is queued, so an earlier request's job, run late or redelivered,
+	 * cannot overwrite it.
 	 */
 	async setCosmeticsEverywhere(userId: UserID, choice: CosmeticsChoice): Promise<CosmeticsEverywhereResponse> {
 		const guildIds = await this.members.userRepository.getUserGuildIds(userId);
@@ -390,7 +399,9 @@ export class CosmeticsService {
 		if (!checked.ok) throw wearError(checked.error);
 		const changes = choice.nameplateId !== undefined || choice.nameFontId !== undefined;
 		if (changes && checked.guildIds.length > 0) {
-			await enqueueApplyEverywhere({userId, guildIds: checked.guildIds, choice});
+			const requestId = await this.snowflakeService.generate();
+			await recordEverywhereRequest(this.members.everywhere, userId, requestId, choice);
+			await enqueueApplyEverywhere({requestId, userId, guildIds: checked.guildIds, choice});
 		}
 		return {guild_count: checked.guildIds.length, skipped_count: checked.skippedGuildIds.length};
 	}
@@ -398,32 +409,39 @@ export class CosmeticsService {
 	/**
 	 * The "set everywhere" job: for each community, the wear check again and the write, both under the member
 	 * write lock. A source community left, a banner deleted or a block applied after the 202 is seen here; and a
-	 * clearing job for any of those takes the same lock after this write, so it clears what was written.
+	 * clearing job for any of those takes the same lock after this write, so it clears what was written. Under the
+	 * same lock, a field a later request or a later choice in that community has set again is left alone, so jobs
+	 * may run in any order, concurrently or redelivered.
 	 */
 	async applyCosmeticsEverywhere(job: ApplyEverywhereJob): Promise<ApplyEverywhereResult> {
 		const requestCache = createRequestCache();
 		const outcomes = await mapWithConcurrency(job.guildIds, EVERYWHERE_CONCURRENCY, (guildId) =>
-			this.applyRechecked(job.userId, guildId, job.choice, requestCache),
+			this.applyRechecked(job, guildId, requestCache),
 		);
 		return {
 			applied: outcomes.filter((outcome) => outcome === 'applied').length,
 			unchanged: outcomes.filter((outcome) => outcome === 'unchanged').length,
 			refused: outcomes.filter((outcome) => outcome === 'refused').length,
 			notMember: outcomes.filter((outcome) => outcome === 'not_member').length,
+			superseded: outcomes.filter((outcome) => outcome === 'superseded').length,
 		};
 	}
 
 	private async applyRechecked(
-		userId: bigint,
+		job: ApplyEverywhereJob,
 		guildId: bigint,
-		choice: CosmeticsChoice,
 		requestCache: RequestCache,
 	): Promise<EverywhereWriteOutcome> {
+		const userId = job.userId;
 		const guild = createGuildID(guildId);
 		const user = createUserID(userId);
 		const result = await withGuildMemberRoleWriteLock(this.members.locks, guild, user, async () => {
 			const current = await this.members.guildRepository.getMember(guild, user);
 			if (!current) return {outcome: 'not_member' as const, member: null};
+			const choice = await liveEverywhereChoice(this.members.everywhere, job, guildId);
+			if (choice.nameplateId === undefined && choice.nameFontId === undefined) {
+				return {outcome: 'superseded' as const, member: null};
+			}
 			const outcome = await this.wearCheck.checkWear(userId, guildId, choice);
 			if (!outcome.ok) return {outcome: 'refused' as const, member: null};
 			const written = await this.writeLocked(guild, user, current, chosenColumns(choice, outcome));
@@ -463,7 +481,7 @@ export class CosmeticsService {
 			next.name_font_id = null;
 			next.name_font_hash = null;
 		}
-		const {previous, member, changed} = await this.writeMemberCosmetics(guildId, userId, next);
+		const {previous, member, changed} = await this.writeMemberCosmetics(guildId, userId, next, parts);
 		if (!changed) return;
 		await this.contentHelpers.guildAuditLogService.record({
 			guildId,
@@ -486,11 +504,16 @@ export class CosmeticsService {
 		guildId: GuildID,
 		userId: UserID,
 		next: Partial<GuildMemberRow>,
+		fields: {nameplate: boolean; nameFont: boolean},
 	): Promise<{previous: GuildMember; member: GuildMember; changed: boolean}> {
 		const result = await withGuildMemberRoleWriteLock(this.members.locks, guildId, userId, async () => {
 			const current = await this.members.guildRepository.getMember(guildId, userId);
 			if (!current) throw new UnknownGuildMemberError();
-			return this.writeLocked(guildId, userId, current, next);
+			const written = await this.writeLocked(guildId, userId, current, next);
+			// This choice is later than any "set everywhere" request recorded so far: its job leaves these fields
+			// alone here, even when this write changed nothing.
+			await supersedeEverywhereInGuild(this.members.everywhere, userId, guildId, fields);
+			return written;
 		});
 		if (result.changed) {
 			await this.memberEvents.dispatchGuildMemberUpdate({
