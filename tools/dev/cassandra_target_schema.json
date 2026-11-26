@@ -3768,6 +3768,65 @@
 			"options": ""
 		},
 		{
+			"name": "cosmetic_fonts",
+			"columns": [
+				{
+					"name": "scope",
+					"type": "bigint"
+				},
+				{
+					"name": "font_id",
+					"type": "bigint"
+				},
+				{
+					"name": "display_name",
+					"type": "text"
+				},
+				{
+					"name": "family",
+					"type": "text"
+				},
+				{
+					"name": "hash",
+					"type": "text"
+				},
+				{
+					"name": "format",
+					"type": "text"
+				},
+				{
+					"name": "size_bytes",
+					"type": "int"
+				},
+				{
+					"name": "licence",
+					"type": "text"
+				},
+				{
+					"name": "licence_url",
+					"type": "text"
+				},
+				{
+					"name": "attribution",
+					"type": "text"
+				},
+				{
+					"name": "created_at",
+					"type": "timestamp"
+				},
+				{
+					"name": "available",
+					"type": "boolean"
+				},
+				{
+					"name": "version",
+					"type": "int"
+				}
+			],
+			"primary_key": "((scope), font_id)",
+			"options": ""
+		},
+		{
 			"name": "crosspost_sources_by_channel",
 			"columns": [
 				{
@@ -4632,6 +4691,25 @@
 				}
 			],
 			"primary_key": "((meme_id), user_id)",
+			"options": ""
+		},
+		{
+			"name": "font_wearers",
+			"columns": [
+				{
+					"name": "font_id",
+					"type": "bigint"
+				},
+				{
+					"name": "guild_id",
+					"type": "bigint"
+				},
+				{
+					"name": "user_id",
+					"type": "bigint"
+				}
+			],
+			"primary_key": "((font_id), guild_id, user_id)",
 			"options": ""
 		},
 		{
@@ -5964,6 +6042,26 @@
 				{
 					"name": "version",
 					"type": "int"
+				},
+				{
+					"name": "nameplate_id",
+					"type": "bigint"
+				},
+				{
+					"name": "nameplate_hash",
+					"type": "text"
+				},
+				{
+					"name": "nameplate_source_guild_id",
+					"type": "bigint"
+				},
+				{
+					"name": "name_font_id",
+					"type": "bigint"
+				},
+				{
+					"name": "name_font_hash",
+					"type": "text"
 				}
 			],
 			"primary_key": "((guild_id), user_id)",
@@ -6010,6 +6108,80 @@
 			],
 			"primary_key": "(guild_id, user_id)",
 			"options": "default_time_to_live = 0"
+		},
+		{
+			"name": "guild_nameplates",
+			"columns": [
+				{
+					"name": "guild_id",
+					"type": "bigint"
+				},
+				{
+					"name": "nameplate_id",
+					"type": "bigint"
+				},
+				{
+					"name": "name",
+					"type": "text"
+				},
+				{
+					"name": "hash",
+					"type": "text"
+				},
+				{
+					"name": "animated",
+					"type": "boolean"
+				},
+				{
+					"name": "size_bytes",
+					"type": "int"
+				},
+				{
+					"name": "creator_id",
+					"type": "bigint"
+				},
+				{
+					"name": "created_at",
+					"type": "timestamp"
+				},
+				{
+					"name": "available",
+					"type": "boolean"
+				},
+				{
+					"name": "version",
+					"type": "int"
+				}
+			],
+			"primary_key": "((guild_id), nameplate_id)",
+			"options": ""
+		},
+		{
+			"name": "guild_nameplates_by_id",
+			"columns": [
+				{
+					"name": "nameplate_id",
+					"type": "bigint"
+				},
+				{
+					"name": "guild_id",
+					"type": "bigint"
+				},
+				{
+					"name": "hash",
+					"type": "text"
+				},
+				{
+					"name": "animated",
+					"type": "boolean"
+				},
+				{
+					"name": "available",
+					"type": "boolean"
+				}
+			],
+			"primary_key": "((nameplate_id))",
+			"options": ""
 		},
 		{
 			"name": "guild_report_submissions_by_reporter",
@@ -6477,6 +6649,10 @@
 				{
 					"name": "planned_join_waves_until",
 					"type": "timestamp"
+				},
+				{
+					"name": "nameplate_blocklist",
+					"type": "set<bigint>"
 				}
 			],
 			"primary_key": "((guild_id))",
@@ -7229,6 +7405,25 @@
 				}
 			],
 			"primary_key": "((user_id), code)",
+			"options": ""
+		},
+		{
+			"name": "nameplate_wearers",
+			"columns": [
+				{
+					"name": "nameplate_id",
+					"type": "bigint"
+				},
+				{
+					"name": "guild_id",
+					"type": "bigint"
+				},
+				{
+					"name": "user_id",
+					"type": "bigint"
+				}
+			],
+			"primary_key": "((nameplate_id), guild_id, user_id)",
 			"options": ""
 		},
 		{

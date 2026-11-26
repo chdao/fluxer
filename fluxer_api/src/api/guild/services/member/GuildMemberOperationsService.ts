@@ -517,6 +517,11 @@ export class GuildMemberOperationsService {
 			temporary: isTemporary,
 			profile_flags: null,
 			mention_flags: null,
+			nameplate_id: null,
+			nameplate_hash: null,
+			nameplate_source_guild_id: null,
+			name_font_id: null,
+			name_font_hash: null,
 			version: 1,
 		});
 		const syncedGuild = await this.guildRepository.syncMemberCount(guildId);

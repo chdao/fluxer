@@ -26,6 +26,13 @@ export class GuildMember {
 	readonly isTemporary: boolean;
 	readonly profileFlags: number;
 	readonly mentionFlags: MentionReplyPreference;
+	/** The worn banner, denormalised from `guild_nameplates` (member cosmetics). */
+	readonly nameplateId: bigint | null;
+	readonly nameplateHash: string | null;
+	/** Where the worn banner comes from (0 = instance). Never sent to anyone but the wearer. */
+	readonly nameplateSourceGuildId: bigint | null;
+	readonly nameFontId: bigint | null;
+	readonly nameFontHash: string | null;
 	readonly version: number;
 
 	constructor(row: GuildMemberRow) {
@@ -49,6 +56,11 @@ export class GuildMember {
 		this.isTemporary = row.temporary ?? false;
 		this.profileFlags = row.profile_flags ?? 0;
 		this.mentionFlags = row.mention_flags ?? 0;
+		this.nameplateId = row.nameplate_id ?? null;
+		this.nameplateHash = row.nameplate_hash ?? null;
+		this.nameplateSourceGuildId = row.nameplate_source_guild_id ?? null;
+		this.nameFontId = row.name_font_id ?? null;
+		this.nameFontHash = row.name_font_hash ?? null;
 		this.version = row.version;
 	}
 
@@ -74,6 +86,11 @@ export class GuildMember {
 			temporary: this.isTemporary,
 			profile_flags: this.profileFlags || null,
 			mention_flags: this.mentionFlags || null,
+			nameplate_id: this.nameplateId,
+			nameplate_hash: this.nameplateHash,
+			nameplate_source_guild_id: this.nameplateSourceGuildId,
+			name_font_id: this.nameFontId,
+			name_font_hash: this.nameFontHash,
 			version: this.version,
 		};
 	}

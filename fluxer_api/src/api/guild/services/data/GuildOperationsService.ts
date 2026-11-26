@@ -429,6 +429,7 @@ export class GuildOperationsService {
 			message_history_cutoff: null,
 			invites_paused_until: null,
 			planned_join_waves_until: null,
+			nameplate_blocklist: null,
 			version: 1,
 		};
 		batch.addPrepared(Guilds.insert(guildData));
@@ -454,6 +455,11 @@ export class GuildOperationsService {
 				temporary: false,
 				profile_flags: null,
 				mention_flags: null,
+				nameplate_id: null,
+				nameplate_hash: null,
+				nameplate_source_guild_id: null,
+				name_font_id: null,
+				name_font_hash: null,
 				version: 1,
 			}),
 		);
