@@ -6,7 +6,6 @@ import {PostgresKvQueryExecutor} from '@app/api/database/PostgresKvQueryExecutor
 import type {GuildMemberRow} from '@app/api/database/types/GuildTypes';
 import {GuildRepository} from '@app/api/guild/repositories/GuildRepository';
 import type {IPostgresClient, PostgresQueryable} from '@pkgs/postgres/src/Client';
-import type {QueryResult, QueryResultRow} from 'pg';
 import {afterEach, describe, expect, test} from 'vitest';
 
 interface Sent {
@@ -23,12 +22,12 @@ class RecordingPostgres implements IPostgresClient {
 
 	constructor(private readonly rowPresent: boolean) {}
 
-	async query<T extends QueryResultRow = QueryResultRow>(text: string, values: Array<unknown> = []) {
+	async query<T>(text: string, values: Array<unknown> = []): Promise<T> {
 		this.sent.push({text, values});
 		const isUpdate = /^\s*UPDATE\b/i.test(text);
 		const isInsert = /^\s*INSERT\b/i.test(text);
 		const rowCount = isUpdate ? (this.rowPresent ? 1 : 0) : isInsert ? 1 : 0;
-		return {rows: [], rowCount, command: '', oid: 0, fields: []} as unknown as QueryResult<T>;
+		return {rows: [], rowCount, command: '', oid: 0, fields: []} as unknown as T;
 	}
 
 	async connect(): Promise<void> {}
