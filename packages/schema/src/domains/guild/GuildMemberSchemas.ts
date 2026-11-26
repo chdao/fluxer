@@ -11,6 +11,35 @@ import {
 import {MentionReplyPreferencesSchema} from '@fluxer/schema/src/primitives/UserSettingsValidators';
 import {z} from 'zod';
 
+/**
+ * What a member wears in this community (member cosmetics, spec 5.5). It never names the community a
+ * banner comes from: the asset path carries only the banner id.
+ */
+export const MemberCosmeticsResponse = z.object({
+	nameplate: z
+		.object({
+			id: SnowflakeStringType.describe('The ID of the worn banner'),
+			asset: z
+				.string()
+				.describe(
+					'The banner image hash; prefixed with a_ when animated. Still: {media}/nameplates/{id}/{hash without a_}.webp',
+				),
+		})
+		.nullable()
+		.describe('The banner shown behind the member list row, or null'),
+	name_font: z
+		.object({
+			id: SnowflakeStringType.describe('The ID of the instance font'),
+			asset: z.string().describe('The font file hash: {media}/cosmetic-fonts/{id}/{hash}.{format}'),
+			format: z.enum(['ttf', 'otf']).describe('The font file format'),
+			family: z.string().describe('The font family name to select the font by'),
+		})
+		.nullable()
+		.describe('The font of the member name in the member list, or null'),
+});
+
+export type MemberCosmeticsResponse = z.infer<typeof MemberCosmeticsResponse>;
+
 export const GuildMemberResponse = z.object({
 	user: z.lazy(() => UserPartialResponse).describe('The user this guild member represents'),
 	nick: z.string().nullish().describe('The nickname of the member in this guild'),
@@ -35,6 +64,9 @@ export const GuildMemberResponse = z.object({
 		MentionReplyPreferencesSchema,
 		'Per-guild reply mention preference override; NO_PREFERENCE means inherit the user-level mention_flags.',
 	).nullish(),
+	cosmetics: MemberCosmeticsResponse.optional().describe(
+		'The banner and name font the member wears in this guild; omitted when neither is set',
+	),
 });
 
 export type GuildMemberResponse = z.infer<typeof GuildMemberResponse>;

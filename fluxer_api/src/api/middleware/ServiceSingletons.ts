@@ -12,6 +12,7 @@ import {AttachmentUploadTraceRepository} from '@app/api/channel/repositories/mes
 import {StreamPreviewService} from '@app/api/channel/services/StreamPreviewService';
 import type {APIConfig} from '@app/api/config/APIConfig';
 import {ConnectionRepository} from '@app/api/connection/ConnectionRepository';
+import {CosmeticFontRepository} from '@app/api/cosmetics/CosmeticFontRepository';
 import {CosmeticsService} from '@app/api/cosmetics/CosmeticsService';
 import {NameplateImageService} from '@app/api/cosmetics/NameplateImageService';
 import {NameplateRepository} from '@app/api/cosmetics/NameplateRepository';
@@ -455,6 +456,7 @@ export const getSoundboardSendService = singleton(
 	() => new SoundboardSendService(getSoundboardService(), getGatewayService(), getChannelRepository()),
 );
 export const getNameplateRepository = singleton(() => new NameplateRepository());
+export const getCosmeticFontRepository = singleton(() => new CosmeticFontRepository());
 export const getNameplateImageService = singleton(
 	() => new NameplateImageService(getStorageService(), getMediaService()),
 );
@@ -468,6 +470,12 @@ export const getCosmeticsService = singleton(
 			new ContentHelpers(getGatewayService(), getGuildAuditLogService()),
 			getLimitConfigService(),
 			getUserCacheService(),
+			{
+				fonts: getCosmeticFontRepository(),
+				guildRepository: getGuildRepository(),
+				userRepository: getUserRepository(),
+				locks: getCacheService(),
+			},
 		),
 );
 export const getGatewayRequestService = singleton(() => new GatewayRequestService(getBotAuthService()));

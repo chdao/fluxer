@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import {createGuildID} from '@app/api/BrandedTypes';
+import {createGuildID, createUserID} from '@app/api/BrandedTypes';
 import type {CosmeticsService} from '@app/api/cosmetics/CosmeticsService';
 import {LoginRequired} from '@app/api/middleware/AuthMiddleware';
 import {RateLimitMiddleware} from '@app/api/middleware/RateLimitMiddleware';
@@ -9,14 +9,17 @@ import {OpenAPI} from '@app/api/middleware/ResponseTypeMiddleware';
 import {RateLimitConfigs} from '@app/api/RateLimitConfig';
 import type {HonoApp} from '@app/api/types/HonoEnv';
 import {Validator} from '@app/api/Validator';
-import {GuildIdParam} from '@fluxer/schema/src/domains/common/CommonParamSchemas';
+import {GuildIdParam, GuildIdUserIdParam} from '@fluxer/schema/src/domains/common/CommonParamSchemas';
 import {
 	GuildIdNameplateIdParam,
+	MemberCosmeticsResetRequest,
+	MemberCosmeticsUpdateRequest,
 	NameplateCreateRequest,
 	NameplateListResponse,
 	NameplateResponse,
 	NameplateUpdateRequest,
 } from '@fluxer/schema/src/domains/cosmetics/CosmeticsSchemas';
+import {GuildMemberResponse} from '@fluxer/schema/src/domains/guild/GuildMemberSchemas';
 
 /** Member cosmetics routes (spec 5.4). */
 export function CosmeticsController(app: HonoApp) {
@@ -125,6 +128,66 @@ export function CosmeticsController(app: HonoApp) {
 				userId: ctx.get('user').id,
 				auditLogReason: ctx.get('auditLogReason') ?? null,
 			});
+			return ctx.body(null, 204);
+		},
+	);
+	app.put(
+		'/guilds/:guild_id/members/@me/cosmetics',
+		RateLimitMiddleware(RateLimitConfigs.MEMBER_COSMETICS_UPDATE),
+		LoginRequired,
+		Validator('param', GuildIdParam),
+		Validator('json', MemberCosmeticsUpdateRequest),
+		OpenAPI({
+			operationId: 'update_my_guild_member_cosmetics',
+			summary: 'Update my name banner and font in a guild',
+			description:
+				'Choose the name banner (an instance banner, or a banner of a community you are a member of) and the instance name font you wear in this guild. An omitted field is unchanged; null removes it.',
+			requestSchema: MemberCosmeticsUpdateRequest,
+			responseSchema: GuildMemberResponse,
+			statusCode: 200,
+			security: ['botToken', 'bearerToken', 'sessionToken'],
+			tags: ['Guilds'],
+		}),
+		async (ctx) => {
+			const guildId = createGuildID(ctx.req.valid('param').guild_id);
+			const body = ctx.req.valid('json');
+			const service: CosmeticsService = ctx.get('cosmeticsService');
+			const member = await service.updateMyCosmetics(guildId, ctx.get('user').id, {
+				nameplateId: body.nameplate_id,
+				nameFontId: body.name_font_id,
+			});
+			return ctx.json(member);
+		},
+	);
+	app.delete(
+		'/guilds/:guild_id/members/:user_id/cosmetics',
+		RateLimitMiddleware(RateLimitConfigs.GUILD_MEMBER_UPDATE),
+		LoginRequired,
+		Validator('param', GuildIdUserIdParam),
+		Validator('json', MemberCosmeticsResetRequest),
+		OpenAPI({
+			operationId: 'reset_guild_member_cosmetics',
+			summary: 'Reset a member name banner and font',
+			description:
+				'Remove the name banner and/or name font a member wears in this guild. Requires manage_nicknames permission and a role above the member. An empty body removes both.',
+			requestSchema: MemberCosmeticsResetRequest,
+			responseSchema: null,
+			statusCode: 204,
+			security: ['botToken', 'bearerToken', 'sessionToken'],
+			tags: ['Guilds'],
+		}),
+		async (ctx) => {
+			const {guild_id, user_id} = ctx.req.valid('param');
+			const body = ctx.req.valid('json');
+			const both = body.nameplate === undefined && body.name_font === undefined;
+			const service: CosmeticsService = ctx.get('cosmeticsService');
+			await service.resetCosmetics(
+				createGuildID(guild_id),
+				createUserID(user_id),
+				ctx.get('user').id,
+				{nameplate: both || body.nameplate === true, nameFont: both || body.name_font === true},
+				ctx.get('auditLogReason') ?? null,
+			);
 			return ctx.body(null, 204);
 		},
 	);

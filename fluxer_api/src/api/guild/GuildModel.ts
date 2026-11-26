@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {Config} from '@app/api/Config';
+import {resolveMemberCosmetics} from '@app/api/cosmetics/MemberCosmeticsView';
 import {mapGuildFeatures} from '@app/api/guild/GuildFeatureUtils';
 import {
 	stripGuildBannerForFeatures,
@@ -23,7 +24,11 @@ import type {
 	GuildStickerResponse,
 	GuildStickerWithUserResponse,
 } from '@fluxer/schema/src/domains/guild/GuildEmojiSchemas';
-import type {GuildBanResponse, GuildMemberResponse} from '@fluxer/schema/src/domains/guild/GuildMemberSchemas';
+import type {
+	GuildBanResponse,
+	GuildMemberResponse,
+	MemberCosmeticsResponse,
+} from '@fluxer/schema/src/domains/guild/GuildMemberSchemas';
 import type {GuildPartialResponse, GuildResponse} from '@fluxer/schema/src/domains/guild/GuildResponseSchemas';
 import type {GuildRoleResponse} from '@fluxer/schema/src/domains/guild/GuildRoleSchemas';
 import type {UserPartialResponse} from '@fluxer/schema/src/domains/user/UserResponseSchemas';
@@ -119,15 +124,29 @@ export function mapGuildStickerToResponse(sticker: GuildSticker): GuildStickerRe
 	};
 }
 
-function mapMemberWithUser(member: GuildMember, userPartial: UserPartialResponse): GuildMemberResponse {
-	const response = mapMemberFields(member, userPartial);
-	return isHiddenPartial(userPartial) ? hiddenGuildMember(response) : response;
+function mapMemberWithUser(
+	member: GuildMember,
+	userPartial: UserPartialResponse,
+	cosmetics: MemberCosmeticsResponse | null,
+): GuildMemberResponse {
+	if (isHiddenPartial(userPartial)) {
+		return hiddenGuildMember(mapMemberFields(member, userPartial, null));
+	}
+	return mapMemberFields(member, userPartial, cosmetics);
 }
 
-function mapMemberFields(member: GuildMember, userPartial: UserPartialResponse): GuildMemberResponse {
+/**
+ * `cosmetics` is resolved by `resolveMemberCosmetics`: null omits the key (nothing worn, or the instance
+ * turned the feature off for this user). It never carries the banner's source community.
+ */
+function mapMemberFields(
+	member: GuildMember,
+	userPartial: UserPartialResponse,
+	cosmetics: MemberCosmeticsResponse | null,
+): GuildMemberResponse {
 	const now = Date.now();
 	const isTimedOut = member.communicationDisabledUntil != null && member.communicationDisabledUntil.getTime() > now;
-	return {
+	const response: GuildMemberResponse = {
 		user: userPartial,
 		nick: member.nickname,
 		avatar: member.isPremiumSanitized ? null : member.avatarHash,
@@ -141,6 +160,8 @@ function mapMemberFields(member: GuildMember, userPartial: UserPartialResponse):
 		profile_flags: member.profileFlags || undefined,
 		mention_flags: member.mentionFlags || undefined,
 	};
+	if (cosmetics) response.cosmetics = cosmetics;
+	return response;
 }
 
 export function isGuildMemberTimedOut(member?: GuildMemberResponse | null): boolean {
@@ -156,8 +177,11 @@ export async function mapGuildMemberToResponse(
 	userCacheService: Pick<UserCacheService, 'getUserPartialResponse'>,
 	requestCache: RequestCache,
 ): Promise<GuildMemberResponse> {
-	const userPartial = await userCacheService.getUserPartialResponse(member.userId, requestCache);
-	return mapMemberWithUser(member, userPartial);
+	const [userPartial, cosmetics] = await Promise.all([
+		userCacheService.getUserPartialResponse(member.userId, requestCache),
+		resolveMemberCosmetics(member),
+	]);
+	return mapMemberWithUser(member, userPartial, cosmetics);
 }
 
 function mapEmojiWithUser(emoji: GuildEmoji, userPartial: UserPartialResponse): GuildEmojiWithUserResponse {
