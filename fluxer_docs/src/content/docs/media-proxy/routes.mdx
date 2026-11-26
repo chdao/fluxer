@@ -107,6 +107,12 @@ Returns a theme stylesheet written by the [themes resource](/http-api/themes/) a
 
 Returns the audio of an [entrance sound](/http-api/entrance-sounds/). `filename` is `{hash}.{ext}` with the hash from the API and an extension of `mp3`, `ogg`, `m4a` or `wav`.
 
+## Get name font file
+
+<RouteHeader method="GET" path="/cosmetic-fonts/{font_id}/{hash}.{ext}" unauthenticated />
+
+Returns an instance [name font](/http-api/member-cosmetics/#name-font-object) file exactly as stored. `ext` is the font's `format`, `ttf` or `otf` in lower case; any other extension is refused. The response is `font/ttf` or `font/otf` with `X-Content-Type-Options: nosniff` and immutable caching.
+
 ## Image asset contract
 
 The image routes below all take the same query parameters and return the same statuses. Build the URL from the `endpoints.media` base URL, the route path, the hash from the resource object and an extension. An `a_` hash means the asset is animated.
@@ -209,6 +215,12 @@ Returns an emoji cropped to a square in the emoji size class, static unless you 
 <RouteHeader method="GET" path="/stickers/{sticker_id}.{ext}" unauthenticated />
 
 Returns a sticker cropped to a square in the sticker size class. Output is always WebP and ignores `format`, except that an animated GIF stays GIF when `animated=true`. The ID never has an `a_` prefix.
+
+## Get name banner image
+
+<RouteHeader method="GET" path="/nameplates/{nameplate_id}/{hash}.{ext}" unauthenticated />
+
+Returns a [name banner](/http-api/member-cosmetics/#name-banner-object), stored as a 640x128 WebP. Without `size` it returns the stored picture; `size` is clamped to 320-640 pixels wide. An animated banner animates only with an `a_` hash or `animated=true`. The path never names the guild the banner comes from.
 
 ## Get static object
 

@@ -352,6 +352,7 @@ A `feature_` key is `1` when the feature is available and `0` when it isn't. The
 | feature_early_access | Beta features (user) |
 | feature_global_expressions | Using expressions in every guild (user) |
 | feature_guild_create | Creating communities while the instance restricts it (user) |
+| feature_member_cosmetics | Wearing [name banners and name fonts](/http-api/member-cosmetics/), and showing them on the member (user) |
 | feature_higher_video_quality | Higher video streaming quality: screen shares up to 2160p at 120 FPS and cameras up to 1080p, whatever the `max_screen_share_resolution`, `max_screen_share_frame_rate` and `max_camera_resolution` limits say (user) |
 | feature_per_guild_profiles | A different profile in each guild (user) |
 | feature_voice_entrance_sounds | A sound when joining voice (user) |
@@ -377,6 +378,7 @@ A `feature_` key is `1` when the feature is available and `0` when it isn't. The
 | max_guild_emojis_static_more | Alias of `max_guild_emojis` for older clients (guild) |
 | max_guild_invites | Maximum active invites per guild (guild) |
 | max_guild_members | Maximum members per guild (guild) |
+| max_guild_nameplates | Maximum [name banners](/http-api/member-cosmetics/) per guild, 20 by default (guild) |
 | max_guild_roles | Maximum roles per guild (guild) |
 | max_guild_stickers | Maximum stickers per guild (guild) |
 | max_guild_stickers_more | Alias of `max_guild_stickers` for older clients (guild) |
@@ -393,6 +395,7 @@ A `feature_` key is `1` when the feature is available and `0` when it isn't. The
 | max_voice_message_duration | Maximum voice message length in seconds (user and guild) |
 | max_webhooks_per_channel | Maximum webhooks per channel (guild) |
 | max_webhooks_per_guild | Maximum webhooks per guild (guild) |
+| nameplate_upload_max_size | Maximum name banner upload size in bytes before conversion, 4194304 by default (guild) |
 | sticker_max_size | Maximum sticker upload size in bytes, up to 104857600 (guild) |
 
 Threads and forums have fixed limits, listed under [thread lifecycle](/http-api/threads/#thread-lifecycle), [thread members](/http-api/thread-members/) and [forum channel fields](/http-api/forums/#forum-channel-fields).
