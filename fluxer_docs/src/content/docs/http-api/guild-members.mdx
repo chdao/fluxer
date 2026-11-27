@@ -28,6 +28,7 @@ Every route here needs membership of the guild, and a target that isn't a member
 | communication_disabled_until<sup>4</sup> | ?ISO8601 timestamp | The time the communication timeout ends |
 | profile_flags?<sup>5</sup> | integer | The [guild member profile flags](#guild-member-profile-flags) set on the membership |
 | mention_flags?<sup>5</sup> | integer | The [reply mention preference](/http-api/users/#reply-mention-preferences) for this guild |
+| cosmetics?<sup>6</sup> | [member cosmetics](#member-cosmetics-object) object | The name banner and name font the member wears in this guild |
 
 <sup>1</sup> An animated hash starts with `a_`
 
@@ -38,6 +39,8 @@ Every route here needs membership of the guild, and a target that isn't a member
 <sup>4</sup> The time can be in the past, and the [communication timeout](/http-api/permissions/#communication-timeout) is only active while it's in the future
 
 <sup>5</sup> Omitted when the value is 0
+
+<sup>6</sup> Omitted when the member wears neither (a disabled or deleted font counts as none), when their `feature_member_cosmetics` [limit key](/http-api/instance/#limit-keys) is 0, and always on instances without [member cosmetics](/http-api/member-cosmetics/)
 
 ### Example
 
@@ -53,6 +56,28 @@ Every route here needs membership of the guild, and a target that isn't a member
   "mute": false,
   "deaf": false,
   "communication_disabled_until": null
+}
+```
+
+## Member cosmetics object
+
+What a member wears in one guild's member list. See [Member cosmetics](/http-api/member-cosmetics/). It never names the guild a banner comes from.
+
+### Structure
+
+| Field | Type | Description |
+| --- | --- | --- |
+| nameplate | ?object | The banner: `id` (snowflake) and `asset` (the image hash, starting with `a_` when animated), or null |
+| name_font | ?object | The name font: `id` (snowflake), `asset` (the file hash), `format` (`ttf` or `otf`) and `family` (the family name to register it under), or null |
+
+The banner image is at `{media}/nameplates/{id}/{asset without a_}.webp`, and the font file at `{media}/cosmetic-fonts/{id}/{asset}.{format}`.
+
+### Example
+
+```json
+{
+  "nameplate": {"id": "1501314428688998190", "asset": "a_1f2e3d4c"},
+  "name_font": {"id": "1501314428688998201", "asset": "9a8b7c6d", "format": "ttf", "family": "Lexend Deca"}
 }
 ```
 

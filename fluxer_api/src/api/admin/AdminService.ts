@@ -8,6 +8,7 @@ import {AdminAuditService} from '@app/api/admin/services/AdminAuditService';
 import {AdminBadgeService} from '@app/api/admin/services/AdminBadgeService';
 import {AdminBanManagementService} from '@app/api/admin/services/AdminBanManagementService';
 import {AdminCodeGenerationService} from '@app/api/admin/services/AdminCodeGenerationService';
+import {AdminCosmeticsService} from '@app/api/admin/services/AdminCosmeticsService';
 import {AdminGuildService} from '@app/api/admin/services/AdminGuildService';
 import {AdminMessageDeletionService} from '@app/api/admin/services/AdminMessageDeletionService';
 import {AdminMessageService} from '@app/api/admin/services/AdminMessageService';
@@ -37,11 +38,16 @@ import {JobAdminService} from '@app/api/jobs/JobAdminService';
 import type {JobLedgerRepository} from '@app/api/jobs/JobLedgerRepository';
 import {getKVClient} from '@app/api/middleware/ServiceRegistry';
 import {
+	getCosmeticFontRepository,
+	getCosmeticsService,
 	getCustomBadgeCatalog,
 	getEnforcementDecisionRepository,
 	getGuildDiscoveryRepository,
 	getInstanceConfigRepository,
 	getKVAccountDeletionQueue,
+	getLimitConfigService,
+	getNameplateImageService,
+	getNameplateRepository,
 	getOAuth2TokenRepository,
 	getPaymentDisputeRepository,
 	getReportRepository,
@@ -75,6 +81,7 @@ export class AdminService {
 	readonly banService: AdminUserBanService;
 	readonly voiceService: AdminVoiceService;
 	readonly badgeService: AdminBadgeService;
+	readonly cosmeticsService: AdminCosmeticsService;
 	readonly searchService: AdminSearchService;
 	readonly codeGenerationService: AdminCodeGenerationService;
 	readonly assetPurgeService: AdminAssetPurgeService;
@@ -252,6 +259,18 @@ export class AdminService {
 			snowflakeService: snowflake,
 			userRepository: users,
 			cacheService: this.apiContext.services.cache,
+		});
+		this.cosmeticsService = new AdminCosmeticsService({
+			cosmetics: getCosmeticsService(),
+			nameplates: getNameplateRepository(),
+			fonts: getCosmeticFontRepository(),
+			nameplateImages: getNameplateImageService(),
+			storageService: this.storageService,
+			snowflakeService: snowflake,
+			guildRepository: this.guildRepository,
+			userCacheService: this.userCacheService,
+			limitConfigService: getLimitConfigService(),
+			locks: this.apiContext.services.cache,
 		});
 		this.searchService = new AdminSearchService({
 			apiContext: this.apiContext,

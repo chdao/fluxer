@@ -7291,6 +7291,59 @@
 				}
 			}
 		},
+		"/cosmetics/catalogue": {
+			"get": {
+				"operationId": "get_cosmetics_catalogue",
+				"summary": "Get the cosmetics catalogue",
+				"tags": ["Users"],
+				"responses": {
+					"200": {
+						"description": "Success",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/CosmeticsCatalogueResponse"}}}
+					},
+					"400": {
+						"description": "Bad Request - The request was malformed or contained invalid data",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"401": {
+						"description": "Unauthorized - Authentication is required or the token is invalid",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"403": {
+						"description": "Forbidden - You do not have permission to perform this action",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"429": {
+						"description": "Too Many Requests - You are being rate limited",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/ThrottledError"}}},
+						"headers": {
+							"Retry-After": {
+								"description": "Number of seconds to wait before retrying (only on 429)",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Limit": {
+								"description": "The number of requests that can be made in the current window",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Remaining": {
+								"description": "The number of remaining requests that can be made",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Reset": {
+								"description": "Unix timestamp when the rate limit resets",
+								"schema": {"type": "integer"}
+							}
+						}
+					},
+					"500": {
+						"description": "Internal Server Error - An unexpected error occurred",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					}
+				},
+				"description": "The instance name banners and name fonts anyone may wear, and the default community banner limits. Fetched when a picker opens or an unknown font id is met; not a capability probe (read features.member_cosmetics in /.well-known/fluxer). There is no event for changes.",
+				"security": [{"botToken": []}, {"sessionToken": []}]
+			}
+		},
 		"/discovery/categories": {
 			"get": {
 				"operationId": "list_discovery_categories",
@@ -10310,6 +10363,72 @@
 				}
 			}
 		},
+		"/guilds/{guild_id}/members/@me/cosmetics": {
+			"put": {
+				"operationId": "update_my_guild_member_cosmetics",
+				"summary": "Update my name banner and font in a guild",
+				"tags": ["Guilds"],
+				"responses": {
+					"200": {
+						"description": "Success",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/GuildMemberResponse"}}}
+					},
+					"400": {
+						"description": "Bad Request - The request was malformed or contained invalid data",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"401": {
+						"description": "Unauthorized - Authentication is required or the token is invalid",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"403": {
+						"description": "Forbidden - You do not have permission to perform this action",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"429": {
+						"description": "Too Many Requests - You are being rate limited",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/ThrottledError"}}},
+						"headers": {
+							"Retry-After": {
+								"description": "Number of seconds to wait before retrying (only on 429)",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Limit": {
+								"description": "The number of requests that can be made in the current window",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Remaining": {
+								"description": "The number of remaining requests that can be made",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Reset": {
+								"description": "Unix timestamp when the rate limit resets",
+								"schema": {"type": "integer"}
+							}
+						}
+					},
+					"500": {
+						"description": "Internal Server Error - An unexpected error occurred",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					}
+				},
+				"description": "Choose the name banner (an instance banner, or a banner of a community you are a member of) and the instance name font you wear in this guild. An omitted field is unchanged; null removes it.",
+				"security": [{"botToken": []}, {"sessionToken": []}],
+				"parameters": [
+					{
+						"name": "guild_id",
+						"in": "path",
+						"required": true,
+						"schema": {"description": "The ID of the guild", "$ref": "#/components/schemas/SnowflakeType"},
+						"description": "The ID of the guild"
+					}
+				],
+				"requestBody": {
+					"required": false,
+					"content": {"application/json": {"schema": {"$ref": "#/components/schemas/MemberCosmeticsUpdateRequest"}}}
+				}
+			}
+		},
 		"/guilds/{guild_id}/members/{user_id}": {
 			"get": {
 				"operationId": "get_guild_member",
@@ -10514,6 +10633,76 @@
 				]
 			}
 		},
+		"/guilds/{guild_id}/members/{user_id}/cosmetics": {
+			"delete": {
+				"operationId": "reset_guild_member_cosmetics",
+				"summary": "Reset a member name banner and font",
+				"tags": ["Guilds"],
+				"responses": {
+					"204": {"description": "No Content"},
+					"400": {
+						"description": "Bad Request - The request was malformed or contained invalid data",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"401": {
+						"description": "Unauthorized - Authentication is required or the token is invalid",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"403": {
+						"description": "Forbidden - You do not have permission to perform this action",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"429": {
+						"description": "Too Many Requests - You are being rate limited",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/ThrottledError"}}},
+						"headers": {
+							"Retry-After": {
+								"description": "Number of seconds to wait before retrying (only on 429)",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Limit": {
+								"description": "The number of requests that can be made in the current window",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Remaining": {
+								"description": "The number of remaining requests that can be made",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Reset": {
+								"description": "Unix timestamp when the rate limit resets",
+								"schema": {"type": "integer"}
+							}
+						}
+					},
+					"500": {
+						"description": "Internal Server Error - An unexpected error occurred",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					}
+				},
+				"description": "Remove the name banner and/or name font a member wears in this guild. Requires manage_nicknames permission and a role above the member. An empty body removes both.",
+				"security": [{"botToken": []}, {"sessionToken": []}],
+				"parameters": [
+					{
+						"name": "guild_id",
+						"in": "path",
+						"required": true,
+						"schema": {"description": "The ID of the guild", "$ref": "#/components/schemas/SnowflakeType"},
+						"description": "The ID of the guild"
+					},
+					{
+						"name": "user_id",
+						"in": "path",
+						"required": true,
+						"schema": {"description": "The ID of the user", "$ref": "#/components/schemas/SnowflakeType"},
+						"description": "The ID of the user"
+					}
+				],
+				"requestBody": {
+					"required": false,
+					"content": {"application/json": {"schema": {"$ref": "#/components/schemas/MemberCosmeticsResetRequest"}}}
+				}
+			}
+		},
 		"/guilds/{guild_id}/members/{user_id}/roles/{role_id}": {
 			"put": {
 				"operationId": "add_guild_member_role",
@@ -10654,6 +10843,395 @@
 						"required": true,
 						"schema": {"description": "The ID of the user", "$ref": "#/components/schemas/SnowflakeType"},
 						"description": "The ID of the user"
+					}
+				]
+			}
+		},
+		"/guilds/{guild_id}/nameplate-blocklist": {
+			"get": {
+				"operationId": "get_guild_nameplate_blocklist",
+				"summary": "Get guild name banner blocklist",
+				"tags": ["Guilds"],
+				"responses": {
+					"200": {
+						"description": "Success",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/NameplateBlocklistResponse"}}}
+					},
+					"400": {
+						"description": "Bad Request - The request was malformed or contained invalid data",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"401": {
+						"description": "Unauthorized - Authentication is required or the token is invalid",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"403": {
+						"description": "Forbidden - You do not have permission to perform this action",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"429": {
+						"description": "Too Many Requests - You are being rate limited",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/ThrottledError"}}},
+						"headers": {
+							"Retry-After": {
+								"description": "Number of seconds to wait before retrying (only on 429)",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Limit": {
+								"description": "The number of requests that can be made in the current window",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Remaining": {
+								"description": "The number of remaining requests that can be made",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Reset": {
+								"description": "Unix timestamp when the rate limit resets",
+								"schema": {"type": "integer"}
+							}
+						}
+					},
+					"500": {
+						"description": "Internal Server Error - An unexpected error occurred",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					}
+				},
+				"description": "List the name banners from other communities that this guild refuses. Requires manage_guild permission.",
+				"security": [{"botToken": []}, {"sessionToken": []}],
+				"parameters": [
+					{
+						"name": "guild_id",
+						"in": "path",
+						"required": true,
+						"schema": {"description": "The ID of the guild", "$ref": "#/components/schemas/SnowflakeType"},
+						"description": "The ID of the guild"
+					}
+				]
+			},
+			"put": {
+				"operationId": "update_guild_nameplate_blocklist",
+				"summary": "Update guild name banner blocklist",
+				"tags": ["Guilds"],
+				"responses": {
+					"200": {
+						"description": "Success",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/NameplateBlocklistResponse"}}}
+					},
+					"400": {
+						"description": "Bad Request - The request was malformed or contained invalid data",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"401": {
+						"description": "Unauthorized - Authentication is required or the token is invalid",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"403": {
+						"description": "Forbidden - You do not have permission to perform this action",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"429": {
+						"description": "Too Many Requests - You are being rate limited",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/ThrottledError"}}},
+						"headers": {
+							"Retry-After": {
+								"description": "Number of seconds to wait before retrying (only on 429)",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Limit": {
+								"description": "The number of requests that can be made in the current window",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Remaining": {
+								"description": "The number of remaining requests that can be made",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Reset": {
+								"description": "Unix timestamp when the rate limit resets",
+								"schema": {"type": "integer"}
+							}
+						}
+					},
+					"500": {
+						"description": "Internal Server Error - An unexpected error occurred",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					}
+				},
+				"description": "Replace the list of name banners this guild refuses (at most 200). Members wearing a newly blocked banner here lose it, and nobody can wear it here until it is unblocked. Requires manage_guild permission.",
+				"security": [{"botToken": []}, {"sessionToken": []}],
+				"parameters": [
+					{
+						"name": "guild_id",
+						"in": "path",
+						"required": true,
+						"schema": {"description": "The ID of the guild", "$ref": "#/components/schemas/SnowflakeType"},
+						"description": "The ID of the guild"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {"application/json": {"schema": {"$ref": "#/components/schemas/NameplateBlocklistRequest"}}}
+				}
+			}
+		},
+		"/guilds/{guild_id}/nameplates": {
+			"get": {
+				"operationId": "list_guild_nameplates",
+				"summary": "List guild name banners",
+				"tags": ["Guilds"],
+				"responses": {
+					"200": {
+						"description": "Success",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/NameplateListResponse"}}}
+					},
+					"400": {
+						"description": "Bad Request - The request was malformed or contained invalid data",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"401": {
+						"description": "Unauthorized - Authentication is required or the token is invalid",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"403": {
+						"description": "Forbidden - You do not have permission to perform this action",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"429": {
+						"description": "Too Many Requests - You are being rate limited",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/ThrottledError"}}},
+						"headers": {
+							"Retry-After": {
+								"description": "Number of seconds to wait before retrying (only on 429)",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Limit": {
+								"description": "The number of requests that can be made in the current window",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Remaining": {
+								"description": "The number of remaining requests that can be made",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Reset": {
+								"description": "Unix timestamp when the rate limit resets",
+								"schema": {"type": "integer"}
+							}
+						}
+					},
+					"500": {
+						"description": "Internal Server Error - An unexpected error occurred",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					}
+				},
+				"description": "List the name banners a community owns, with their uploader and how many memberships wear each. Requires guild membership.",
+				"security": [{"botToken": []}, {"sessionToken": []}],
+				"parameters": [
+					{
+						"name": "guild_id",
+						"in": "path",
+						"required": true,
+						"schema": {"description": "The ID of the guild", "$ref": "#/components/schemas/SnowflakeType"},
+						"description": "The ID of the guild"
+					}
+				]
+			},
+			"post": {
+				"operationId": "create_guild_nameplate",
+				"summary": "Create guild name banner",
+				"tags": ["Guilds"],
+				"responses": {
+					"200": {
+						"description": "Success",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/NameplateResponse"}}}
+					},
+					"400": {
+						"description": "Bad Request - The request was malformed or contained invalid data",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"401": {
+						"description": "Unauthorized - Authentication is required or the token is invalid",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"403": {
+						"description": "Forbidden - You do not have permission to perform this action",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"429": {
+						"description": "Too Many Requests - You are being rate limited",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/ThrottledError"}}},
+						"headers": {
+							"Retry-After": {
+								"description": "Number of seconds to wait before retrying (only on 429)",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Limit": {
+								"description": "The number of requests that can be made in the current window",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Remaining": {
+								"description": "The number of remaining requests that can be made",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Reset": {
+								"description": "Unix timestamp when the rate limit resets",
+								"schema": {"type": "integer"}
+							}
+						}
+					},
+					"500": {
+						"description": "Internal Server Error - An unexpected error occurred",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					}
+				},
+				"description": "Upload a name banner to the community. Requires create_expressions permission. The image (PNG, JPEG, WebP, GIF or a still APNG, at least 320x64; an animated APNG is refused, animate with GIF or WebP) is stored as a 640x128 WebP; the image cannot be changed afterwards.",
+				"security": [{"botToken": []}, {"sessionToken": []}],
+				"parameters": [
+					{
+						"name": "guild_id",
+						"in": "path",
+						"required": true,
+						"schema": {"description": "The ID of the guild", "$ref": "#/components/schemas/SnowflakeType"},
+						"description": "The ID of the guild"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {"application/json": {"schema": {"$ref": "#/components/schemas/NameplateCreateRequest"}}}
+				}
+			}
+		},
+		"/guilds/{guild_id}/nameplates/{nameplate_id}": {
+			"patch": {
+				"operationId": "update_guild_nameplate",
+				"summary": "Rename guild name banner",
+				"tags": ["Guilds"],
+				"responses": {
+					"200": {
+						"description": "Success",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/NameplateResponse"}}}
+					},
+					"400": {
+						"description": "Bad Request - The request was malformed or contained invalid data",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"401": {
+						"description": "Unauthorized - Authentication is required or the token is invalid",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"403": {
+						"description": "Forbidden - You do not have permission to perform this action",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"429": {
+						"description": "Too Many Requests - You are being rate limited",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/ThrottledError"}}},
+						"headers": {
+							"Retry-After": {
+								"description": "Number of seconds to wait before retrying (only on 429)",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Limit": {
+								"description": "The number of requests that can be made in the current window",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Remaining": {
+								"description": "The number of remaining requests that can be made",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Reset": {
+								"description": "Unix timestamp when the rate limit resets",
+								"schema": {"type": "integer"}
+							}
+						}
+					},
+					"500": {
+						"description": "Internal Server Error - An unexpected error occurred",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					}
+				},
+				"description": "Rename a name banner. The uploader needs create_expressions permission; anyone else needs manage_expressions. Only the name can change.",
+				"security": [{"botToken": []}, {"sessionToken": []}],
+				"parameters": [
+					{
+						"name": "guild_id",
+						"in": "path",
+						"required": true,
+						"schema": {"description": "The ID of the guild", "$ref": "#/components/schemas/SnowflakeType"},
+						"description": "The ID of the guild"
+					},
+					{
+						"name": "nameplate_id",
+						"in": "path",
+						"required": true,
+						"schema": {"description": "The ID of the banner", "$ref": "#/components/schemas/SnowflakeType"},
+						"description": "The ID of the banner"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {"application/json": {"schema": {"$ref": "#/components/schemas/NameplateUpdateRequest"}}}
+				}
+			},
+			"delete": {
+				"operationId": "delete_guild_nameplate",
+				"summary": "Delete guild name banner",
+				"tags": ["Guilds"],
+				"responses": {
+					"204": {"description": "No Content"},
+					"400": {
+						"description": "Bad Request - The request was malformed or contained invalid data",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"401": {
+						"description": "Unauthorized - Authentication is required or the token is invalid",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"403": {
+						"description": "Forbidden - You do not have permission to perform this action",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"429": {
+						"description": "Too Many Requests - You are being rate limited",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/ThrottledError"}}},
+						"headers": {
+							"Retry-After": {
+								"description": "Number of seconds to wait before retrying (only on 429)",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Limit": {
+								"description": "The number of requests that can be made in the current window",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Remaining": {
+								"description": "The number of remaining requests that can be made",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Reset": {
+								"description": "Unix timestamp when the rate limit resets",
+								"schema": {"type": "integer"}
+							}
+						}
+					},
+					"500": {
+						"description": "Internal Server Error - An unexpected error occurred",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					}
+				},
+				"description": "Delete a name banner. The uploader needs create_expressions permission; anyone else needs manage_expressions. Members wearing it lose it, and its image is removed.",
+				"security": [{"botToken": []}, {"sessionToken": []}],
+				"parameters": [
+					{
+						"name": "guild_id",
+						"in": "path",
+						"required": true,
+						"schema": {"description": "The ID of the guild", "$ref": "#/components/schemas/SnowflakeType"},
+						"description": "The ID of the guild"
+					},
+					{
+						"name": "nameplate_id",
+						"in": "path",
+						"required": true,
+						"schema": {"description": "The ID of the banner", "$ref": "#/components/schemas/SnowflakeType"},
+						"description": "The ID of the banner"
 					}
 				]
 			}
@@ -19769,6 +20347,63 @@
 						"description": "The unique identifier of the connection"
 					}
 				]
+			}
+		},
+		"/users/@me/cosmetics/everywhere": {
+			"put": {
+				"operationId": "update_my_cosmetics_everywhere",
+				"summary": "Use my name banner and font in all my guilds",
+				"tags": ["Users"],
+				"responses": {
+					"202": {
+						"description": "Success",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/CosmeticsEverywhereResponse"}}}
+					},
+					"400": {
+						"description": "Bad Request - The request was malformed or contained invalid data",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"401": {
+						"description": "Unauthorized - Authentication is required or the token is invalid",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"403": {
+						"description": "Forbidden - You do not have permission to perform this action",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"429": {
+						"description": "Too Many Requests - You are being rate limited",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/ThrottledError"}}},
+						"headers": {
+							"Retry-After": {
+								"description": "Number of seconds to wait before retrying (only on 429)",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Limit": {
+								"description": "The number of requests that can be made in the current window",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Remaining": {
+								"description": "The number of remaining requests that can be made",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Reset": {
+								"description": "Unix timestamp when the rate limit resets",
+								"schema": {"type": "integer"}
+							}
+						}
+					},
+					"500": {
+						"description": "Internal Server Error - An unexpected error occurred",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					}
+				},
+				"description": "Apply a name banner and/or name font to every guild you are currently a member of; guilds you join later are not affected. Guilds that block the banner are skipped. An omitted field is unchanged; null removes it everywhere. The changes are applied shortly after the response.",
+				"security": [{"botToken": []}, {"sessionToken": []}],
+				"requestBody": {
+					"required": false,
+					"content": {"application/json": {"schema": {"$ref": "#/components/schemas/MemberCosmeticsUpdateRequest"}}}
+				}
 			}
 		},
 		"/users/@me/date-of-birth": {
@@ -32424,6 +33059,38 @@
 				"required": ["user", "entry"],
 				"additionalProperties": false
 			},
+			"MemberCosmeticsUpdateRequest": {
+				"type": "object",
+				"properties": {
+					"nameplate_id": {
+						"description": "The banner to wear (an instance banner or a community banner), null to remove it, omit to keep it",
+						"anyOf": [{"$ref": "#/components/schemas/SnowflakeType"}, {"type": "null"}]
+					},
+					"name_font_id": {
+						"description": "The instance font for the name, null to remove it, omit to keep it",
+						"anyOf": [{"$ref": "#/components/schemas/SnowflakeType"}, {"type": "null"}]
+					}
+				}
+			},
+			"CosmeticsEverywhereResponse": {
+				"type": "object",
+				"properties": {
+					"guild_count": {
+						"type": "integer",
+						"minimum": 0,
+						"maximum": 9007199254740991,
+						"description": "How many of your communities the choice will be applied to"
+					},
+					"skipped_count": {
+						"type": "integer",
+						"minimum": 0,
+						"maximum": 9007199254740991,
+						"description": "How many of your communities were skipped because they block the chosen banner"
+					}
+				},
+				"required": ["guild_count", "skipped_count"],
+				"additionalProperties": false
+			},
 			"ConnectionType": {
 				"description": "The type of external connection",
 				"x-enumNames": ["BLUESKY", "DOMAIN", "OAUTH"],
@@ -36354,6 +37021,87 @@
 				"required": ["name"]
 			},
 			"GuildRoleListResponse": {"type": "array", "items": {"$ref": "#/components/schemas/GuildRoleResponse"}},
+			"NameplateUpdateRequest": {
+				"type": "object",
+				"properties": {"name": {"description": "The name of the banner (2-32 characters)", "type": "string"}},
+				"required": ["name"],
+				"additionalProperties": false
+			},
+			"NameplateResponse": {
+				"type": "object",
+				"properties": {
+					"id": {"description": "The ID of the banner", "$ref": "#/components/schemas/SnowflakeStringType"},
+					"guild_id": {
+						"anyOf": [{"$ref": "#/components/schemas/SnowflakeStringType"}, {"type": "null"}],
+						"description": "The community that owns the banner, or null for an instance banner"
+					},
+					"name": {"type": "string", "description": "The name of the banner"},
+					"asset": {
+						"type": "string",
+						"description": "The banner image hash; prefixed with a_ when animated. Still: {media}/nameplates/{id}/{hash without a_}.webp"
+					},
+					"animated": {"type": "boolean", "description": "Whether the banner is animated"},
+					"user": {
+						"description": "The user who uploaded the banner",
+						"$ref": "#/components/schemas/UserPartialResponse"
+					},
+					"worn_by": {
+						"description": "How many memberships currently wear the banner",
+						"type": "integer",
+						"minimum": 0,
+						"maximum": 9007199254740991
+					},
+					"available": {
+						"description": "Admin lists only: false for a banner whose deletion has not finished (its clearing job is still running or gave up). Deleting it again retries the deletion",
+						"type": "boolean"
+					}
+				},
+				"required": ["id", "guild_id", "name", "asset", "animated"],
+				"additionalProperties": false
+			},
+			"NameplateCreateRequest": {
+				"type": "object",
+				"properties": {
+					"name": {"description": "The name of the banner (2-32 characters)", "type": "string"},
+					"image": {
+						"description": "The banner image as a data URI or base64: PNG, JPEG, WebP, GIF or a still APNG, at least 320x64 (an animated APNG is refused: animate with GIF or WebP). It is stored as a 640x128 WebP",
+						"$ref": "#/components/schemas/Base64ImageType"
+					}
+				},
+				"required": ["name", "image"]
+			},
+			"NameplateListResponse": {"type": "array", "items": {"$ref": "#/components/schemas/NameplateResponse"}},
+			"NameplateBlocklistRequest": {
+				"type": "object",
+				"properties": {
+					"nameplate_ids": {
+						"maxItems": 200,
+						"type": "array",
+						"items": {"$ref": "#/components/schemas/SnowflakeType"},
+						"description": "The banner IDs this community refuses (at most 200); replaces the whole list"
+					}
+				},
+				"required": ["nameplate_ids"]
+			},
+			"NameplateBlocklistResponse": {
+				"type": "object",
+				"properties": {
+					"nameplate_ids": {
+						"type": "array",
+						"items": {"$ref": "#/components/schemas/SnowflakeStringType"},
+						"description": "The banner IDs this community refuses, in ascending order"
+					}
+				},
+				"required": ["nameplate_ids"],
+				"additionalProperties": false
+			},
+			"MemberCosmeticsResetRequest": {
+				"type": "object",
+				"properties": {
+					"nameplate": {"description": "Remove the member banner in this guild", "type": "boolean", "const": true},
+					"name_font": {"description": "Remove the member name font in this guild", "type": "boolean", "const": true}
+				}
+			},
 			"GuildMemberUpdateRequest": {
 				"type": "object",
 				"properties": {
@@ -36474,6 +37222,10 @@
 							},
 							{"type": "null"}
 						]
+					},
+					"cosmetics": {
+						"description": "The banner and name font the member wears in this guild; omitted when neither is set",
+						"$ref": "#/components/schemas/MemberCosmeticsResponse"
 					}
 				},
 				"required": ["user", "roles", "joined_at", "mute", "deaf"],
@@ -36998,6 +37750,9 @@
 					"SOUNDBOARD_SOUND_CREATE",
 					"SOUNDBOARD_SOUND_UPDATE",
 					"SOUNDBOARD_SOUND_DELETE",
+					"NAMEPLATE_CREATE",
+					"NAMEPLATE_UPDATE",
+					"NAMEPLATE_DELETE",
 					"THREAD_CREATE",
 					"THREAD_UPDATE",
 					"THREAD_DELETE"
@@ -37041,13 +37796,16 @@
 					"Soundboard sound was created",
 					"Soundboard sound was updated",
 					"Soundboard sound was deleted",
+					"Name banner was created",
+					"Name banner was updated",
+					"Name banner was deleted",
 					"Thread was created",
 					"Thread was updated",
 					"Thread was deleted"
 				],
 				"enum": [
 					1, 10, 11, 12, 13, 14, 15, 20, 21, 22, 23, 24, 25, 26, 27, 28, 30, 31, 32, 40, 41, 42, 50, 51, 52, 60, 61, 62,
-					90, 91, 92, 72, 73, 74, 75, 130, 131, 132, 110, 111, 112
+					90, 91, 92, 72, 73, 74, 75, 130, 131, 132, 133, 134, 135, 110, 111, 112
 				]
 			},
 			"Int32Type": {"type": "integer", "minimum": 0, "maximum": 2147483647, "format": "int32"},
@@ -37465,6 +38223,42 @@
 			"DiscoveryCategoryListResponse": {
 				"type": "array",
 				"items": {"$ref": "#/components/schemas/DiscoveryCategoryResponse"}
+			},
+			"CosmeticsCatalogueResponse": {
+				"type": "object",
+				"properties": {
+					"nameplates": {
+						"description": "The instance banners (guild_id null, no worn_by)",
+						"$ref": "#/components/schemas/NameplateListResponse"
+					},
+					"fonts": {
+						"type": "array",
+						"items": {"$ref": "#/components/schemas/CosmeticFontResponse"},
+						"description": "The instance name fonts"
+					},
+					"limits": {
+						"type": "object",
+						"properties": {
+							"max_guild_nameplates": {
+								"type": "integer",
+								"minimum": 0,
+								"maximum": 9007199254740991,
+								"description": "How many banners a community may own"
+							},
+							"upload_max_bytes": {
+								"type": "integer",
+								"minimum": 0,
+								"maximum": 9007199254740991,
+								"description": "The largest banner upload, in bytes, before conversion"
+							}
+						},
+						"required": ["max_guild_nameplates", "upload_max_bytes"],
+						"additionalProperties": false,
+						"description": "The default community banner limits"
+					}
+				},
+				"required": ["nameplates", "fonts", "limits"],
+				"additionalProperties": false
 			},
 			"WebhookCreateRequest": {
 				"type": "object",
@@ -40814,6 +41608,14 @@
 						"description": "Whether the gateway accepts and publishes presence activities (\"Playing ...\"). Missing means false",
 						"type": "boolean"
 					},
+					"member_cosmetics": {
+						"description": "Whether the instance supports member cosmetics (name banners and name fonts in the member list). Missing means false",
+						"type": "boolean"
+					},
+					"soundboard": {
+						"description": "Whether the instance has the soundboard. Missing means the instance does not say",
+						"type": "boolean"
+					},
 					"account_deletion_grace_period_hours": {
 						"description": "Hours between a deletion request and the permanent deletion of the account",
 						"type": "integer",
@@ -43581,6 +44383,31 @@
 				"x-enumNames": ["INCOMING", "CHANNEL_FOLLOWER"],
 				"x-enumDescriptions": ["Incoming webhook", "Channel follower webhook"]
 			},
+			"CosmeticFontResponse": {
+				"type": "object",
+				"properties": {
+					"id": {"description": "The ID of the font", "$ref": "#/components/schemas/SnowflakeStringType"},
+					"display_name": {"type": "string", "description": "The name shown in the font picker"},
+					"family": {
+						"type": "string",
+						"description": "The family name read from the font file, which clients register it under"
+					},
+					"asset": {
+						"type": "string",
+						"description": "The font file hash. File: {media}/cosmetic-fonts/{id}/{asset}.{format}"
+					},
+					"format": {
+						"type": "string",
+						"enum": ["ttf", "otf"],
+						"description": "ttf (TrueType outlines) or otf (CFF outlines)"
+					},
+					"licence": {"type": "string", "description": "The licence, as an SPDX identifier such as OFL-1.1"},
+					"licence_url": {"type": "string", "description": "Where the licence text is"},
+					"attribution": {"type": "string", "description": "Who made the font"}
+				},
+				"required": ["id", "display_name", "family", "asset", "format", "licence", "licence_url", "attribution"],
+				"additionalProperties": false
+			},
 			"DiscoveryCategoryResponse": {
 				"type": "object",
 				"properties": {
@@ -44095,7 +44922,7 @@
 				"type": "integer",
 				"enum": [
 					1, 10, 11, 12, 13, 14, 15, 20, 21, 22, 23, 24, 25, 26, 27, 28, 30, 31, 32, 40, 41, 42, 50, 51, 52, 60, 61, 62,
-					90, 91, 92, 72, 73, 74, 75, 130, 131, 132, 110, 111, 112
+					90, 91, 92, 72, 73, 74, 75, 130, 131, 132, 133, 134, 135, 110, 111, 112
 				],
 				"format": "int32",
 				"x-enumNames": [
@@ -44137,6 +44964,9 @@
 					"SOUNDBOARD_SOUND_CREATE",
 					"SOUNDBOARD_SOUND_UPDATE",
 					"SOUNDBOARD_SOUND_DELETE",
+					"NAMEPLATE_CREATE",
+					"NAMEPLATE_UPDATE",
+					"NAMEPLATE_DELETE",
 					"THREAD_CREATE",
 					"THREAD_UPDATE",
 					"THREAD_DELETE"
@@ -44180,6 +45010,9 @@
 					"Soundboard sound was created",
 					"Soundboard sound was updated",
 					"Soundboard sound was deleted",
+					"Name banner was created",
+					"Name banner was updated",
+					"Name banner was deleted",
 					"Thread was created",
 					"Thread was updated",
 					"Thread was deleted"
@@ -44913,6 +45746,57 @@
 					{"name": "AVATAR_UNSET", "value": "1", "description": "Guild member avatar is unset"},
 					{"name": "BANNER_UNSET", "value": "2", "description": "Guild member banner is unset"}
 				]
+			},
+			"MemberCosmeticsResponse": {
+				"type": "object",
+				"properties": {
+					"nameplate": {
+						"anyOf": [
+							{
+								"type": "object",
+								"properties": {
+									"id": {
+										"description": "The ID of the worn banner",
+										"$ref": "#/components/schemas/SnowflakeStringType"
+									},
+									"asset": {
+										"type": "string",
+										"description": "The banner image hash; prefixed with a_ when animated. Still: {media}/nameplates/{id}/{hash without a_}.webp"
+									}
+								},
+								"required": ["id", "asset"],
+								"additionalProperties": false
+							},
+							{"type": "null"}
+						],
+						"description": "The banner shown behind the member list row, or null"
+					},
+					"name_font": {
+						"anyOf": [
+							{
+								"type": "object",
+								"properties": {
+									"id": {
+										"description": "The ID of the instance font",
+										"$ref": "#/components/schemas/SnowflakeStringType"
+									},
+									"asset": {
+										"type": "string",
+										"description": "The font file hash: {media}/cosmetic-fonts/{id}/{hash}.{format}"
+									},
+									"format": {"type": "string", "enum": ["ttf", "otf"], "description": "The font file format"},
+									"family": {"type": "string", "description": "The font family name to select the font by"}
+								},
+								"required": ["id", "asset", "format", "family"],
+								"additionalProperties": false
+							},
+							{"type": "null"}
+						],
+						"description": "The font of the member name in the member list, or null"
+					}
+				},
+				"required": ["nameplate", "name_font"],
+				"additionalProperties": false
 			},
 			"GuildStickerWithUserResponse": {
 				"type": "object",
@@ -48189,9 +49073,11 @@
 					"GROUP_DM_MATURE_CONTENT_INELIGIBLE",
 					"MAX_GUILD_CHANNELS",
 					"MAX_GUILD_MEMBERS",
+					"MAX_GUILD_NAMEPLATES",
 					"MAX_GUILD_ROLES",
 					"MAX_GUILDS",
 					"MAX_PINNED_THREADS_IN_FORUM",
+					"MAX_INSTANCE_FONTS",
 					"MAX_INVITES",
 					"MAX_REACTIONS",
 					"MAX_SOUNDBOARD_SOUNDS",
@@ -48200,6 +49086,7 @@
 					"MAX_WEBHOOKS_PER_CHANNEL",
 					"MAX_WEBHOOKS_PER_GUILD",
 					"MEDIA_METADATA_ERROR",
+					"NAMEPLATE_BLOCKED_IN_GUILD",
 					"METHOD_NOT_ALLOWED",
 					"MISSING_ACCESS",
 					"MISSING_ACL",
@@ -48334,6 +49221,7 @@
 					"UNKNOWN_EMOJI",
 					"UNKNOWN_ENFORCEMENT_DECISION",
 					"UNKNOWN_FAVORITE_MEME",
+					"UNKNOWN_COSMETIC_FONT",
 					"UNKNOWN_FORUM_TAG",
 					"UNKNOWN_GIFT_CODE",
 					"UNKNOWN_GUILD",
@@ -48341,6 +49229,7 @@
 					"UNKNOWN_INVITE",
 					"UNKNOWN_MEMBER",
 					"UNKNOWN_MESSAGE",
+					"UNKNOWN_NAMEPLATE",
 					"UNKNOWN_ORIGIN_HANDOFF",
 					"UNKNOWN_PASSKEY_BRIDGE",
 					"UNKNOWN_PASSKEY_MIGRATION",
@@ -48588,9 +49477,11 @@
 					"Not everyone in this group is eligible for mature content.",
 					"You can't have more than {count, plural, one {# community channel} other {# community channels}}.",
 					"You can't have more than {count, plural, one {# community member} other {# community members}}.",
+					"You've reached the maximum of {count, plural, one {# name banner} other {# name banners}}.",
 					"You can't have more than {count, plural, one {# community role} other {# community roles}}.",
 					"You can't have more than {count, plural, one {# community} other {# communities}}.",
 					"This channel is at its pinned post limit of {count}.",
+					"You've reached the maximum of {count, plural, one {# name font} other {# name fonts}}.",
 					"You can't have more than {count, plural, one {# invite} other {# invites}}.",
 					"You can't have more than {count, plural, one {# reaction} other {# reactions}}.",
 					"You've reached the maximum of {count, plural, one {# soundboard sound} other {# soundboard sounds}}.",
@@ -48599,6 +49490,7 @@
 					"You can't have more than {count, plural, one {# webhook} other {# webhooks}} per channel.",
 					"You can't have more than {count, plural, one {# webhook} other {# webhooks}} per community.",
 					"Media metadata error.",
+					"This name banner is blocked in this community.",
 					"Method not allowed.",
 					"You don't have access to this resource or feature.",
 					"Missing ACL.",
@@ -48733,6 +49625,7 @@
 					"Unknown emoji.",
 					"Unknown enforcement decision.",
 					"Unknown saved media.",
+					"Unknown name font.",
 					"Tag wasn't found.",
 					"Unknown gift code.",
 					"Community wasn't found.",
@@ -48740,6 +49633,7 @@
 					"Invite wasn't found or is no longer valid.",
 					"Member wasn't found in this community.",
 					"Message wasn't found.",
+					"Unknown name banner.",
 					"This sign-in transfer has expired or was already used.",
 					"This passkey request has expired. Try again.",
 					"There is no passkey to update right now.",

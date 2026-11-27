@@ -12,6 +12,12 @@ import {AttachmentUploadTraceRepository} from '@app/api/channel/repositories/mes
 import {StreamPreviewService} from '@app/api/channel/services/StreamPreviewService';
 import type {APIConfig} from '@app/api/config/APIConfig';
 import {ConnectionRepository} from '@app/api/connection/ConnectionRepository';
+import {CosmeticFontRepository, cosmeticFontStorageKey} from '@app/api/cosmetics/CosmeticFontRepository';
+import {CosmeticsCleanup} from '@app/api/cosmetics/CosmeticsCleanup';
+import {CosmeticsService} from '@app/api/cosmetics/CosmeticsService';
+import {forgetCachedCosmeticFont} from '@app/api/cosmetics/MemberCosmeticsView';
+import {NameplateImageService} from '@app/api/cosmetics/NameplateImageService';
+import {NameplateRepository} from '@app/api/cosmetics/NameplateRepository';
 import {DonationRepository} from '@app/api/donation/DonationRepository';
 import {createEmailProvider} from '@app/api/email/EmailProviderFactory';
 import {EnforcementDecisionRepository} from '@app/api/enforcement/EnforcementDecisionRepository';
@@ -450,6 +456,52 @@ export const getSoundboardService = singleton(
 );
 export const getSoundboardSendService = singleton(
 	() => new SoundboardSendService(getSoundboardService(), getGatewayService(), getChannelRepository()),
+);
+export const getNameplateRepository = singleton(() => new NameplateRepository());
+export const getCosmeticFontRepository = singleton(() => new CosmeticFontRepository());
+export const getNameplateImageService = singleton(
+	() => new NameplateImageService(getStorageService(), getMediaService()),
+);
+export const getCosmeticsService = singleton(
+	() =>
+		new CosmeticsService(
+			getNameplateRepository(),
+			getNameplateImageService(),
+			getGatewayService(),
+			getSnowflakeService(),
+			new ContentHelpers(getGatewayService(), getGuildAuditLogService()),
+			getLimitConfigService(),
+			getUserCacheService(),
+			{
+				fonts: getCosmeticFontRepository(),
+				guildRepository: getGuildRepository(),
+				userRepository: getUserRepository(),
+				locks: getCacheService(),
+				everywhere: getCacheService(),
+				rateLimit: getRateLimitService(),
+			},
+		),
+);
+export const getCosmeticsCleanup = singleton(
+	() =>
+		new CosmeticsCleanup({
+			nameplates: getNameplateRepository(),
+			fonts: getCosmeticFontRepository(),
+			guildRepository: getGuildRepository(),
+			userGuildIds: (userId) => getUserRepository().getUserGuildIds(userId),
+			members: getCosmeticsService(),
+			prefetchUsers: async (userIds, requestCache) => {
+				await getUserCacheService().getUserPartialResponses(userIds, requestCache);
+			},
+			finishFontDeletion: async (fontId) => {
+				const fonts = getCosmeticFontRepository();
+				const row = await fonts.get(fontId);
+				if (!row || row.available) return;
+				await getStorageService().deleteObject(Config.s3.buckets.cdn, cosmeticFontStorageKey(row));
+				await fonts.delete(fontId);
+				forgetCachedCosmeticFont(fontId);
+			},
+		}),
 );
 export const getGatewayRequestService = singleton(() => new GatewayRequestService(getBotAuthService()));
 export const getGuildDiscoveryService = singleton(

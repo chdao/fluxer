@@ -119,6 +119,11 @@ impl AdminConfig {
         endpoint_origin(&self.admin_endpoint)
     }
 
+    /// The media host's origin, where name banners and instance fonts are served.
+    pub fn media_origin(&self) -> Option<String> {
+        endpoint_origin(&self.media_endpoint)
+    }
+
     pub fn image_origins(&self) -> Vec<String> {
         let api = if self.api_public_endpoint.is_empty() {
             &self.api_endpoint

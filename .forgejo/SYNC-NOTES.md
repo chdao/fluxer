@@ -96,8 +96,13 @@ file; it could replace the hand translation in future.
 ## Images
 
 - Fork-built (CI on push to `main`): api (+ worker), gateway, media-proxy,
-  app-proxy-self-hosted, tagged `2026.1120.185209-sb.<sha9 of the main commit>`.
-- Upstream-pinned: snowflakes, users, gifs, messages, unfurl, push, static, admin. Their
+  app-proxy-self-hosted, admin (from member cosmetics on), tagged
+  `2026.1120.185209-sb.<sha9 of the main commit>`. The moving `soundboard` tag is pushed
+  only from `refs/heads/main`; a `workflow_dispatch` on another branch gets the immutable
+  tag only. Running the fork's admin needs `.forgejo/k8s-changes-member-cosmetics.patch`
+  applied to the deployment (admin moves to `FORK_IMAGES` in `scripts/pin-images.sh`).
+- Upstream-pinned: snowflakes, users, gifs, messages, unfurl, push, static (and admin until
+  the member-cosmetics patch is applied). Their
   digests **must move** to builds of `5663cb58d` (release `2026.1120.164141`). Run
   `scripts/pin-images.sh 2026.1120.185209-sb.<sha9>` and check every upstream image reports
   revision `5663cb58d` (or a later commit that does not touch that service). If `v1` does
@@ -135,6 +140,38 @@ file; it could replace the hand translation in future.
   self-hosted feed now stages the update in the background with upstream's
   `stageShellUpdate` and applies it from the update button (AppImage also on quit,
   Velopack on quit by upstream's own hook).
+
+## Fork protocol: member cosmetics (re-check on every upstream sync)
+
+Member cosmetics (name banners and name fonts, charles/fluxer-native sub-project 15) took
+values from registries upstream also appends to. On every upstream merge, check that
+upstream has not taken any of them; if it has, move the fork's value (and tell the client,
+which vendors the OpenAPI document) rather than upstream's:
+
+- **Audit log actions** `NAMEPLATE_CREATE = 133`, `NAMEPLATE_UPDATE = 134`,
+  `NAMEPLATE_DELETE = 135` in `packages/constants/src/AuditLogActionType.ts` (the next free
+  numbers after the soundboard's 130-132 on `a654f1286`). Stored audit entries keep the number,
+  so a clash would relabel old entries: renumbering needs a note in the deploy document.
+- API error codes `UNKNOWN_NAMEPLATE`, `UNKNOWN_COSMETIC_FONT`, `MAX_GUILD_NAMEPLATES`,
+  `NAMEPLATE_BLOCKED_IN_GUILD`, `MAX_INSTANCE_FONTS`; validation codes `FONT_*` and
+  `NAMEPLATE_*`.
+- Admin ACLs `cosmetics:list|create|update|delete`; limit keys `max_guild_nameplates`,
+  `nameplate_upload_max_size`, `feature_member_cosmetics`.
+- Gateway event `GUILD_NAMEPLATES_UPDATE` (`event_atoms.erl`, `session_passive.erl`) and the
+  READY `gateway_features` entry `member_cosmetics`; discovery `features.member_cosmetics`.
+- Logical tables `guild_nameplates`, `guild_nameplates_by_id`, `nameplate_wearers`,
+  `font_wearers`, `cosmetic_fonts`; fields `guild_members.nameplate_id / nameplate_hash /
+  nameplate_source_guild_id / name_font_id / name_font_hash` and `guilds.nameplate_blocklist`.
+- Media paths `nameplates/…` (`AssetKind::Nameplate`) and `cosmetic-fonts/…` (raw asset
+  allow-list) in the media proxy.
+- Merge `mapMemberFields` and the guild member row writers by hand: an upstream member write
+  that rebuilds the row without the cosmetics fields would wipe them (pinned by
+  `nick_and_role_changes_keep_cosmetics`).
+- Regenerate `fluxer_api/src/api/openapi/openapi.json` and `fluxer_admin/openapi-admin.json`
+  after the merge (never hand-merge them); `CosmeticsOpenApi.test.ts` checks every route is
+  still there.
+
+Deploying it: `.forgejo/DEPLOY-member-cosmetics.md`.
 
 ## Rollback
 

@@ -3,6 +3,7 @@
 import {createHash} from 'node:crypto';
 import {Config} from '@app/api/Config';
 import type {AgePolicyConfig} from '@app/api/config/APIConfig';
+import {memberCosmeticsAvailable} from '@app/api/cosmetics/MemberCosmeticsView';
 import type {NatsGifProvider} from '@app/api/gif/NatsGifProvider';
 import {withAccountIdentitySetupLock} from '@app/api/instance/AccountIdentitySetupLock';
 import {isApiProxiedAttachments} from '@app/api/instance/AttachmentAccessMode';
@@ -137,6 +138,8 @@ function buildDiscoveryStaticInput(
 			phone_verification_enabled: false,
 			discovery_enabled: Config.discovery.enabled,
 			presence_activities: true,
+			member_cosmetics: memberCosmeticsAvailable(),
+			soundboard: true,
 			account_identity: runtime.accountIdentity.mode,
 			tag_style: runtime.accountIdentity.tagStyle,
 			identifier_first: signIn.identifierFirst,

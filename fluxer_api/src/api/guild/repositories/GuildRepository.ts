@@ -2,15 +2,17 @@
 
 import type {EmojiID, GuildID, RoleID, StickerID, UserID} from '@app/api/BrandedTypes';
 import {enqueueRemoveThreadMemberships} from '@app/api/channel/threads/ThreadJobs';
+import {enqueueClearForRemovedMember} from '@app/api/cosmetics/CosmeticsCleanup';
 import {
 	BatchBuilder,
 	deleteOneOrMany,
+	executeConditional,
 	executeGroupedBatches,
 	fetchMany,
 	fetchOne,
 	upsertOne,
 } from '@app/api/database/CassandraQueryExecution';
-import type {QueryTemplate, WhereExpr} from '@app/api/database/CassandraTypes';
+import {Db, nextVersion, type QueryTemplate, type WhereExpr} from '@app/api/database/CassandraTypes';
 import {buildPatchFromData, executeVersionedUpdate} from '@app/api/database/CassandraVersionedUpdate';
 import {
 	GUILD_COLUMNS,
@@ -45,6 +47,7 @@ import {GuildMember} from '@app/api/models/GuildMember';
 import {GuildRole} from '@app/api/models/GuildRole';
 import {GuildSticker} from '@app/api/models/GuildSticker';
 import {
+	FontWearers,
 	GuildAuditLogs,
 	GuildAuditLogsByAction,
 	GuildAuditLogsByUser,
@@ -61,6 +64,7 @@ import {
 	GuildStickers,
 	GuildStickersByStickerId,
 	Guilds,
+	NameplateWearers,
 } from '@app/api/Tables';
 import type {AuditLogActionType} from '@fluxer/constants/src/AuditLogActionType';
 import {seconds} from 'itty-time';
@@ -83,6 +87,9 @@ const createFetchAllGuildsPaginatedQuery = (limit: number) =>
 function createFetchAllGuildsFirstPageQuery(limit: number) {
 	return Guilds.select({limit});
 }
+
+/** Tries of `patchMemberIfPresent` when a concurrent writer moved the version on. */
+const MEMBER_PATCH_ATTEMPTS = 3;
 
 const FETCH_GUILD_MEMBER_BY_GUILD_AND_USER_ID_QUERY = GuildMembers.selectCql({
 	where: [GuildMembers.where.eq('guild_id'), GuildMembers.where.eq('user_id')],
@@ -337,6 +344,42 @@ export class GuildRepository {
 		return new GuildMember({...data, version: result.finalVersion ?? 1});
 	}
 
+	/**
+	 * Writes `columns` over the member row `current` was read from, **only while that membership still exists**:
+	 * an update-only conditional patch (`UPDATE ... IF version = ?` on Cassandra, `UPDATE ... WHERE` on the Postgres
+	 * key-value backend), never an insert, and it never touches `guild_members_by_user_id`. So a write that races a
+	 * leave, kick, ban, account deletion or guild deletion cannot bring the membership back (a plain patch is an
+	 * upsert there and would recreate a partial row). Guarded by the version read; if another writer bumped it, the
+	 * row is read again and the patch retried while it is the same membership (same `joined_at`). Null when the
+	 * membership is gone (or was replaced by a rejoin). Only for columns no other writer sets, such as cosmetics.
+	 */
+	async patchMemberIfPresent(current: GuildMemberRow, columns: Partial<GuildMemberRow>): Promise<GuildMember | null> {
+		const guildId = current.guild_id;
+		const userId = current.user_id;
+		let base: GuildMemberRow | null = current;
+		for (let attempt = 0; attempt < MEMBER_PATCH_ATTEMPTS && base; attempt++) {
+			if (base.joined_at?.getTime() !== current.joined_at?.getTime()) return null;
+			const next: GuildMemberRow = {...base, ...columns};
+			const version = nextVersion(base.version ?? null);
+			// Rows always carry a version; one written without it is guarded by its join time instead.
+			const expected: Partial<GuildMemberRow> =
+				base.version != null ? {version: base.version} : {joined_at: base.joined_at};
+			const patch = {
+				...buildPatchFromData(next, base, GUILD_MEMBER_COLUMNS, ['guild_id', 'user_id']),
+				version: Db.set(version),
+			};
+			const applied = await executeConditional(
+				GuildMembers.conditionalPatchByPk({guild_id: guildId, user_id: userId}, patch, expected),
+			);
+			if (applied) return new GuildMember({...next, version});
+			base = await fetchOne<GuildMemberRow>(FETCH_GUILD_MEMBER_BY_GUILD_AND_USER_ID_QUERY, {
+				guild_id: guildId,
+				user_id: userId,
+			});
+		}
+		return null;
+	}
+
 	async listMembersPaginated(guildId: GuildID, limit: number, afterUserId?: UserID): Promise<Array<GuildMember>> {
 		let rows: Array<GuildMemberRow>;
 		if (afterUserId) {
@@ -356,7 +399,11 @@ export class GuildRepository {
 		return rows.map((row) => new GuildMember(row));
 	}
 
-	private async deleteMemberRows(guildId: GuildID, userId: UserID): Promise<void> {
+	/**
+	 * Deletes a membership's rows. With the member row, the wearer index rows of what it wears go in the same
+	 * batch, so leaving the community where something is worn leaves nothing behind (spec 5.6).
+	 */
+	private async deleteMemberRows(guildId: GuildID, userId: UserID, member?: GuildMember | null): Promise<void> {
 		const batch = new BatchBuilder();
 		batch.addPrepared(
 			GuildMembers.deleteByPk({
@@ -370,6 +417,14 @@ export class GuildRepository {
 				guild_id: guildId,
 			}),
 		);
+		if (member?.nameplateId != null) {
+			batch.addPrepared(
+				NameplateWearers.deleteByPk({nameplate_id: member.nameplateId, guild_id: guildId, user_id: userId}),
+			);
+		}
+		if (member?.nameFontId != null) {
+			batch.addPrepared(FontWearers.deleteByPk({font_id: member.nameFontId, guild_id: guildId, user_id: userId}));
+		}
 		await batch.execute();
 	}
 
@@ -802,7 +857,7 @@ export class GuildRepository {
 		const BATCH_SIZE = 50;
 		for (let i = 0; i < members.length; i += BATCH_SIZE) {
 			const memberBatch = members.slice(i, i + BATCH_SIZE);
-			await Promise.all(memberBatch.map((member) => this.deleteMemberRows(guildId, member.userId)));
+			await Promise.all(memberBatch.map((member) => this.deleteMemberRows(guildId, member.userId, member)));
 		}
 		for (let i = 0; i < roles.length; i += BATCH_SIZE) {
 			const roleBatch = roles.slice(i, i + BATCH_SIZE);
@@ -816,8 +871,15 @@ export class GuildRepository {
 		await this.deleteGuildRow(guildId, actualOwnerId);
 	}
 
+	/**
+	 * Every membership removal (leave, kick, ban, account deletion) comes through here, so the member
+	 * cosmetics clean-up does too: the wearer index rows of what the member wore here go with the member row, and
+	 * if this community owns banners, a job clears the ones the user wears elsewhere (spec 5.6).
+	 */
 	async deleteMember(guildId: GuildID, userId: UserID): Promise<void> {
-		await this.deleteMemberRows(guildId, userId);
+		const member = await this.getMember(guildId, userId);
+		await this.deleteMemberRows(guildId, userId, member);
+		await enqueueClearForRemovedMember(guildId, userId);
 		if (await isTainted(guildId, {fresh: true})) {
 			await enqueueRemoveThreadMemberships(guildId, userId);
 		}

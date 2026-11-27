@@ -28,6 +28,7 @@ import {
 	loadThreadCollectionRpcData,
 	resolveThreadGateRpcData,
 } from '@app/api/channel/services/thread/ThreadRpcData';
+import {memberCosmeticsAvailable} from '@app/api/cosmetics/MemberCosmeticsView';
 import {getChannelThreadsConfig, isTainted, type ThreadViewer} from '@app/api/experiment/ChannelThreadsGate';
 import {mapFavoriteMemeToResponse} from '@app/api/favorite_meme/FavoriteMemeModel';
 import type {FavoriteMemeRepository} from '@app/api/favorite_meme/FavoriteMemeRepository';
@@ -1203,6 +1204,8 @@ export class RpcService {
 			adult_content_allowed: canUserAccessNsfwContent(user),
 			account_tier: getAccountTier(user),
 			ip_key: ip ? (getSameIpDecisionKey(ip) ?? ip) : null,
+			// The gateway drops these from READY's gateway_features (and drops this key).
+			...(memberCosmeticsAvailable() ? {} : {disabled_gateway_features: ['member_cosmetics']}),
 		};
 		timings.record('build_session_response_payload', responseBuildStartedAtNs, responseBuildSteps);
 		if ((user.flags & UserFlags.STAFF) === 0n) {

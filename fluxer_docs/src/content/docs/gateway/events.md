@@ -79,6 +79,7 @@ The session that made a change receives the Dispatch like any other session. The
 | [Guild Role Delete](#guild-role-delete) | A role is deleted from a guild |
 | [Guild Emojis Update](#guild-emojis-update) | A guild's emojis change |
 | [Guild Stickers Update](#guild-stickers-update) | A guild's stickers change |
+| [Guild Nameplates Update](#guild-nameplates-update) | A guild's name banners change |
 | [Channel Create](#channel-create) | A channel becomes visible to the session |
 | [Channel Update](#channel-update) | A visible channel changes |
 | [Channel Update Bulk](#channel-update-bulk) | One operation changes several channels together |
@@ -147,7 +148,7 @@ The session's initial state, sent once after a successful [Identify](/gateway/co
 | presences<sup>3</sup> | array[[presence object](#presence-object)] | Visible presences at connection time |
 | users<sup>2</sup> | array[[partial user](/http-api/users/#partial-user-object) object] | Users referenced by the payload |
 | sessions | array[[session presence object](#session-presence-object)] | Every live session of the account, after a combined `all` entry |
-| gateway_features | array[string] | Protocol features this gateway supports, such as `presence_activities` |
+| gateway_features | array[string] | Protocol features this gateway supports: `presence_activities` and `member_cosmetics`. A missing entry means the feature is unsupported |
 | read_states | array[[read state](/http-api/read-states/#read-state-object) object] | Per-channel read state |
 | user_settings | ?[user settings](/http-api/users/#user-settings-object) object | Account-wide settings |
 | user_guild_settings | array[[user guild settings](/http-api/users/settings/#user-guild-settings-object) object] | Per-guild notification settings |
@@ -454,6 +455,15 @@ A guild's stickers changed. Replace your stored stickers with the array.
 | --- | --- | --- |
 | guild_id | snowflake | Guild the stickers belong to |
 | stickers | array[[guild sticker](/http-api/guild-stickers/#guild-sticker-object) object] | Every sticker in the guild |
+
+### <span id="guild-nameplates-update"></span>GUILD_NAMEPLATES_UPDATE
+
+A guild's [name banners](/http-api/member-cosmetics/) changed: one was created, renamed or deleted. Replace your stored list for the guild with the array. Only the guild's members get it. The instance catalogue has no event.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| guild_id | snowflake | Guild the banners belong to |
+| nameplates | array[[name banner](/http-api/member-cosmetics/#name-banner-object) object] | Every banner of the guild, with `user` and `worn_by` |
 
 ### <span id="channel-create"></span>CHANNEL_CREATE
 

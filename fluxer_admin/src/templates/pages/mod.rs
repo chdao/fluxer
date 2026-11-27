@@ -10,6 +10,7 @@ pub mod badges;
 pub mod bans;
 pub(crate) mod blocklist_helpers;
 pub mod bulk_actions;
+pub mod cosmetics;
 pub mod discovery;
 pub mod enforcement_decision;
 pub mod gateway;

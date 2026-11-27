@@ -54,6 +54,7 @@ Limits such as attachment counts differ between instances, and [instance discove
 | [Guild moderation](/http-api/guild-moderation/) | Bans and temporary bans |
 | [Guild emojis](/http-api/guild-emojis/) | Guild emoji management |
 | [Guild stickers](/http-api/guild-stickers/) | Guild sticker management |
+| [Member cosmetics](/http-api/member-cosmetics/) | Name banners and name fonts in member lists |
 | [Expressions](/http-api/expressions/) | Emoji and sticker metadata |
 | [Guild audit logs](/http-api/guild-audit-logs/) | Audit entries, filters and the audit reason |
 | [Roles and permissions](/http-api/permissions/) | Permission flags and roles |

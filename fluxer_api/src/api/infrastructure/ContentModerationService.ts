@@ -24,6 +24,7 @@ export interface ModerationContext {
 		| 'emoji'
 		| 'sticker'
 		| 'soundboard_sound'
+		| 'nameplate'
 		| 'app_asset'
 		| 'profile_field'
 		| 'webhook'

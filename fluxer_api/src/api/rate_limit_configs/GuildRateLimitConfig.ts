@@ -188,6 +188,42 @@ export const GuildRateLimitConfigs = {
 		bucket: 'soundboard:default_sounds::user_id',
 		config: {limit: 30, windowMs: ms('10 seconds')},
 	} as RouteRateLimitConfig,
+	NAMEPLATE_UPLOAD: {
+		bucket: 'guild:nameplate:upload::guild_id',
+		config: {limit: 10, windowMs: ms('600 seconds')},
+	} as RouteRateLimitConfig,
+	NAMEPLATE_LIST: {
+		bucket: 'guild:nameplate:list::guild_id',
+		config: {limit: 60, windowMs: ms('10 seconds')},
+	} as RouteRateLimitConfig,
+	NAMEPLATE_UPDATE: {
+		bucket: 'guild:nameplate:update::guild_id',
+		config: {limit: 20, windowMs: ms('10 seconds')},
+	} as RouteRateLimitConfig,
+	NAMEPLATE_DELETE: {
+		bucket: 'guild:nameplate:delete::guild_id',
+		config: {limit: 10, windowMs: ms('30 seconds')},
+	} as RouteRateLimitConfig,
+	MEMBER_COSMETICS_UPDATE: {
+		bucket: 'guild:member_cosmetics:update',
+		config: {limit: 10, windowMs: ms('60 seconds')},
+	} as RouteRateLimitConfig,
+	MEMBER_COSMETICS_EVERYWHERE: {
+		bucket: 'user:member_cosmetics:everywhere',
+		config: {limit: 2, windowMs: ms('600 seconds')},
+	} as RouteRateLimitConfig,
+	NAMEPLATE_BLOCKLIST_GET: {
+		bucket: 'guild:nameplate_blocklist:get::guild_id',
+		config: {limit: 30, windowMs: ms('10 seconds')},
+	} as RouteRateLimitConfig,
+	NAMEPLATE_BLOCKLIST_UPDATE: {
+		bucket: 'guild:nameplate_blocklist:update::guild_id',
+		config: {limit: 10, windowMs: ms('30 seconds')},
+	} as RouteRateLimitConfig,
+	COSMETICS_CATALOGUE: {
+		bucket: 'user:cosmetics:catalogue',
+		config: {limit: 30, windowMs: ms('10 seconds')},
+	} as RouteRateLimitConfig,
 	GUILD_STICKER_METADATA: {
 		bucket: 'guild:sticker:metadata::user_id',
 		config: {limit: 60, windowMs: ms('10 seconds')},

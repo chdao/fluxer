@@ -115,6 +115,8 @@ const LANE_CONFIG = {
 			'backfillDeletedUsers',
 			'backfillHiddenProfileBadges',
 			'syncDiscoveryIndex',
+			'clearNameplateWearers',
+			'applyCosmeticsEverywhere',
 			'syncUrlBlocklists',
 			'syncFileShaBlocklists',
 			'flushUserActivityBuffer',

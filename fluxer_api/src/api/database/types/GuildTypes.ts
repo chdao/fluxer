@@ -53,6 +53,8 @@ export interface GuildRow {
 	message_history_cutoff: Date | null;
 	invites_paused_until: Date | null;
 	planned_join_waves_until: Date | null;
+	/** External banners this community refuses (member cosmetics); absent on rows written before them. */
+	nameplate_blocklist?: Set<bigint> | null;
 	version: number;
 }
 
@@ -94,6 +96,7 @@ export const GUILD_COLUMNS = [
 	'message_history_cutoff',
 	'invites_paused_until',
 	'planned_join_waves_until',
+	'nameplate_blocklist',
 	'version',
 ] as const satisfies ReadonlyArray<keyof GuildRow>;
 
@@ -118,6 +121,15 @@ export interface GuildMemberRow {
 	temporary: boolean | null;
 	profile_flags: number | null;
 	mention_flags?: MentionReplyPreference | null;
+	/**
+	 * Member cosmetics, denormalised so a member response needs no extra read. Optional because rows
+	 * written before them lack the fields; a write that leaves them undefined keeps what is stored.
+	 */
+	nameplate_id?: bigint | null;
+	nameplate_hash?: string | null;
+	nameplate_source_guild_id?: bigint | null;
+	name_font_id?: bigint | null;
+	name_font_hash?: string | null;
 	version: number;
 }
 
@@ -142,6 +154,11 @@ export const GUILD_MEMBER_COLUMNS = [
 	'temporary',
 	'profile_flags',
 	'mention_flags',
+	'nameplate_id',
+	'nameplate_hash',
+	'nameplate_source_guild_id',
+	'name_font_id',
+	'name_font_hash',
 	'version',
 ] as const satisfies ReadonlyArray<keyof GuildMemberRow>;
 

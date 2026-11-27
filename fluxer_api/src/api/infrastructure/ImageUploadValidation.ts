@@ -15,7 +15,7 @@ import {ValidationErrorCodes} from '@fluxer/constants/src/ValidationErrorCodes';
 import {InputValidationError} from '@fluxer/errors/src/domains/core/InputValidationError';
 import {resolveLimit} from '@fluxer/limits/src/LimitResolver';
 
-const EXPLICIT_IMAGERY_BLOCKED_KINDS: ReadonlySet<AssetKind> = new Set([
+export const EXPLICIT_IMAGERY_BLOCKED_KINDS: ReadonlySet<AssetKind> = new Set([
 	'avatar',
 	'banner',
 	'guild_icon',
@@ -25,6 +25,7 @@ const EXPLICIT_IMAGERY_BLOCKED_KINDS: ReadonlySet<AssetKind> = new Set([
 	'sign_in_backdrop',
 	'emoji',
 	'sticker',
+	'nameplate',
 ]);
 
 export function resolveAssetSizeLimit(

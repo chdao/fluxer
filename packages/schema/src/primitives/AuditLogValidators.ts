@@ -42,6 +42,9 @@ const AUDIT_LOG_ACTION_TYPE_PAIRS = [
 	[AuditLogActionType.SOUNDBOARD_SOUND_CREATE, 'SOUNDBOARD_SOUND_CREATE', 'Soundboard sound was created'],
 	[AuditLogActionType.SOUNDBOARD_SOUND_UPDATE, 'SOUNDBOARD_SOUND_UPDATE', 'Soundboard sound was updated'],
 	[AuditLogActionType.SOUNDBOARD_SOUND_DELETE, 'SOUNDBOARD_SOUND_DELETE', 'Soundboard sound was deleted'],
+	[AuditLogActionType.NAMEPLATE_CREATE, 'NAMEPLATE_CREATE', 'Name banner was created'],
+	[AuditLogActionType.NAMEPLATE_UPDATE, 'NAMEPLATE_UPDATE', 'Name banner was updated'],
+	[AuditLogActionType.NAMEPLATE_DELETE, 'NAMEPLATE_DELETE', 'Name banner was deleted'],
 ] as const;
 
 const THREAD_AUDIT_LOG_ACTION_TYPE_PAIRS = [

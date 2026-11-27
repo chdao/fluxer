@@ -43,7 +43,11 @@ import {Logger} from '@app/api/Logger';
 import type {LimitConfigService} from '@app/api/limits/LimitConfigService';
 import {resolveLimitSafe} from '@app/api/limits/LimitConfigUtils';
 import {createLimitMatchContext} from '@app/api/limits/LimitMatchContextBuilder';
-import {getKVThreadAutoArchiveQueue, getSoundboardService} from '@app/api/middleware/ServiceSingletons';
+import {
+	getCosmeticsService,
+	getKVThreadAutoArchiveQueue,
+	getSoundboardService,
+} from '@app/api/middleware/ServiceSingletons';
 import {Guild} from '@app/api/models/Guild';
 import type {User} from '@app/api/models/User';
 import {getGuildMemberSearchService, getGuildSearchService} from '@app/api/SearchFactory';
@@ -429,6 +433,7 @@ export class GuildOperationsService {
 			message_history_cutoff: null,
 			invites_paused_until: null,
 			planned_join_waves_until: null,
+			nameplate_blocklist: null,
 			version: 1,
 		};
 		batch.addPrepared(Guilds.insert(guildData));
@@ -454,6 +459,11 @@ export class GuildOperationsService {
 				temporary: false,
 				profile_flags: null,
 				mention_flags: null,
+				nameplate_id: null,
+				nameplate_hash: null,
+				nameplate_source_guild_id: null,
+				name_font_id: null,
+				name_font_hash: null,
 				version: 1,
 			}),
 		);
@@ -859,6 +869,8 @@ export class GuildOperationsService {
 	async purgeGuild(guildId: GuildID, copyMode: ChannelFollowerRemovalCopyMode): Promise<void> {
 		const guild = await this.guildRepository.findUnique(guildId);
 		if (!guild) {
+			// A retry after the guild row went: its banners' clearing jobs may not have been queued yet.
+			await getCosmeticsService().purgeGuildNameplates(guildId);
 			return;
 		}
 		const channels = await this.channelRepository.channelData.listGuildChannels(guildId, 'complete');
@@ -919,6 +931,9 @@ export class GuildOperationsService {
 			await this.channelRepository.threads.purgeGuild(guildId);
 			await getKVThreadAutoArchiveQueue().removeGuild(guildId);
 		}
+		// Its banners are hidden now; their clearing jobs are queued at the end, once the member rows are gone.
+		// Not swallowed: a failure here leaves the guild row so the deletion job's retry comes back.
+		await getCosmeticsService().hideGuildNameplates(guildId);
 		await getSoundboardService()
 			.purgeGuildSounds(guildId)
 			.catch((error) => {
@@ -938,6 +953,11 @@ export class GuildOperationsService {
 				Logger.error({guildId, error}, 'Failed to delete guild members from search');
 			});
 		}
+		// Clearing jobs for its banners: they take them off every wearer in other communities, then delete them.
+		// Only now, after `guildRepository.delete` removed the member rows: a job running alongside that delete
+		// could write a member row back (spec 5.6). Not swallowed: a failure fails the deletion job, whose retry
+		// finds no guild row and queues these again.
+		await getCosmeticsService().purgeGuildNameplates(guildId);
 	}
 
 	private async buildDefaultEntities(

@@ -85,6 +85,8 @@ bypasses_passive_filter(guild_soundboard_sound_update, _EventData, _SessionData)
     true;
 bypasses_passive_filter(guild_soundboard_sound_delete, _EventData, _SessionData) ->
     true;
+bypasses_passive_filter(guild_nameplates_update, _EventData, _SessionData) ->
+    true;
 bypasses_passive_filter(_, _, _) ->
     false.
 

@@ -133,6 +133,22 @@ pub async fn render(
                 tabs::emojis::GuildAssetKind::Sticker,
             ))
         }
+        "banners" => {
+            if !acl::has_permission(admin_acls, acl::ASSET_PURGE) {
+                return None;
+            }
+            let nameplates = client
+                .list_guild_nameplates(guild_id)
+                .await
+                .map_err(|error| tracing::warn!(%error, guild_id, "admin API request failed: list guild banners"))
+                .ok();
+            Some(tabs::banners::banners_tab(
+                config,
+                &guild,
+                nameplates.as_deref(),
+                csrf_token,
+            ))
+        }
         "threads" => {
             if !acl::has_permission(admin_acls, acl::GUILD_LOOKUP) {
                 return None;

@@ -93,6 +93,7 @@ guild_event_map() ->
         <<"GUILD_MEMBER_LIST_UPDATE">> => guild_member_list_update,
         <<"GUILD_MEMBER_REMOVE">> => guild_member_remove,
         <<"GUILD_MEMBER_UPDATE">> => guild_member_update,
+        <<"GUILD_NAMEPLATES_UPDATE">> => guild_nameplates_update,
         <<"GUILD_ROLE_CREATE">> => guild_role_create,
         <<"GUILD_ROLE_DELETE">> => guild_role_delete,
         <<"GUILD_ROLE_UPDATE">> => guild_role_update,

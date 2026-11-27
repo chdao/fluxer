@@ -45,7 +45,7 @@ Each route needs one or more ACLs, and the caller needs at least one of them. Th
 | archive:trigger:guild | Creates and reads guild [archives](/admin-api/archives/) |
 | archive:trigger:user | Creates and reads user archives |
 | archive:view_all | Reads and downloads archives |
-| asset:purge | Reads a guild's emojis and stickers, and purges guild media assets |
+| asset:purge | Reads a guild's emojis, stickers and [name banners](/admin-api/cosmetics/#list-guild-name-banners), deletes name banners, and purges guild media assets |
 | audit_log:view | Reads the [Admin audit log](#admin-audit-entry-object) |
 | admin:authenticate | Lets the account use the Admin API, and is enough for [List ACLs](#list-acls) and [Get current Admin user](/admin-api/users/#get-current-admin-user) |
 | jobs:view | Reads background [job](/admin-api/jobs/) state |
@@ -83,6 +83,10 @@ Each route needs one or more ACLs, and the caller needs at least one of them. Th
 | bulk:delete:user_messages | Queues the bulk message deletion task |
 | bulk:update:guild_features | Queues the bulk guild feature task |
 | bulk:update:user_flags | Queues the bulk account flag task |
+| cosmetics:create | Adds instance [name banners and name fonts](/admin-api/cosmetics/) |
+| cosmetics:delete | Deletes instance name banners and name fonts |
+| cosmetics:list | Reads instance name banners and name fonts |
+| cosmetics:update | Renames instance name banners and edits or disables name fonts |
 | discovery:remove | Removes a guild from [discovery](/admin-api/discovery/) |
 | discovery:review | Reads, reviews and edits discovery applications, categories and listings |
 | enforcement:annotate | Adds notes to [enforcement decisions](/admin-api/enforcement/) |
