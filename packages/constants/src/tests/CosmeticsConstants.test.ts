@@ -47,6 +47,8 @@ describe('cosmetics limit keys', () => {
 			max_guild_nameplates: {scope: 'guild', isToggle: false, unit: 'count'},
 			nameplate_upload_max_size: {scope: 'guild', isToggle: false, unit: 'bytes'},
 			feature_member_cosmetics: {scope: 'user', isToggle: true},
+			member_cosmetics_everywhere_per_minute: {scope: 'user', isToggle: false, unit: 'count'},
+			member_cosmetics_saves_per_minute: {scope: 'user', isToggle: false, unit: 'count'},
 		} as const;
 		for (const [key, shape] of Object.entries(expected)) {
 			expect(LIMIT_KEYS as ReadonlyArray<string>).toContain(key);

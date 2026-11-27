@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import {MAX_GUILD_NAMEPLATES, NAMEPLATE_UPLOAD_MAX_SIZE} from '@fluxer/constants/src/CosmeticsConstants';
+import {
+	MAX_GUILD_NAMEPLATES,
+	MEMBER_COSMETICS_EVERYWHERE_PER_MINUTE,
+	MEMBER_COSMETICS_SAVES_PER_MINUTE,
+	NAMEPLATE_UPLOAD_MAX_SIZE,
+} from '@fluxer/constants/src/CosmeticsConstants';
 import type {LimitKey} from '@fluxer/constants/src/LimitConfigMetadata';
 import {
 	ATTACHMENT_MAX_SIZE_BOT,
@@ -101,6 +106,8 @@ export const DEFAULT_RESTRICTED_LIMITS: Record<LimitKey, number> = {
 	max_voice_message_duration: MAX_VOICE_MESSAGE_DURATION,
 	max_webhooks_per_channel: MAX_WEBHOOKS_PER_CHANNEL,
 	max_webhooks_per_guild: MAX_WEBHOOKS_PER_GUILD,
+	member_cosmetics_everywhere_per_minute: MEMBER_COSMETICS_EVERYWHERE_PER_MINUTE,
+	member_cosmetics_saves_per_minute: MEMBER_COSMETICS_SAVES_PER_MINUTE,
 	nameplate_upload_max_size: NAMEPLATE_UPLOAD_MAX_SIZE,
 	sticker_max_size: STICKER_MAX_SIZE,
 };

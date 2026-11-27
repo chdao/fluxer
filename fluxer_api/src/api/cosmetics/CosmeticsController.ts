@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {createGuildID, createUserID} from '@app/api/BrandedTypes';
-import type {CosmeticsService} from '@app/api/cosmetics/CosmeticsService';
+import type {CosmeticsCaller, CosmeticsService} from '@app/api/cosmetics/CosmeticsService';
 import {LoginRequired} from '@app/api/middleware/AuthMiddleware';
-import {RateLimitMiddleware} from '@app/api/middleware/RateLimitMiddleware';
+import {getRateLimitClientId, RateLimitMiddleware} from '@app/api/middleware/RateLimitMiddleware';
 import {jsonAssetBodyLimit, RequestBodyLimit} from '@app/api/middleware/RequestBodyLimitMiddleware';
 import {OpenAPI} from '@app/api/middleware/ResponseTypeMiddleware';
 import {RateLimitConfigs} from '@app/api/RateLimitConfig';
-import type {HonoApp} from '@app/api/types/HonoEnv';
+import type {HonoApp, HonoEnv} from '@app/api/types/HonoEnv';
 import {Validator} from '@app/api/Validator';
 import {GuildIdParam, GuildIdUserIdParam} from '@fluxer/schema/src/domains/common/CommonParamSchemas';
 import {
@@ -24,6 +24,12 @@ import {
 	NameplateUpdateRequest,
 } from '@fluxer/schema/src/domains/cosmetics/CosmeticsSchemas';
 import {GuildMemberResponse} from '@fluxer/schema/src/domains/guild/GuildMemberSchemas';
+import type {Context} from 'hono';
+
+/** The signed-in user, and the key their per-minute wear limits count under (as the route limits count). */
+function cosmeticsCaller(ctx: Context<HonoEnv>): CosmeticsCaller {
+	return {user: ctx.get('user'), rateLimitClientId: getRateLimitClientId(ctx)};
+}
 
 /** Member cosmetics routes (spec 5.4). */
 export function CosmeticsController(app: HonoApp) {
@@ -175,7 +181,7 @@ export function CosmeticsController(app: HonoApp) {
 			const guildId = createGuildID(ctx.req.valid('param').guild_id);
 			const body = ctx.req.valid('json');
 			const service: CosmeticsService = ctx.get('cosmeticsService');
-			const member = await service.updateMyCosmetics(guildId, ctx.get('user').id, {
+			const member = await service.updateMyCosmetics(guildId, cosmeticsCaller(ctx), {
 				nameplateId: body.nameplate_id,
 				nameFontId: body.name_font_id,
 			});
@@ -233,7 +239,7 @@ export function CosmeticsController(app: HonoApp) {
 		async (ctx) => {
 			const body = ctx.req.valid('json');
 			const service: CosmeticsService = ctx.get('cosmeticsService');
-			const counts = await service.setCosmeticsEverywhere(ctx.get('user').id, {
+			const counts = await service.setCosmeticsEverywhere(cosmeticsCaller(ctx), {
 				nameplateId: body.nameplate_id,
 				nameFontId: body.name_font_id,
 			});

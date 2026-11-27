@@ -13,6 +13,7 @@ import {acceptInvite, createChannelInvite, createGuild, leaveGuild} from '@app/a
 import {ensureSessionStarted} from '@app/api/message/tests/MessageTestUtils';
 import {getGatewayService, setInjectedWorkerService} from '@app/api/middleware/ServiceRegistry';
 import {type ApiTestHarness, createApiTestHarness} from '@app/api/test/ApiTestHarness';
+import {setLimitOverride} from '@app/api/test/LimitTestUtils';
 import {NoopWorkerService} from '@app/api/test/NoopWorkerService';
 import {createTestWorkerHelpers, SyncTaskWorkerService} from '@app/api/test/SyncTaskWorkerService';
 import {HTTP_STATUS} from '@app/api/test/TestConstants';
@@ -483,15 +484,81 @@ describe('Cosmetics set everywhere', () => {
 		expect(worker.byTask(EVERYWHERE_TASK)).toEqual([]);
 	});
 
-	test('everywhere_rate_limit_is_2_per_10_min', async () => {
-		const attempt = () => everywhere({name_font_id: FONT_ID.toString()}).header(ENABLE_RATE_LIMITS, 'true');
-		await attempt().expect(202).execute();
-		await attempt().expect(202).execute();
-		const {response, json} = await attempt().expect(429).executeWithResponse();
-		const body = json as unknown as {retry_after: number; global: boolean};
+	function limitedEverywhere(member = world.wearer) {
+		return everywhere({name_font_id: FONT_ID.toString()}, member).header(ENABLE_RATE_LIMITS, 'true');
+	}
+
+	async function setTraits(member: TestAccount, traits: Array<string>) {
+		const admin = await createAdminWithAcls(harness, [AdminACLs.USER_UPDATE_TRAITS]);
+		await createBuilder(harness, admin.token)
+			.put(`/admin/users/${member.userId}/traits`)
+			.body({traits})
+			.expect(HTTP_STATUS.OK)
+			.execute();
+	}
+
+	async function expectEverywhereLimited(limit: number, member = world.wearer) {
+		const {response, json} = await limitedEverywhere(member).expect(429).executeWithResponse();
+		const body = json as unknown as {code: string; retry_after: number; global: boolean};
+		expect(body.code).toBe(APIErrorCodes.RATE_LIMITED);
 		expect(body.global).toBe(false);
 		expect(body.retry_after).toBeGreaterThan(0);
-		expect(body.retry_after).toBeLessThanOrEqual(600);
-		expect(response.headers.get('X-RateLimit-Limit')).toBe('2');
+		expect(body.retry_after).toBeLessThanOrEqual(60);
+		expect(Number(response.headers.get('Retry-After'))).toBeGreaterThan(0);
+		expect(response.headers.get('X-RateLimit-Limit')).toBe(String(limit));
+		expect(response.headers.get('X-RateLimit-Scope')).toBe('user');
+	}
+
+	test('everywhere_limit_is_3_a_minute_by_default', async () => {
+		for (let index = 0; index < 3; index++) await limitedEverywhere().expect(202).execute();
+		expect(worker.byTask(EVERYWHERE_TASK)).toHaveLength(3);
+		await expectEverywhereLimited(3);
+		// Refused before anything is recorded or queued, and refusals do not use the budget.
+		expect(worker.byTask(EVERYWHERE_TASK)).toHaveLength(3);
+		await expectEverywhereLimited(3);
+		expect(worker.byTask(EVERYWHERE_TASK)).toHaveLength(3);
+		// Another user has a budget of their own.
+		const other = await account();
+		await join(world.targets[0]!, other);
+		await limitedEverywhere(other).expect(202).execute();
+	});
+
+	test('raising_member_cosmetics_everywhere_per_minute_applies_at_once', async () => {
+		for (let index = 0; index < 3; index++) await limitedEverywhere().expect(202).execute();
+		await expectEverywhereLimited(3);
+		const restore = await setLimitOverride(harness, {member_cosmetics_everywhere_per_minute: 5});
+		try {
+			await limitedEverywhere().expect(202).execute();
+			await limitedEverywhere().expect(202).execute();
+			await expectEverywhereLimited(5);
+			expect(worker.byTask(EVERYWHERE_TASK)).toHaveLength(5);
+		} finally {
+			await restore();
+		}
+	});
+
+	test('a_trait_rule_for_member_cosmetics_everywhere_per_minute_applies_to_those_users_only', async () => {
+		const restore = await setLimitOverride(harness, {member_cosmetics_everywhere_per_minute: 5}, {traits: ['tester']});
+		try {
+			await setTraits(world.wearer, ['tester']);
+			const other = await account();
+			await join(world.targets[0]!, other);
+			for (let index = 0; index < 5; index++) await limitedEverywhere().expect(202).execute();
+			await expectEverywhereLimited(5);
+			for (let index = 0; index < 3; index++) await limitedEverywhere(other).expect(202).execute();
+			await expectEverywhereLimited(3, other);
+		} finally {
+			await restore();
+		}
+	});
+
+	test('member_cosmetics_everywhere_per_minute_0_turns_the_button_off', async () => {
+		const restore = await setLimitOverride(harness, {member_cosmetics_everywhere_per_minute: 0});
+		try {
+			await limitedEverywhere().expect(HTTP_STATUS.FORBIDDEN, APIErrorCodes.MISSING_PERMISSIONS).execute();
+			expect(worker.byTask(EVERYWHERE_TASK)).toEqual([]);
+		} finally {
+			await restore();
+		}
 	});
 });

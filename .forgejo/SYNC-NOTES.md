@@ -156,7 +156,10 @@ which vendors the OpenAPI document) rather than upstream's:
   `NAMEPLATE_BLOCKED_IN_GUILD`, `MAX_INSTANCE_FONTS`; validation codes `FONT_*` and
   `NAMEPLATE_*`.
 - Admin ACLs `cosmetics:list|create|update|delete`; limit keys `max_guild_nameplates`,
-  `nameplate_upload_max_size`, `feature_member_cosmetics`.
+  `nameplate_upload_max_size`, `feature_member_cosmetics`, `member_cosmetics_saves_per_minute`,
+  `member_cosmetics_everywhere_per_minute` (the last two checked in `CosmeticsService`, with the
+  routes' own limits `MEMBER_COSMETICS_UPDATE` / `MEMBER_COSMETICS_EVERYWHERE` at 60 a minute as
+  a backstop).
 - Gateway event `GUILD_NAMEPLATES_UPDATE` (`event_atoms.erl`, `session_passive.erl`) and the
   READY `gateway_features` entry `member_cosmetics`; discovery `features.member_cosmetics`.
 - Logical tables `guild_nameplates`, `guild_nameplates_by_id`, `nameplate_wearers`,

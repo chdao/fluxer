@@ -9,9 +9,10 @@ describe('cosmetics rate limits', () => {
 	it('rate_limit_configs_match_spec', () => {
 		expect(GuildRateLimitConfigs.NAMEPLATE_UPLOAD.config).toEqual({limit: 10, windowMs: ms('600 seconds')});
 		expect(GuildRateLimitConfigs.NAMEPLATE_UPLOAD.bucket).toContain('::guild_id');
-		expect(GuildRateLimitConfigs.MEMBER_COSMETICS_UPDATE.config).toEqual({limit: 10, windowMs: ms('60 seconds')});
+		// Backstops only: the limits a user meets are the instance limits read by CosmeticsService.
+		expect(GuildRateLimitConfigs.MEMBER_COSMETICS_UPDATE.config).toEqual({limit: 60, windowMs: ms('60 seconds')});
 		expect(GuildRateLimitConfigs.MEMBER_COSMETICS_EVERYWHERE.config).toEqual({
-			limit: 3,
+			limit: 60,
 			windowMs: ms('60 seconds'),
 		});
 	});

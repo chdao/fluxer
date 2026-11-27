@@ -206,13 +206,15 @@ export const GuildRateLimitConfigs = {
 	} as RouteRateLimitConfig,
 	MEMBER_COSMETICS_UPDATE: {
 		bucket: 'guild:member_cosmetics:update',
-		config: {limit: 10, windowMs: ms('60 seconds')},
+		// A backstop only: the limit a user meets is the instance limit `member_cosmetics_saves_per_minute`
+		// (10 by default), checked in CosmeticsService so an admin can change it on the limits page.
+		config: {limit: 60, windowMs: ms('60 seconds')},
 	} as RouteRateLimitConfig,
 	MEMBER_COSMETICS_EVERYWHERE: {
 		bucket: 'user:member_cosmetics:everywhere',
-		// 3 a minute (Charles, 2026-11-27): someone trying looks presses it several times, and a
-		// later request supersedes an earlier one still being applied, so presses do not pile up.
-		config: {limit: 3, windowMs: ms('60 seconds')},
+		// A backstop only: the limit a user meets is the instance limit `member_cosmetics_everywhere_per_minute`
+		// (3 by default), checked in CosmeticsService so an admin can change it on the limits page.
+		config: {limit: 60, windowMs: ms('60 seconds')},
 	} as RouteRateLimitConfig,
 	NAMEPLATE_BLOCKLIST_GET: {
 		bucket: 'guild:nameplate_blocklist:get::guild_id',

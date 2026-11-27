@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import {createAdminWithAcls} from '@app/api/admin/tests/AdminTestUtils';
 import {createTestAccount, type TestAccount} from '@app/api/auth/tests/AuthTestUtils';
 import {createGuildID, createUserID} from '@app/api/BrandedTypes';
 import {CosmeticFontRepository} from '@app/api/cosmetics/CosmeticFontRepository';
@@ -25,6 +26,7 @@ import {setLimitOverride} from '@app/api/test/LimitTestUtils';
 import {HTTP_STATUS} from '@app/api/test/TestConstants';
 import {createBuilder} from '@app/api/test/TestRequestBuilder';
 import {UserRepository} from '@app/api/user/repositories/UserRepository';
+import {AdminACLs} from '@fluxer/constants/src/AdminACLs';
 import {APIErrorCodes} from '@fluxer/constants/src/ApiErrorCodes';
 import {AuditLogActionType} from '@fluxer/constants/src/AuditLogActionType';
 import {Permissions} from '@fluxer/constants/src/ChannelConstants';
@@ -523,20 +525,81 @@ describe('Member cosmetics', () => {
 		expect(again.audit_log_entries.filter((item) => item.target_id === world.wearer.userId)).toHaveLength(1);
 	});
 
-	test('me_cosmetics_rate_limit_is_10_per_60_s', async () => {
-		const attempt = () =>
-			createBuilder(harness, world.wearer.token)
-				.put(`/guilds/${world.guild.id}/members/@me/cosmetics`)
-				.header(ENABLE_RATE_LIMITS, 'true')
-				.body({nameplate_id: INSTANCE_NAMEPLATE_ID.toString()});
-		for (let index = 0; index < 10; index++) {
-			await attempt().expect(HTTP_STATUS.OK).execute();
-		}
-		const {response, json} = await attempt().expect(429).executeWithResponse();
-		const body = json as unknown as {retry_after: number; global: boolean};
+	function limitedWear(body: Record<string, unknown>, member = world.wearer) {
+		return wear(member.token, body).header(ENABLE_RATE_LIMITS, 'true');
+	}
+
+	async function expectSaveLimited(limit: number, member = world.wearer) {
+		const {response, json} = await limitedWear({name_font_id: FONT_ID.toString()}, member)
+			.expect(429)
+			.executeWithResponse();
+		const body = json as unknown as {code: string; retry_after: number; global: boolean};
+		expect(body.code).toBe(APIErrorCodes.RATE_LIMITED);
 		expect(body.global).toBe(false);
 		expect(body.retry_after).toBeGreaterThan(0);
 		expect(body.retry_after).toBeLessThanOrEqual(60);
-		expect(response.headers.get('X-RateLimit-Limit')).toBe('10');
+		expect(Number(response.headers.get('Retry-After'))).toBeGreaterThan(0);
+		expect(response.headers.get('X-RateLimit-Limit')).toBe(String(limit));
+		expect(response.headers.get('X-RateLimit-Scope')).toBe('user');
+	}
+
+	async function saveTimes(count: number, member = world.wearer) {
+		for (let index = 0; index < count; index++) {
+			await limitedWear({nameplate_id: INSTANCE_NAMEPLATE_ID.toString()}, member).expect(HTTP_STATUS.OK).execute();
+		}
+	}
+
+	test('member_cosmetics_saves_per_minute_is_10_by_default', async () => {
+		await saveTimes(10);
+		await expectSaveLimited(10);
+		// Nothing was written: the refused save asked for the font.
+		expect((await getMember(world.wearer.userId)).cosmetics?.name_font ?? null).toBeNull();
+		expect(await fontWearerIds(FONT_ID)).toEqual([]);
+		// A refusal does not use the budget, and another user has a budget of their own.
+		await expectSaveLimited(10);
+		await saveTimes(1, world.plain);
+	});
+
+	test('raising_member_cosmetics_saves_per_minute_applies_at_once', async () => {
+		await saveTimes(10);
+		await expectSaveLimited(10);
+		const restore = await setLimitOverride(harness, {member_cosmetics_saves_per_minute: 12});
+		try {
+			await saveTimes(2);
+			await expectSaveLimited(12);
+		} finally {
+			await restore();
+		}
+	});
+
+	test('a_trait_rule_for_member_cosmetics_saves_per_minute_applies_to_those_users_only', async () => {
+		// A rule with a trait filter can raise a limit for those users (filtered rules never lower one).
+		const restore = await setLimitOverride(harness, {member_cosmetics_saves_per_minute: 12}, {traits: ['tester']});
+		try {
+			const admin = await createAdminWithAcls(harness, [AdminACLs.USER_UPDATE_TRAITS]);
+			await createBuilder(harness, admin.token)
+				.put(`/admin/users/${world.wearer.userId}/traits`)
+				.body({traits: ['tester']})
+				.expect(HTTP_STATUS.OK)
+				.execute();
+			await saveTimes(12);
+			await expectSaveLimited(12);
+			await saveTimes(10, world.plain);
+			await expectSaveLimited(10, world.plain);
+		} finally {
+			await restore();
+		}
+	});
+
+	test('member_cosmetics_saves_per_minute_0_turns_saving_off', async () => {
+		const restore = await setLimitOverride(harness, {member_cosmetics_saves_per_minute: 0});
+		try {
+			await limitedWear({nameplate_id: INSTANCE_NAMEPLATE_ID.toString()})
+				.expect(HTTP_STATUS.FORBIDDEN, APIErrorCodes.MISSING_PERMISSIONS)
+				.execute();
+			expect(await wearerIds(INSTANCE_NAMEPLATE_ID)).toEqual([]);
+		} finally {
+			await restore();
+		}
 	});
 });

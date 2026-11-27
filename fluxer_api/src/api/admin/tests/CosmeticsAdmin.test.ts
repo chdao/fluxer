@@ -185,6 +185,32 @@ describe('Admin cosmetics routes', () => {
 		return body;
 	}
 
+	test('limit_config_lists_the_member_cosmetics_rate_limits_with_their_defaults', async () => {
+		const viewer = await createAdminWithAcls(harness, [AdminACLs.INSTANCE_LIMIT_CONFIG_VIEW]);
+		const response = await createBuilder<{
+			defaults: Record<string, Record<string, number>>;
+			metadata: Record<string, {label: string; description: string; category: string; scope: string; unit?: string}>;
+			limit_keys: Array<string>;
+		}>(harness, viewer.token)
+			.get('/admin/limit-config')
+			.expect(HTTP_STATUS.OK)
+			.execute();
+		for (const [key, value] of [
+			['member_cosmetics_everywhere_per_minute', 3],
+			['member_cosmetics_saves_per_minute', 10],
+		] as const) {
+			expect(response.limit_keys).toContain(key);
+			expect(response.metadata[key]).toMatchObject({
+				category: response.metadata.max_guild_nameplates!.category,
+				scope: 'user',
+				unit: 'count',
+			});
+			expect(response.metadata[key]!.label.length).toBeGreaterThan(0);
+			expect(response.metadata[key]!.description.length).toBeGreaterThan(0);
+			expect(response.defaults.default?.[key]).toBe(value);
+		}
+	});
+
 	test('instance_banner_create_rename_delete', async () => {
 		const dispatchGuild = vi.spyOn(getGatewayService(), 'dispatchGuild');
 		const created = await createInstanceBanner().expect(HTTP_STATUS.OK).execute();

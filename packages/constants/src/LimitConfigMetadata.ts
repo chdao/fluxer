@@ -67,6 +67,8 @@ export const LIMIT_KEYS = [
 	'max_voice_message_duration',
 	'max_webhooks_per_channel',
 	'max_webhooks_per_guild',
+	'member_cosmetics_everywhere_per_minute',
+	'member_cosmetics_saves_per_minute',
 	'nameplate_upload_max_size',
 	'sticker_max_size',
 ] as const;
@@ -128,6 +130,8 @@ export const LIMIT_KEY_SCOPES: Record<LimitKey, LimitScope> = {
 	max_voice_message_duration: 'both',
 	max_webhooks_per_channel: 'guild',
 	max_webhooks_per_guild: 'guild',
+	member_cosmetics_everywhere_per_minute: 'user',
+	member_cosmetics_saves_per_minute: 'user',
 	nameplate_upload_max_size: 'guild',
 	sticker_max_size: 'guild',
 };
@@ -384,6 +388,26 @@ export const LIMIT_KEY_METADATA: Record<LimitKey, LimitKeyMetadata> = {
 		unit: 'bytes',
 		min: 1,
 		max: BASE64_IMAGE_MAX_SIZE,
+	},
+	member_cosmetics_saves_per_minute: {
+		key: 'member_cosmetics_saves_per_minute',
+		label: 'Name Banner and Font Saves per Minute',
+		description:
+			'How many times a minute one user may save their name banner or name font in a community. 0 turns saving off',
+		category: 'expressions',
+		scope: 'user',
+		isToggle: false,
+		unit: 'count',
+	},
+	member_cosmetics_everywhere_per_minute: {
+		key: 'member_cosmetics_everywhere_per_minute',
+		label: 'Use in All Communities per Minute',
+		description:
+			'How many times a minute one user may press "Use in all my communities" for their name banner and name font. 0 turns the button off',
+		category: 'expressions',
+		scope: 'user',
+		isToggle: false,
+		unit: 'count',
 	},
 	max_guild_stickers_more: {
 		key: 'max_guild_stickers_more',
