@@ -11,8 +11,8 @@ describe('cosmetics rate limits', () => {
 		expect(GuildRateLimitConfigs.NAMEPLATE_UPLOAD.bucket).toContain('::guild_id');
 		expect(GuildRateLimitConfigs.MEMBER_COSMETICS_UPDATE.config).toEqual({limit: 10, windowMs: ms('60 seconds')});
 		expect(GuildRateLimitConfigs.MEMBER_COSMETICS_EVERYWHERE.config).toEqual({
-			limit: 2,
-			windowMs: ms('600 seconds'),
+			limit: 3,
+			windowMs: ms('60 seconds'),
 		});
 	});
 

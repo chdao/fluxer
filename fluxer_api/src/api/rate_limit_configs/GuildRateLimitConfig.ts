@@ -210,7 +210,9 @@ export const GuildRateLimitConfigs = {
 	} as RouteRateLimitConfig,
 	MEMBER_COSMETICS_EVERYWHERE: {
 		bucket: 'user:member_cosmetics:everywhere',
-		config: {limit: 2, windowMs: ms('600 seconds')},
+		// 3 a minute (Charles, 2026-11-27): someone trying looks presses it several times, and a
+		// later request supersedes an earlier one still being applied, so presses do not pile up.
+		config: {limit: 3, windowMs: ms('60 seconds')},
 	} as RouteRateLimitConfig,
 	NAMEPLATE_BLOCKLIST_GET: {
 		bucket: 'guild:nameplate_blocklist:get::guild_id',
