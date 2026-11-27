@@ -4,6 +4,10 @@
 export const MAX_GUILD_NAMEPLATES = 20;
 /** Default of the `nameplate_upload_max_size` limit, in bytes (4 MiB). */
 export const NAMEPLATE_UPLOAD_MAX_SIZE = 4 * 1024 * 1024;
+/** Default of the `member_cosmetics_everywhere_per_minute` limit: "Use in all communities" presses per user. */
+export const MEMBER_COSMETICS_EVERYWHERE_PER_MINUTE = 3;
+/** Default of the `member_cosmetics_saves_per_minute` limit: banner and font saves in a community, per user. */
+export const MEMBER_COSMETICS_SAVES_PER_MINUTE = 10;
 /** Most banners the instance catalogue (scope `INSTANCE_SCOPE`) may hold. */
 export const MAX_INSTANCE_NAMEPLATES = 200;
 /** Most name fonts the instance may hold. */

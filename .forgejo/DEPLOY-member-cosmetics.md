@@ -228,7 +228,11 @@ Nothing does until someone uploads or wears, so the test upload below is the fir
 In a browser (admin panel at `https://fluxer.forked.io/admin`):
 
 1. **Limits**: the instance limits page lists `max_guild_nameplates` (20),
-   `nameplate_upload_max_size` (4194304) and `feature_member_cosmetics` (1) with their defaults.
+   `nameplate_upload_max_size` (4194304), `feature_member_cosmetics` (1),
+   `member_cosmetics_saves_per_minute` (10, "Name Banner and Font Saves per Minute") and
+   `member_cosmetics_everywhere_per_minute` (3, "Use in All Communities per Minute") with their
+   defaults. The two per-minute keys are the limits users meet on saving and on "Use in all my
+   communities"; a change applies at once, without a restart.
 2. **Cosmetics page**: the sidebar shows "Cosmetics" (you need `cosmetics:list`; an account
    with `*` has it). It opens and lists no banners and no fonts.
 3. Optional end-to-end: upload a still PNG of at least 320x64 as an instance banner. It appears

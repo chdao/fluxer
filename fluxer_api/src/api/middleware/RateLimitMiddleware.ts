@@ -83,15 +83,31 @@ function getForwardedClientIdentifier(ctx: Context<HonoEnv>, bucket: string): st
 	return `ip:${getSameIpDecisionKey(clientIp) ?? clientIp}`;
 }
 
-function getClientIdentifier(ctx: Context<HonoEnv>, routeConfig: RouteRateLimitConfig): string {
+function getUserClientIdentifier(ctx: Context<HonoEnv>): string | null {
 	const user = ctx.get('user');
-	if (user?.id) {
-		const tokenType = ctx.get('authTokenType') ?? 'session';
-		if (tokenType === 'bearer') {
-			return `user:${user.id}:bearer:${ctx.get('oauthBearerApplicationId') ?? 'unknown'}`;
-		}
-		return `user:${user.id}:${tokenType}`;
+	if (!user?.id) return null;
+	const tokenType = ctx.get('authTokenType') ?? 'session';
+	if (tokenType === 'bearer') {
+		return `user:${user.id}:bearer:${ctx.get('oauthBearerApplicationId') ?? 'unknown'}`;
 	}
+	return `user:${user.id}:${tokenType}`;
+}
+
+/**
+ * The key route limits count this signed-in request under (`user:{id}:{token type}`), for a limit a service
+ * checks itself so it counts like a route limit. Null when route limits would not count the request: rate limits
+ * off (test mode without the opt-in header, or `disableRateLimits`), a user with `RATE_LIMIT_BYPASS`, or no user.
+ */
+export function getRateLimitClientId(ctx: Context<HonoEnv>): string | null {
+	if (!shouldEnforceRateLimits(ctx)) return null;
+	const user = ctx.get('user');
+	if (user?.flags && (user.flags & UserFlags.RATE_LIMIT_BYPASS) !== 0n) return null;
+	return getUserClientIdentifier(ctx);
+}
+
+function getClientIdentifier(ctx: Context<HonoEnv>, routeConfig: RouteRateLimitConfig): string {
+	const userClientId = getUserClientIdentifier(ctx);
+	if (userClientId) return userClientId;
 	if (routeConfig.trustForwardedClientIp) {
 		const forwardedIdentifier = getForwardedClientIdentifier(ctx, routeConfig.bucket);
 		if (forwardedIdentifier) return forwardedIdentifier;

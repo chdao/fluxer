@@ -18330,6 +18330,8 @@
 							"max_voice_message_duration",
 							"max_webhooks_per_channel",
 							"max_webhooks_per_guild",
+							"member_cosmetics_everywhere_per_minute",
+							"member_cosmetics_saves_per_minute",
 							"nameplate_upload_max_size",
 							"sticker_max_size"
 						]

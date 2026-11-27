@@ -40,8 +40,11 @@ import type {ISnowflakeService} from '@app/api/infrastructure/ISnowflakeService'
 import type {UserCacheService} from '@app/api/infrastructure/UserCacheService';
 import {Logger} from '@app/api/Logger';
 import type {LimitConfigService} from '@app/api/limits/LimitConfigService';
+import {resolveLimitSafe} from '@app/api/limits/LimitConfigUtils';
+import {createLimitMatchContext} from '@app/api/limits/LimitMatchContextBuilder';
 import {createRequestCache, type RequestCache} from '@app/api/middleware/RequestCacheMiddleware';
 import type {GuildMember} from '@app/api/models/GuildMember';
+import type {User} from '@app/api/models/User';
 import type {UserRepository} from '@app/api/user/repositories/UserRepository';
 import {mapWithConcurrency} from '@app/api/utils/ConcurrencyUtils';
 import {AuditLogActionType} from '@fluxer/constants/src/AuditLogActionType';
@@ -49,6 +52,8 @@ import {Permissions} from '@fluxer/constants/src/ChannelConstants';
 import {
 	INSTANCE_SCOPE,
 	MAX_GUILD_NAMEPLATES,
+	MEMBER_COSMETICS_EVERYWHERE_PER_MINUTE,
+	MEMBER_COSMETICS_SAVES_PER_MINUTE,
 	NAMEPLATE_UPLOAD_MAX_SIZE,
 } from '@fluxer/constants/src/CosmeticsConstants';
 import {MissingPermissionsError} from '@fluxer/errors/src/domains/core/MissingPermissionsError';
@@ -79,6 +84,28 @@ import {ms} from 'itty-time';
 export const GUILD_NAMEPLATE_UPLOADS = {limit: 10, windowMs: ms('10 minutes')} as const;
 
 /**
+ * The per-user limits on wearing, instance limits an admin sets on the limits page, each counted per minute. They
+ * are read for the user at each request, so a change applies at once. The route limits of the same routes are
+ * only a backstop above any sensible setting.
+ */
+const MEMBER_COSMETICS_USER_LIMITS = {
+	saves: {key: 'member_cosmetics_saves_per_minute', fallback: MEMBER_COSMETICS_SAVES_PER_MINUTE},
+	everywhere: {key: 'member_cosmetics_everywhere_per_minute', fallback: MEMBER_COSMETICS_EVERYWHERE_PER_MINUTE},
+} as const;
+export const MEMBER_COSMETICS_USER_LIMIT_WINDOW_MS = ms('60 seconds');
+
+/** Who asks to wear something, as the controller knows them. */
+export interface CosmeticsCaller {
+	user: User;
+	/**
+	 * The key route limits count this request under (`getRateLimitClientId`: per user and per token type), or null
+	 * where route limits are not counted (rate limits off, `RATE_LIMIT_BYPASS`). Null skips the per-minute count,
+	 * not a limit of 0.
+	 */
+	rateLimitClientId: string | null;
+}
+
+/**
  * How long a banner's `worn_by` count is reused by this process. `GET /guilds/{g}/nameplates` and every
  * `GUILD_NAMEPLATES_UPDATE` count each listed banner's wearers; a write in this process forgets its banner's count.
  */
@@ -103,7 +130,7 @@ export interface MemberCosmeticsDeps {
 	locks: GuildMemberRoleWriteLocks;
 	/** Which "set everywhere" request is the latest, per field and per community (see `CosmeticsEverywhere`). */
 	everywhere: EverywhereState;
-	/** The community-wide upload limit (`GUILD_NAMEPLATE_UPLOADS`). */
+	/** The community-wide upload limit (`GUILD_NAMEPLATE_UPLOADS`) and the per-user wear limits. */
 	rateLimit: Pick<IRateLimitService, 'checkLimit'>;
 }
 
@@ -360,6 +387,39 @@ export class CosmeticsService {
 		});
 	}
 
+	/**
+	 * One use from the caller's per-minute budget (`MEMBER_COSMETICS_USER_LIMITS`), or the 429 a route limit answers
+	 * (`RATE_LIMITED`, `retry_after`, `Retry-After`, `X-RateLimit-*`). A refused request is not counted. A limit of 0
+	 * turns the action off for that user, answered like `feature_member_cosmetics` 0.
+	 */
+	private async takeUserLimit(kind: keyof typeof MEMBER_COSMETICS_USER_LIMITS, caller: CosmeticsCaller): Promise<void> {
+		const {key, fallback} = MEMBER_COSMETICS_USER_LIMITS[kind];
+		const maxAttempts = Math.floor(
+			resolveLimitSafe(
+				this.limitConfigService.getConfigSnapshot(),
+				createLimitMatchContext({user: caller.user}),
+				key,
+				fallback,
+			),
+		);
+		if (maxAttempts < 1) throw new MissingPermissionsError();
+		if (caller.rateLimitClientId === null) return;
+		const result = await this.members.rateLimit.checkLimit({
+			identifier: `member_cosmetics_${kind}:${caller.rateLimitClientId}`,
+			maxAttempts,
+			windowMs: MEMBER_COSMETICS_USER_LIMIT_WINDOW_MS,
+		});
+		if (result.allowed) return;
+		throw new RateLimitError({
+			retryAfter: result.retryAfter,
+			retryAfterDecimal: result.retryAfterDecimal,
+			limit: result.limit,
+			resetTime: result.resetTime,
+			resetAfterDecimal: result.resetAfterDecimal,
+			scope: 'user',
+		});
+	}
+
 	/** A banner's wearer count, reused for `WORN_BY_CACHE_TTL_MS`. */
 	private countWearersCached(nameplateId: bigint): Promise<number> {
 		const key = nameplateId.toString();
@@ -418,10 +478,20 @@ export class CosmeticsService {
 		return this.wearCheck.checkWear(userId, targetGuildId, choice);
 	}
 
-	/** `PUT /guilds/{g}/members/@me/cosmetics`: checks the choice, then wears it in that community. */
-	async updateMyCosmetics(guildId: GuildID, userId: UserID, choice: CosmeticsChoice): Promise<GuildMemberResponse> {
+	/**
+	 * `PUT /guilds/{g}/members/@me/cosmetics`: checks the choice, then wears it in that community. After the membership
+	 * check, each save counts toward the user's `member_cosmetics_saves_per_minute` before the choice is checked or
+	 * anything is written.
+	 */
+	async updateMyCosmetics(
+		guildId: GuildID,
+		caller: CosmeticsCaller,
+		choice: CosmeticsChoice,
+	): Promise<GuildMemberResponse> {
+		const userId = caller.user.id;
 		// Membership of the target community: a non-member gets UNKNOWN_GUILD, as for every guild route.
 		await this.gatewayService.getGuildData({userId, guildId});
+		await this.takeUserLimit('saves', caller);
 		const outcome = await this.wearCheck.checkWear(userId, guildId, choice);
 		if (!outcome.ok) throw wearError(outcome.error);
 		return this.applyCosmetics(userId, guildId, choice, outcome);
@@ -516,9 +586,11 @@ export class CosmeticsService {
 	 * current communities' blocklists, answers both counts, and queues a job that writes the communities counted
 	 * here (never one joined later, Q5), re-checking each before writing. The request is recorded as the latest
 	 * for the fields it sets before the job is queued, so an earlier request's job, run late or redelivered,
-	 * cannot overwrite it.
+	 * cannot overwrite it. Each request counts toward the user's `member_cosmetics_everywhere_per_minute` first.
 	 */
-	async setCosmeticsEverywhere(userId: UserID, choice: CosmeticsChoice): Promise<CosmeticsEverywhereResponse> {
+	async setCosmeticsEverywhere(caller: CosmeticsCaller, choice: CosmeticsChoice): Promise<CosmeticsEverywhereResponse> {
+		const userId = caller.user.id;
+		await this.takeUserLimit('everywhere', caller);
 		const guildIds = await this.members.userRepository.getUserGuildIds(userId);
 		const checked = await this.wearCheck.checkWearEverywhere(userId, guildIds, choice);
 		if (!checked.ok) throw wearError(checked.error);

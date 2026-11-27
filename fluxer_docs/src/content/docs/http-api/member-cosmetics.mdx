@@ -111,6 +111,7 @@ A banner upload is a data URL or base64 string of a PNG, JPEG, WebP, GIF or stil
 
 Each route below names its rate limit bucket. Like every Fluxer bucket, it is counted per user (and per token type: a session and each OAuth2 bearer token have their own), so a bucket ending in `::guild_id` is per user per community. On top of that:
 
+- Saving your cosmetics in a guild and using them everywhere are limited by [instance limit keys](/http-api/instance/#limit-keys) that the instance admin sets: `member_cosmetics_saves_per_minute` and `member_cosmetics_everywhere_per_minute`, counted per user (and per token type) over a minute. Over one, the answer is the same `429` as a route limit's: `RATE_LIMITED` with `retry_after`, `Retry-After` and `X-RateLimit-*` headers. A request refused this way doesn't count. When a key is 0 for you, the request is refused with `403` `MISSING_PERMISSIONS`.
 - Banner uploads have a community-wide limit: a community accepts 10 uploads per 10 minutes from all its members together. Only uploads from members who may upload there, into a community that isn't full, count toward it. Over the limit, the answer is `429` with `Retry-After`.
 - A banner's `worn_by` count can be up to 30 seconds old.
 - The server converts at most 2 banners at a time per API process. When too many are waiting, an upload is answered `503` with `Retry-After`.
@@ -222,12 +223,12 @@ Sets the banner and font you wear in this guild and returns your [guild member o
 | Status | Body | Condition |
 | --- | --- | --- |
 | 200 | [guild member](/http-api/guild-members/#guild-member-object) object | The choice was saved |
-| 403 | [error response](/http-api/#error-response) | `NAMEPLATE_BLOCKED_IN_GUILD`, or `MISSING_PERMISSIONS` when `feature_member_cosmetics` is 0 |
+| 403 | [error response](/http-api/#error-response) | `NAMEPLATE_BLOCKED_IN_GUILD`, or `MISSING_PERMISSIONS` when `feature_member_cosmetics` or `member_cosmetics_saves_per_minute` is 0 |
 | 404 | [error response](/http-api/#error-response) | `UNKNOWN_NAMEPLATE` for a missing banner or a guild banner you can't wear, or `UNKNOWN_COSMETIC_FONT` |
 
 A banner of a guild you aren't a member of gets `UNKNOWN_NAMEPLATE`, so the answer doesn't tell you whether it exists. When something changed, Fluxer sends a [Guild Member Update](/gateway/events/#guild-member-update) event in this guild.
 
-The rate limit is 10 requests per 60 seconds, on the `guild:member_cosmetics:update` bucket.
+Saves are limited by the instance limit `member_cosmetics_saves_per_minute` (default 10 per minute). The route's own rate limit, 60 requests per 60 seconds on the `guild:member_cosmetics:update` bucket, is only a backstop.
 
 ## Use cosmetics everywhere
 
@@ -242,10 +243,10 @@ Fluxer runs the checks of [Update my guild cosmetics](#update-my-guild-cosmetics
 | Status | Body | Condition |
 | --- | --- | --- |
 | 202 | `{guild_count: integer, skipped_count: integer}` | The change was queued for `guild_count` guilds; `skipped_count` guilds block the banner |
-| 403 | [error response](/http-api/#error-response) | `MISSING_PERMISSIONS` when `feature_member_cosmetics` is 0 |
+| 403 | [error response](/http-api/#error-response) | `MISSING_PERMISSIONS` when `feature_member_cosmetics` or `member_cosmetics_everywhere_per_minute` is 0 |
 | 404 | [error response](/http-api/#error-response) | `UNKNOWN_NAMEPLATE` or `UNKNOWN_COSMETIC_FONT` |
 
-The rate limit is 2 requests per 10 minutes, on the `user:member_cosmetics:everywhere` bucket.
+Requests are limited by the instance limit `member_cosmetics_everywhere_per_minute` (default 3 per minute). The route's own rate limit, 60 requests per 60 seconds on the `user:member_cosmetics:everywhere` bucket, is only a backstop.
 
 ## Reset member cosmetics
 
