@@ -41612,6 +41612,10 @@
 						"description": "Whether the instance supports member cosmetics (name banners and name fonts in the member list). Missing means false",
 						"type": "boolean"
 					},
+					"game_icons": {
+						"description": "Whether the instance looks up game icons: a client may send steam_app_id in an activity, and presences may carry an icon. Missing means false",
+						"type": "boolean"
+					},
 					"soundboard": {
 						"description": "Whether the instance has the soundboard. Missing means the instance does not say",
 						"type": "boolean"

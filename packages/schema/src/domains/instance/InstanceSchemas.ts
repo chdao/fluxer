@@ -277,6 +277,12 @@ export const InstanceFeaturesSchema = z
 			.describe(
 				'Whether the instance supports member cosmetics (name banners and name fonts in the member list). Missing means false',
 			),
+		game_icons: z
+			.boolean()
+			.optional()
+			.describe(
+				'Whether the instance looks up game icons: a client may send steam_app_id in an activity, and presences may carry an icon. Missing means false',
+			),
 		soundboard: z
 			.boolean()
 			.optional()

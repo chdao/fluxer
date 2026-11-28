@@ -4,17 +4,20 @@ import {createUserID} from '@app/api/BrandedTypes';
 import {CosmeticFontRepository} from '@app/api/cosmetics/CosmeticFontRepository';
 import type {CosmeticFontRow} from '@app/api/database/types/CosmeticsTypes';
 import {Logger} from '@app/api/Logger';
-import {getGlobalLimitConfigSnapshot} from '@app/api/limits/LimitConfigService';
-import {resolveLimitSafe} from '@app/api/limits/LimitConfigUtils';
-import {createLimitMatchContext} from '@app/api/limits/LimitMatchContextBuilder';
+import {
+	currentLimitSnapshot,
+	featureAvailableToSomeone,
+	featureMayBeOff,
+	userHasFeature,
+} from '@app/api/limits/FeatureAvailability';
 import type {RequestCache} from '@app/api/middleware/RequestCacheMiddleware';
 import type {GuildMember} from '@app/api/models/GuildMember';
 import type {User} from '@app/api/models/User';
-import {DEFAULT_RESTRICTED_LIMITS} from '@fluxer/limits/src/LimitDefaults';
-import type {LimitConfigSnapshot, LimitMatchContext} from '@fluxer/limits/src/LimitTypes';
+import type {LimitKey} from '@fluxer/constants/src/LimitConfigMetadata';
+import type {LimitConfigSnapshot} from '@fluxer/limits/src/LimitTypes';
 import type {MemberCosmeticsResponse} from '@fluxer/schema/src/domains/guild/GuildMemberSchemas';
 
-const FEATURE_KEY = 'feature_member_cosmetics';
+const FEATURE_KEY = 'feature_member_cosmetics' satisfies LimitKey;
 /**
  * Font rows are read at most this often per id: READY and member lists map many wearers of few fonts. So another
  * API process may serve a font as available this long after it was hidden; a deleted font's file is kept at least
@@ -49,55 +52,18 @@ function getFont(fontId: bigint): Promise<CosmeticFontRow | null> {
 	return row;
 }
 
-function currentSnapshot(): LimitConfigSnapshot | null {
-	try {
-		return getGlobalLimitConfigSnapshot();
-	} catch {
-		return null;
-	}
-}
-
-/**
- * Whether any user can resolve `feature_member_cosmetics` below 1 under this configuration. When none can
- * (the default), the member mapper needs no user read to know the key may be shown.
- */
-function featureMayBeOff(snapshot: LimitConfigSnapshot | null): boolean {
-	if (DEFAULT_RESTRICTED_LIMITS[FEATURE_KEY] < 1) return true;
-	if (!snapshot) return false;
-	return snapshot.rules.some((rule) => {
-		const value = rule.limits[FEATURE_KEY];
-		return value !== undefined && !(value >= 1);
-	});
-}
-
 /**
  * Whether member cosmetics can work for at least someone under this configuration, so the instance advertises
  * the capability (discovery's `features.member_cosmetics`, READY's `gateway_features`). False only when the limits
- * turn `feature_member_cosmetics` off for everyone. Each rule's own filters, none and all of them together are the
- * contexts tried: a user matching any one rule's filters, or none, or every filter.
+ * turn `feature_member_cosmetics` off for everyone.
  */
-export function memberCosmeticsAvailable(snapshot: LimitConfigSnapshot | null = currentSnapshot()): boolean {
-	if (!featureMayBeOff(snapshot)) return true;
-	if (!snapshot) return DEFAULT_RESTRICTED_LIMITS[FEATURE_KEY] >= 1;
-	const contexts: Array<LimitMatchContext> = [{traits: new Set(), guildFeatures: new Set()}];
-	const allTraits = new Set<string>();
-	const allGuildFeatures = new Set<string>();
-	for (const rule of snapshot.rules) {
-		const traits = new Set(rule.filters?.traits ?? []);
-		const guildFeatures = new Set(rule.filters?.guildFeatures ?? []);
-		for (const trait of traits) allTraits.add(trait);
-		for (const feature of guildFeatures) allGuildFeatures.add(feature);
-		contexts.push({traits, guildFeatures});
-	}
-	contexts.push({traits: allTraits, guildFeatures: allGuildFeatures});
-	return contexts.some((ctx) => resolveLimitSafe(snapshot, ctx, FEATURE_KEY, 1) >= 1);
+export function memberCosmeticsAvailable(snapshot: LimitConfigSnapshot | null = currentLimitSnapshot()): boolean {
+	return featureAvailableToSomeone(FEATURE_KEY, snapshot);
 }
 
 /** The user's `feature_member_cosmetics` (spec 5.4 step 4): 1 lets them wear, 0 refuses and hides. */
 export function userMayWearCosmetics(user: User | null): boolean {
-	const snapshot = currentSnapshot();
-	if (!featureMayBeOff(snapshot)) return true;
-	return resolveLimitSafe(snapshot, createLimitMatchContext({user}), FEATURE_KEY, 1) >= 1;
+	return userHasFeature(FEATURE_KEY, user);
 }
 
 /** Users whose `feature_member_cosmetics` is wanted in this turn of the event loop, read together. */
@@ -156,7 +122,7 @@ async function readMayShow(userId: bigint): Promise<boolean> {
  * is read once per request (the request cache) and in one batch with the other members being mapped.
  */
 function memberMayShowCosmetics(member: GuildMember, requestCache?: RequestCache): Promise<boolean> {
-	if (!featureMayBeOff(currentSnapshot())) return Promise.resolve(true);
+	if (!featureMayBeOff(FEATURE_KEY, currentLimitSnapshot())) return Promise.resolve(true);
 	const userId = BigInt(member.userId);
 	const cached = requestCache?.memberCosmeticsAllowed.get(userId);
 	if (cached) return cached;
