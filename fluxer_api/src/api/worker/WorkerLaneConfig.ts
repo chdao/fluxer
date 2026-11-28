@@ -117,6 +117,8 @@ const LANE_CONFIG = {
 			'syncDiscoveryIndex',
 			'clearNameplateWearers',
 			'applyCosmeticsEverywhere',
+			'refreshGameIcon',
+			'sweepGameIcons',
 			'syncUrlBlocklists',
 			'syncFileShaBlocklists',
 			'flushUserActivityBuffer',
