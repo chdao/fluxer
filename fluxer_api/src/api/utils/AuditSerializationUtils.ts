@@ -41,6 +41,7 @@ export function serializeGuildForAudit(guild: Guild): Record<string, unknown> {
 		disabled_operations: guild.disabledOperations,
 		member_count: guild.memberCount,
 		message_history_cutoff: guild.messageHistoryCutoff ? guild.messageHistoryCutoff.toISOString() : null,
+		nameplate_flags: guild.nameplateFlags,
 	};
 }
 

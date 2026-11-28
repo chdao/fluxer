@@ -701,7 +701,7 @@ export function UserAdminController(app: HonoApp) {
 			security: 'adminApiKey',
 			tags: 'Admin',
 			description:
-				'Clears profile fields such as the bio, avatar or display name. An enforcement basis saves the old values as evidence, records a profile reset decision and sends its notice by system DM and email, leaving out the system DM when the instance has direct messages turned off. Creates audit log entry. Requires USER_UPDATE_PROFILE permission.',
+				'Clears profile fields such as the bio, avatar or display name. personal_nameplate deletes every personal name banner the user has, as their own delete does: wearers are cleared by a job and the ids are kept. An enforcement basis saves the old values as evidence, records a profile reset decision and sends its notice by system DM and email, leaving out the system DM when the instance has direct messages turned off. Creates audit log entry. Requires USER_UPDATE_PROFILE permission.',
 		}),
 		async (ctx) => {
 			const {user_id: userId} = ctx.req.valid('param');

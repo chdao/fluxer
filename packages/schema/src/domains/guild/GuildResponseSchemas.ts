@@ -206,6 +206,14 @@ export const GuildResponse = z.object({
 		.describe(
 			'ISO8601 timestamp controlling how far back members without Read Message History can access messages. When null, no historical access is allowed.',
 		),
+	nameplate_flags: z
+		.number()
+		.int()
+		.min(0)
+		.optional()
+		.describe(
+			'Name banner display flags: bit 0 (1) HIDE_PERSONAL_NAMEPLATES, members show their community or instance banner choice instead of a personal banner; bit 1 (2) is reserved. Sent as 0 when no flag is set (absent only from servers without the field, which means 0). Keep the bits you do not know when you send it back',
+		),
 	permissions: PermissionStringType.optional().describe('The current user permissions in this guild when available'),
 	roles: z.array(GuildRoleResponse).optional().describe('Roles in the guild from gateway state'),
 	emojis: z.array(GuildEmojiResponse).optional().describe('Emojis in the guild from gateway state'),
@@ -304,6 +312,7 @@ export interface Guild {
 	readonly default_message_notifications?: number;
 	readonly disabled_operations?: number;
 	readonly message_history_cutoff?: string | null;
+	readonly nameplate_flags?: number;
 	readonly joined_at?: string;
 	readonly unavailable?: boolean;
 	readonly visiting?: boolean;

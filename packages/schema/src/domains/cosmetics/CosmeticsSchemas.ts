@@ -5,6 +5,7 @@ import {
 	MAX_NAMEPLATE_BLOCKLIST,
 	NAMEPLATE_NAME_MAX,
 	NAMEPLATE_NAME_MIN,
+	PERSONAL_NAMEPLATES_CEILING,
 } from '@fluxer/constants/src/CosmeticsConstants';
 import {GuildIdParam} from '@fluxer/schema/src/domains/common/CommonParamSchemas';
 import {UserPartialResponse} from '@fluxer/schema/src/domains/user/UserResponseSchemas';
@@ -97,14 +98,23 @@ export const MemberCosmeticsUpdateRequest = z.object({
 	name_font_id: SnowflakeType.nullable()
 		.optional()
 		.describe('The instance font for the name, null to remove it, omit to keep it'),
+	personal_nameplate_id: SnowflakeType.nullable()
+		.optional()
+		.describe(
+			'One of your own personal banners to show where the community displays them (nameplate_id is then the banner shown where it does not), null to remove it, omit to keep it',
+		),
 });
 
 export type MemberCosmeticsUpdateRequest = z.infer<typeof MemberCosmeticsUpdateRequest>;
 
-/** `DELETE /guilds/{g}/members/{u}/cosmetics`: the parts a moderator takes off; an empty body takes off both. */
+/** `DELETE /guilds/{g}/members/{u}/cosmetics`: the parts a moderator takes off; an empty body takes off all of them. */
 export const MemberCosmeticsResetRequest = z.object({
 	nameplate: z.literal(true).optional().describe('Remove the member banner in this guild'),
 	name_font: z.literal(true).optional().describe('Remove the member name font in this guild'),
+	personal_nameplate: z
+		.literal(true)
+		.optional()
+		.describe("Stop showing the member's personal banner in this guild (the banner itself is kept)"),
 });
 
 export type MemberCosmeticsResetRequest = z.infer<typeof MemberCosmeticsResetRequest>;
@@ -133,6 +143,13 @@ export const CosmeticsEverywhereResponse = z.object({
 		.int()
 		.min(0)
 		.describe('How many of your communities were skipped because they block the chosen banner'),
+	hidden_count: z
+		.number()
+		.int()
+		.min(0)
+		.describe(
+			'How many of your communities do not display personal banners, so they show your community or instance banner choice instead',
+		),
 });
 
 export type CosmeticsEverywhereResponse = z.infer<typeof CosmeticsEverywhereResponse>;
@@ -221,3 +238,80 @@ export const CosmeticFontIdParam = z.object({
 });
 
 export type CosmeticFontIdParam = z.infer<typeof CosmeticFontIdParam>;
+
+/**
+ * `/users/@me/nameplates/{slot}`: the caller's own slot (0, 1, ...), never a banner id, so an access log line
+ * cannot pair the caller with a banner every viewer sees.
+ */
+export const PersonalNameplateSlotParam = z.object({
+	slot: z
+		.string()
+		.regex(/^(0|[1-9][0-9]?)$/)
+		.pipe(
+			z.coerce
+				.number<string>()
+				.int()
+				.min(0)
+				.max(PERSONAL_NAMEPLATES_CEILING - 1),
+		)
+		.describe(`Your personal banner slot (0-${PERSONAL_NAMEPLATES_CEILING - 1}), in decimal without leading zeros`),
+});
+
+export type PersonalNameplateSlotParam = z.infer<typeof PersonalNameplateSlotParam>;
+
+/** `POST /users/@me/nameplates` and `PUT /users/@me/nameplates/{slot}`. */
+export const PersonalNameplateUploadRequest = z.object({
+	image: createBase64ImageType().describe(
+		'The banner image as a data URI or base64: PNG, JPEG, WebP, GIF or a still APNG, at least 320x64 (an animated APNG is refused: animate with GIF or WebP). It is stored as a 640x128 WebP',
+	),
+});
+
+export type PersonalNameplateUploadRequest = z.infer<typeof PersonalNameplateUploadRequest>;
+
+/** One of the caller's own personal banners. Empty slots are left out of lists. */
+export const PersonalNameplateResponse = z.object({
+	id: SnowflakeStringType.describe('The ID of the banner; it stays the same when the picture is replaced'),
+	asset: z
+		.string()
+		.describe(
+			'The banner image hash; prefixed with a_ when animated. Still: {media}/nameplates/{id}/{hash without a_}.webp',
+		),
+	animated: z.boolean().describe('Whether the banner is animated'),
+	slot: z.number().int().min(0).describe('The slot the banner is in, used in the replace and delete paths'),
+	worn_in_count: z.number().int().min(0).describe('How many of your communities you wear the banner in'),
+});
+
+export type PersonalNameplateResponse = z.infer<typeof PersonalNameplateResponse>;
+
+/** `GET /users/@me/nameplates`. */
+export const PersonalNameplateListResponse = z.object({
+	nameplates: z.array(PersonalNameplateResponse).describe('Your personal banners, in slot order'),
+	limits: z
+		.object({
+			max_personal_nameplates: z
+				.number()
+				.int()
+				.min(0)
+				.describe('How many personal banners you may have; 0 when you may not upload or show one'),
+			upload_max_bytes: z.number().int().min(0).describe('The largest banner upload, in bytes, before conversion'),
+		})
+		.describe('Your personal banner limits'),
+});
+
+export type PersonalNameplateListResponse = z.infer<typeof PersonalNameplateListResponse>;
+
+/** `GET /guilds/{g}/members/@me/cosmetics`: your choices in this community, for the picker. */
+export const MyGuildCosmeticsResponse = z.object({
+	nameplate_id: SnowflakeStringType.nullable().describe(
+		'The community or instance banner you chose here (shown where personal banners are not), or null',
+	),
+	personal_nameplate_id: SnowflakeStringType.nullable().describe('The personal banner you chose here, or null'),
+	name_font_id: SnowflakeStringType.nullable().describe('The name font you chose here, or null'),
+	personal_displayed: z
+		.boolean()
+		.describe(
+			'Whether a personal banner is displayed here: the community displays them (HIDE_PERSONAL_NAMEPLATES clear) and, when you chose one, it passes the display checks (not blocked here, within your limit, available)',
+		),
+});
+
+export type MyGuildCosmeticsResponse = z.infer<typeof MyGuildCosmeticsResponse>;

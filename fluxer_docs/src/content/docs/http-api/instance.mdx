@@ -158,6 +158,7 @@ Instance-wide switches to check before you offer a feature.
 | presence_activities? | boolean | Whether the gateway accepts and publishes [presence activities](/gateway/commands/#activity-object). Missing means false |
 | member_cosmetics? | boolean | Whether the instance supports member cosmetics: name banners and name fonts shown in the member list. Missing means false, and a client then sends no cosmetics request |
 | game_icons? | boolean | Whether the instance looks up [game icons](/http-api/game-icons/): a client may send `steam_app_id` in an [activity](/gateway/commands/#activity-object), and published activities may carry an `icon`. Missing means false, and a client then sends no `steam_app_id`. False when `feature_game_icons` is 0 for everyone |
+| personal_nameplates? | boolean | Whether the instance supports [personal name banners](/http-api/member-cosmetics/#personal-name-banners): users may upload member-list name banners of their own. Missing means false. False when `member_cosmetics` is false or `max_personal_nameplates` is 0 for everyone. It is per instance: a user whose own limit is 0 still lists and deletes their banners. Before sending a personal banner request, a client also waits for READY's [`gateway_features`](/gateway/events/#ready-object) on its current connection to list `personal_nameplates` |
 | soundboard? | boolean | Whether the instance has the soundboard. Missing means the instance does not say, so a client checks for it another way |
 | account_deletion_grace_period_hours? | integer | Hours between a deletion request and permanent deletion (1-8,760) |
 | identifier_first? | boolean | Whether sign-in starts with [identify an account](/http-api/authentication/#identify-an-account) |
@@ -386,6 +387,7 @@ A `feature_` key is `1` when the feature is available and `0` when it isn't. The
 | max_guild_stickers_more | Alias of `max_guild_stickers` for older clients (guild) |
 | max_guild_visits | Maximum guilds a user can [visit](/http-api/guilds/#visiting-guilds) at once, halved for unverified accounts (user) |
 | max_guilds | Maximum guilds a user can join (user) |
+| max_personal_nameplates | How many [personal name banners](/http-api/member-cosmetics/#personal-name-banners) a user may upload, 1 by default and at most 10; 0 turns uploading and showing them off for that user. Rules with filters only ever raise a value, so to turn the feature off for everyone set 0 in every rule that names the key (user) |
 | max_message_length | Maximum characters per message (user and guild) |
 | max_private_channels_per_user | Maximum DM channels per user (user) |
 | max_reactions_per_message | Maximum distinct reactions per message (guild) |
@@ -399,7 +401,7 @@ A `feature_` key is `1` when the feature is available and `0` when it isn't. The
 | max_webhooks_per_guild | Maximum webhooks per guild (guild) |
 | member_cosmetics_everywhere_per_minute | How many times a minute a user may [use their name banner and font everywhere](/http-api/member-cosmetics/#use-cosmetics-everywhere), 3 by default; 0 turns it off (user) |
 | member_cosmetics_saves_per_minute | How many times a minute a user may [save their name banner or font in a guild](/http-api/member-cosmetics/#update-my-guild-cosmetics), 10 by default; 0 turns it off (user) |
-| nameplate_upload_max_size | Maximum name banner upload size in bytes before conversion, 4194304 by default (guild) |
+| nameplate_upload_max_size | Maximum name banner upload size in bytes before conversion, 4194304 by default. Community uploads read it for the guild, personal uploads for the user (user and guild) |
 | sticker_max_size | Maximum sticker upload size in bytes, up to 104857600 (guild) |
 
 Threads and forums have fixed limits, listed under [thread lifecycle](/http-api/threads/#thread-lifecycle), [thread members](/http-api/thread-members/) and [forum channel fields](/http-api/forums/#forum-channel-fields).

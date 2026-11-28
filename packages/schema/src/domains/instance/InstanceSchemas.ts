@@ -283,6 +283,12 @@ export const InstanceFeaturesSchema = z
 			.describe(
 				'Whether the instance looks up game icons: a client may send steam_app_id in an activity, and presences may carry an icon. Missing means false',
 			),
+		personal_nameplates: z
+			.boolean()
+			.optional()
+			.describe(
+				'Whether the instance supports personal name banners: users may upload member-list name banners of their own (the /users/@me/nameplates routes). Missing means false',
+			),
 		soundboard: z
 			.boolean()
 			.optional()

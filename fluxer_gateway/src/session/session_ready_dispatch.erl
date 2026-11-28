@@ -149,7 +149,9 @@ build_final_ready_data(
     Users
 ) ->
     ReadyBase = prepare_ready_base(State),
-    ReadyData = maps:without([<<"disabled_gateway_features">>], ReadyBase),
+    ReadyData = maps:without(
+        [<<"enabled_gateway_features">>, <<"disabled_gateway_features">>], ReadyBase
+    ),
     GuildsForReady = guilds_for_ready_payload(IsBot, CollectedGuilds, Guilds),
     FinalReadyData = ReadyData#{
         <<"guilds">> => GuildsForReady,
@@ -167,17 +169,29 @@ build_final_ready_data(
 gateway_features() ->
     [<<"presence_activities">>, <<"member_cosmetics">>, <<"game_icons">>].
 
-%% READY's list: the features above, less those the API's session data turns off for this instance
-%% (`disabled_gateway_features`: `member_cosmetics` and `game_icons`, each when the limits
-%% disable it for everyone).
+%% Protocol features this gateway supports only when the API's session data opts in, because the
+%% API serves their routes: an old API sends no opt-in, so READY never advertises what it lacks.
+-spec opt_in_gateway_features() -> [binary()].
+opt_in_gateway_features() ->
+    [<<"personal_nameplates">>].
+
+%% READY's list: the always-on features above, then each opt-in feature the API's session data
+%% lists in `enabled_gateway_features` (`personal_nameplates`), less those it turns off for this
+%% instance in `disabled_gateway_features` (`member_cosmetics`, `game_icons` and
+%% `personal_nameplates`, each when the limits disable it for everyone). Neither key reaches READY.
 -spec gateway_features(map()) -> [binary()].
 gateway_features(Ready) ->
-    Disabled =
-        case maps:get(<<"disabled_gateway_features">>, Ready, []) of
-            List when is_list(List) -> List;
-            _ -> []
-        end,
-    [Feature || Feature <- gateway_features(), not lists:member(Feature, Disabled)].
+    Enabled = feature_list(<<"enabled_gateway_features">>, Ready),
+    Disabled = feature_list(<<"disabled_gateway_features">>, Ready),
+    OptedIn = [Feature || Feature <- opt_in_gateway_features(), lists:member(Feature, Enabled)],
+    [Feature || Feature <- gateway_features() ++ OptedIn, not lists:member(Feature, Disabled)].
+
+-spec feature_list(binary(), map()) -> [term()].
+feature_list(Key, Ready) ->
+    case maps:get(Key, Ready, []) of
+        List when is_list(List) -> List;
+        _ -> []
+    end.
 
 -spec prepare_ready_base(session_state()) -> map().
 prepare_ready_base(#{ready := undefined}) ->

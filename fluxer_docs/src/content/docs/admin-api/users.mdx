@@ -42,6 +42,7 @@ The full admin view of one account, with the flags, lifecycle, contact and netwo
 | premium_grace_ends_at | ?ISO8601 timestamp | When the payment grace period ends |
 | premium_lifetime_sequence | ?integer | The sequence number of the lifetime purchase |
 | profile_badges | array[[Admin profile badge](#admin-profile-badge-object) object] | Every badge the account qualifies for, including hidden ones |
+| personal_nameplates | array[[Admin personal name banner](#admin-personal-name-banner-object) object] | The account's own [personal name banners](/http-api/member-cosmetics/#personal-name-banners), in slot order (at most 10). Empty slots and banners being deleted are left out |
 | temp_banned_until | ?ISO8601 timestamp | When the current suspension ends, or null when none is in force |
 | pending_deletion_at | ?ISO8601 timestamp | When the scheduled deletion runs |
 | pending_bulk_message_deletion_at | ?ISO8601 timestamp | When the account holder's own scheduled message deletion runs |
@@ -130,6 +131,19 @@ A [profile badge](/http-api/users/#profile-badge-object) with a `suppressed` fie
 | accessible_label? | ?string | The label for screen readers |
 | details? | ?[badge details](/http-api/users/#badge-details-object) object | The tooltip content |
 | suppressed | boolean | Whether the public profile hides the badge |
+
+## Admin personal name banner object
+
+One of the account's own [personal name banners](/http-api/member-cosmetics/#personal-name-banners).
+
+### Structure
+
+| Field | Type | Description |
+| --- | --- | --- |
+| id | snowflake | The ID of the banner. It stays the same for the slot when the picture is replaced, deleted or uploaded again |
+| asset | string | The image hash, starting with `a_` when animated. The image is at `{media}/nameplates/{id}/{asset without a_}.webp` |
+| animated | boolean | Whether the banner is animated |
+| slot | integer | The account's slot (0-9) the banner is in |
 
 ## Account flags
 
@@ -229,6 +243,7 @@ The values [Clear user profile fields](#clear-user-profile-fields) accepts.
 | bio | Bio |
 | pronouns | Pronouns |
 | global_name | Display name |
+| personal_nameplate | Every [personal name banner](#admin-personal-name-banner-object) of the account |
 
 ## Relationship categories
 
@@ -740,7 +755,18 @@ Clears [profile fields](#profile-fields) and returns the account. You need `user
 | 200 | response body | The fields were cleared |
 | 400 | [error response](/admin-api/#error-response) | `INVALID_FORM_BODY` with a [decision validation code](/admin-api/enforcement/#validation) |
 
-Fluxer sends [User Update](/gateway/events/#user-update), and [Guild Member Update](/gateway/events/#guild-member-update) when `avatar` or `global_name` changed.
+Fluxer sends [User Update](/gateway/events/#user-update) when a field other than `personal_nameplate` was cleared, and [Guild Member Update](/gateway/events/#guild-member-update) when `avatar` or `global_name` changed.
+
+### Removing personal name banners
+
+`personal_nameplate` deletes every personal name banner of the account, the way the account's own [delete](/http-api/member-cosmetics/#delete-my-personal-name-banner) does. Each banner leaves every new member object at once; a background job then takes it off every guild it is worn in, sending a [Guild Member Update](/gateway/events/#guild-member-update) in each, and empties the slot. The banner IDs are kept, so a guild that blocked one still blocks it after an upload into the same slot. Under the `enforcement` basis the evidence is the image hashes of the account's banners, and the notice calls the field "personal name banner".
+
+What "removed" means: the picture is no longer shown in up-to-date member lists, and it is deleted from the media bucket at least 2 minutes after the job has taken it off (by a per-minute job that deletes up to 100 pictures a run, so longer when many banners are being replaced or deleted at once, and only if no banner names it again by then). It is not recalled: anyone who already fetched it (a browser, a client's disk cache, an HTTP cache in between) may keep the bytes, for up to a year by its cache header. A CDN purge is queued only when the instance has one configured.
+
+The removal doesn't stop the account from uploading a new banner. To stop that:
+
+- **One account:** give it the trait `no_personal_nameplates` with [Set user traits](#set-user-traits), then clear `personal_nameplate`. With the trait, the account's uploads, replacements and personal banner saves are refused with `403` `MISSING_PERMISSIONS`. It can still list and delete its banners. A [limit rule](/admin-api/instance/#limit-rule-object) can't do this: a rule with filters only ever raises a value, so a rule for a trait with `max_personal_nameplates` at 0 leaves the account at the default.
+- **Everyone:** set `max_personal_nameplates` to 0 in every limit rule that names it, including any rule with filters (such as a stock `premium` rule). Then no one can upload one, member objects built from then on no longer show one, instance discovery reports `features.personal_nameplates: false`, and READY leaves `personal_nameplates` out of `gateway_features`. No event is sent for the change: clients and gateways that already hold a member keep showing that member's banner until the member's next update. Banners already uploaded stay stored until they are deleted or removed. To take a banner down now, clear `personal_nameplate` for its account.
 
 The rate limit is 100 requests per minute, on the `admin:user:modify` bucket.
 
@@ -836,6 +862,8 @@ The rate limit is 100 requests per minute, on the `admin:user:modify` bucket.
 <RouteHeader method="PUT" path="/v1/admin/users/{user_id}/traits" auditReason />
 
 Replaces the account's traits and returns the account. You need `user:update:traits`. Traits are lowercase labels that [limit rules](/admin-api/instance/#limit-rule-object) can filter on.
+
+One trait is also checked by the server itself: `no_personal_nameplates` stops the account from uploading, replacing or wearing a [personal name banner](/http-api/member-cosmetics/#personal-name-banners) (see [Removing personal name banners](#removing-personal-name-banners)).
 
 ### JSON body
 

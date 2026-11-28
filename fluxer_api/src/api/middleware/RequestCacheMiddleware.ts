@@ -3,6 +3,7 @@
 import type {ChannelID, GuildID} from '@app/api/BrandedTypes';
 import type {Channel} from '@app/api/models/Channel';
 import type {Guild} from '@app/api/models/Guild';
+import type {User} from '@app/api/models/User';
 import type {HonoEnv} from '@app/api/types/HonoEnv';
 import type {UserPartialResponse} from '@fluxer/schema/src/domains/user/UserResponseSchemas';
 import {createMiddleware} from 'hono/factory';
@@ -14,6 +15,10 @@ export interface RequestCache {
 	guilds: Map<GuildID, Guild>;
 	/** Whether a member's cosmetics may be shown (`feature_member_cosmetics`), per user id. */
 	memberCosmeticsAllowed: Map<bigint, Promise<boolean>>;
+	/** Members' users read for their cosmetics (the feature and the personal banner limit), per user id. */
+	memberCosmeticsUsers: Map<bigint, Promise<User | null>>;
+	/** Guilds read for their members' cosmetics (name banner flags and blocklist), per guild id. Never taken. */
+	memberCosmeticsGuilds: Map<GuildID, Promise<Guild | null>>;
 	takeChannel(channelId: ChannelID): Channel | null | undefined;
 	takeGuild(guildId: GuildID): Guild | undefined;
 	clear(): void;
@@ -25,6 +30,8 @@ class RequestCacheImpl implements RequestCache {
 	channels = new Map<ChannelID, Channel | null>();
 	guilds = new Map<GuildID, Guild>();
 	memberCosmeticsAllowed = new Map<bigint, Promise<boolean>>();
+	memberCosmeticsUsers = new Map<bigint, Promise<User | null>>();
+	memberCosmeticsGuilds = new Map<GuildID, Promise<Guild | null>>();
 
 	takeChannel(channelId: ChannelID): Channel | null | undefined {
 		if (!this.channels.has(channelId)) {
@@ -50,6 +57,8 @@ class RequestCacheImpl implements RequestCache {
 		this.channels.clear();
 		this.guilds.clear();
 		this.memberCosmeticsAllowed.clear();
+		this.memberCosmeticsUsers.clear();
+		this.memberCosmeticsGuilds.clear();
 	}
 }
 

@@ -135,7 +135,8 @@ guild(Guild) ->
             <<"default_message_notifications">>,
             <<"disabled_operations">>,
             <<"member_count">>,
-            <<"online_count">>
+            <<"online_count">>,
+            <<"nameplate_flags">>
         ],
         Guild3
     ),

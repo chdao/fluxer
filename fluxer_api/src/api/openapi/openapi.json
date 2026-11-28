@@ -10469,7 +10469,7 @@
 						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
 					}
 				},
-				"description": "Choose the name banner (an instance banner, or a banner of a community you are a member of) and the instance name font you wear in this guild. An omitted field is unchanged; null removes it.",
+				"description": "Choose the name banner (an instance banner, or a banner of a community you are a member of), your personal banner and the instance name font you wear in this guild. Where the guild displays personal banners, the personal banner is shown and the name banner is the fallback; where it does not, the name banner is shown (the personal choice is still saved). An omitted field is unchanged; null removes it.",
 				"security": [{"botToken": []}, {"sessionToken": []}],
 				"parameters": [
 					{
@@ -10484,6 +10484,66 @@
 					"required": false,
 					"content": {"application/json": {"schema": {"$ref": "#/components/schemas/MemberCosmeticsUpdateRequest"}}}
 				}
+			},
+			"get": {
+				"operationId": "get_my_guild_member_cosmetics",
+				"summary": "Get my name banner and font choices in a guild",
+				"tags": ["Guilds"],
+				"responses": {
+					"200": {
+						"description": "Success",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/MyGuildCosmeticsResponse"}}}
+					},
+					"400": {
+						"description": "Bad Request - The request was malformed or contained invalid data",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"401": {
+						"description": "Unauthorized - Authentication is required or the token is invalid",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"403": {
+						"description": "Forbidden - You do not have permission to perform this action",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"429": {
+						"description": "Too Many Requests - You are being rate limited",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/ThrottledError"}}},
+						"headers": {
+							"Retry-After": {
+								"description": "Number of seconds to wait before retrying (only on 429)",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Limit": {
+								"description": "The number of requests that can be made in the current window",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Remaining": {
+								"description": "The number of remaining requests that can be made",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Reset": {
+								"description": "Unix timestamp when the rate limit resets",
+								"schema": {"type": "integer"}
+							}
+						}
+					},
+					"500": {
+						"description": "Internal Server Error - An unexpected error occurred",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					}
+				},
+				"description": "Your own choices in this guild, including those the member object does not show: the name banner (the fallback where personal banners are not displayed), the personal banner, the name font, and whether a personal banner is displayed here. Requires guild membership.",
+				"security": [{"botToken": []}, {"sessionToken": []}],
+				"parameters": [
+					{
+						"name": "guild_id",
+						"in": "path",
+						"required": true,
+						"schema": {"description": "The ID of the guild", "$ref": "#/components/schemas/SnowflakeType"},
+						"description": "The ID of the guild"
+					}
+				]
 			}
 		},
 		"/guilds/{guild_id}/members/{user_id}": {
@@ -10736,7 +10796,7 @@
 						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
 					}
 				},
-				"description": "Remove the name banner and/or name font a member wears in this guild. Requires manage_nicknames permission and a role above the member. An empty body removes both.",
+				"description": "Remove the name banners and/or name font a member wears in this guild. nameplate removes both the name banner and the personal banner; personal_nameplate removes only the personal banner. Requires manage_nicknames permission and a role above the member. An empty body removes everything.",
 				"security": [{"botToken": []}, {"sessionToken": []}],
 				"parameters": [
 					{
@@ -20455,7 +20515,7 @@
 						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
 					}
 				},
-				"description": "Apply a name banner and/or name font to every guild you are currently a member of; guilds you join later are not affected. Guilds that block the banner are skipped. An omitted field is unchanged; null removes it everywhere. The changes are applied shortly after the response.",
+				"description": "Apply a name banner, personal banner and/or name font to every guild you are currently a member of; guilds you join later are not affected. Guilds that block a chosen banner are skipped; guilds that do not display personal banners are written but show the name banner (hidden_count). An omitted field is unchanged; null removes it everywhere. The changes are applied shortly after the response.",
 				"security": [{"botToken": []}, {"sessionToken": []}],
 				"requestBody": {
 					"required": false,
@@ -24318,6 +24378,245 @@
 						"required": true,
 						"schema": {"description": "The ID of the mobile push device", "type": "string"},
 						"description": "The ID of the mobile push device"
+					}
+				]
+			}
+		},
+		"/users/@me/nameplates": {
+			"get": {
+				"operationId": "list_my_personal_nameplates",
+				"summary": "List my personal name banners",
+				"tags": ["Users"],
+				"responses": {
+					"200": {
+						"description": "Success",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/PersonalNameplateListResponse"}}}
+					},
+					"400": {
+						"description": "Bad Request - The request was malformed or contained invalid data",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"401": {
+						"description": "Unauthorized - Authentication is required or the token is invalid",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"403": {
+						"description": "Forbidden - You do not have permission to perform this action",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"429": {
+						"description": "Too Many Requests - You are being rate limited",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/ThrottledError"}}},
+						"headers": {
+							"Retry-After": {
+								"description": "Number of seconds to wait before retrying (only on 429)",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Limit": {
+								"description": "The number of requests that can be made in the current window",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Remaining": {
+								"description": "The number of remaining requests that can be made",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Reset": {
+								"description": "Unix timestamp when the rate limit resets",
+								"schema": {"type": "integer"}
+							}
+						}
+					},
+					"500": {
+						"description": "Internal Server Error - An unexpected error occurred",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					}
+				},
+				"description": "Your own name banners, in slot order, with how many of your communities you wear each in, and your limits. Available when features.personal_nameplates is true in /.well-known/fluxer (and READY lists personal_nameplates). A limit of 0 means you may not upload one or show one, but you can still list and delete what you have.",
+				"security": [{"botToken": []}, {"sessionToken": []}]
+			},
+			"post": {
+				"operationId": "create_my_personal_nameplate",
+				"summary": "Upload a personal name banner",
+				"tags": ["Users"],
+				"responses": {
+					"200": {
+						"description": "Success",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/PersonalNameplateResponse"}}}
+					},
+					"400": {
+						"description": "Bad Request - The request was malformed or contained invalid data",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"401": {
+						"description": "Unauthorized - Authentication is required or the token is invalid",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"403": {
+						"description": "Forbidden - You do not have permission to perform this action",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"429": {
+						"description": "Too Many Requests - You are being rate limited",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/ThrottledError"}}},
+						"headers": {
+							"Retry-After": {
+								"description": "Number of seconds to wait before retrying (only on 429)",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Limit": {
+								"description": "The number of requests that can be made in the current window",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Remaining": {
+								"description": "The number of remaining requests that can be made",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Reset": {
+								"description": "Unix timestamp when the rate limit resets",
+								"schema": {"type": "integer"}
+							}
+						}
+					},
+					"500": {
+						"description": "Internal Server Error - An unexpected error occurred",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					}
+				},
+				"description": "Upload a name banner of your own into your lowest free slot (a slot emptied earlier keeps its banner ID). The image (PNG, JPEG, WebP, GIF or a still APNG, at least 320x64; an animated APNG is refused, animate with GIF or WebP) is stored as a 640x128 WebP. With every slot your max_personal_nameplates limit gives in use, answers MAX_PERSONAL_NAMEPLATES; while your free slot is still being deleted, 503 with Retry-After. A limit of 0 answers MISSING_PERMISSIONS.",
+				"security": [{"botToken": []}, {"sessionToken": []}],
+				"requestBody": {
+					"required": true,
+					"content": {"application/json": {"schema": {"$ref": "#/components/schemas/PersonalNameplateUploadRequest"}}}
+				}
+			}
+		},
+		"/users/@me/nameplates/{slot}": {
+			"put": {
+				"operationId": "replace_my_personal_nameplate",
+				"summary": "Replace a personal name banner",
+				"tags": ["Users"],
+				"responses": {
+					"200": {
+						"description": "Success",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/PersonalNameplateResponse"}}}
+					},
+					"400": {
+						"description": "Bad Request - The request was malformed or contained invalid data",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"401": {
+						"description": "Unauthorized - Authentication is required or the token is invalid",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"403": {
+						"description": "Forbidden - You do not have permission to perform this action",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"429": {
+						"description": "Too Many Requests - You are being rate limited",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/ThrottledError"}}},
+						"headers": {
+							"Retry-After": {
+								"description": "Number of seconds to wait before retrying (only on 429)",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Limit": {
+								"description": "The number of requests that can be made in the current window",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Remaining": {
+								"description": "The number of remaining requests that can be made",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Reset": {
+								"description": "Unix timestamp when the rate limit resets",
+								"schema": {"type": "integer"}
+							}
+						}
+					},
+					"500": {
+						"description": "Internal Server Error - An unexpected error occurred",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					}
+				},
+				"description": "Replace the picture of the banner in one of your slots. The banner keeps its ID, so every community where you wear it shows the new picture shortly after; its hash changes. An empty or unused slot answers UNKNOWN_NAMEPLATE. Counts with uploads toward the same rate limit.",
+				"security": [{"botToken": []}, {"sessionToken": []}],
+				"parameters": [
+					{
+						"name": "slot",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"description": "Your personal banner slot (0-9), in decimal without leading zeros",
+							"type": "string",
+							"pattern": "^(0|[1-9][0-9]?)$"
+						},
+						"description": "Your personal banner slot (0-9), in decimal without leading zeros"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {"application/json": {"schema": {"$ref": "#/components/schemas/PersonalNameplateUploadRequest"}}}
+				}
+			},
+			"delete": {
+				"operationId": "delete_my_personal_nameplate",
+				"summary": "Delete a personal name banner",
+				"tags": ["Users"],
+				"responses": {
+					"204": {"description": "No Content"},
+					"400": {
+						"description": "Bad Request - The request was malformed or contained invalid data",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"401": {
+						"description": "Unauthorized - Authentication is required or the token is invalid",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"403": {
+						"description": "Forbidden - You do not have permission to perform this action",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"429": {
+						"description": "Too Many Requests - You are being rate limited",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/ThrottledError"}}},
+						"headers": {
+							"Retry-After": {
+								"description": "Number of seconds to wait before retrying (only on 429)",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Limit": {
+								"description": "The number of requests that can be made in the current window",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Remaining": {
+								"description": "The number of remaining requests that can be made",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Reset": {
+								"description": "Unix timestamp when the rate limit resets",
+								"schema": {"type": "integer"}
+							}
+						}
+					},
+					"500": {
+						"description": "Internal Server Error - An unexpected error occurred",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					}
+				},
+				"description": "Delete the banner in one of your slots. It leaves every new member payload at once and is taken off everywhere you wear it shortly after; the slot can then be used again. Always allowed, whatever your limits. An empty or unused slot answers UNKNOWN_NAMEPLATE.",
+				"security": [{"botToken": []}, {"sessionToken": []}],
+				"parameters": [
+					{
+						"name": "slot",
+						"in": "path",
+						"required": true,
+						"schema": {
+							"description": "Your personal banner slot (0-9), in decimal without leading zeros",
+							"type": "string",
+							"pattern": "^(0|[1-9][0-9]?)$"
+						},
+						"description": "Your personal banner slot (0-9), in decimal without leading zeros"
 					}
 				]
 			}
@@ -31401,6 +31700,76 @@
 				"additionalProperties": {"type": "string"},
 				"description": "A map of user IDs to note text"
 			},
+			"PersonalNameplateUploadRequest": {
+				"type": "object",
+				"properties": {
+					"image": {
+						"description": "The banner image as a data URI or base64: PNG, JPEG, WebP, GIF or a still APNG, at least 320x64 (an animated APNG is refused: animate with GIF or WebP). It is stored as a 640x128 WebP",
+						"$ref": "#/components/schemas/Base64ImageType"
+					}
+				},
+				"required": ["image"]
+			},
+			"PersonalNameplateResponse": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"description": "The ID of the banner; it stays the same when the picture is replaced",
+						"$ref": "#/components/schemas/SnowflakeStringType"
+					},
+					"asset": {
+						"type": "string",
+						"description": "The banner image hash; prefixed with a_ when animated. Still: {media}/nameplates/{id}/{hash without a_}.webp"
+					},
+					"animated": {"type": "boolean", "description": "Whether the banner is animated"},
+					"slot": {
+						"type": "integer",
+						"minimum": 0,
+						"maximum": 9007199254740991,
+						"description": "The slot the banner is in, used in the replace and delete paths"
+					},
+					"worn_in_count": {
+						"type": "integer",
+						"minimum": 0,
+						"maximum": 9007199254740991,
+						"description": "How many of your communities you wear the banner in"
+					}
+				},
+				"required": ["id", "asset", "animated", "slot", "worn_in_count"],
+				"additionalProperties": false
+			},
+			"PersonalNameplateListResponse": {
+				"type": "object",
+				"properties": {
+					"nameplates": {
+						"type": "array",
+						"items": {"$ref": "#/components/schemas/PersonalNameplateResponse"},
+						"description": "Your personal banners, in slot order"
+					},
+					"limits": {
+						"type": "object",
+						"properties": {
+							"max_personal_nameplates": {
+								"type": "integer",
+								"minimum": 0,
+								"maximum": 9007199254740991,
+								"description": "How many personal banners you may have; 0 when you may not upload or show one"
+							},
+							"upload_max_bytes": {
+								"type": "integer",
+								"minimum": 0,
+								"maximum": 9007199254740991,
+								"description": "The largest banner upload, in bytes, before conversion"
+							}
+						},
+						"required": ["max_personal_nameplates", "upload_max_bytes"],
+						"additionalProperties": false,
+						"description": "Your personal banner limits"
+					}
+				},
+				"required": ["nameplates", "limits"],
+				"additionalProperties": false
+			},
 			"UnregisterMobileDeviceRequest": {
 				"type": "object",
 				"properties": {
@@ -32682,6 +33051,12 @@
 							{"type": "null"}
 						]
 					},
+					"nameplate_flags": {
+						"description": "Name banner display flags: bit 0 (1) HIDE_PERSONAL_NAMEPLATES, members show their community or instance banner choice instead of a personal banner; bit 1 (2) is reserved. Sent as 0 when no flag is set (absent only from servers without the field, which means 0). Keep the bits you do not know when you send it back",
+						"type": "integer",
+						"minimum": 0,
+						"maximum": 9007199254740991
+					},
 					"permissions": {
 						"description": "The current user permissions in this guild when available",
 						"$ref": "#/components/schemas/Permissions"
@@ -33126,6 +33501,10 @@
 					"name_font_id": {
 						"description": "The instance font for the name, null to remove it, omit to keep it",
 						"anyOf": [{"$ref": "#/components/schemas/SnowflakeType"}, {"type": "null"}]
+					},
+					"personal_nameplate_id": {
+						"description": "One of your own personal banners to show where the community displays them (nameplate_id is then the banner shown where it does not), null to remove it, omit to keep it",
+						"anyOf": [{"$ref": "#/components/schemas/SnowflakeType"}, {"type": "null"}]
 					}
 				}
 			},
@@ -33143,9 +33522,15 @@
 						"minimum": 0,
 						"maximum": 9007199254740991,
 						"description": "How many of your communities were skipped because they block the chosen banner"
+					},
+					"hidden_count": {
+						"type": "integer",
+						"minimum": 0,
+						"maximum": 9007199254740991,
+						"description": "How many of your communities do not display personal banners, so they show your community or instance banner choice instead"
 					}
 				},
-				"required": ["guild_count", "skipped_count"],
+				"required": ["guild_count", "skipped_count", "hidden_count"],
 				"additionalProperties": false
 			},
 			"ConnectionType": {
@@ -37156,7 +37541,12 @@
 				"type": "object",
 				"properties": {
 					"nameplate": {"description": "Remove the member banner in this guild", "type": "boolean", "const": true},
-					"name_font": {"description": "Remove the member name font in this guild", "type": "boolean", "const": true}
+					"name_font": {"description": "Remove the member name font in this guild", "type": "boolean", "const": true},
+					"personal_nameplate": {
+						"description": "Stop showing the member's personal banner in this guild (the banner itself is kept)",
+						"type": "boolean",
+						"const": true
+					}
 				}
 			},
 			"GuildMemberUpdateRequest": {
@@ -37286,6 +37676,29 @@
 					}
 				},
 				"required": ["user", "roles", "joined_at", "mute", "deaf"],
+				"additionalProperties": false
+			},
+			"MyGuildCosmeticsResponse": {
+				"type": "object",
+				"properties": {
+					"nameplate_id": {
+						"anyOf": [{"$ref": "#/components/schemas/SnowflakeStringType"}, {"type": "null"}],
+						"description": "The community or instance banner you chose here (shown where personal banners are not), or null"
+					},
+					"personal_nameplate_id": {
+						"anyOf": [{"$ref": "#/components/schemas/SnowflakeStringType"}, {"type": "null"}],
+						"description": "The personal banner you chose here, or null"
+					},
+					"name_font_id": {
+						"anyOf": [{"$ref": "#/components/schemas/SnowflakeStringType"}, {"type": "null"}],
+						"description": "The name font you chose here, or null"
+					},
+					"personal_displayed": {
+						"type": "boolean",
+						"description": "Whether a personal banner is displayed here: the community displays them (HIDE_PERSONAL_NAMEPLATES clear) and, when you chose one, it passes the display checks (not blocked here, within your limit, available)"
+					}
+				},
+				"required": ["nameplate_id", "personal_nameplate_id", "name_font_id", "personal_displayed"],
 				"additionalProperties": false
 			},
 			"MyGuildMemberUpdateRequest": {
@@ -37978,6 +38391,12 @@
 							},
 							{"type": "null"}
 						]
+					},
+					"nameplate_flags": {
+						"description": "Name banner display flags: bit 0 (1) HIDE_PERSONAL_NAMEPLATES hides personal banners in the member list. Only bit 0 may be set; the stored value keeps its other bits",
+						"type": "integer",
+						"minimum": 0,
+						"maximum": 2147483647
 					},
 					"password": {
 						"description": "Account password for sudo verification",
@@ -41696,6 +42115,10 @@
 					},
 					"game_icons": {
 						"description": "Whether the instance looks up game icons: a client may send steam_app_id in an activity, and presences may carry an icon. Missing means false",
+						"type": "boolean"
+					},
+					"personal_nameplates": {
+						"description": "Whether the instance supports personal name banners: users may upload member-list name banners of their own (the /users/@me/nameplates routes). Missing means false",
 						"type": "boolean"
 					},
 					"soundboard": {
@@ -45866,6 +46289,11 @@
 									"asset": {
 										"type": "string",
 										"description": "The banner image hash; prefixed with a_ when animated. Still: {media}/nameplates/{id}/{hash without a_}.webp"
+									},
+									"personal": {
+										"description": "Present and true when the banner is the member's own personal banner; omitted otherwise",
+										"type": "boolean",
+										"const": true
 									}
 								},
 								"required": ["id", "asset"],
@@ -49182,6 +49610,7 @@
 					"MAX_GUILDS",
 					"MAX_PINNED_THREADS_IN_FORUM",
 					"MAX_INSTANCE_FONTS",
+					"MAX_PERSONAL_NAMEPLATES",
 					"MAX_INVITES",
 					"MAX_REACTIONS",
 					"MAX_SOUNDBOARD_SOUNDS",
@@ -49586,6 +50015,7 @@
 					"You can't have more than {count, plural, one {# community} other {# communities}}.",
 					"This channel is at its pinned post limit of {count}.",
 					"You've reached the maximum of {count, plural, one {# name font} other {# name fonts}}.",
+					"You've reached the maximum of {count, plural, one {# personal name banner} other {# personal name banners}}.",
 					"You can't have more than {count, plural, one {# invite} other {# invites}}.",
 					"You can't have more than {count, plural, one {# reaction} other {# reactions}}.",
 					"You've reached the maximum of {count, plural, one {# soundboard sound} other {# soundboard sounds}}.",

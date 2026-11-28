@@ -238,7 +238,12 @@ rule (which carries every stock default, 1 here) matches. Check with the limits 
 - activities already published keep their `icon` until that session's activity changes; stored
   pictures stay in the bucket and are served to anyone who has the URL.
 
-0 for some users only (a rule with their trait) turns icons off for their activities alone, and READY leaves `game_icons` out of their `gateway_features`, so their clients stop sending app ids at their next connection.
+**There is no per-user off switch for game icons.** A rule with a trait filter can only raise
+`feature_game_icons`, never lower it, so a rule at 0 for some users' trait changes nothing for
+them: they keep the value of the other rules (1 with the stock defaults). The only way to turn
+icons off is 0 in every rule that mentions the key, as above, which turns them off for everyone.
+(The reverse works: with 0 in every rule, a trait rule at 1 turns icons on for those users only;
+READY then lists `game_icons` only in their `gateway_features`.)
 
 ## 10. Rollback
 

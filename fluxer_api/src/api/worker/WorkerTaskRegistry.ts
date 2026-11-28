@@ -83,6 +83,7 @@ import seedThreadPermissions from '@app/api/worker/tasks/SeedThreadPermissions';
 import sendBillingEmail from '@app/api/worker/tasks/SendBillingEmail';
 import sendOperatorPassWithdrawalReceipt from '@app/api/worker/tasks/SendOperatorPassWithdrawalReceipt';
 import {sendSystemDm} from '@app/api/worker/tasks/SendSystemDm';
+import settlePersonalNameplates from '@app/api/worker/tasks/SettlePersonalNameplates';
 import sweepFilesystemStorage from '@app/api/worker/tasks/SweepFilesystemStorage';
 import sweepGameIcons from '@app/api/worker/tasks/SweepGameIcons';
 import sweepVoiceParticipants from '@app/api/worker/tasks/SweepVoiceParticipants';
@@ -132,6 +133,7 @@ export const workerTasks: Record<WorkerTaskName, WorkerTaskHandler> = {
 	refreshGameIcon,
 	refreshDueGameIcons,
 	sweepGameIcons,
+	settlePersonalNameplates,
 	closePaymentDisputeAccounts,
 	countBulkMessageDeletionTargets,
 	crosspostMessage,

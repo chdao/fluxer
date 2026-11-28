@@ -7,6 +7,8 @@ export const UserTraits = {
 	PASSKEY: 'passkey',
 	DOB_DEFERRED: 'dob_deferred',
 	BELOW_MINIMUM_AGE: 'below_minimum_age',
+	/** Assigned by an admin: the user may not upload, replace or wear a personal name banner. */
+	NO_PERSONAL_NAMEPLATES: 'no_personal_nameplates',
 } as const;
 
 export type UserTrait = ValueOf<typeof UserTraits>;

@@ -80,6 +80,7 @@
 	"enforcement.profile_field.banner": "банер",
 	"enforcement.profile_field.bio": "біографія",
 	"enforcement.profile_field.global_name": "ім'я для відображення",
+	"enforcement.profile_field.personal_nameplate": "",
 	"enforcement.profile_field.pronouns": "займенники",
 	"enforcement.redress.out_of_court": "Якщо ти перебуваєш у ЄС, ти також можеш передати спір щодо цього рішення до сертифікованого органу позасудового врегулювання спорів. Європейська комісія веде [перелік цих органів]({url}).",
 	"enforcement.redress.regulator_and_court": "Ти також можеш подати скаргу координатору цифрових послуг у своїй країні ЄС або звернутися до суду.",

@@ -55,6 +55,8 @@ export interface GuildRow {
 	planned_join_waves_until: Date | null;
 	/** External banners this community refuses (member cosmetics); absent on rows written before them. */
 	nameplate_blocklist?: Set<bigint> | null;
+	/** `NAMEPLATE_FLAGS` bits (personal banners); absent or null on rows written before them, read as 0. */
+	nameplate_flags?: number | null;
 	version: number;
 }
 
@@ -97,6 +99,7 @@ export const GUILD_COLUMNS = [
 	'invites_paused_until',
 	'planned_join_waves_until',
 	'nameplate_blocklist',
+	'nameplate_flags',
 	'version',
 ] as const satisfies ReadonlyArray<keyof GuildRow>;
 
@@ -130,6 +133,8 @@ export interface GuildMemberRow {
 	nameplate_source_guild_id?: bigint | null;
 	name_font_id?: bigint | null;
 	name_font_hash?: string | null;
+	/** The worn personal banner's id (personal banners); its hash is read from its by-id row, never stored here. */
+	personal_nameplate_id?: bigint | null;
 	version: number;
 }
 
@@ -159,6 +164,7 @@ export const GUILD_MEMBER_COLUMNS = [
 	'nameplate_source_guild_id',
 	'name_font_id',
 	'name_font_hash',
+	'personal_nameplate_id',
 	'version',
 ] as const satisfies ReadonlyArray<keyof GuildMemberRow>;
 

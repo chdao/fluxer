@@ -148,7 +148,7 @@ The session's initial state, sent once after a successful [Identify](/gateway/co
 | presences<sup>3</sup> | array[[presence object](#presence-object)] | Visible presences at connection time |
 | users<sup>2</sup> | array[[partial user](/http-api/users/#partial-user-object) object] | Users referenced by the payload |
 | sessions | array[[session presence object](#session-presence-object)] | Every live session of the account, after a combined `all` entry |
-| gateway_features | array[string] | Protocol features this gateway supports: `presence_activities`, `member_cosmetics` and `game_icons`. A missing entry means the feature is unsupported; `member_cosmetics` and `game_icons` are also left out when the instance's limits turn the feature off for everyone, and `game_icons` also when they turn it off for this user |
+| gateway_features | array[string] | Protocol features this gateway supports: `presence_activities`, `member_cosmetics`, `game_icons` and `personal_nameplates`. A missing entry means the feature is unsupported; `member_cosmetics`, `game_icons` and `personal_nameplates` are also left out when the instance's limits turn the feature off for everyone, and `game_icons` also when they turn it off for this user. `personal_nameplates` ([personal name banners](/http-api/member-cosmetics/#personal-name-banners)) is listed only when the API behind this gateway serves its routes, so a client sends a personal banner request or field only after this connection's READY listed it (a RESUMED keeps the READY it resumes) |
 | read_states | array[[read state](/http-api/read-states/#read-state-object) object] | Per-channel read state |
 | user_settings | ?[user settings](/http-api/users/#user-settings-object) object | Account-wide settings |
 | user_guild_settings | array[[user guild settings](/http-api/users/settings/#user-guild-settings-object) object] | Per-guild notification settings |
@@ -387,6 +387,8 @@ The guild's full state again, sent after a [Lazy Request](/gateway/commands/#laz
 
 A guild's settings changed. The payload is the [guild object](/http-api/guilds/#guild-object) with `guild_id` added. An unavailable guild sends no other event.
 
+The guild object always carries [`nameplate_flags`](/http-api/guilds/#name-banner-flags), 0 included, so apply it from every GUILD_UPDATE (an instance without name banner flags never sends the key, which means 0). Keep the bits you don't know.
+
 ### <span id="guild-delete"></span>GUILD_DELETE
 
 The session lost a guild, or the guild became unavailable.
@@ -536,6 +538,8 @@ A user joined a guild. The payload is the [guild member object](/http-api/guild-
 ### <span id="guild-member-update"></span>GUILD_MEMBER_UPDATE
 
 A member or their public profile changed. The payload is the [guild member object](/http-api/guild-members/#guild-member-object) with `guild_id` added.
+
+The member's [`cosmetics`](/http-api/guild-members/#member-cosmetics-object) are rebuilt for each event, so this event also comes when only what is shown changed: a personal name banner was replaced (its `asset` changes), deleted or removed by an instance admin, or the guild changed whether it shows personal banners. After a replace the event may come twice, the second time within about a minute; both carry the current picture.
 
 ### <span id="guild-member-remove"></span>GUILD_MEMBER_REMOVE
 

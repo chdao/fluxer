@@ -138,6 +138,7 @@ function registerCronJobs(cron: CronScheduler, jobsStreamMaxAgeMs: number, kvCli
 	cron.upsert('expireReportSnapshots', 'expireReportSnapshots', {}, '0 15 5 * * *', {ledger: false});
 	cron.upsert('sweepGameIcons', 'sweepGameIcons', {}, '0 30 4 * * *', {ledger: false});
 	cron.upsert('refreshDueGameIcons', 'refreshDueGameIcons', {}, '0 40 * * * *', {ledger: false});
+	cron.upsert('settlePersonalNameplates', 'settlePersonalNameplates', {}, '20 * * * * *', {ledger: false});
 	if (jobsStreamMaxAgeMs > 0 && jobsStreamMaxAgeMs <= JOBS_STREAM_MAX_AGE_MS) {
 		cron.upsert('expireStaleJobs', 'expireStaleJobs', {}, '0 45 3 * * *', {ledger: false});
 	} else {

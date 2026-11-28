@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {Config} from '@app/api/Config';
-import {resolveMemberCosmetics} from '@app/api/cosmetics/MemberCosmeticsView';
+import {type MemberCosmeticsGuild, resolveMemberCosmetics} from '@app/api/cosmetics/MemberCosmeticsView';
 import {mapGuildFeatures} from '@app/api/guild/GuildFeatureUtils';
 import {
 	stripGuildBannerForFeatures,
@@ -84,6 +84,9 @@ export function mapGuildToGuildResponse(
 		disabled_operations: guild.disabledOperations,
 		message_history_cutoff: guild.messageHistoryCutoff ? guild.messageHistoryCutoff.toISOString() : null,
 		permissions: options?.permissions != null ? options.permissions.toString() : undefined,
+		// Always sent, 0 included: the gateway (and a client) merges a GUILD_UPDATE into the guild it holds, so a key
+		// left out at 0 would keep a cleared flag set there. Every stored bit is sent, the unused ones included.
+		nameplate_flags: guild.nameplateFlags,
 	};
 }
 
@@ -172,14 +175,19 @@ export function isGuildMemberTimedOut(member?: GuildMemberResponse | null): bool
 	return !Number.isNaN(timestamp) && timestamp > Date.now();
 }
 
+/**
+ * `guild` is the member's community when the caller holds it (its name banner flags and blocklist decide whether a
+ * personal banner is displayed); without it, the cosmetics read it once per request when they need it.
+ */
 export async function mapGuildMemberToResponse(
 	member: GuildMember,
 	userCacheService: Pick<UserCacheService, 'getUserPartialResponse'>,
 	requestCache: RequestCache,
+	guild?: MemberCosmeticsGuild,
 ): Promise<GuildMemberResponse> {
 	const [userPartial, cosmetics] = await Promise.all([
 		userCacheService.getUserPartialResponse(member.userId, requestCache),
-		resolveMemberCosmetics(member, requestCache),
+		resolveMemberCosmetics(member, requestCache, guild),
 	]);
 	return mapMemberWithUser(member, userPartial, cosmetics);
 }

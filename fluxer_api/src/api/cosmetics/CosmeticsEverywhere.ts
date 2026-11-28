@@ -2,6 +2,7 @@
 
 import {withRetryingLock} from '@app/api/channel/utils/RetryingLock';
 import type {CosmeticsChoice} from '@app/api/cosmetics/WearCheck';
+import {PERSONAL_NAMEPLATES_CEILING} from '@fluxer/constants/src/CosmeticsConstants';
 import type {ICacheService} from '@pkgs/cache/src/ICacheService';
 import {z} from 'zod';
 
@@ -12,6 +13,17 @@ export const APPLY_COSMETICS_EVERYWHERE_TASK = 'applyCosmeticsEverywhere';
 export const EVERYWHERE_CONCURRENCY = 10;
 
 /**
+ * What a "set everywhere" job wears: the choice with the personal banner named by its **slot**, never its id, since
+ * the job also carries the user id (personal banners spec 5.3, Amended; lesson b). The job reads the id from the
+ * user's slot row when it runs. An omitted field is unchanged, null takes the item off.
+ */
+export interface EverywhereChoice {
+	nameplateId?: bigint | null;
+	nameFontId?: bigint | null;
+	personalSlot?: number | null;
+}
+
+/**
  * A "set everywhere" job: the communities counted when the request was answered (never one joined later), and
  * the choice, whose omitted fields stay omitted.
  */
@@ -20,7 +32,7 @@ export interface ApplyEverywhereJob {
 	requestId: bigint;
 	userId: bigint;
 	guildIds: Array<bigint>;
-	choice: CosmeticsChoice;
+	choice: EverywhereChoice;
 }
 
 /** What one community's write did. Only `applied` dispatched a `GUILD_MEMBER_UPDATE`. */
@@ -29,7 +41,10 @@ export type EverywhereWriteOutcome = 'applied' | 'unchanged' | 'refused' | 'not_
 export interface ApplyEverywhereResult {
 	applied: number;
 	unchanged: number;
-	/** The wear check failed when the job ran: a source left, a banner deleted or blocked since the 202. */
+	/**
+	 * The wear check failed when the job ran: a source left, a banner deleted or blocked since the 202, or the
+	 * personal slot no longer active.
+	 */
 	refused: number;
 	/** Left the community since the 202. */
 	notMember: number;
@@ -48,6 +63,13 @@ const ApplyEverywherePayload = z.object({
 	guildIds: z.array(Snowflake),
 	nameplateId: Snowflake.nullable().optional(),
 	nameFontId: Snowflake.nullable().optional(),
+	personalSlot: z
+		.number()
+		.int()
+		.min(0)
+		.max(PERSONAL_NAMEPLATES_CEILING - 1)
+		.nullable()
+		.optional(),
 });
 
 /** The job as a worker payload: ids as decimal strings; an omitted field is absent, a removal is null. */
@@ -59,14 +81,16 @@ export function applyEverywhereJobToPayload(job: ApplyEverywhereJob): Record<str
 	};
 	if (job.choice.nameplateId !== undefined) payload.nameplateId = job.choice.nameplateId?.toString() ?? null;
 	if (job.choice.nameFontId !== undefined) payload.nameFontId = job.choice.nameFontId?.toString() ?? null;
+	if (job.choice.personalSlot !== undefined) payload.personalSlot = job.choice.personalSlot;
 	return payload;
 }
 
 export function parseApplyEverywhereJob(payload: unknown): ApplyEverywhereJob {
 	const parsed = ApplyEverywherePayload.parse(payload);
-	const choice: CosmeticsChoice = {};
+	const choice: EverywhereChoice = {};
 	if (parsed.nameplateId !== undefined) choice.nameplateId = parsed.nameplateId;
 	if (parsed.nameFontId !== undefined) choice.nameFontId = parsed.nameFontId;
+	if (parsed.personalSlot !== undefined) choice.personalSlot = parsed.personalSlot;
 	return {requestId: parsed.requestId, userId: parsed.userId, guildIds: parsed.guildIds, choice};
 }
 
@@ -96,6 +120,14 @@ export const EVERYWHERE_RECORD_TTL_SECONDS = 24 * 60 * 60;
 interface FieldRequestIds {
 	nameplate?: string;
 	nameFont?: string;
+	personal?: string;
+}
+
+/** Which fields a write in one community sets, as `supersedeEverywhereInGuild` reads them. */
+export interface ChosenFields {
+	nameplate: boolean;
+	nameFont: boolean;
+	personal: boolean;
 }
 
 type ChoiceField = keyof FieldRequestIds;
@@ -103,11 +135,26 @@ type ChoiceField = keyof FieldRequestIds;
 const userKey = (userId: bigint) => `cosmetics:everywhere:${userId}`;
 const memberKey = (userId: bigint, guildId: bigint) => `cosmetics:everywhere:${userId}:guild:${guildId}`;
 
-function chosenFields(choice: CosmeticsChoice): Array<ChoiceField> {
+function chosenFields(choice: EverywhereChoice): Array<ChoiceField> {
 	const fields: Array<ChoiceField> = [];
 	if (choice.nameplateId !== undefined) fields.push('nameplate');
 	if (choice.nameFontId !== undefined) fields.push('nameFont');
+	if (choice.personalSlot !== undefined) fields.push('personal');
 	return fields;
+}
+
+/** Whether a choice sets any field at all. */
+export function everywhereChoiceChanges(choice: EverywhereChoice): boolean {
+	return chosenFields(choice).length > 0;
+}
+
+/** The fields a choice made in one community sets. */
+export function fieldsOfChoice(choice: CosmeticsChoice): ChosenFields {
+	return {
+		nameplate: choice.nameplateId !== undefined,
+		nameFont: choice.nameFontId !== undefined,
+		personal: choice.personalNameplateId !== undefined,
+	};
 }
 
 /**
@@ -118,7 +165,7 @@ export async function recordEverywhereRequest(
 	state: EverywhereState,
 	userId: bigint,
 	requestId: bigint,
-	choice: CosmeticsChoice,
+	choice: EverywhereChoice,
 ): Promise<void> {
 	await withRetryingLock(state, `${userKey(userId)}:lock`, async () => {
 		const latest = (await state.get<FieldRequestIds>(userKey(userId))) ?? {};
@@ -136,13 +183,13 @@ export async function supersedeEverywhereInGuild(
 	state: EverywhereState,
 	userId: bigint,
 	guildId: bigint,
-	fields: {nameplate: boolean; nameFont: boolean},
+	fields: ChosenFields,
 ): Promise<void> {
 	const latest = await state.get<FieldRequestIds>(userKey(userId));
 	if (!latest) return;
 	const overridden = (await state.get<FieldRequestIds>(memberKey(userId, guildId))) ?? {};
 	let changed = false;
-	for (const field of ['nameplate', 'nameFont'] as const) {
+	for (const field of ['nameplate', 'nameFont', 'personal'] as const) {
 		const id = latest[field];
 		if (fields[field] && id !== undefined && overridden[field] !== id) {
 			overridden[field] = id;
@@ -161,13 +208,14 @@ export async function liveEverywhereChoice(
 	state: EverywhereState,
 	job: ApplyEverywhereJob,
 	guildId: bigint,
-): Promise<CosmeticsChoice> {
+): Promise<EverywhereChoice> {
 	const requestId = job.requestId.toString();
 	const latest = (await state.get<FieldRequestIds>(userKey(job.userId))) ?? {};
 	const overridden = (await state.get<FieldRequestIds>(memberKey(job.userId, guildId))) ?? {};
 	const live = (field: ChoiceField) => latest[field] === requestId && overridden[field] !== requestId;
-	const choice: CosmeticsChoice = {};
+	const choice: EverywhereChoice = {};
 	if (job.choice.nameplateId !== undefined && live('nameplate')) choice.nameplateId = job.choice.nameplateId;
 	if (job.choice.nameFontId !== undefined && live('nameFont')) choice.nameFontId = job.choice.nameFontId;
+	if (job.choice.personalSlot !== undefined && live('personal')) choice.personalSlot = job.choice.personalSlot;
 	return choice;
 }

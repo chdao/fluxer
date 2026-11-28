@@ -60,6 +60,7 @@ import {
 	GuildMembers,
 	GuildMembersByUserId,
 	GuildMembershipMetadata,
+	GuildPersonalNameplateWearers,
 	GuildRoles,
 	GuildStickers,
 	GuildStickersByStickerId,
@@ -421,6 +422,12 @@ export class GuildRepository {
 			batch.addPrepared(
 				NameplateWearers.deleteByPk({nameplate_id: member.nameplateId, guild_id: guildId, user_id: userId}),
 			);
+		}
+		if (member?.personalNameplateId != null) {
+			batch.addPrepared(
+				NameplateWearers.deleteByPk({nameplate_id: member.personalNameplateId, guild_id: guildId, user_id: userId}),
+			);
+			batch.addPrepared(GuildPersonalNameplateWearers.deleteByPk({guild_id: guildId, user_id: userId}));
 		}
 		if (member?.nameFontId != null) {
 			batch.addPrepared(FontWearers.deleteByPk({font_id: member.nameFontId, guild_id: guildId, user_id: userId}));

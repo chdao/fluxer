@@ -46,6 +46,7 @@ import {createLimitMatchContext} from '@app/api/limits/LimitMatchContextBuilder'
 import {
 	getCosmeticsService,
 	getKVThreadAutoArchiveQueue,
+	getPersonalDisplaySwitch,
 	getSoundboardService,
 } from '@app/api/middleware/ServiceSingletons';
 import {Guild} from '@app/api/models/Guild';
@@ -200,6 +201,7 @@ const GUILD_SETTINGS_AUDIT_KEYS: ReadonlySet<string> = new Set([
 	'afk_channel_id',
 	'afk_timeout',
 	'message_history_cutoff',
+	'nameplate_flags',
 ]);
 
 function setsEqual(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
@@ -434,6 +436,7 @@ export class GuildOperationsService {
 			invites_paused_until: null,
 			planned_join_waves_until: null,
 			nameplate_blocklist: null,
+			nameplate_flags: null,
 			version: 1,
 		};
 		batch.addPrepared(Guilds.insert(guildData));
@@ -464,6 +467,7 @@ export class GuildOperationsService {
 				nameplate_source_guild_id: null,
 				name_font_id: null,
 				name_font_hash: null,
+				personal_nameplate_id: null,
 				version: 1,
 			}),
 		);
@@ -671,7 +675,21 @@ export class GuildOperationsService {
 		if (endsInvitePause) {
 			patch.invites_paused_until = null;
 		}
+		const displaySwitch = getPersonalDisplaySwitch();
+		const nameplateFlags = displaySwitch.prepare(currentGuild, data.nameplate_flags);
+		if (nameplateFlags !== undefined) {
+			patch.nameplate_flags = nameplateFlags !== 0 ? nameplateFlags : null;
+		}
 		const preparedAssets = await this.prepareGuildAssetUpdates(currentGuild, data, patch);
+		let displayLedgerAt: number | undefined;
+		if (nameplateFlags !== undefined) {
+			try {
+				displayLedgerAt = await displaySwitch.commit(guildId);
+			} catch (error) {
+				await Promise.all(preparedAssets.map((prepared) => this.entityAssetService.rollbackAssetUpload(prepared)));
+				throw error;
+			}
+		}
 		let updatedGuild: Guild;
 		if (Object.keys(patch).length === 0) {
 			updatedGuild = currentGuild;
@@ -688,7 +706,12 @@ export class GuildOperationsService {
 		} catch (error) {
 			Logger.error({error, guildId}, 'Failed to commit asset changes after successful guild update');
 		}
-		await this.helpers.dispatchGuildUpdate(updatedGuild);
+		try {
+			await this.helpers.dispatchGuildUpdate(updatedGuild);
+		} finally {
+			// The walk reads the flag from the database, so it does not wait on GUILD_UPDATE having gone out.
+			if (displayLedgerAt !== undefined) await displaySwitch.changed(guildId, displayLedgerAt);
+		}
 		if (featuresChanged) {
 			await emitGuildFeaturesChanged({
 				previous: currentGuild,

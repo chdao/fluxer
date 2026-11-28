@@ -28,7 +28,8 @@ import {
 	loadThreadCollectionRpcData,
 	resolveThreadGateRpcData,
 } from '@app/api/channel/services/thread/ThreadRpcData';
-import {memberCosmeticsAvailable} from '@app/api/cosmetics/MemberCosmeticsView';
+import {type MemberCosmeticsGuild, memberCosmeticsAvailable} from '@app/api/cosmetics/MemberCosmeticsView';
+import {personalNameplatesAvailable} from '@app/api/cosmetics/PersonalNameplateAvailability';
 import {getChannelThreadsConfig, isTainted, type ThreadViewer} from '@app/api/experiment/ChannelThreadsGate';
 import {mapFavoriteMemeToResponse} from '@app/api/favorite_meme/FavoriteMemeModel';
 import type {FavoriteMemeRepository} from '@app/api/favorite_meme/FavoriteMemeRepository';
@@ -222,8 +223,17 @@ function disabledGatewayFeatures(user: User): {disabled_gateway_features?: Array
 	const disabled: Array<string> = [];
 	if (!memberCosmeticsAvailable()) disabled.push('member_cosmetics');
 	if (!gameIconsAvailable() || !userMayUseGameIcons(user)) disabled.push('game_icons');
+	// Per instance, not per user: a user at limit 0 still lists and deletes their banners.
+	if (!personalNameplatesAvailable()) disabled.push('personal_nameplates');
 	return disabled.length > 0 ? {disabled_gateway_features: disabled} : {};
 }
+
+/**
+ * The session data's `enabled_gateway_features`: the opt-in gateway features this API serves. The gateway lists
+ * an opt-in feature in READY only when this names it (and `disabled_gateway_features` does not), so a gateway
+ * newer than the API never advertises routes the API lacks (personal name banners, plan Decision 8).
+ */
+const ENABLED_GATEWAY_FEATURES: ReadonlyArray<string> = Object.freeze(['personal_nameplates']);
 
 export class RpcService {
 	private readonly customStatusValidator: CustomStatusValidator;
@@ -783,14 +793,16 @@ export class RpcService {
 		guildId: GuildID;
 		members: Array<GuildMember>;
 		requestCache: RequestCache;
+		/** The guild when this request holds it; the members' cosmetics read it once per request otherwise. */
+		guild?: MemberCosmeticsGuild;
 	}): Promise<Array<GuildMemberResponse>> {
-		const {guildId, members, requestCache} = params;
+		const {guildId, members, requestCache, guild} = params;
 		await this.userCacheService.getUserPartialResponses(
 			members.map((member) => member.userId),
 			requestCache,
 		);
 		const mappedMembers = await allSettledWithConcurrency(members, RPC_RESPONSE_MAP_CONCURRENCY, (member) =>
-			mapGuildMemberToResponse(member, this.userCacheService, requestCache),
+			mapGuildMemberToResponse(member, this.userCacheService, requestCache, guild),
 		);
 		const validMembers: Array<GuildMemberResponse> = [];
 		for (const [index, mappedMember] of mappedMembers.entries()) {
@@ -1217,7 +1229,8 @@ export class RpcService {
 			adult_content_allowed: canUserAccessNsfwContent(user),
 			account_tier: getAccountTier(user),
 			ip_key: ip ? (getSameIpDecisionKey(ip) ?? ip) : null,
-			// The gateway drops these from READY's gateway_features (and drops this key).
+			// The gateway adds the opt-in ones to READY's gateway_features, drops the disabled ones, and drops both keys.
+			enabled_gateway_features: [...ENABLED_GATEWAY_FEATURES],
 			...disabledGatewayFeatures(user),
 		};
 		timings.record('build_session_response_payload', responseBuildStartedAtNs, responseBuildSteps);
@@ -1477,14 +1490,12 @@ export class RpcService {
 		afterUserId?: UserID;
 		limit?: number;
 	}): Promise<RpcResponseGuildCollectionData> {
-		if (!afterUserId) {
-			await this.getGuildOrThrow(guildId);
-		}
+		const guild = afterUserId ? undefined : await this.getGuildOrThrow(guildId);
 		const chunkSize = this.resolveGuildCollectionLimit(limit);
 		const members = await this.guildRepository.listMembersPaginated(guildId, chunkSize + 1, afterUserId);
 		const hasMore = members.length > chunkSize;
 		const pageMembers = hasMore ? members.slice(0, chunkSize) : members;
-		const mappedMembers = await this.mapRpcGuildMembers({guildId, members: pageMembers, requestCache});
+		const mappedMembers = await this.mapRpcGuildMembers({guildId, members: pageMembers, requestCache, guild});
 		let nextAfterUserId: string | null = null;
 		if (hasMore) {
 			const lastMember = pageMembers[pageMembers.length - 1];

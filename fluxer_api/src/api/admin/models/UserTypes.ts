@@ -3,7 +3,7 @@
 import type {UserID} from '@app/api/BrandedTypes';
 import {Config} from '@app/api/Config';
 import {hasAdminACL} from '@app/api/middleware/AdminMiddleware';
-import {getOperatorPassRepository} from '@app/api/middleware/ServiceSingletons';
+import {getOperatorPassRepository, getPersonalNameplateRepository} from '@app/api/middleware/ServiceSingletons';
 import type {User} from '@app/api/models/User';
 import {
 	loadOperatorPassEntitlementState,
@@ -20,7 +20,11 @@ import {AccountTiers} from '@fluxer/constants/src/AccountTierConstants';
 import {AdminACLs, filterKnownAdminACLs} from '@fluxer/constants/src/AdminACLs';
 import {DeletionReasons} from '@fluxer/constants/src/Core';
 import type {ValueOf} from '@fluxer/constants/src/ValueOf';
-import type {AdminResolvedUser, UserAdminResponse} from '@fluxer/schema/src/domains/admin/AdminUserSchemas';
+import type {
+	AdminPersonalNameplateResponse,
+	AdminResolvedUser,
+	UserAdminResponse,
+} from '@fluxer/schema/src/domains/admin/AdminUserSchemas';
 import type {AdminProfileBadgeResponse} from '@fluxer/schema/src/domains/user/ProfileBadgeSchemas';
 import type {ICacheService} from '@pkgs/cache/src/ICacheService';
 import {formatGeoipLocation} from '@pkgs/geoip/src/GeoipLookup';
@@ -50,6 +54,19 @@ async function buildAdminProfileBadges(
 	});
 }
 
+/**
+ * The user's personal banners with a picture, in slot order (personal banners spec 5.7 "Admin"): one bounded read of
+ * the user's slots (`PERSONAL_NAMEPLATES_CEILING` rows at most). Empty and deleting slots are left out.
+ */
+async function loadAdminPersonalNameplates(user: User): Promise<Array<AdminPersonalNameplateResponse>> {
+	const rows = await getPersonalNameplateRepository().listSlots(user.id);
+	return rows.flatMap((row) =>
+		row.state === 'active' && row.hash != null
+			? [{id: row.nameplate_id.toString(), asset: row.hash, animated: row.animated, slot: row.slot}]
+			: [],
+	);
+}
+
 export async function mapUserToAdminResponse(
 	user: User,
 	cacheService?: ICacheService,
@@ -60,9 +77,10 @@ export async function mapUserToAdminResponse(
 	const canViewDob = !acls || hasAdminACL(acls, AdminACLs.USER_VIEW_DOB);
 	const canViewIp = !acls || hasAdminACL(acls, AdminACLs.USER_VIEW_IP);
 	const canViewAuditLog = !acls || hasAdminACL(acls, AdminACLs.AUDIT_LOG_VIEW);
-	const [lastActiveIpReverse, profileBadges] = await Promise.all([
+	const [lastActiveIpReverse, profileBadges, personalNameplates] = await Promise.all([
 		canViewIp && user.lastActiveIp ? getIpAddressReverse(user.lastActiveIp, cacheService) : null,
 		buildAdminProfileBadges(user, locale),
+		loadAdminPersonalNameplates(user),
 	]);
 	let lastActiveLocation: string | null = null;
 	if (canViewIp && user.lastActiveIp) {
@@ -86,6 +104,7 @@ export async function mapUserToAdminResponse(
 		premium_flags: user.premiumFlags,
 		avatar: user.avatarHash,
 		banner: user.bannerHash,
+		personal_nameplates: personalNameplates,
 		bio: user.bio,
 		pronouns: user.pronouns,
 		accent_color: user.accentColor,

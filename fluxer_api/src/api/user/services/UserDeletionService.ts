@@ -30,7 +30,11 @@ import {Logger} from '@app/api/Logger';
 import type {OperatorPassServices} from '@app/api/middleware/OperatorPassServiceFactory';
 import {createRequestCache} from '@app/api/middleware/RequestCacheMiddleware';
 import {getBillingRepository} from '@app/api/middleware/ServiceRegistry';
-import {getEnforcementDecisionRepository, getInstanceConfigRepository} from '@app/api/middleware/ServiceSingletons';
+import {
+	getEnforcementDecisionRepository,
+	getInstanceConfigRepository,
+	getPersonalNameplateService,
+} from '@app/api/middleware/ServiceSingletons';
 import type {User} from '@app/api/models/User';
 import type {ApplicationRepository} from '@app/api/oauth/repositories/ApplicationRepository';
 import type {OAuth2TokenRepository} from '@app/api/oauth/repositories/OAuth2TokenRepository';
@@ -488,6 +492,17 @@ export async function processUserDeletion(
 		}
 	}
 	await entranceSoundRepository.deleteAllForUser(userId);
+	// Personal name banners: every slot's banner unavailable, its picture retired (the checked cron deletes it), the
+	// slot rows deleted. A failure (the slot lock held by an upload in flight, a KV or database error) fails the
+	// deletion, as the steps beside it do, so the job is retried: nothing else would ever finish this step once the
+	// account is gone. The step is idempotent (each pass lists the slots that remain). The line names the user only,
+	// never a banner.
+	try {
+		await getPersonalNameplateService().deleteAllForAccount(userId);
+	} catch (error) {
+		Logger.error({error, userId}, 'Failed to delete personal name banners');
+		throw error;
+	}
 	Logger.debug({userId}, 'Deleting OAuth tokens');
 	await Promise.all([
 		oauth2TokenRepository.deleteAllAccessTokensForUser(userId),

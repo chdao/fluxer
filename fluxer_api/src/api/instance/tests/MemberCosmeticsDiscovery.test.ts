@@ -107,7 +107,8 @@ describe('member cosmetics capability', () => {
 		await write([...off, {id: 'cosmetics_off', limits: {feature_member_cosmetics: 0}}]);
 		try {
 			expect((await discovery()).features.member_cosmetics).toBe(false);
-			expect((await sessionReady()).disabled_gateway_features).toEqual(['member_cosmetics']);
+			// Personal name banners need member cosmetics, so they go with them.
+			expect((await sessionReady()).disabled_gateway_features).toEqual(['member_cosmetics', 'personal_nameplates']);
 		} finally {
 			await write(current.limit_config.rules);
 		}

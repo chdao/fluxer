@@ -13,7 +13,12 @@ import type {GuildRepository} from '@app/api/guild/repositories/GuildRepository'
 import type {DiscriminatorService} from '@app/api/infrastructure/DiscriminatorService';
 import type {EntityAssetService, PreparedAssetUpload} from '@app/api/infrastructure/EntityAssetService';
 import {getEmailDeliveryState} from '@app/api/instance/AccountsConfigCache';
-import {getInstanceConfigRepository, getKVAccountDeletionQueue} from '@app/api/middleware/ServiceSingletons';
+import {
+	getInstanceConfigRepository,
+	getKVAccountDeletionQueue,
+	getPersonalNameplateRepository,
+	getPersonalNameplateService,
+} from '@app/api/middleware/ServiceSingletons';
 import type {User} from '@app/api/models/User';
 import {enqueueStripeCustomerEmailSync} from '@app/api/stripe/StripeCustomer';
 import {
@@ -31,6 +36,7 @@ import {UserFlags} from '@fluxer/constants/src/UserConstants';
 import {ValidationErrorCodes} from '@fluxer/constants/src/ValidationErrorCodes';
 import {AccessDeniedError} from '@fluxer/errors/src/domains/core/AccessDeniedError';
 import {InputValidationError} from '@fluxer/errors/src/domains/core/InputValidationError';
+import {UnknownNameplateError} from '@fluxer/errors/src/domains/cosmetics/UnknownNameplateError';
 import type {
 	AdminUserClearFieldsRequest,
 	ChangeDobRequest,
@@ -52,13 +58,36 @@ interface AdminUserProfileServiceDeps {
 	enforcement: EnforcementDecisionService;
 }
 
-function profileValues(user: User, fields: ReadonlyArray<UserProfileField>): Map<UserProfileField, string> {
+/** The field `personal_nameplate` is not a user column: it is every slot of the user's own banners. */
+const PERSONAL_NAMEPLATE_FIELD = 'personal_nameplate' satisfies UserProfileField;
+
+/** The user's slots that still hold a picture (active, or being deleted), in slot order; one bounded read. */
+async function personalSlotsWithPicture(userId: UserID) {
+	const rows = await getPersonalNameplateRepository().listSlots(userId);
+	return rows.filter((row) => row.state !== 'empty' && row.hash != null);
+}
+
+/**
+ * The values the fields hold now, saved as evidence under an enforcement basis. A field with no value is left out.
+ * `personal_nameplate` is the hashes of the user's active banners, in slot order, joined with commas.
+ */
+async function profileValues(
+	user: User,
+	fields: ReadonlyArray<UserProfileField>,
+): Promise<Map<UserProfileField, string>> {
+	const personal = fields.includes(PERSONAL_NAMEPLATE_FIELD)
+		? (await personalSlotsWithPicture(user.id))
+				.filter((row) => row.state === 'active')
+				.map((row) => row.hash)
+				.join(',')
+		: null;
 	const current: Record<UserProfileField, string | null> = {
 		avatar: user.avatarHash,
 		banner: user.bannerHash,
 		bio: user.bio,
 		pronouns: user.pronouns,
 		global_name: user.globalName,
+		personal_nameplate: personal || null,
 	};
 	return new Map(fields.flatMap((field) => (current[field] ? [[field, current[field]] as const] : [])));
 }
@@ -90,7 +119,7 @@ export class AdminUserProfileService {
 					subject: {type: 'user', user},
 					kind: 'profile_reset',
 					input: basis.decision,
-					profileReset: {fields: resetFields, values: profileValues(user, resetFields)},
+					profileReset: {fields: resetFields, values: await profileValues(user, resetFields)},
 					actor,
 				},
 				clear,
@@ -120,6 +149,7 @@ export class AdminUserProfileService {
 		const updates: Record<string, null | string> = {};
 		const preparedAssets: Array<PreparedAssetUpload> = [];
 		for (const field of fields) {
+			if (field === PERSONAL_NAMEPLATE_FIELD) continue;
 			if (field === 'avatar' || field === 'banner') {
 				const prepared = await entityAssetService.prepareAssetUpload({
 					assetType: field,
@@ -135,10 +165,33 @@ export class AdminUserProfileService {
 				updates[field] = null;
 			}
 		}
-		const updatedUser = await this.deps.apiContext.services.users.patchUpsert(user.id, updates, user.toRow());
-		await entityAssetService.commitAssetChanges(preparedAssets);
-		await propagateUserUpdate(userUpdateDeps, user, updatedUser);
+		let updatedUser = user;
+		if (Object.keys(updates).length > 0) {
+			updatedUser = await this.deps.apiContext.services.users.patchUpsert(user.id, updates, user.toRow());
+			await entityAssetService.commitAssetChanges(preparedAssets);
+			await propagateUserUpdate(userUpdateDeps, user, updatedUser);
+		}
+		if (fields.includes(PERSONAL_NAMEPLATE_FIELD)) {
+			await this.clearPersonalNameplates(user.id);
+		}
 		return updatedUser;
+	}
+
+	/**
+	 * Deletes every personal banner of the user through the user's own delete (personal banners spec 5.6): each slot
+	 * becomes `deleting` and leaves every new payload at once, and its `personal_deleted` job clears the wearers,
+	 * retires the picture and empties the slot, keeping its id. No picture is deleted here (lesson a). A slot already
+	 * being deleted has its job queued again; one emptied meanwhile is skipped.
+	 */
+	private async clearPersonalNameplates(userId: UserID): Promise<void> {
+		const service = getPersonalNameplateService();
+		for (const row of await personalSlotsWithPicture(userId)) {
+			try {
+				await service.delete(userId, row.slot);
+			} catch (error) {
+				if (!(error instanceof UnknownNameplateError)) throw error;
+			}
+		}
 	}
 
 	async setUserBotStatus(

@@ -126,6 +126,7 @@ export const CONTENT_I18N_MESSAGES = {
 	'enforcement.profile_field.banner': 'banner',
 	'enforcement.profile_field.bio': 'bio',
 	'enforcement.profile_field.global_name': 'display name',
+	'enforcement.profile_field.personal_nameplate': 'personal name banner',
 	'enforcement.profile_field.pronouns': 'pronouns',
 	'enforcement.redress.out_of_court':
 		"If you're in the EU, you can also refer this decision to a certified out-of-court dispute settlement body. The European Commission keeps a [list of these bodies]({url}).",
