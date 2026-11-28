@@ -18544,6 +18544,7 @@
 							"max_guilds",
 							"max_attachment_file_size",
 							"max_message_length",
+							"max_personal_nameplates",
 							"max_private_channels_per_user",
 							"max_reactions_per_message",
 							"max_relationships",
@@ -24504,6 +24505,11 @@
 							"asset": {
 								"type": "string",
 								"description": "The banner image hash; prefixed with a_ when animated. Still: {media}/nameplates/{id}/{hash without a_}.webp"
+							},
+							"personal": {
+								"description": "Present and true when the banner is the member's own personal banner; omitted otherwise",
+								"type": "boolean",
+								"enum": [true]
 							}
 						},
 						"required": ["id", "asset"],
@@ -28435,6 +28441,7 @@
 					"MAX_GUILDS",
 					"MAX_PINNED_THREADS_IN_FORUM",
 					"MAX_INSTANCE_FONTS",
+					"MAX_PERSONAL_NAMEPLATES",
 					"MAX_INVITES",
 					"MAX_REACTIONS",
 					"MAX_SOUNDBOARD_SOUNDS",
@@ -28839,6 +28846,7 @@
 					"You can't have more than {count, plural, one {# community} other {# communities}}.",
 					"This channel is at its pinned post limit of {count}.",
 					"You've reached the maximum of {count, plural, one {# name font} other {# name fonts}}.",
+					"You've reached the maximum of {count, plural, one {# personal name banner} other {# personal name banners}}.",
 					"You can't have more than {count, plural, one {# invite} other {# invites}}.",
 					"You can't have more than {count, plural, one {# reaction} other {# reactions}}.",
 					"You've reached the maximum of {count, plural, one {# soundboard sound} other {# soundboard sounds}}.",

@@ -228,6 +228,23 @@ export const GuildRateLimitConfigs = {
 		bucket: 'user:cosmetics:catalogue',
 		config: {limit: 30, windowMs: ms('10 seconds')},
 	} as RouteRateLimitConfig,
+	PERSONAL_NAMEPLATE_UPLOAD: {
+		bucket: 'user:personal_nameplate:upload',
+		// POST and PUT together: each replace re-sends the member update in every community wearing it.
+		config: {limit: 5, windowMs: ms('600 seconds')},
+	} as RouteRateLimitConfig,
+	PERSONAL_NAMEPLATE_DELETE: {
+		bucket: 'user:personal_nameplate:delete',
+		config: {limit: 10, windowMs: ms('600 seconds')},
+	} as RouteRateLimitConfig,
+	PERSONAL_NAMEPLATE_LIST: {
+		bucket: 'user:personal_nameplate:list',
+		config: {limit: 30, windowMs: ms('10 seconds')},
+	} as RouteRateLimitConfig,
+	MY_GUILD_COSMETICS_GET: {
+		bucket: 'guild:member_cosmetics:get',
+		config: {limit: 30, windowMs: ms('10 seconds')},
+	} as RouteRateLimitConfig,
 	GUILD_STICKER_METADATA: {
 		bucket: 'guild:sticker:metadata::user_id',
 		config: {limit: 60, windowMs: ms('10 seconds')},

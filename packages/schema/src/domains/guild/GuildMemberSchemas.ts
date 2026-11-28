@@ -24,6 +24,10 @@ export const MemberCosmeticsResponse = z.object({
 				.describe(
 					'The banner image hash; prefixed with a_ when animated. Still: {media}/nameplates/{id}/{hash without a_}.webp',
 				),
+			personal: z
+				.literal(true)
+				.optional()
+				.describe("Present and true when the banner is the member's own personal banner; omitted otherwise"),
 		})
 		.nullable()
 		.describe('The banner shown behind the member list row, or null'),

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import {PERSONAL_NAMEPLATES_CEILING} from '@fluxer/constants/src/CosmeticsConstants';
 import {
 	BASE64_IMAGE_MAX_SIZE,
 	MAX_BIO_LENGTH_CEILING,
@@ -58,6 +59,7 @@ export const LIMIT_KEYS = [
 	'max_guilds',
 	'max_attachment_file_size',
 	'max_message_length',
+	'max_personal_nameplates',
 	'max_private_channels_per_user',
 	'max_reactions_per_message',
 	'max_relationships',
@@ -122,6 +124,7 @@ export const LIMIT_KEY_SCOPES: Record<LimitKey, LimitScope> = {
 	max_guilds: 'user',
 	max_attachment_file_size: 'both',
 	max_message_length: 'both',
+	max_personal_nameplates: 'user',
 	max_private_channels_per_user: 'user',
 	max_reactions_per_message: 'guild',
 	max_relationships: 'user',
@@ -134,7 +137,7 @@ export const LIMIT_KEY_SCOPES: Record<LimitKey, LimitScope> = {
 	max_webhooks_per_guild: 'guild',
 	member_cosmetics_everywhere_per_minute: 'user',
 	member_cosmetics_saves_per_minute: 'user',
-	nameplate_upload_max_size: 'guild',
+	nameplate_upload_max_size: 'both',
 	sticker_max_size: 'guild',
 };
 
@@ -385,11 +388,22 @@ export const LIMIT_KEY_METADATA: Record<LimitKey, LimitKeyMetadata> = {
 		label: 'Name Banner Max Size',
 		description: 'Maximum file size for member name banner uploads',
 		category: 'expressions',
-		scope: 'guild',
+		scope: 'both',
 		isToggle: false,
 		unit: 'bytes',
 		min: 1,
 		max: BASE64_IMAGE_MAX_SIZE,
+	},
+	max_personal_nameplates: {
+		key: 'max_personal_nameplates',
+		label: 'Personal Name Banners',
+		description: 'Name banners each user may upload for themselves (0 turns uploading and display off)',
+		category: 'expressions',
+		scope: 'user',
+		isToggle: false,
+		unit: 'count',
+		min: 0,
+		max: PERSONAL_NAMEPLATES_CEILING,
 	},
 	member_cosmetics_saves_per_minute: {
 		key: 'member_cosmetics_saves_per_minute',

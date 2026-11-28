@@ -192,7 +192,7 @@ describe('Cosmetics set everywhere', () => {
 		const answer = await everywhere({nameplate_id: INSTANCE_BANNER.toString(), name_font_id: FONT_ID.toString()})
 			.expect(202)
 			.execute();
-		expect(answer).toEqual({guild_count: 3, skipped_count: 2});
+		expect(answer).toEqual({guild_count: 3, skipped_count: 2, hidden_count: 0});
 		// Nothing is written until the job runs.
 		expect(await wornNameplate(world.source)).toBeNull();
 		expect(worker.byTask(EVERYWHERE_TASK)).toHaveLength(1);
@@ -220,7 +220,7 @@ describe('Cosmetics set everywhere', () => {
 	test('everywhere_font_only_skips_nothing', async () => {
 		await block(world.targets[0]!, INSTANCE_BANNER);
 		const answer = await everywhere({name_font_id: FONT_ID.toString()}).expect(202).execute();
-		expect(answer).toEqual({guild_count: 5, skipped_count: 0});
+		expect(answer).toEqual({guild_count: 5, skipped_count: 0, hidden_count: 0});
 		await drain();
 		for (const guild of all()) expect(await wornFont(guild)).toBe(FONT_ID.toString());
 	});
@@ -234,7 +234,7 @@ describe('Cosmetics set everywhere', () => {
 		await drain();
 
 		const answer = await everywhere({nameplate_id: null}).expect(202).execute();
-		expect(answer).toEqual({guild_count: 5, skipped_count: 0});
+		expect(answer).toEqual({guild_count: 5, skipped_count: 0, hidden_count: 0});
 		await drain();
 		for (const guild of all()) {
 			expect(await wornNameplate(guild)).toBeNull();
@@ -247,7 +247,7 @@ describe('Cosmetics set everywhere', () => {
 	test('everywhere_does_not_apply_to_guilds_joined_later', async () => {
 		const later = await createGuild(harness, world.owner.token, 'Joined Later');
 		const answer = await everywhere({nameplate_id: INSTANCE_BANNER.toString()}).expect(202).execute();
-		expect(answer).toEqual({guild_count: 5, skipped_count: 0});
+		expect(answer).toEqual({guild_count: 5, skipped_count: 0, hidden_count: 0});
 		// Joined after the 202, before the job ran.
 		await join(later, world.wearer);
 		await drain();
@@ -257,7 +257,7 @@ describe('Cosmetics set everywhere', () => {
 
 	test('everywhere_job_rechecks_each_guild_before_writing', async () => {
 		const answer = await everywhere({nameplate_id: SOURCE_BANNER.toString()}).expect(202).execute();
-		expect(answer).toEqual({guild_count: 5, skipped_count: 0});
+		expect(answer).toEqual({guild_count: 5, skipped_count: 0, hidden_count: 0});
 		// The user leaves the source community after the 202 and before the job runs.
 		await leaveGuild(harness, world.wearer.token, world.source.id);
 		// Only the "set everywhere" job: the leave's own clearing job must not be what saves the day.
@@ -480,7 +480,7 @@ describe('Cosmetics set everywhere', () => {
 	test('everywhere_with_no_guilds_answers_zero', async () => {
 		const loner = await account();
 		const answer = await everywhere({nameplate_id: INSTANCE_BANNER.toString()}, loner).expect(202).execute();
-		expect(answer).toEqual({guild_count: 0, skipped_count: 0});
+		expect(answer).toEqual({guild_count: 0, skipped_count: 0, hidden_count: 0});
 		expect(worker.byTask(EVERYWHERE_TASK)).toEqual([]);
 	});
 

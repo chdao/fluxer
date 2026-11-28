@@ -399,6 +399,7 @@ export const ErrorCodeToI18nKey = {
 	[APIErrorCodes.UNKNOWN_SOUNDBOARD_SOUND]: 'soundboard.unknown_sound',
 	[APIErrorCodes.MAX_GUILD_NAMEPLATES]: 'cosmetics.max_guild_nameplates_reached',
 	[APIErrorCodes.MAX_INSTANCE_FONTS]: 'cosmetics.max_instance_fonts_reached',
+	[APIErrorCodes.MAX_PERSONAL_NAMEPLATES]: 'cosmetics.max_personal_nameplates_reached',
 	[APIErrorCodes.NAMEPLATE_BLOCKED_IN_GUILD]: 'cosmetics.nameplate_blocked_in_guild',
 	[APIErrorCodes.UNKNOWN_COSMETIC_FONT]: 'cosmetics.unknown_font',
 	[APIErrorCodes.UNKNOWN_NAMEPLATE]: 'cosmetics.unknown_nameplate',

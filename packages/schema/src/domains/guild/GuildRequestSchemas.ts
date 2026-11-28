@@ -124,6 +124,15 @@ export const GuildUpdateRequest = z
 			.describe(
 				'ISO8601 timestamp controlling how far back members without Read Message History can access messages. Set to null to disable historical access.',
 			),
+		nameplate_flags: z
+			.number()
+			.int()
+			.min(0)
+			.max(2_147_483_647)
+			.optional()
+			.describe(
+				'Name banner display flags: bit 0 (1) HIDE_PERSONAL_NAMEPLATES hides personal banners in the member list. Only bit 0 may be set; the stored value keeps its other bits',
+			),
 	})
 	.partial()
 	.extend(SudoVerificationSchema.shape);

@@ -33,6 +33,12 @@ describe('UserTraits', () => {
 		expect(isServerManagedTrait('beta-tester')).toBe(false);
 	});
 
+	it('trait_is_not_server_managed', () => {
+		expect(isServerManagedTrait('no_personal_nameplates')).toBe(false);
+		expect([...resolveAssignedTraits([], ['no_personal_nameplates'])]).toEqual(['no_personal_nameplates']);
+		expect([...resolveAssignedTraits(['no_personal_nameplates'], [])]).toEqual([]);
+	});
+
 	it('keeps the operator traits it was given', () => {
 		expect([...resolveAssignedTraits([], ['beta-tester', 'experimental'])]).toEqual(['beta-tester', 'experimental']);
 	});

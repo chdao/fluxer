@@ -153,8 +153,8 @@ which vendors the OpenAPI document) rather than upstream's:
   numbers after the soundboard's 130-132 on `a654f1286`). Stored audit entries keep the number,
   so a clash would relabel old entries: renumbering needs a note in the deploy document.
 - API error codes `UNKNOWN_NAMEPLATE`, `UNKNOWN_COSMETIC_FONT`, `MAX_GUILD_NAMEPLATES`,
-  `NAMEPLATE_BLOCKED_IN_GUILD`, `MAX_INSTANCE_FONTS`; validation codes `FONT_*` and
-  `NAMEPLATE_*`.
+  `NAMEPLATE_BLOCKED_IN_GUILD`, `MAX_INSTANCE_FONTS`, `MAX_PERSONAL_NAMEPLATES` (personal name
+  banners); validation codes `FONT_*` and `NAMEPLATE_*`.
 - Admin ACLs `cosmetics:list|create|update|delete`; limit keys `max_guild_nameplates`,
   `nameplate_upload_max_size`, `feature_member_cosmetics`, `member_cosmetics_saves_per_minute`,
   `member_cosmetics_everywhere_per_minute` (the last two checked in `CosmeticsService`, with the

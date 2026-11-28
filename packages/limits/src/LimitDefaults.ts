@@ -2,6 +2,7 @@
 
 import {
 	MAX_GUILD_NAMEPLATES,
+	MAX_PERSONAL_NAMEPLATES,
 	MEMBER_COSMETICS_EVERYWHERE_PER_MINUTE,
 	MEMBER_COSMETICS_SAVES_PER_MINUTE,
 	NAMEPLATE_UPLOAD_MAX_SIZE,
@@ -97,6 +98,7 @@ export const DEFAULT_RESTRICTED_LIMITS: Record<LimitKey, number> = {
 	max_guild_visits: 10,
 	max_guilds: 100,
 	max_message_length: MAX_MESSAGE_LENGTH_NON_PREMIUM,
+	max_personal_nameplates: MAX_PERSONAL_NAMEPLATES,
 	max_private_channels_per_user: MAX_PRIVATE_CHANNELS_PER_USER,
 	max_reactions_per_message: MAX_REACTIONS_PER_MESSAGE,
 	max_relationships: MAX_RELATIONSHIPS,

@@ -335,6 +335,7 @@
 	"cosmetics.font_too_many_glyphs": "Fonts can have at most 20,000 glyphs.",
 	"cosmetics.max_guild_nameplates_reached": "You've reached the maximum of {count, plural, one {# name banner} other {# name banners}}.",
 	"cosmetics.max_instance_fonts_reached": "You've reached the maximum of {count, plural, one {# name font} other {# name fonts}}.",
+	"cosmetics.max_personal_nameplates_reached": "You've reached the maximum of {count, plural, one {# personal name banner} other {# personal name banners}}.",
 	"cosmetics.nameplate_animation_too_long": "Animated name banners can have at most {max_frames, number} frames and last at most {max_seconds, number} seconds.",
 	"cosmetics.nameplate_blocked_in_guild": "This name banner is blocked in this community.",
 	"cosmetics.nameplate_source_too_large": "Name banner sources can have at most {max_megapixels, number} megapixels per frame and {max_total_megapixels, number} megapixels across all frames.",

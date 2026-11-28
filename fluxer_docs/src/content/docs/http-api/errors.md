@@ -253,6 +253,7 @@ These are the values of the top-level `code`, and the [OpenAPI document](/http-a
 | `MAX_GUILD_ROLES` | You can't have more than {count} community roles |
 | `MAX_INSTANCE_FONTS` | You've reached the maximum of {count} name fonts |
 | `MAX_INVITES` | You can't have more than {count} invites |
+| `MAX_PERSONAL_NAMEPLATES` | You've reached the maximum of {count} personal name banners |
 | `MAX_PINNED_THREADS_IN_FORUM` | This channel is at its pinned post limit of {count} |
 | `MAX_REACTIONS` | You can't have more than {count} reactions |
 | `MAX_STICKERS` | You can't have more than {count} stickers |

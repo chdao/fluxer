@@ -38,3 +38,37 @@ export const NAMEPLATE_MAX_FRAMES = 150;
 export const NAMEPLATE_MAX_DURATION_MS = 8000;
 /** The scope id of the instance catalogue, where a community scope holds a guild id. */
 export const INSTANCE_SCOPE = 0n;
+
+/**
+ * Personal name banners (the personal name banners design, spec 5). A personal banner's `guild_nameplates_by_id`
+ * row has `guild_id = PERSONAL_SCOPE` and `owner_id` set: old code asks `hasGuildMember(1, caller)`, gets
+ * false and refuses to let anyone wear it, while `INSTANCE_SCOPE` (0) would make it wearable by everyone.
+ */
+export const PERSONAL_SCOPE = 1n;
+/** Default of the `max_personal_nameplates` limit: the banners each user may upload for themselves. */
+export const MAX_PERSONAL_NAMEPLATES = 1;
+/** The most personal slots any limit can give (the limit key's metadata `max`; slots are `0..CEILING-1`). */
+export const PERSONAL_NAMEPLATES_CEILING = 10;
+/** The per-process cache of personal banner rows read when member payloads are built. */
+export const PERSONAL_NAMEPLATE_CACHE_TTL_MS = 10_000;
+export const PERSONAL_NAMEPLATE_CACHE_MAX = 4_096;
+/** A replaced banner's member updates are sent once more this long after the replace, beyond every cache. */
+export const PERSONAL_NAMEPLATE_SETTLE_MS = 15_000;
+/** A retired personal picture is deleted no sooner than this, and only if no row names it again by then. */
+export const PERSONAL_NAMEPLATE_RETIRE_GRACE_MS = 120_000;
+/** A personal job still in the ledger this long after it was queued is queued again by the cron. */
+export const PERSONAL_JOB_RETRY_MS = 900_000;
+/** The most entries the per-minute cron takes from each of its sets in one run. */
+export const PERSONAL_CRON_BATCH = 100;
+/** The bits of a guild's `nameplate_flags`. Bit 1 is reserved for #1494 ("banners from other communities"). */
+export const NAMEPLATE_FLAGS = Object.freeze({
+	HIDE_PERSONAL_NAMEPLATES: 1,
+	HIDE_EXTERNAL_NAMEPLATES: 2,
+} as const);
+/** The bits a `PATCH /guilds/{g}` may set today; any other bit in a request is refused, stored ones are kept. */
+export const NAMEPLATE_FLAGS_SUPPORTED = NAMEPLATE_FLAGS.HIDE_PERSONAL_NAMEPLATES;
+/** How often a community may change its `nameplate_flags`: each flip re-sends every personal wearer. */
+export const NAMEPLATE_FLAG_FLIPS: Readonly<{limit: number; windowMs: number}> = Object.freeze({
+	limit: 4,
+	windowMs: 600_000,
+});

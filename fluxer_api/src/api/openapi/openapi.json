@@ -32682,6 +32682,12 @@
 							{"type": "null"}
 						]
 					},
+					"nameplate_flags": {
+						"description": "Name banner display flags: bit 0 (1) HIDE_PERSONAL_NAMEPLATES, members show their community or instance banner choice instead of a personal banner; bit 1 (2) is reserved. Omitted when 0. Keep the bits you do not know when you send it back",
+						"type": "integer",
+						"minimum": 0,
+						"maximum": 9007199254740991
+					},
 					"permissions": {
 						"description": "The current user permissions in this guild when available",
 						"$ref": "#/components/schemas/Permissions"
@@ -33126,6 +33132,10 @@
 					"name_font_id": {
 						"description": "The instance font for the name, null to remove it, omit to keep it",
 						"anyOf": [{"$ref": "#/components/schemas/SnowflakeType"}, {"type": "null"}]
+					},
+					"personal_nameplate_id": {
+						"description": "One of your own personal banners to show where the community displays them (nameplate_id is then the banner shown where it does not), null to remove it, omit to keep it",
+						"anyOf": [{"$ref": "#/components/schemas/SnowflakeType"}, {"type": "null"}]
 					}
 				}
 			},
@@ -33143,9 +33153,15 @@
 						"minimum": 0,
 						"maximum": 9007199254740991,
 						"description": "How many of your communities were skipped because they block the chosen banner"
+					},
+					"hidden_count": {
+						"type": "integer",
+						"minimum": 0,
+						"maximum": 9007199254740991,
+						"description": "How many of your communities do not display personal banners, so they show your community or instance banner choice instead"
 					}
 				},
-				"required": ["guild_count", "skipped_count"],
+				"required": ["guild_count", "skipped_count", "hidden_count"],
 				"additionalProperties": false
 			},
 			"ConnectionType": {
@@ -37156,7 +37172,12 @@
 				"type": "object",
 				"properties": {
 					"nameplate": {"description": "Remove the member banner in this guild", "type": "boolean", "const": true},
-					"name_font": {"description": "Remove the member name font in this guild", "type": "boolean", "const": true}
+					"name_font": {"description": "Remove the member name font in this guild", "type": "boolean", "const": true},
+					"personal_nameplate": {
+						"description": "Stop showing the member's personal banner in this guild (the banner itself is kept)",
+						"type": "boolean",
+						"const": true
+					}
 				}
 			},
 			"GuildMemberUpdateRequest": {
@@ -37978,6 +37999,12 @@
 							},
 							{"type": "null"}
 						]
+					},
+					"nameplate_flags": {
+						"description": "Name banner display flags: bit 0 (1) HIDE_PERSONAL_NAMEPLATES hides personal banners in the member list. Only bit 0 may be set; the stored value keeps its other bits",
+						"type": "integer",
+						"minimum": 0,
+						"maximum": 2147483647
 					},
 					"password": {
 						"description": "Account password for sudo verification",
@@ -45866,6 +45893,11 @@
 									"asset": {
 										"type": "string",
 										"description": "The banner image hash; prefixed with a_ when animated. Still: {media}/nameplates/{id}/{hash without a_}.webp"
+									},
+									"personal": {
+										"description": "Present and true when the banner is the member's own personal banner; omitted otherwise",
+										"type": "boolean",
+										"const": true
 									}
 								},
 								"required": ["id", "asset"],
@@ -49182,6 +49214,7 @@
 					"MAX_GUILDS",
 					"MAX_PINNED_THREADS_IN_FORUM",
 					"MAX_INSTANCE_FONTS",
+					"MAX_PERSONAL_NAMEPLATES",
 					"MAX_INVITES",
 					"MAX_REACTIONS",
 					"MAX_SOUNDBOARD_SOUNDS",
@@ -49586,6 +49619,7 @@
 					"You can't have more than {count, plural, one {# community} other {# communities}}.",
 					"This channel is at its pinned post limit of {count}.",
 					"You've reached the maximum of {count, plural, one {# name font} other {# name fonts}}.",
+					"You've reached the maximum of {count, plural, one {# personal name banner} other {# personal name banners}}.",
 					"You can't have more than {count, plural, one {# invite} other {# invites}}.",
 					"You can't have more than {count, plural, one {# reaction} other {# reactions}}.",
 					"You've reached the maximum of {count, plural, one {# soundboard sound} other {# soundboard sounds}}.",

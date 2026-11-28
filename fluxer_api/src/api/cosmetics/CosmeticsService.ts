@@ -600,7 +600,8 @@ export class CosmeticsService {
 			await recordEverywhereRequest(this.members.everywhere, userId, requestId, choice);
 			await enqueueApplyEverywhere({requestId, userId, guildIds: checked.guildIds, choice});
 		}
-		return {guild_count: checked.guildIds.length, skipped_count: checked.skippedGuildIds.length};
+		// hidden_count counts the communities hiding a personal banner choice; there is none to hide yet.
+		return {guild_count: checked.guildIds.length, skipped_count: checked.skippedGuildIds.length, hidden_count: 0};
 	}
 
 	/**

@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {ValidationErrorCodes} from '@fluxer/constants/src/ValidationErrorCodes';
+import {BadRequestError} from '@fluxer/errors/src/domains/core/BadRequestError';
 import {MaxGuildNameplatesError} from '@fluxer/errors/src/domains/cosmetics/MaxGuildNameplatesError';
 import {MaxInstanceFontsError} from '@fluxer/errors/src/domains/cosmetics/MaxInstanceFontsError';
+import {MaxPersonalNameplatesError} from '@fluxer/errors/src/domains/cosmetics/MaxPersonalNameplatesError';
 import {NameplateBlockedInGuildError} from '@fluxer/errors/src/domains/cosmetics/NameplateBlockedInGuildError';
 import {UnknownCosmeticFontError} from '@fluxer/errors/src/domains/cosmetics/UnknownCosmeticFontError';
 import {UnknownNameplateError} from '@fluxer/errors/src/domains/cosmetics/UnknownNameplateError';
@@ -17,6 +19,7 @@ describe('cosmetics errors', () => {
 			[new MaxGuildNameplatesError(20), 'MAX_GUILD_NAMEPLATES', 400],
 			[new NameplateBlockedInGuildError(), 'NAMEPLATE_BLOCKED_IN_GUILD', 403],
 			[new MaxInstanceFontsError(24), 'MAX_INSTANCE_FONTS', 400],
+			[new MaxPersonalNameplatesError(1), 'MAX_PERSONAL_NAMEPLATES', 400],
 		] as const;
 		for (const [error, code, status] of cases) {
 			expect(error.code).toBe(code);
@@ -24,6 +27,16 @@ describe('cosmetics errors', () => {
 			expect(error.message.length).toBeGreaterThan(0);
 			expect(error.message).not.toContain('{');
 		}
+	});
+
+	it('max_personal_nameplates_error_is_400_with_code', () => {
+		const error = new MaxPersonalNameplatesError(3);
+		expect(error).toBeInstanceOf(BadRequestError);
+		expect(error.code).toBe('MAX_PERSONAL_NAMEPLATES');
+		expect(error.status).toBe(400);
+		expect(error.messageVariables).toEqual({count: 3});
+		expect(getErrorMessageUnsafe('MAX_PERSONAL_NAMEPLATES', 'en-US', {count: 1})).toContain('1 personal name banner');
+		expect(getErrorMessageUnsafe('MAX_PERSONAL_NAMEPLATES', 'en-US', {count: 1})).not.toContain('banners');
 	});
 
 	it('cosmetics_error_messages_never_name_a_guild', () => {

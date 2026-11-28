@@ -17,6 +17,25 @@ describe('cosmetics rate limits', () => {
 		});
 	});
 
+	it('personal_rate_limits_match_spec', () => {
+		expect(GuildRateLimitConfigs.PERSONAL_NAMEPLATE_UPLOAD).toEqual({
+			bucket: 'user:personal_nameplate:upload',
+			config: {limit: 5, windowMs: ms('600 seconds')},
+		});
+		expect(GuildRateLimitConfigs.PERSONAL_NAMEPLATE_DELETE).toEqual({
+			bucket: 'user:personal_nameplate:delete',
+			config: {limit: 10, windowMs: ms('600 seconds')},
+		});
+		expect(GuildRateLimitConfigs.PERSONAL_NAMEPLATE_LIST).toEqual({
+			bucket: 'user:personal_nameplate:list',
+			config: {limit: 30, windowMs: ms('10 seconds')},
+		});
+		expect(GuildRateLimitConfigs.MY_GUILD_COSMETICS_GET).toEqual({
+			bucket: 'guild:member_cosmetics:get',
+			config: {limit: 30, windowMs: ms('10 seconds')},
+		});
+	});
+
 	it('cosmetics_buckets_are_distinct', () => {
 		const buckets = Object.values(GuildRateLimitConfigs).map((entry) => entry.bucket);
 		expect(new Set(buckets).size).toBe(buckets.length);

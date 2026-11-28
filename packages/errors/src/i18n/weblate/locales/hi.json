@@ -335,6 +335,7 @@
 	"cosmetics.font_too_many_glyphs": "",
 	"cosmetics.max_guild_nameplates_reached": "",
 	"cosmetics.max_instance_fonts_reached": "",
+	"cosmetics.max_personal_nameplates_reached": "",
 	"cosmetics.nameplate_animation_too_long": "",
 	"cosmetics.nameplate_blocked_in_guild": "",
 	"cosmetics.nameplate_source_too_large": "",
