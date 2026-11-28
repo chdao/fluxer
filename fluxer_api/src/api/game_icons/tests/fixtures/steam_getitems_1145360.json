@@ -1,0 +1,23 @@
+{
+	"response": {
+		"store_items": [
+			{
+				"item_type": 0,
+				"id": 1145360,
+				"success": 1,
+				"visible": true,
+				"name": "Hades",
+				"appid": 1145360,
+				"type": 0,
+				"assets": {
+					"main_capsule": "capsule_616x353.jpg",
+					"small_capsule": "capsule_231x87.jpg",
+					"header": "header.jpg",
+					"library_capsule": "library_600x900.jpg",
+					"library_hero": "library_hero.jpg",
+					"community_icon": "8a3fca365e1b7c2d4f6a8b0c1d2e3f4051629abc"
+				}
+			}
+		]
+	}
+}
