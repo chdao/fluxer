@@ -203,8 +203,12 @@ not taken any of these values, and that the upstream files below still have the 
 - **Logical table** `game_icons`, key `((source), app_id)` (`Tables.ts`,
   `tools/dev/cassandra_target_schema.json`; rows only on the Postgres KV backend). KV keys
   `game_icon:steam:<id>` (30 s lock), `game_icon_budget:*`, `game_icon:blob_candidates:steam`.
-- **Worker** tasks `refreshGameIcon` and `sweepGameIcons` (`WorkerTaskRegistry.ts`,
-  `WorkerLaneConfig.ts`), and the cron `sweepGameIcons` at `0 30 4 * * *` (`WorkerMain.ts`).
+- **Worker** tasks `refreshGameIcon`, `refreshDueGameIcons` and `sweepGameIcons`
+  (`WorkerTaskRegistry.ts`, `WorkerLaneConfig.ts`, all on `batch`), the cron `sweepGameIcons` at
+  `0 30 4 * * *` (cleanup only) and the hourly cron `refreshDueGameIcons` at `0 40 * * * *`
+  (`WorkerMain.ts`), which queues at most `REFRESH_PASS_CAP` (10) refreshes to run at once. Never
+  queue game icon jobs with `runAt`: the fork's worker delays by NAK, and a delayed message counts
+  against the lane's `maxAckPending`.
   `ProcessAssetDeletionQueue.ts` has a `game-icons/` branch: a queued `game-icons/…` key is
   deleted only if `isGameIconStorageKeyReferenced` says no row uses it when the queue runs.
 - **Gateway**: `presence_activities:parse_input` keeps a valid `steam_app_id` and drops any

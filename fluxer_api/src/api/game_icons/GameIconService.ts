@@ -22,7 +22,7 @@ import type {UserID} from '@app/api/BrandedTypes';
 import {Config} from '@app/api/Config';
 import type {GameIconRow} from '@app/api/database/types/GameIconTypes';
 import {gameIconCdnUrl, gameIconHashesInUse, gameIconStorageKey} from '@app/api/game_icons/GameIconBlobs';
-import type {GameIconBudget, SteamRequestPurpose} from '@app/api/game_icons/GameIconBudget';
+import {type GameIconBudget, type SteamRequestPurpose, steamRequestLimit} from '@app/api/game_icons/GameIconBudget';
 import {type EncodedGameIcon, encodeGameIcon} from '@app/api/game_icons/GameIconEncoder';
 import type {GameIconLru} from '@app/api/game_icons/GameIconLru';
 import type {GameIconRepository} from '@app/api/game_icons/GameIconRepository';
@@ -40,7 +40,6 @@ import {
 	GAME_ICON_NONE_RECHECK_MS,
 	GAME_ICON_OK_RECHECK_MS,
 	GAME_ICON_RETIRED_KEEP_MS,
-	GAME_ICON_STEAM_REQUESTS_PER_DAY,
 	GAME_ICON_STEAM_REQUESTS_PER_MINUTE,
 	GAME_ICON_VALIDATION_BUDGET_MS,
 	type GameIconSource,
@@ -74,22 +73,26 @@ export const BLOCK_LOCK_WAIT_MS = (GAME_ICON_LOCK_TTL_S + 5) * 1000;
  * fallback is paid for up front; an image fetch that needs only the primary over-counts by one.
  */
 const STEAM_REQUESTS_PER_IMAGE_FETCH = 2;
-/** The most Steam requests one refresh can make: the lookup and an image fetch. */
-const STEAM_REQUESTS_PER_REFRESH_MAX = 1 + STEAM_REQUESTS_PER_IMAGE_FETCH;
 
 /**
- * At most this many refresh jobs per sweep: worst case (every icon changed) they spend half the daily Steam
- * budget, so the other half stays for first fetches and validation-time refreshes. Rows past the cap are the
- * least overdue; validations refresh them when they are played, or the next sweep does.
+ * At most this many refresh jobs per hourly pass (plan Decision 3, amended 2026-11-28), queued to run at once.
+ * The worker implements `runAt` by NAK with a delay, and a delayed message keeps counting against its lane's
+ * `maxAckPending` (100 on `batch`), so a pass never spaces jobs out: it queues only what Steam can take at once.
+ *
+ * The cap is the third of each minute's Steam budget that first fetches may not use (30 - 20 = 10 requests). A
+ * typical refresh (icon unchanged, blob stored) is one lookup, so a pass fits in that third and never refuses a
+ * first fetch; if every icon changed (three requests each: the lookup and `STEAM_REQUESTS_PER_IMAGE_FETCH`) it is one minute's budget,
+ * and a refresh the budget refuses is only retried 10 minutes later. Over a day that is at most 240 refreshes
+ * and 720 requests, under a quarter of the daily 3,000, so the rest stays for first fetches and the refreshes
+ * validations queue. Rows past the cap are the least overdue: the next pass, or a validation, refreshes them.
  */
-export const SWEEP_REFRESH_CAP = Math.floor(GAME_ICON_STEAM_REQUESTS_PER_DAY / (2 * STEAM_REQUESTS_PER_REFRESH_MAX));
-/** Jobs of one sweep are spread so that, worst case, they use half of each minute's Steam budget. */
-export const SWEEP_REFRESH_SPACING_MS = Math.ceil(
-	(60_000 * STEAM_REQUESTS_PER_REFRESH_MAX) / (GAME_ICON_STEAM_REQUESTS_PER_MINUTE / 2),
-);
+export const REFRESH_PASS_CAP =
+	GAME_ICON_STEAM_REQUESTS_PER_MINUTE - steamRequestLimit('first_fetch', GAME_ICON_STEAM_REQUESTS_PER_MINUTE);
+/** Rows the refresh pass reads per query, so it never holds the whole partition. */
+const REFRESH_PASS_PAGE_ROWS = 1_000;
 /**
  * A `none` or `failed` row whose `checked_at` is older than this is deleted by the sweep. Those rows are only
- * re-checked when a validation finds them due (the sweep refreshes `ok` rows only), so `checked_at` that old
+ * re-checked when a validation finds them due (the refresh pass takes `ok` rows only), so `checked_at` that old
  * means nobody has played the game for at least 90 days less one re-check period.
  */
 export const GAME_ICON_UNUSED_ROW_KEEP_MS = 90 * DAY_MS;
@@ -98,6 +101,11 @@ export const GAME_ICON_UNUSED_ROW_KEEP_MS = 90 * DAY_MS;
 const BLOB_CANDIDATES_KEY = `game_icon:blob_candidates:${SOURCE}`;
 
 export const REFRESH_GAME_ICON_TASK = 'refreshGameIcon' satisfies WorkerTaskName;
+
+/** Most overdue first, then by app id (an `ok` row always has a check time; none counts as the oldest). */
+function byOverdue(a: GameIconRow, b: GameIconRow): number {
+	return (a.next_check_at?.getTime() ?? 0) - (b.next_check_at?.getTime() ?? 0) || (a.app_id < b.app_id ? -1 : 1);
+}
 
 /** `block` or `unblock` could not take the app's lock within `BLOCK_LOCK_WAIT_MS`. Retry later. */
 export class GameIconBusyError extends Error {
@@ -386,14 +394,45 @@ export class GameIconService {
 	}
 
 	/**
-	 * The daily sweep (plan Decision 3), on one partition read:
+	 * The hourly refresh pass (plan Decision 3, amended 2026-11-28): queues at most `REFRESH_PASS_CAP` refreshes of
+	 * `ok` rows past their check time, most overdue first, each to run now (never with `runAt`). The table is read
+	 * in pages and only the cap's worth of most overdue rows is kept.
+	 */
+	async refreshDue(): Promise<{refreshesQueued: number}> {
+		if (!this.fetchingAllowed()) return {refreshesQueued: 0};
+		const due: Array<GameIconRow> = [];
+		let cursor: bigint | null = null;
+		for (;;) {
+			const page: Array<GameIconRow> = await this.repository.listPage(SOURCE, cursor, REFRESH_PASS_PAGE_ROWS);
+			for (const row of page) {
+				if (row.state !== 'ok' || !this.isDue(row)) continue;
+				due.push(row);
+				if (due.length > REFRESH_PASS_CAP) {
+					due.sort(byOverdue);
+					due.length = REFRESH_PASS_CAP;
+				}
+			}
+			if (page.length < REFRESH_PASS_PAGE_ROWS) break;
+			cursor = page[page.length - 1]!.app_id;
+		}
+		due.sort(byOverdue);
+		let refreshesQueued = 0;
+		for (const row of due) {
+			await this.worker.addJob(REFRESH_GAME_ICON_TASK, {source: SOURCE, app_id: row.app_id.toString()});
+			refreshesQueued++;
+		}
+		this.logger.info({source: SOURCE, refreshesQueued}, 'Queued game icon refreshes');
+		return {refreshesQueued};
+	}
+
+	/**
+	 * The daily sweep (plan Decision 3, amended 2026-11-28: refreshes moved to the hourly `refreshDue`), on one
+	 * partition read:
 	 * - clears `retired_*` 7 days after retirement and queues the blob's deletion unless a row still uses it;
 	 * - queues the blob candidates (discarded uploads, displaced retired blobs) once they are 7 days old;
-	 * - deletes `none` and `failed` rows nobody has played for `GAME_ICON_UNUSED_ROW_KEEP_MS`;
-	 * - queues at most `SWEEP_REFRESH_CAP` refreshes of `ok` rows past their check time, most overdue first,
-	 *   spread `SWEEP_REFRESH_SPACING_MS` apart.
+	 * - deletes `none` and `failed` rows nobody has played for `GAME_ICON_UNUSED_ROW_KEEP_MS`.
 	 */
-	async sweep(): Promise<{retiredDeleted: number; refreshesQueued: number; unusedDeleted: number}> {
+	async sweep(): Promise<{retiredDeleted: number; unusedDeleted: number}> {
 		const now = this.clock();
 		const rows = await this.repository.list(SOURCE);
 		const inUse = gameIconHashesInUse(rows, now);
@@ -442,26 +481,8 @@ export class GameIconService {
 			await this.kv.zrem(BLOB_CANDIDATES_KEY, hash);
 		}
 
-		let refreshesQueued = 0;
-		if (this.fetchingAllowed()) {
-			const due = rows
-				.filter((row) => row.state === 'ok' && this.isDue(row))
-				.sort((a, b) => (a.next_check_at?.getTime() ?? 0) - (b.next_check_at?.getTime() ?? 0))
-				.slice(0, SWEEP_REFRESH_CAP);
-			for (const row of due) {
-				await this.worker.addJob(
-					REFRESH_GAME_ICON_TASK,
-					{source: SOURCE, app_id: row.app_id.toString()},
-					{runAt: new Date(now + refreshesQueued * SWEEP_REFRESH_SPACING_MS)},
-				);
-				refreshesQueued++;
-			}
-		}
-		this.logger.info(
-			{source: SOURCE, rows: rows.length, retiredDeleted, refreshesQueued, unusedDeleted},
-			'Swept game icons',
-		);
-		return {retiredDeleted, refreshesQueued, unusedDeleted};
+		this.logger.info({source: SOURCE, rows: rows.length, retiredDeleted, unusedDeleted}, 'Swept game icons');
+		return {retiredDeleted, unusedDeleted};
 	}
 
 	/** Settles when every validation miss this process started has finished. For tests and shutdown. */

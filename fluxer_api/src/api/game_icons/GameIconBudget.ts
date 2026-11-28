@@ -24,7 +24,8 @@ export type SteamRequestPurpose = 'first_fetch' | 'refresh';
 const FIRST_FETCH_SHARE_NUMERATOR = 2;
 const FIRST_FETCH_SHARE_DENOMINATOR = 3;
 
-function limitFor(purpose: SteamRequestPurpose, limit: number): number {
+/** The part of an instance window `limit` that `purpose` may use. */
+export function steamRequestLimit(purpose: SteamRequestPurpose, limit: number): number {
 	return purpose === 'refresh'
 		? limit
 		: Math.floor((limit * FIRST_FETCH_SHARE_NUMERATOR) / FIRST_FETCH_SHARE_DENOMINATOR);
@@ -72,8 +73,8 @@ export class GameIconBudget {
 		const now = this.clock();
 		const minuteKey = `${KEY_PREFIX}:steam:minute:${Math.floor(now / MINUTE_MS)}`;
 		const dayKey = `${KEY_PREFIX}:steam:day:${Math.floor(now / DAY_MS)}`;
-		const minuteLimit = limitFor(purpose, GAME_ICON_STEAM_REQUESTS_PER_MINUTE);
-		const dayLimit = limitFor(purpose, GAME_ICON_STEAM_REQUESTS_PER_DAY);
+		const minuteLimit = steamRequestLimit(purpose, GAME_ICON_STEAM_REQUESTS_PER_MINUTE);
+		const dayLimit = steamRequestLimit(purpose, GAME_ICON_STEAM_REQUESTS_PER_DAY);
 		// Refused without counting, so refused first fetches never eat into the share kept for refreshes.
 		const [minuteRaw, dayRaw] = await this.kv.mget(minuteKey, dayKey);
 		if (Number(minuteRaw ?? 0) >= minuteLimit || Number(dayRaw ?? 0) >= dayLimit) return false;

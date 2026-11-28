@@ -72,6 +72,7 @@ import prunePostgresKvTtl from '@app/api/worker/tasks/PrunePostgresKvTtl';
 import reconcileAttachmentDecay from '@app/api/worker/tasks/ReconcileAttachmentDecay';
 import reconcileUserPayments from '@app/api/worker/tasks/ReconcileUserPayments';
 import recordOperatorPassDelivery from '@app/api/worker/tasks/RecordOperatorPassDelivery';
+import refreshDueGameIcons from '@app/api/worker/tasks/RefreshDueGameIcons';
 import refreshGameIcon from '@app/api/worker/tasks/RefreshGameIcon';
 import refreshSearchIndex from '@app/api/worker/tasks/RefreshSearchIndex';
 import refreshStorePurchase from '@app/api/worker/tasks/RefreshStorePurchase';
@@ -129,6 +130,7 @@ export const workerTasks: Record<WorkerTaskName, WorkerTaskHandler> = {
 	clearAuthenticatedReporterEmails,
 	clearNameplateWearers,
 	refreshGameIcon,
+	refreshDueGameIcons,
 	sweepGameIcons,
 	closePaymentDisputeAccounts,
 	countBulkMessageDeletionTargets,

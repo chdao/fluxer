@@ -348,12 +348,13 @@ describe('validate_activities RPC with game icons', () => {
 				).toEqual([{type: 0, name: `Game ${index}`}]);
 			}
 			// The service itself makes no request either: a validation that reached it, a worker refresh of a due
-			// row, and the sweep.
+			// row, the sweep and the refresh pass.
 			const due = iconRow(BigInt(HADES_APP_ID), {hash, next_check_at: new Date(Date.now() - 1000)});
 			await getGameIconRepository().upsert(due);
 			expect(await service.resolveForValidation(createUserID(BigInt(account.userId)), 3_000_000)).toBeNull();
 			await service.refresh(HADES_APP_ID);
-			expect((await service.sweep()).refreshesQueued).toBe(0);
+			await service.sweep();
+			expect((await service.refreshDue()).refreshesQueued).toBe(0);
 			await service.whenIdle();
 			expect(steamRequests()).toBe(0);
 			expect(worker.jobs).toHaveLength(0);

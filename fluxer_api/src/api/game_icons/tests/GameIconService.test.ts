@@ -362,7 +362,8 @@ describe('GameIconService', () => {
 			expect(await k.service.resolveForValidation(ALICE, HADES_APP_ID)).toBeNull();
 			expect(await k.service.lookupStored(HADES_APP_ID)).toBeNull();
 			expect(await k.service.refresh(HADES_APP_ID)).toMatchObject({state: 'blocked'});
-			expect(await k.service.sweep()).toEqual({retiredDeleted: 0, refreshesQueued: 0, unusedDeleted: 0});
+			expect(await k.service.sweep()).toEqual({retiredDeleted: 0, unusedDeleted: 0});
+			expect(await k.service.refreshDue()).toEqual({refreshesQueued: 0});
 			expect(k.steamRequests()).toBe(0);
 			expect(k.worker.jobs).toHaveLength(0);
 		});

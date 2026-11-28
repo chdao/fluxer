@@ -2,12 +2,10 @@
 
 import {Config} from '@app/api/Config';
 import {gameIconBlobReferenced} from '@app/api/game_icons/GameIconBlobs';
-import {
-	GAME_ICON_UNUSED_ROW_KEEP_MS,
-	SWEEP_REFRESH_CAP,
-	SWEEP_REFRESH_SPACING_MS,
-} from '@app/api/game_icons/GameIconService';
+import {GAME_ICON_UNUSED_ROW_KEEP_MS, REFRESH_PASS_CAP} from '@app/api/game_icons/GameIconService';
 import {createServiceKit, iconRow, RecordingLogger} from '@app/api/game_icons/tests/GameIconServiceKit';
+import {findLaneForTask, WORKER_LANES} from '@app/api/worker/WorkerLaneConfig';
+import {workerTasks} from '@app/api/worker/WorkerTaskRegistry';
 import {
 	GAME_ICON_RETIRED_KEEP_MS,
 	GAME_ICON_STEAM_REQUESTS_PER_DAY,
@@ -46,7 +44,7 @@ describe('GameIconService.sweep', () => {
 				next_check_at: fresh,
 			}),
 		);
-		expect(await k.service.sweep()).toEqual({retiredDeleted: 1, refreshesQueued: 0, unusedDeleted: 0});
+		expect(await k.service.sweep()).toEqual({retiredDeleted: 1, unusedDeleted: 0});
 		expect(k.deletions.queued).toEqual([
 			{
 				s3Key: `game-icons/steam/${OLD}`,
@@ -67,7 +65,15 @@ describe('GameIconService.sweep', () => {
 		]);
 	});
 
-	it('sweep_queues_refresh_for_stale_ok_rows_only', async () => {
+	it('daily_sweep_queues_no_refresh', async () => {
+		// Refreshes are the hourly pass's job: the daily sweep only cleans up.
+		const k = await createServiceKit({logger});
+		await k.repository.upsert(iconRow(1n, {next_check_at: new Date(START - DAY_MS)}));
+		expect(await k.service.sweep()).toEqual({retiredDeleted: 0, unusedDeleted: 0});
+		expect(k.worker.jobs).toEqual([]);
+	});
+
+	it('refresh_pass_queues_stale_ok_rows_only', async () => {
 		// `none` and `failed` rows are re-checked only when a validation sees them due, so their `checked_at`
 		// says when someone last played them; that is what lets the sweep drop the unused ones.
 		const k = await createServiceKit({logger});
@@ -78,27 +84,58 @@ describe('GameIconService.sweep', () => {
 		await k.repository.upsert(iconRow(3n, {next_check_at: future}));
 		await k.repository.upsert(iconRow(4n, {state: 'blocked', next_check_at: past}));
 		await k.repository.upsert(iconRow(5n, {state: 'failed', hash: null, failures: 1, next_check_at: past}));
-		expect(await k.service.sweep()).toEqual({retiredDeleted: 0, refreshesQueued: 1, unusedDeleted: 0});
-		expect(k.worker.byTask('refreshGameIcon').map((job) => job.payload)).toEqual([{source: 'steam', app_id: '1'}]);
+		expect(await k.service.refreshDue()).toEqual({refreshesQueued: 1});
+		expect(k.worker.byTask('refreshGameIcon')).toEqual([
+			{taskType: 'refreshGameIcon', payload: {source: 'steam', app_id: '1'}, options: undefined},
+		]);
 		expect(k.steamRequests()).toBe(0);
 	});
 
-	it('sweep_caps_and_spreads_refresh_jobs', async () => {
+	it('refresh_pass_queues_few_jobs_most_overdue_first_and_none_delayed', async () => {
+		// The worker implements `runAt` by NAK with a delay, and a delayed message keeps counting against its
+		// lane's `maxAckPending`: one pass queues a handful of jobs to run now, never a spaced-out batch.
 		const k = await createServiceKit({logger});
-		const rows = SWEEP_REFRESH_CAP + 100;
+		const rows = REFRESH_PASS_CAP + 1_500;
 		for (let app = 1; app <= rows; app++) {
 			// The most overdue first: app 1 is the oldest.
 			await k.repository.upsert(iconRow(BigInt(app), {next_check_at: new Date(START - (rows - app + 1) * 1000)}));
 		}
-		expect((await k.service.sweep()).refreshesQueued).toBe(SWEEP_REFRESH_CAP);
+		const list = vi.spyOn(k.repository, 'list');
+		expect(await k.service.refreshDue()).toEqual({refreshesQueued: REFRESH_PASS_CAP});
+		// The table is read in pages, never as one whole-partition answer.
+		expect(list).not.toHaveBeenCalled();
 		const jobs = k.worker.byTask('refreshGameIcon');
-		expect(jobs).toHaveLength(SWEEP_REFRESH_CAP);
-		expect(jobs[0]!.payload).toEqual({source: 'steam', app_id: '1'});
-		const runAts = jobs.map((job) => job.options?.runAt?.getTime() ?? START);
-		for (let i = 1; i < runAts.length; i++) expect(runAts[i]! - runAts[i - 1]!).toBe(SWEEP_REFRESH_SPACING_MS);
-		// Spread this way, even refreshes that each change their icon (three requests) use half the minute.
-		expect((3 * 60_000) / SWEEP_REFRESH_SPACING_MS).toBeLessThanOrEqual(GAME_ICON_STEAM_REQUESTS_PER_MINUTE / 2);
-		expect(SWEEP_REFRESH_CAP * 3).toBeLessThanOrEqual(GAME_ICON_STEAM_REQUESTS_PER_DAY / 2);
+		expect(jobs.map((job) => job.payload.app_id)).toEqual(
+			Array.from({length: REFRESH_PASS_CAP}, (_, index) => String(index + 1)),
+		);
+		expect(jobs.every((job) => job.options === undefined || job.options.runAt === undefined)).toBe(true);
+		expect(k.worker.jobs).toHaveLength(REFRESH_PASS_CAP);
+
+		const batch = WORKER_LANES.find((lane) => lane.name === findLaneForTask('refreshGameIcon'));
+		expect(batch?.name).toBe('batch');
+		expect(REFRESH_PASS_CAP * 5).toBeLessThanOrEqual(batch!.maxAckPending);
+	});
+
+	it('refresh_pass_fits_the_steam_budgets', async () => {
+		// A typical refresh (icon unchanged) is one lookup, so a pass fits in the third of a minute that first
+		// fetches may not use; even if every icon changed (three requests each) it is one minute's budget.
+		const firstFetchesPerMinute = Math.floor((GAME_ICON_STEAM_REQUESTS_PER_MINUTE * 2) / 3);
+		expect(REFRESH_PASS_CAP).toBeLessThanOrEqual(GAME_ICON_STEAM_REQUESTS_PER_MINUTE - firstFetchesPerMinute);
+		expect(REFRESH_PASS_CAP * 3).toBeLessThanOrEqual(GAME_ICON_STEAM_REQUESTS_PER_MINUTE);
+		// Hourly, the worst case is under a quarter of the day.
+		expect(24 * REFRESH_PASS_CAP * 3).toBeLessThanOrEqual(GAME_ICON_STEAM_REQUESTS_PER_DAY / 4);
+	});
+
+	it('refresh_pass_task_is_registered_on_the_batch_lane', () => {
+		expect(workerTasks.refreshDueGameIcons).toBeTypeOf('function');
+		expect(findLaneForTask('refreshDueGameIcons')).toBe('batch');
+	});
+
+	it('refresh_pass_queues_nothing_when_fetching_is_not_allowed', async () => {
+		const k = await createServiceKit({logger, fetchingAllowed: () => false});
+		await k.repository.upsert(iconRow(1n, {next_check_at: new Date(START - 1)}));
+		expect(await k.service.refreshDue()).toEqual({refreshesQueued: 0});
+		expect(k.worker.jobs).toHaveLength(0);
 	});
 
 	it('sweep_reads_the_partition_once', async () => {
@@ -149,13 +186,6 @@ describe('GameIconService.sweep', () => {
 		expect((await k.service.sweep()).retiredDeleted).toBe(0);
 		expect(k.deletions.queued).toEqual([]);
 		expect(await k.repository.get('steam', 1n)).toMatchObject({retired_hash: OLD});
-	});
-
-	it('sweep_queues_nothing_when_fetching_is_not_allowed', async () => {
-		const k = await createServiceKit({logger, fetchingAllowed: () => false});
-		await k.repository.upsert(iconRow(1n, {next_check_at: new Date(START - 1)}));
-		expect(await k.service.sweep()).toEqual({retiredDeleted: 0, refreshesQueued: 0, unusedDeleted: 0});
-		expect(k.worker.jobs).toHaveLength(0);
 	});
 
 	it('shared_blob_is_kept_while_another_row_uses_it', async () => {

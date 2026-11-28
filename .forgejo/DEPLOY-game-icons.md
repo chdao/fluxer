@@ -20,7 +20,7 @@ From `git diff origin/main...feat-game-icons --stat`:
 
 | Image | Changes | Needed? |
 | --- | --- | --- |
-| api (also runs the worker) | `game_icons` table, Steam fetcher and encoder, icon service, `icon` in validated activities, `feature_game_icons`, `features.game_icons` in discovery, `disabled_gateway_features`, `POST /game-icons/steam/lookup`, the admin list/block/unblock routes; worker tasks `refreshGameIcon` and `sweepGameIcons`, the daily cron `sweepGameIcons` (04:30 UTC), and the `game-icons/` branch of the asset deletion queue | yes |
+| api (also runs the worker) | `game_icons` table, Steam fetcher and encoder, icon service, `icon` in validated activities, `feature_game_icons`, `features.game_icons` in discovery, `disabled_gateway_features`, `POST /game-icons/steam/lookup`, the admin list/block/unblock routes; worker tasks `refreshGameIcon`, `refreshDueGameIcons` and `sweepGameIcons`, the hourly cron `refreshDueGameIcons` (at minute 40) and the daily cron `sweepGameIcons` (04:30 UTC), and the `game-icons/` branch of the asset deletion queue | yes |
 | gateway | keeps a client's `steam_app_id` for the validation RPC, publishes the API's `icon`, never republishes the app id; `game_icons` in READY `gateway_features`; crash reports redact activities | yes |
 | media-proxy | serves `game-icons/steam/<16 hex>.webp` (16-64 px, never enlarged, one-year cache); `/_metadata` takes `follow_redirects: false`, which the API sets for every Steam image | yes |
 | admin | only the regenerated `fluxer_admin/openapi-admin.json`, from which the panel's API client is generated at build time. No page uses the new routes | no behaviour change |
@@ -138,8 +138,10 @@ processes:
   are also charged to the first-fetch share, so an account cycling its own old games can neither
   pass its hour nor touch the third kept for refreshing stored icons.
 - **Lifetimes:** a stored icon is checked again every 30 days, a game with no icon every 7 days, a
-  failed fetch after 1 hour, doubling to 24 hours. The daily sweep refreshes due `ok` rows (at most
-  half the daily budget), deletes `none`/`failed` rows nobody played for 90 days, and deletes
+  failed fetch after 1 hour, doubling to 24 hours. An hourly pass queues at most 10 refreshes of
+  due `ok` rows, most overdue first, to run at once (at most 30 Steam requests an hour, usually
+  10; under a quarter of the day's budget); stored icons that are played are refreshed by the
+  validations anyway. The daily sweep deletes `none`/`failed` rows nobody played for 90 days and
   replaced pictures 7 days after they were replaced.
 - A validation waits at most 1.5 s for Steam; a slower fetch finishes in the background and the
   icon shows from the player's next activity change.
@@ -178,8 +180,9 @@ Only once every `rollout status` has reported `successfully rolled out`.
    with `HASH` from step 3 shows `200`, `content-type: image/webp` and
    `cache-control: public, max-age=31536000`.
 5. **Logs:** `kubectl -n fluxer logs deploy/api --since=10m | grep -i 'game icon'` shows fetch
-   `Fetched game icon` lines with an app id, a state and `duration_ms`, and never a user id next to an app id. The next
-   morning, `kubectl -n fluxer logs deploy/worker | grep 'Swept game icons'` shows the 04:30 UTC
+   `Fetched game icon` lines with an app id, a state and `duration_ms`, and never a user id next to an app id. Within
+   the hour, `kubectl -n fluxer logs deploy/worker | grep 'Queued game icon refreshes'` shows the
+   hourly pass (at minute 40); the next morning, `grep 'Swept game icons'` shows the 04:30 UTC
    sweep.
 6. Your checklist of spec §10 step 4 (second account sees the icon, an added non-Steam game shows
    the glyph, "Don't show" removes both, the limit at 0 brings the glyph back after a reconnect
@@ -214,7 +217,7 @@ rule (which carries every stock default, 1 here) matches. Check with the limits 
 
 - discovery says `features.game_icons: false` and READY leaves `game_icons` out of
   `gateway_features` (clients stop sending app ids at their next connection);
-- no Steam request is made at all: no lookup, no refresh, no sweep refresh;
+- no Steam request is made at all: no lookup, no refresh, and the hourly pass queues nothing;
 - `POST /game-icons/steam/lookup` answers 404 like an unknown route;
 - activities already published keep their `icon` until that session's activity changes; stored
   pictures stay in the bucket and are served to anyone who has the URL.
