@@ -85,8 +85,8 @@ export async function settlePersonalNameplates(
 	// Each pass on its own: one that fails (a queue or KV error) is logged and does not cost the others their run.
 	// What a failed pass did not reach stays due for the next minute.
 	const settled = await pass('settle', 0, () =>
-		retirement.drainSettled(now, PERSONAL_CRON_BATCH, (nameplateId) =>
-			deps.queueJob({kind: 'personal_replaced', nameplateId}),
+		retirement.drainSettled(now, PERSONAL_CRON_BATCH, (nameplateId, ledgerAt) =>
+			deps.queueJob({kind: 'personal_replaced', nameplateId, ledgerAt}),
 		),
 	);
 	const retired = await pass('retired', {deleted: 0, kept: 0}, () =>

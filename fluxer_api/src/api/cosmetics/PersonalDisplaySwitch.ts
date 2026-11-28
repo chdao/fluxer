@@ -56,18 +56,18 @@ export class PersonalDisplaySwitch {
 	 * `GUILD_UPDATE` nor a crash after the write loses it. Throws when either fails, and the row is then not written.
 	 * A ledger entry for a write that later fails costs one harmless walk.
 	 */
-	async commit(guildId: GuildID): Promise<void> {
+	async commit(guildId: GuildID): Promise<number> {
 		await this.takeFlip(guildId);
-		await this.deps.ledger.ledgerAdd(PersonalLedger.display(guildId));
+		return this.deps.ledger.ledgerAdd(PersonalLedger.display(guildId));
 	}
 
 	/**
 	 * After the guild row is written with a committed value: queues the walk's job. Never throws: the setting is
 	 * already saved, and a queue that failed is queued again by the cron from the ledger.
 	 */
-	async changed(guildId: GuildID): Promise<void> {
+	async changed(guildId: GuildID, ledgerAt: number): Promise<void> {
 		try {
-			await this.deps.queueJob({kind: 'personal_display_changed', guildId});
+			await this.deps.queueJob({kind: 'personal_display_changed', guildId, ledgerAt});
 		} catch (error) {
 			Logger.error(
 				{error, guildId: guildId.toString()},

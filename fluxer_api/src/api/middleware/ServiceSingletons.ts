@@ -532,7 +532,9 @@ export const getCosmeticsCleanup = singleton(
 			members: getCosmeticsService(),
 			personal: {
 				members: getCosmeticsService(),
-				ledger: {ledgerDone: (entry) => new PersonalRetirement(getKVClient()).ledgerDone(entry)},
+				ledger: {
+					ledgerDone: (entry, ledgerAt) => new PersonalRetirement(getKVClient()).ledgerDone(entry, ledgerAt),
+				},
 				guildWearers: getPersonalNameplateRepository(),
 			},
 			prefetchUsers: async (userIds, requestCache) => {

@@ -300,7 +300,7 @@ describe('Personal banners: jobs, the ledger, the cron, the checked deletion, ac
 		await setFlags(world.guilds[2]!, NAMEPLATE_FLAGS.HIDE_PERSONAL_NAMEPLATES);
 		const replaced = await replace(await still(BLUE));
 		expect(personalJobs().map((job) => job.payload)).toEqual([
-			{kind: 'personal_replaced', nameplateId: world.banner.id},
+			{kind: 'personal_replaced', nameplateId: world.banner.id, ledgerAt: expect.stringMatching(/^\d+$/)},
 		]);
 		const dispatchGuild = vi.spyOn(getGatewayService(), 'dispatchGuild');
 		await drain();
@@ -351,8 +351,8 @@ describe('Personal banners: jobs, the ledger, the cron, the checked deletion, ac
 		const run = await cron(PERSONAL_NAMEPLATE_SETTLE_MS + 1_000);
 		expect(run).toMatchObject({settled: 1});
 		expect(personalJobs().map((job) => job.payload)).toEqual([
-			{kind: 'personal_replaced', nameplateId: world.banner.id},
-			{kind: 'personal_replaced', nameplateId: world.banner.id},
+			{kind: 'personal_replaced', nameplateId: world.banner.id, ledgerAt: expect.stringMatching(/^\d+$/)},
+			{kind: 'personal_replaced', nameplateId: world.banner.id, ledgerAt: expect.stringMatching(/^\d+$/)},
 		]);
 		expect(await sortedSet(PERSONAL_SETTLE_KEY)).toEqual([]);
 		await drain();
@@ -499,7 +499,7 @@ describe('Personal banners: jobs, the ledger, the cron, the checked deletion, ac
 		await drain();
 		await remove();
 		expect(personalJobs().map((job) => job.payload)).toEqual([
-			{kind: 'personal_deleted', nameplateId: world.banner.id},
+			{kind: 'personal_deleted', nameplateId: world.banner.id, ledgerAt: expect.stringMatching(/^\d+$/)},
 		]);
 		const dispatchGuild = vi.spyOn(getGatewayService(), 'dispatchGuild');
 		await drain();
@@ -563,7 +563,7 @@ describe('Personal banners: jobs, the ledger, the cron, the checked deletion, ac
 		expect(personalJobs()).toEqual([]);
 		expect(await cron(PERSONAL_JOB_RETRY_MS + 1_000)).toMatchObject({requeued: 1});
 		expect(personalJobs().map((job) => job.payload)).toEqual([
-			{kind: 'personal_deleted', nameplateId: world.banner.id},
+			{kind: 'personal_deleted', nameplateId: world.banner.id, ledgerAt: expect.stringMatching(/^\d+$/)},
 		]);
 		// Queued again, it is due once more later if it is lost again.
 		expect(
@@ -576,6 +576,25 @@ describe('Personal banners: jobs, the ledger, the cron, the checked deletion, ac
 		expect(await sortedSet(PERSONAL_JOBS_KEY)).toEqual([]);
 		expect(await cron(3 * PERSONAL_JOB_RETRY_MS)).toMatchObject({requeued: 0});
 		expect(personalJobs()).toHaveLength(1);
+	});
+
+	test('first_replace_job_finishing_does_not_drop_the_settle_jobs_ledger_entry', async () => {
+		await wear(world.guilds[0]!, world.banner.id).expect(HTTP_STATUS.OK).execute();
+		await replace(await still(BLUE));
+		const [first] = personalJobs();
+		// The settle pass queues the second copy (same entry, due later) while the first has not finished.
+		expect(await cron(PERSONAL_NAMEPLATE_SETTLE_MS + 1_000)).toMatchObject({settled: 1});
+		expect(personalJobs()).toHaveLength(2);
+		// The first finishes; the second is lost (a redeploy, a crash).
+		worker.clear();
+		await clearNameplateWearers(first!.payload, createTestWorkerHelpers());
+		expect(await sortedSet(PERSONAL_JOBS_KEY)).toEqual([`replaced:${world.banner.id}`]);
+		expect(
+			await cron(PERSONAL_NAMEPLATE_SETTLE_MS + PERSONAL_JOB_RETRY_MS + 2_000, new RecordingPurgeQueue()),
+		).toMatchObject({requeued: 1});
+		expect(personalJobs().map((job) => job.payload.kind)).toEqual(['personal_replaced']);
+		await drain();
+		expect(await sortedSet(PERSONAL_JOBS_KEY)).toEqual([]);
 	});
 
 	test('a_requeued_delete_after_the_slot_was_reused_leaves_the_new_banner_alone', async () => {
@@ -619,7 +638,7 @@ describe('Personal banners: jobs, the ledger, the cron, the checked deletion, ac
 		await harness.kvProvider.zadd(PERSONAL_JOBS_KEY, Date.now() - 1_000, `display:${world.guilds[0]!.id}`);
 		expect(await cron(0)).toMatchObject({requeued: 1});
 		expect(personalJobs().map((job) => job.payload)).toEqual([
-			{kind: 'personal_display_changed', guildId: world.guilds[0]!.id},
+			{kind: 'personal_display_changed', guildId: world.guilds[0]!.id, ledgerAt: expect.stringMatching(/^\d+$/)},
 		]);
 		await drain();
 		expect(await sortedSet(PERSONAL_JOBS_KEY)).toEqual([]);

@@ -15,10 +15,11 @@ import {getGatewayService, setInjectedWorkerService} from '@app/api/middleware/S
 import {getUserRepository} from '@app/api/middleware/ServiceSingletons';
 import {type ApiTestHarness, createApiTestHarness} from '@app/api/test/ApiTestHarness';
 import {NoopWorkerService} from '@app/api/test/NoopWorkerService';
-import {SyncTaskWorkerService} from '@app/api/test/SyncTaskWorkerService';
+import {createTestWorkerHelpers, SyncTaskWorkerService} from '@app/api/test/SyncTaskWorkerService';
 import {HTTP_STATUS} from '@app/api/test/TestConstants';
 import {createBuilder} from '@app/api/test/TestRequestBuilder';
 import clearNameplateWearers from '@app/api/worker/tasks/ClearNameplateWearers';
+import {settlePersonalNameplates} from '@app/api/worker/tasks/SettlePersonalNameplates';
 import {APIErrorCodes} from '@fluxer/constants/src/ApiErrorCodes';
 import {AuditLogActionType} from '@fluxer/constants/src/AuditLogActionType';
 import {
@@ -26,6 +27,7 @@ import {
 	NAMEPLATE_FLAGS,
 	NAMEPLATE_HEIGHT,
 	NAMEPLATE_WIDTH,
+	PERSONAL_JOB_RETRY_MS,
 } from '@fluxer/constants/src/CosmeticsConstants';
 import type {PersonalNameplateResponse} from '@fluxer/schema/src/domains/cosmetics/CosmeticsSchemas';
 import type {GuildMemberResponse} from '@fluxer/schema/src/domains/guild/GuildMemberSchemas';
@@ -231,14 +233,31 @@ describe('Personal banners: the community display switch', () => {
 		expect(hidden.nameplate_flags).toBe(HIDE);
 		expect(await stored()).toBe(HIDE);
 		const shown = await patch(0).expect(HTTP_STATUS.OK).execute();
-		// Omitted when 0.
-		expect('nameplate_flags' in shown).toBe(false);
+		// Sent as 0, never left out: a GUILD_UPDATE is merged into the guild the gateway (and a client) holds.
+		expect(shown.nameplate_flags).toBe(0);
 		expect(await stored()).toBe(0);
 		const fetched = await createBuilder<GuildResponse>(harness, world.owner.token)
 			.get(`/guilds/${world.guild.id}`)
 			.expect(HTTP_STATUS.OK)
 			.execute();
-		expect(fetched.nameplate_flags).toBeUndefined();
+		expect(fetched.nameplate_flags).toBe(0);
+	});
+
+	test('guild_update_after_clearing_carries_0', async () => {
+		const dispatchGuild = vi.spyOn(getGatewayService(), 'dispatchGuild');
+		await patch(HIDE).expect(HTTP_STATUS.OK).execute();
+		await patch(0).expect(HTTP_STATUS.OK).execute();
+		const updates = events(dispatchGuild, 'GUILD_UPDATE');
+		expect(updates).toHaveLength(2);
+		// The gateway merges each GUILD_UPDATE into the guild it holds: without the key, it would keep 1.
+		expect((updates[1]!.data as GuildResponse).nameplate_flags).toBe(0);
+		// And so does a PATCH of something else, while the flag is 0.
+		await createBuilder(harness, world.owner.token)
+			.patch(`/guilds/${world.guild.id}`)
+			.body({name: 'Renamed Club'})
+			.expect(HTTP_STATUS.OK)
+			.execute();
+		expect((events(dispatchGuild, 'GUILD_UPDATE').at(-1)!.data as GuildResponse).nameplate_flags).toBe(0);
 	});
 
 	test('guild_update_carries_nameplate_flags', async () => {
@@ -301,7 +320,7 @@ describe('Personal banners: the community display switch', () => {
 
 		await patch(HIDE).expect(HTTP_STATUS.OK).execute();
 		expect(displayJobs().map((job) => job.payload)).toEqual([
-			{kind: 'personal_display_changed', guildId: world.guild.id},
+			{kind: 'personal_display_changed', guildId: world.guild.id, ledgerAt: expect.stringMatching(/^\d+$/)},
 		]);
 		expect(await harness.kvProvider.zrangebyscore(PERSONAL_JOBS_KEY, '-inf', '+inf')).toEqual([
 			`display:${world.guild.id}`,
@@ -353,6 +372,32 @@ describe('Personal banners: the community display switch', () => {
 		expect(seen.slice(100).every((personalShown) => personalShown)).toBe(true);
 	});
 
+	test('first_walk_finishing_does_not_drop_a_later_flips_ledger_entry', async () => {
+		await seedWearers(3);
+		await patch(HIDE).expect(HTTP_STATUS.OK).execute();
+		await patch(0).expect(HTTP_STATUS.OK).execute();
+		const [first, second] = displayJobs();
+		expect(second).toBeDefined();
+		// The first walk runs to the end; the second is lost (a redeploy, a crash) before it runs.
+		worker.clear();
+		const dispatchGuild = vi.spyOn(getGatewayService(), 'dispatchGuild');
+		await clearNameplateWearers(first!.payload, createTestWorkerHelpers());
+		// One entry stands for both walks: the first must not take it off while the second has not finished.
+		expect(await harness.kvProvider.zrangebyscore(PERSONAL_JOBS_KEY, '-inf', '+inf')).toEqual([
+			`display:${world.guild.id}`,
+		]);
+		const run = await settlePersonalNameplates({clock: () => Date.now() + PERSONAL_JOB_RETRY_MS + 1_000});
+		expect(run.requeued).toBe(1);
+		expect(displayJobs().map((job) => job.payload.kind)).toEqual(['personal_display_changed']);
+		dispatchGuild.mockClear();
+		await drain();
+		// The walk queued again shows the personal banners, as the community now does.
+		const shown = memberUpdates(dispatchGuild);
+		expect(shown).toHaveLength(3);
+		for (const update of shown) expect(update.data.cosmetics?.nameplate).toMatchObject({personal: true});
+		expect(await harness.kvProvider.zrangebyscore(PERSONAL_JOBS_KEY, '-inf', '+inf')).toEqual([]);
+	});
+
 	test('failed_guild_update_still_walks', async () => {
 		await seedWearers(3);
 		const gateway = getGatewayService();
@@ -369,7 +414,7 @@ describe('Personal banners: the community display switch', () => {
 			`display:${world.guild.id}`,
 		]);
 		expect(displayJobs().map((job) => job.payload)).toEqual([
-			{kind: 'personal_display_changed', guildId: world.guild.id},
+			{kind: 'personal_display_changed', guildId: world.guild.id, ledgerAt: expect.stringMatching(/^\d+$/)},
 		]);
 	});
 

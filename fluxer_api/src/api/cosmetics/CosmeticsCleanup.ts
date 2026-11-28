@@ -37,15 +37,17 @@ export type ClearJob =
 	 * A personal banner's picture was replaced (personal banners spec 5.6): its member updates are sent again from
 	 * the by-id row as it is now, wherever it is displayed. Queued by the replace and again by the settle cron.
 	 */
-	| {kind: 'personal_replaced'; nameplateId: bigint}
+	| {kind: 'personal_replaced'; nameplateId: bigint; ledgerAt?: number}
 	/** A personal banner was deleted: every wearer, then its picture retired and its slot emptied (its id kept). */
-	| {kind: 'personal_deleted'; nameplateId: bigint}
+	| {kind: 'personal_deleted'; nameplateId: bigint; ledgerAt?: number}
 	/** A community changed whether it displays personal banners: its wearers' updates are sent again (no member write). */
-	| {kind: 'personal_display_changed'; guildId: bigint};
+	| {kind: 'personal_display_changed'; guildId: bigint; ledgerAt?: number};
 
 /**
  * The personal banner jobs. Their payloads carry a banner id or a community id, never a user (personal banners plan,
- * lesson b), and each is on the ledger (`personal_nameplate:jobs`) until it finishes.
+ * lesson b), and each is on the ledger (`personal_nameplate:jobs`) until it finishes. `ledgerAt` is the ledger score
+ * written when this copy was queued: one entry stands for every copy of a job, so a copy takes it off only while it
+ * still has that score, never after a later copy (a second flip, the settle pass, the cron) has been recorded.
  */
 export type PersonalClearJob = Extract<
 	ClearJob,
@@ -156,20 +158,28 @@ const Snowflake = z
 	.regex(/^\d{1,20}$/)
 	.transform((value) => BigInt(value));
 
+/** A ledger score (milliseconds) as a decimal string. */
+const LedgerScore = z
+	.string()
+	.regex(/^\d{1,16}$/)
+	.transform((value) => Number(value));
+
 const ClearJobPayload = z.discriminatedUnion('kind', [
 	z.object({kind: z.literal('source_left'), userId: Snowflake, sourceGuildId: Snowflake}),
 	z.object({kind: z.literal('nameplate_deleted'), nameplateId: Snowflake}),
 	z.object({kind: z.literal('blocked'), guildId: Snowflake, nameplateId: Snowflake}),
 	z.object({kind: z.literal('font_deleted'), fontId: Snowflake}),
-	z.object({kind: z.literal('personal_replaced'), nameplateId: Snowflake}),
-	z.object({kind: z.literal('personal_deleted'), nameplateId: Snowflake}),
-	z.object({kind: z.literal('personal_display_changed'), guildId: Snowflake}),
+	z.object({kind: z.literal('personal_replaced'), nameplateId: Snowflake, ledgerAt: LedgerScore.optional()}),
+	z.object({kind: z.literal('personal_deleted'), nameplateId: Snowflake, ledgerAt: LedgerScore.optional()}),
+	z.object({kind: z.literal('personal_display_changed'), guildId: Snowflake, ledgerAt: LedgerScore.optional()}),
 ]);
 
 /** The job as a worker payload: ids as decimal strings. */
 export function clearJobToPayload(job: ClearJob): Record<string, string> {
 	const payload: Record<string, string> = {};
-	for (const [key, value] of Object.entries(job)) payload[key] = String(value);
+	for (const [key, value] of Object.entries(job)) {
+		if (value !== undefined) payload[key] = String(value);
+	}
 	return payload;
 }
 
@@ -259,7 +269,10 @@ export class CosmeticsCleanup {
 		}
 	}
 
-	/** A personal job, then its ledger entry removed (only once it finished: a failed job stays due again). */
+	/**
+	 * A personal job, then its ledger entry removed (only once it finished: a failed job stays due again), and only if
+	 * no later copy of the job was recorded meanwhile (`ledgerAt`): that copy may still be lost.
+	 */
 	private async runPersonal(job: PersonalClearJob): Promise<ClearResult> {
 		const personal = this.deps.personal;
 		if (!personal) throw new Error(`No personal banner cleanup for ${job.kind}`);
@@ -277,7 +290,7 @@ export class CosmeticsCleanup {
 						return outcomes.filter((outcome) => outcome === 'sent').length;
 					},
 				);
-				await personal.ledger.ledgerDone(PersonalLedger.replaced(job.nameplateId));
+				await personal.ledger.ledgerDone(PersonalLedger.replaced(job.nameplateId), job.ledgerAt);
 				break;
 			}
 			case 'personal_deleted': {
@@ -297,7 +310,7 @@ export class CosmeticsCleanup {
 				);
 				// Only once nobody wears it: the picture retired (the cron deletes it, checked), the slot emptied.
 				if (!stopped) await personal.members.finishPersonalNameplateDeletion(job.nameplateId);
-				await personal.ledger.ledgerDone(PersonalLedger.deleted(job.nameplateId));
+				await personal.ledger.ledgerDone(PersonalLedger.deleted(job.nameplateId), job.ledgerAt);
 				break;
 			}
 			case 'personal_display_changed': {
@@ -318,7 +331,7 @@ export class CosmeticsCleanup {
 						return outcomes.filter((outcome) => outcome === 'sent').length;
 					},
 				);
-				await personal.ledger.ledgerDone(PersonalLedger.display(job.guildId));
+				await personal.ledger.ledgerDone(PersonalLedger.display(job.guildId), job.ledgerAt);
 				break;
 			}
 		}

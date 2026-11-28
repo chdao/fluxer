@@ -131,6 +131,7 @@ export class PersonalNameplateService {
 		// A slot the limit no longer reaches is not shown (resolve), so it takes no new picture either.
 		if (slot >= limit) throw new MissingPermissionsError();
 		const prepared = await this.prepare(user, image);
+		let ledgerAt: number | undefined;
 		const row = await this.withSlotLock(user.id, async () => {
 			const current = requireActive(await this.deps.slots.getSlot(user.id, slot));
 			// A by-id row left naming another picture than the slot (a by-id write that failed) is retired with it.
@@ -145,7 +146,7 @@ export class PersonalNameplateService {
 			};
 			// Ledgered before the old picture can be retired: whatever fails after this, a replace job exists to move
 			// viewers off it (an extra job after a failed write is harmless, every job is idempotent).
-			await this.deps.retirement.ledgerAdd(PersonalLedger.replaced(next.nameplate_id));
+			ledgerAt = await this.deps.retirement.ledgerAdd(PersonalLedger.replaced(next.nameplate_id));
 			await this.store(next, prepared, current.hash);
 			if (byIdHash != null && byIdHash !== current.hash && byIdHash !== prepared.hash) {
 				await this.deps.retirement.retirePicture(next.nameplate_id, byIdHash);
@@ -153,7 +154,7 @@ export class PersonalNameplateService {
 			return next;
 		});
 		await this.deps.retirement.markSettle(row.nameplate_id);
-		await this.deps.queueJob({kind: 'personal_replaced', nameplateId: row.nameplate_id});
+		await this.deps.queueJob({kind: 'personal_replaced', nameplateId: row.nameplate_id, ledgerAt});
 		return toResponse(row, await this.deps.countWearers(row.nameplate_id));
 	}
 
@@ -283,8 +284,8 @@ export class PersonalNameplateService {
 
 	/** Writes the ledger entry, then queues the job; the cron queues it again if it is lost. */
 	private async queue(entry: PersonalLedgerEntry, job: PersonalNameplateJob): Promise<void> {
-		await this.deps.retirement.ledgerAdd(entry);
-		await this.deps.queueJob(job);
+		const ledgerAt = await this.deps.retirement.ledgerAdd(entry);
+		await this.deps.queueJob({...job, ledgerAt});
 	}
 
 	/**

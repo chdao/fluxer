@@ -20,6 +20,7 @@ import type {PersonalClearJob} from '@app/api/cosmetics/CosmeticsCleanup';
 import {stripAnimationPrefix} from '@app/api/infrastructure/AssetEntitlementUtils';
 import {Logger} from '@app/api/Logger';
 import {
+	PERSONAL_CRON_BATCH,
 	PERSONAL_JOB_RETRY_MS,
 	PERSONAL_NAMEPLATE_RETIRE_GRACE_MS,
 	PERSONAL_NAMEPLATE_SETTLE_MS,
@@ -80,6 +81,9 @@ export function personalStorageKey(nameplateId: bigint, hash: string): string {
 }
 
 export class PersonalRetirement {
+	/** The last ledger score this instance wrote: each is above it, so two copies of a job never share one. */
+	private lastLedgerAt = 0;
+
 	constructor(
 		private readonly kv: Pick<IKVProvider, 'zadd' | 'zrem' | 'zrangebyscore'>,
 		private readonly clock: () => number = Date.now,
@@ -102,14 +106,44 @@ export class PersonalRetirement {
 		await this.kv.zadd(PERSONAL_SETTLE_KEY, this.clock() + PERSONAL_NAMEPLATE_SETTLE_MS, nameplateId.toString());
 	}
 
-	/** Records a job before it is queued, due to be queued again if it has not finished by then. */
-	async ledgerAdd(entry: PersonalLedgerEntry): Promise<void> {
-		await this.kv.zadd(PERSONAL_JOBS_KEY, this.clock() + PERSONAL_JOB_RETRY_MS, entry);
+	/**
+	 * Records a job before it is queued, due to be queued again if it has not finished by then. Answers the score
+	 * written, which the job carries as `ledgerAt`. Recording an entry already there moves it to the new score.
+	 */
+	async ledgerAdd(entry: PersonalLedgerEntry): Promise<number> {
+		const at = this.nextLedgerAt(this.clock());
+		await this.kv.zadd(PERSONAL_JOBS_KEY, at, entry);
+		return at;
 	}
 
-	/** Removes a finished job from the ledger. */
-	async ledgerDone(entry: PersonalLedgerEntry): Promise<void> {
+	/**
+	 * Removes a finished job from the ledger, unless a later copy of it has been recorded since this copy was
+	 * (`ledgerAt` is this copy's score, and the entry has moved on): one entry stands for every copy of a job, and
+	 * the later copy may still be lost, so the entry stays until that copy finishes or the cron queues it again. A
+	 * job without `ledgerAt` (queued before scores travelled with it) removes the entry as before.
+	 *
+	 * The check and the removal are two calls: a copy recorded in between is taken off with this one. It is queued
+	 * all the same, so it is lost only if it is also dropped in that window.
+	 */
+	async ledgerDone(entry: PersonalLedgerEntry, ledgerAt?: number): Promise<void> {
+		if (ledgerAt !== undefined) {
+			const unchanged = await this.kv.zrangebyscore(
+				PERSONAL_JOBS_KEY,
+				ledgerAt,
+				ledgerAt,
+				'LIMIT',
+				0,
+				PERSONAL_CRON_BATCH,
+			);
+			if (!unchanged.includes(entry)) return;
+		}
 		await this.kv.zrem(PERSONAL_JOBS_KEY, entry);
+	}
+
+	/** A ledger score `PERSONAL_JOB_RETRY_MS` after `now`, above every score this instance wrote before. */
+	private nextLedgerAt(now: number): number {
+		this.lastLedgerAt = Math.max(now + PERSONAL_JOB_RETRY_MS, this.lastLedgerAt + 1);
+		return this.lastLedgerAt;
 	}
 
 	/**
@@ -117,7 +151,11 @@ export class PersonalRetirement {
 	 * `personal_replaced` job, with no delay) after its ledger entry is written, then taken out of the set. A queue
 	 * that fails stops the pass; what it did not reach stays due for the next run.
 	 */
-	async drainSettled(now: number, limit: number, queue: (nameplateId: bigint) => Promise<void>): Promise<number> {
+	async drainSettled(
+		now: number,
+		limit: number,
+		queue: (nameplateId: bigint, ledgerAt: number) => Promise<void>,
+	): Promise<number> {
 		let settled = 0;
 		for (const member of await this.due(PERSONAL_SETTLE_KEY, now, limit)) {
 			if (!BANNER_ID.test(member)) {
@@ -126,8 +164,8 @@ export class PersonalRetirement {
 				continue;
 			}
 			const nameplateId = BigInt(member);
-			await this.ledgerAdd(PersonalLedger.replaced(nameplateId));
-			await queue(nameplateId);
+			const ledgerAt = await this.ledgerAdd(PersonalLedger.replaced(nameplateId));
+			await queue(nameplateId, ledgerAt);
 			await this.kv.zrem(PERSONAL_SETTLE_KEY, member);
 			settled++;
 		}
@@ -186,8 +224,9 @@ export class PersonalRetirement {
 				await this.kv.zrem(PERSONAL_JOBS_KEY, entry);
 				continue;
 			}
-			await this.kv.zadd(PERSONAL_JOBS_KEY, now + PERSONAL_JOB_RETRY_MS, entry);
-			await queue(job);
+			const ledgerAt = this.nextLedgerAt(now);
+			await this.kv.zadd(PERSONAL_JOBS_KEY, ledgerAt, entry);
+			await queue({...job, ledgerAt});
 			requeued++;
 		}
 		return requeued;

@@ -623,7 +623,11 @@ describe('Personal banner routes', () => {
 		// One replace job: the banner id alone, no hash, no user, no delay.
 		const jobs = personalJobs();
 		expect(jobs).toHaveLength(1);
-		expect(jobs[0]!.payload).toEqual({kind: 'personal_replaced', nameplateId: banner.id});
+		expect(jobs[0]!.payload).toEqual({
+			kind: 'personal_replaced',
+			nameplateId: banner.id,
+			ledgerAt: expect.stringMatching(/^\d+$/),
+		});
 		expect(jobs[0]!.options?.runAt).toBeUndefined();
 
 		expect(await slotRow(banner.slot)).toMatchObject({state: 'active', hash: replaced.asset, version: 2});
@@ -885,7 +889,11 @@ describe('Personal banner routes', () => {
 
 		const jobs = personalJobs();
 		expect(jobs).toHaveLength(1);
-		expect(jobs[0]!.payload).toEqual({kind: 'personal_deleted', nameplateId: banner.id});
+		expect(jobs[0]!.payload).toEqual({
+			kind: 'personal_deleted',
+			nameplateId: banner.id,
+			ledgerAt: expect.stringMatching(/^\d+$/),
+		});
 		expect(jobs[0]!.options?.runAt).toBeUndefined();
 		expect(await sortedSet(PERSONAL_JOBS_KEY)).toEqual([`deleted:${banner.id}`]);
 		expect(

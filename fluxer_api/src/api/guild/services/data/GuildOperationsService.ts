@@ -681,9 +681,10 @@ export class GuildOperationsService {
 			patch.nameplate_flags = nameplateFlags !== 0 ? nameplateFlags : null;
 		}
 		const preparedAssets = await this.prepareGuildAssetUpdates(currentGuild, data, patch);
+		let displayLedgerAt: number | undefined;
 		if (nameplateFlags !== undefined) {
 			try {
-				await displaySwitch.commit(guildId);
+				displayLedgerAt = await displaySwitch.commit(guildId);
 			} catch (error) {
 				await Promise.all(preparedAssets.map((prepared) => this.entityAssetService.rollbackAssetUpload(prepared)));
 				throw error;
@@ -709,7 +710,7 @@ export class GuildOperationsService {
 			await this.helpers.dispatchGuildUpdate(updatedGuild);
 		} finally {
 			// The walk reads the flag from the database, so it does not wait on GUILD_UPDATE having gone out.
-			if (nameplateFlags !== undefined) await displaySwitch.changed(guildId);
+			if (displayLedgerAt !== undefined) await displaySwitch.changed(guildId, displayLedgerAt);
 		}
 		if (featuresChanged) {
 			await emitGuildFeaturesChanged({
