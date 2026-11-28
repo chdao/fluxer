@@ -33,9 +33,13 @@ pub(in crate::server) fn parse_standard_asset_path(path: &str) -> Option<ParsedA
         "embed-splashes" => AssetKind::EmbedSplash,
         "role-icons" => AssetKind::RoleIcon,
         "nameplates" => AssetKind::Nameplate,
+        GAME_ICON_PREFIX => AssetKind::GameIcon,
         _ => return None,
     };
     if !valid_asset_owner_key(prefix, owner_key) {
+        return None;
+    }
+    if kind == AssetKind::GameIcon && !valid_game_icon_filename(filename) {
         return None;
     }
     let parsed = parse_asset_filename(filename)?;
@@ -270,10 +274,31 @@ fn valid_asset_owner_key(prefix: &str, owner_key: &str) -> bool {
                 .bytes()
                 .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'));
     }
+    if prefix == GAME_ICON_PREFIX {
+        return GAME_ICON_SOURCES.contains(&owner_key);
+    }
     SnowflakeId::parse(owner_key).is_some()
 }
 
 const ASSET_OWNER_KEY_MAX_BYTES: usize = 128;
+
+const GAME_ICON_PREFIX: &str = "game-icons";
+
+/// The icon sources the API stores under `game-icons/<source>/`, matched exactly.
+const GAME_ICON_SOURCES: &[&str] = &["steam"];
+
+const GAME_ICON_HASH_LEN: usize = 16;
+
+/// A game icon is `<16 lowercase hex>.webp`: the API names it by the first 64 bits of the
+/// stored WebP's SHA-256, never with an `a_` prefix, and stores nothing else.
+fn valid_game_icon_filename(filename: &str) -> bool {
+    filename.strip_suffix(".webp").is_some_and(|hash| {
+        hash.len() == GAME_ICON_HASH_LEN
+            && hash
+                .bytes()
+                .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+    })
+}
 
 fn canonical_public_path(path: &str) -> Option<&str> {
     let relative_path = path.strip_prefix('/')?;
@@ -426,6 +451,99 @@ mod tests {
         ] {
             assert!(parse_standard_asset_path(&path).is_none(), "{path}");
         }
+    }
+
+    const GAME_ICON_HASH: &str = "3f9c0a7d12e4b8a6";
+
+    #[test]
+    fn parses_game_icon_path() {
+        let icon = parse_standard_asset_path(&format!("/game-icons/steam/{GAME_ICON_HASH}.webp"))
+            .expect("game icon");
+        assert_eq!(AssetKind::GameIcon, icon.kind);
+        assert_eq!(
+            format!("game-icons/steam/{GAME_ICON_HASH}"),
+            icon.storage_key
+        );
+        assert_eq!(AssetExtension::Webp, icon.original_ext);
+        assert_eq!(GAME_ICON_HASH, icon.hash);
+        assert_eq!(None, icon.forced_output_format);
+    }
+
+    #[test]
+    fn game_icon_owner_must_be_a_listed_source() {
+        for owner in [
+            NAMEPLATE_ID,
+            "Steam",
+            "STEAM",
+            "epic",
+            "..",
+            ".",
+            "",
+            "steam2",
+        ] {
+            let path = format!("/game-icons/{owner}/{GAME_ICON_HASH}.webp");
+            assert!(parse_standard_asset_path(&path).is_none(), "{path}");
+        }
+    }
+
+    #[test]
+    fn game_icon_hash_must_be_16_lowercase_hex() {
+        for filename in [
+            "3f9c0a7d12e4b8a.webp",
+            "3f9c0a7d12e4b8a6f.webp",
+            "3F9C0A7D12E4B8A6.webp",
+            "3f9c0a7d12E4b8a6.webp",
+            "a_3f9c0a7d12e4b8a6.webp",
+            "a_3f9c0a7d12e4b8.webp",
+            "3f9c0a7d12e4b8g6.webp",
+            "3f9c0a7d12e4b8_6.webp",
+            "3f9c0a7d12e4b8a6.png",
+            "3f9c0a7d12e4b8a6.jpg",
+            "3f9c0a7d12e4b8a6.gif",
+            "3f9c0a7d12e4b8a6.WEBP",
+            "3f9c0a7d12e4b8a6.Webp",
+            "3f9c0a7d12e4b8a6",
+            "3f9c0a7d12e4b8a6.webp.png",
+            ".webp",
+        ] {
+            let path = format!("/game-icons/steam/{filename}");
+            assert!(parse_standard_asset_path(&path).is_none(), "{path}");
+        }
+        for path in [
+            format!("/game-icons/steam/extra/{GAME_ICON_HASH}.webp"),
+            format!("/game-icons/steam/{GAME_ICON_HASH}.webp/extra"),
+            "/game-icons/steam".to_owned(),
+            format!("//game-icons/steam/{GAME_ICON_HASH}.webp"),
+        ] {
+            assert!(parse_standard_asset_path(&path).is_none(), "{path}");
+        }
+    }
+
+    #[test]
+    fn game_icon_rules_do_not_leak_to_other_prefixes() {
+        let avatar = parse_standard_asset_path(&format!("/avatars/{NAMEPLATE_ID}/a_1F2e.png"))
+            .expect("avatar hashes keep their own rules");
+        assert_eq!(AssetKind::Avatar, avatar.kind);
+        assert!(
+            parse_standard_asset_path(&format!("/avatars/steam/{GAME_ICON_HASH}.webp")).is_none(),
+            "steam is a game icon source, not an avatar owner"
+        );
+    }
+
+    #[test]
+    fn game_icon_size_is_clamped_to_16_64() {
+        let size = |raw: &str| {
+            crate::constants::clamp_size(
+                crate::constants::parse_image_size(Some(raw)),
+                AssetKind::GameIcon,
+            )
+        };
+        assert_eq!(16, size("8"));
+        assert_eq!(16, size("1"));
+        assert_eq!(32, size("32"));
+        assert_eq!(64, size("64"));
+        assert_eq!(64, size("512"));
+        assert_eq!(64, size("16384"));
     }
 
     #[test]

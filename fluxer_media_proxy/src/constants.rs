@@ -59,6 +59,7 @@ pub enum AssetKind {
     Branding,
     RoleIcon,
     Nameplate,
+    GameIcon,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
@@ -157,6 +158,8 @@ pub fn dims_for(kind: AssetKind) -> Dims {
         AssetKind::RoleIcon => Dims { min: 16, max: 512 },
         // Stored at exactly 640×128 (5:1); a `size` asks for the 1x (320) or 2x (640) width.
         AssetKind::Nameplate => Dims { min: 320, max: 640 },
+        // Stored at the source's own size, at most 64×64; a `size` only ever scales down.
+        AssetKind::GameIcon => Dims { min: 16, max: 64 },
     }
 }
 
