@@ -52,7 +52,7 @@ interface ValidatedActivity {
 	type: number;
 	name: string;
 	started_at?: number;
-	icon?: {source: string; hash: string};
+	icon?: {source: string; hash: string; cover?: string};
 }
 
 interface RpcValidateActivitiesResponse {
