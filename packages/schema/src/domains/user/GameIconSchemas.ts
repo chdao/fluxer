@@ -78,6 +78,15 @@ export const AdminGameIconRow = z
 
 export type AdminGameIconRow = z.infer<typeof AdminGameIconRow>;
 
+/** `POST /admin/game-icons/steam/{app_id}/unblock` */
+export const AdminGameIconUnblockResponse = z
+	.object({
+		unblocked: z.boolean().describe('True when the row was blocked and is now gone; false when it was not blocked'),
+	})
+	.describe('The outcome of an unblock');
+
+export type AdminGameIconUnblockResponse = z.infer<typeof AdminGameIconUnblockResponse>;
+
 export const AdminGameIconListResponse = z.array(AdminGameIconRow).describe('The game icon rows');
 
 export type AdminGameIconListResponse = z.infer<typeof AdminGameIconListResponse>;

@@ -18,6 +18,7 @@ import {
 	AdminGameIconListResponse,
 	AdminGameIconQuery,
 	AdminGameIconRow,
+	AdminGameIconUnblockResponse,
 	SteamAppIdParam,
 } from '@fluxer/schema/src/domains/user/GameIconSchemas';
 
@@ -38,7 +39,14 @@ function adminRow(row: GameIconRow): AdminGameIconRow {
 	};
 }
 
-/** The game icon table and the block (spec 6.6). */
+function busyError(): ServiceUnavailableError {
+	return new ServiceUnavailableError({
+		data: {retry_after: BUSY_RETRY_AFTER_S},
+		headers: {'Retry-After': String(BUSY_RETRY_AFTER_S)},
+	});
+}
+
+/** The game icon table, the block and the unblock (spec 6.6). */
 export function GameIconsAdminController(app: HonoApp) {
 	app.get(
 		'/admin/game-icons',
@@ -87,12 +95,7 @@ export function GameIconsAdminController(app: HonoApp) {
 			try {
 				row = await getGameIconService().block(appId);
 			} catch (error) {
-				if (error instanceof GameIconBusyError) {
-					throw new ServiceUnavailableError({
-						data: {retry_after: BUSY_RETRY_AFTER_S},
-						headers: {'Retry-After': String(BUSY_RETRY_AFTER_S)},
-					});
-				}
+				if (error instanceof GameIconBusyError) throw busyError();
 				throw error;
 			}
 			await recordAdminWrite(ctx, {
@@ -102,6 +105,38 @@ export function GameIconsAdminController(app: HonoApp) {
 				metadata: {source: row.source},
 			});
 			return ctx.json(adminRow(row) satisfies AdminGameIconRow);
+		},
+	);
+	app.post(
+		'/admin/game-icons/steam/:app_id/unblock',
+		RateLimitMiddleware(RateLimitConfigs.ADMIN_USER_MODIFY),
+		requireAdminACL(AdminACLs.ASSET_PURGE),
+		Validator('param', SteamAppIdParam),
+		OpenAPI({
+			operationId: 'unblock_admin_game_icon',
+			summary: 'Unblock game icon',
+			description: `Lifts the block on a Steam app's icon: a blocked row is deleted, so the next activity that names the app looks its icon up on Steam again, as for a game never seen. Answers unblocked: false, and changes nothing, when the app's row is not blocked (or does not exist). Waits for a running fetch like the block; 503 SERVICE_UNAVAILABLE with Retry-After ${BUSY_RETRY_AFTER_S} when it never lets go. Creates audit log entry. Requires ASSET_PURGE permission.`,
+			responseSchema: AdminGameIconUnblockResponse,
+			statusCode: 200,
+			security: SECURITY,
+			tags: 'Admin',
+		}),
+		async (ctx) => {
+			const {app_id: appId} = ctx.req.valid('param');
+			let unblocked: boolean;
+			try {
+				unblocked = await getGameIconService().unblock(appId);
+			} catch (error) {
+				if (error instanceof GameIconBusyError) throw busyError();
+				throw error;
+			}
+			await recordAdminWrite(ctx, {
+				targetType: 'game_icon',
+				targetId: BigInt(appId),
+				action: 'unblock_game_icon',
+				metadata: {source: 'steam', unblocked},
+			});
+			return ctx.json({unblocked} satisfies AdminGameIconUnblockResponse);
 		},
 	);
 }

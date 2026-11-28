@@ -39,4 +39,22 @@ export const GameIconsAdminAuditCases: ReadonlyArray<AdminAuditCoverageCase> = [
 			};
 		},
 	},
+	{
+		method: 'POST',
+		route: '/admin/game-icons/steam/:app_id/unblock',
+		async prepare() {
+			await getGameIconRepository().upsert(
+				iconRow(BigInt(AUDIT_APP_ID), {state: 'blocked', hash: null, next_check_at: null}),
+			);
+			return {
+				request: {path: `/admin/game-icons/steam/${AUDIT_APP_ID}/unblock`},
+				expected: {
+					action: 'unblock_game_icon',
+					targetType: 'game_icon',
+					targetId: String(AUDIT_APP_ID),
+					metadata: {source: 'steam', unblocked: 'true'},
+				},
+			};
+		},
+	},
 ];

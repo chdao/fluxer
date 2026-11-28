@@ -4536,6 +4536,68 @@
 				]
 			}
 		},
+		"/admin/game-icons/steam/{app_id}/unblock": {
+			"post": {
+				"operationId": "unblock_admin_game_icon",
+				"summary": "Unblock game icon",
+				"tags": ["Admin"],
+				"responses": {
+					"200": {
+						"description": "Success",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/AdminGameIconUnblockResponse"}}}
+					},
+					"400": {
+						"description": "Bad Request - The request was malformed or contained invalid data",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"401": {
+						"description": "Unauthorized - Authentication is required or the token is invalid",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"403": {
+						"description": "Forbidden - You do not have permission to perform this action",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"429": {
+						"description": "Too Many Requests - You are being rate limited",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/ThrottledError"}}},
+						"headers": {
+							"Retry-After": {
+								"description": "Number of seconds to wait before retrying (only on 429)",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Limit": {
+								"description": "The number of requests that can be made in the current window",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Remaining": {
+								"description": "The number of remaining requests that can be made",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Reset": {
+								"description": "Unix timestamp when the rate limit resets",
+								"schema": {"type": "integer"}
+							}
+						}
+					},
+					"500": {
+						"description": "Internal Server Error - An unexpected error occurred",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					}
+				},
+				"description": "Lifts the block on a Steam app's icon: a blocked row is deleted, so the next activity that names the app looks its icon up on Steam again, as for a game never seen. Answers unblocked: false, and changes nothing, when the app's row is not blocked (or does not exist). Waits for a running fetch like the block; 503 SERVICE_UNAVAILABLE with Retry-After 5 when it never lets go. Creates audit log entry. Requires ASSET_PURGE permission.",
+				"security": [{"adminApiKey": []}, {"sessionToken": []}],
+				"parameters": [
+					{
+						"name": "app_id",
+						"in": "path",
+						"required": true,
+						"schema": {"allOf": [{"$ref": "#/components/schemas/SteamAppIdType"}]},
+						"description": "The Steam app id (1-4294967295), in decimal without leading zeros"
+					}
+				]
+			}
+		},
 		"/admin/gateway/memory-stats": {
 			"get": {
 				"operationId": "get_admin_gateway_memory_stats",
@@ -20523,6 +20585,18 @@
 				"description": "The Steam app id (1-4294967295), in decimal without leading zeros",
 				"type": "string",
 				"pattern": "^[1-9][0-9]{0,9}$"
+			},
+			"AdminGameIconUnblockResponse": {
+				"type": "object",
+				"properties": {
+					"unblocked": {
+						"type": "boolean",
+						"description": "True when the row was blocked and is now gone; false when it was not blocked"
+					}
+				},
+				"required": ["unblocked"],
+				"additionalProperties": false,
+				"description": "The outcome of an unblock"
 			},
 			"AdminGameIconRow": {
 				"type": "object",

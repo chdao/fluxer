@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 /**
- * The game icon admin routes (spec 6.6): the list and the block, both behind `asset:purge` and both recorded.
+ * The game icon admin routes (spec 6.6): the list, the block and the unblock, all behind `asset:purge` and all
+ * recorded.
  * Steam is `FakeSteam` throughout; nothing here opens a socket.
  */
 
@@ -98,6 +99,12 @@ describe('game icon admin routes', () => {
 
 	function block(account: TestAccount, appId: string | number) {
 		return createBuilder<AdminGameIconRow>(harness, account.token).delete(`/admin/game-icons/steam/${appId}`);
+	}
+
+	function unblock(account: TestAccount, appId: string | number) {
+		return createBuilder<{unblocked: boolean}>(harness, account.token).post(
+			`/admin/game-icons/steam/${appId}/unblock`,
+		);
 	}
 
 	async function validate(userId: string, appId: number) {
@@ -305,6 +312,67 @@ describe('game icon admin routes', () => {
 		vi.spyOn(service, 'block').mockRejectedValueOnce(new GameIconBusyError());
 		const before = await auditLogIds();
 		const {response, json} = await block(admin, HADES_APP_ID)
+			.expect(HTTP_STATUS.SERVICE_UNAVAILABLE, APIErrorCodes.SERVICE_UNAVAILABLE)
+			.executeWithResponse();
+		expect(response.headers.get('Retry-After')).toBe('5');
+		expect((json as unknown as {retry_after: number}).retry_after).toBe(5);
+		expect(await auditLogsSince(before)).toEqual([]);
+	});
+
+	it('admin_unblock_needs_asset_purge', async () => {
+		await getGameIconRepository().upsert(iconRow(HADES, {state: 'blocked', hash: null, next_check_at: null}));
+		const other = await createAdminWithAcls(harness, [AdminACLs.COSMETICS_DELETE, AdminACLs.USER_LOOKUP]);
+		await unblock(other, HADES_APP_ID).expect(HTTP_STATUS.FORBIDDEN, APIErrorCodes.MISSING_ACL).execute();
+		const notAdmin = await createTestAccount(harness);
+		await unblock(notAdmin, HADES_APP_ID).expect(HTTP_STATUS.FORBIDDEN).execute();
+		expect(await getGameIconRepository().get('steam', HADES)).toMatchObject({state: 'blocked'});
+	});
+
+	it('admin_unblock_refuses_bad_ids', async () => {
+		for (const appId of ['0', '4294967296', 'abc', '0x10', '1e3', '+5', '001145360']) {
+			await unblock(admin, appId).expect(HTTP_STATUS.BAD_REQUEST, APIErrorCodes.INVALID_FORM_BODY).execute();
+		}
+	});
+
+	it('admin_unblock_lifts_a_block_and_is_recorded', async () => {
+		await block(admin, HADES_APP_ID).expect(HTTP_STATUS.OK).execute();
+		const before = await auditLogIds();
+		expect(await unblock(admin, HADES_APP_ID).expect(HTTP_STATUS.OK).execute()).toEqual({unblocked: true});
+		expect(await getGameIconRepository().get('steam', HADES)).toBeNull();
+		expect(await auditLogsSince(before)).toEqual([
+			{
+				action: 'unblock_game_icon',
+				targetType: 'game_icon',
+				targetId: String(HADES_APP_ID),
+				adminUserId: admin.userId,
+				metadata: {source: 'steam', unblocked: 'true'},
+			},
+		]);
+		// The app is new again: the next validation asks Steam and carries the icon.
+		const player = await createTestAccount(harness);
+		expect(await validate(player.userId, HADES_APP_ID)).toEqual([
+			{type: 0, name: 'Hades', icon: {source: 'steam', hash: stored}},
+		]);
+	});
+
+	it('admin_unblock_of_a_row_not_blocked_changes_nothing', async () => {
+		await getGameIconRepository().upsert(iconRow(HADES, {hash: HASH}));
+		const before = await auditLogIds();
+		expect(await unblock(admin, HADES_APP_ID).expect(HTTP_STATUS.OK).execute()).toEqual({unblocked: false});
+		expect(await unblock(admin, 77).expect(HTTP_STATUS.OK).execute()).toEqual({unblocked: false});
+		expect(await getGameIconRepository().get('steam', HADES)).toMatchObject({state: 'ok', hash: HASH});
+		expect(await getGameIconRepository().get('steam', 77n)).toBeNull();
+		expect((await auditLogsSince(before)).map((log) => [log.targetId, log.metadata])).toEqual([
+			[String(HADES_APP_ID), {source: 'steam', unblocked: 'false'}],
+			['77', {source: 'steam', unblocked: 'false'}],
+		]);
+		expect(steamRequests()).toBe(0);
+	});
+
+	it('unblock_busy_answers_503_with_a_retry_hint', async () => {
+		vi.spyOn(service, 'unblock').mockRejectedValueOnce(new GameIconBusyError());
+		const before = await auditLogIds();
+		const {response, json} = await unblock(admin, HADES_APP_ID)
 			.expect(HTTP_STATUS.SERVICE_UNAVAILABLE, APIErrorCodes.SERVICE_UNAVAILABLE)
 			.executeWithResponse();
 		expect(response.headers.get('Retry-After')).toBe('5');
