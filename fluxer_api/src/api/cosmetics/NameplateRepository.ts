@@ -5,6 +5,7 @@ import {BatchBuilder, deleteOneOrMany, fetchMany, fetchOne, upsertOne} from '@ap
 import {Db, nextVersion} from '@app/api/database/CassandraTypes';
 import type {NameplateByIdRow, NameplateRow, WearerKey, WearerRow} from '@app/api/database/types/CosmeticsTypes';
 import {GuildNameplates, GuildNameplatesById, NameplateWearers} from '@app/api/Tables';
+import {PERSONAL_SCOPE} from '@fluxer/constants/src/CosmeticsConstants';
 
 const LIST_BY_GUILD = GuildNameplates.select({where: GuildNameplates.where.eq('guild_id')});
 const GET_IN_GUILD = GuildNameplates.select({
@@ -12,6 +13,11 @@ const GET_IN_GUILD = GuildNameplates.select({
 	limit: 1,
 });
 const GET_BY_ID = GuildNameplatesById.select({where: GuildNameplatesById.where.eq('nameplate_id'), limit: 1});
+const GET_MANY_BY_ID = GuildNameplatesById.select({
+	where: GuildNameplatesById.where.in('nameplate_id', 'nameplate_ids'),
+});
+/** The most ids one `getManyById` statement names; a longer list is read in chunks of this size. */
+export const BY_ID_READ_CHUNK = 100;
 const WEARERS_IN_GUILD_FIRST = perLimit((limit) =>
 	NameplateWearers.select({
 		where: [NameplateWearers.where.eq('nameplate_id'), NameplateWearers.where.eq('guild_id')],
@@ -55,6 +61,55 @@ export class NameplateRepository {
 
 	async getById(id: bigint): Promise<NameplateByIdRow | null> {
 		return fetchOne<NameplateByIdRow>(GET_BY_ID.bind({nameplate_id: id}));
+	}
+
+	/**
+	 * The by-id rows of these ids, in no particular order; an id without a row is left out. One key read per
+	 * `BY_ID_READ_CHUNK` ids (`nameplate_id IN (...)`, planned as row keys).
+	 */
+	async getManyById(ids: ReadonlyArray<bigint>): Promise<Array<NameplateByIdRow>> {
+		const unique = [...new Set(ids)];
+		const chunks: Array<Array<bigint>> = [];
+		for (let start = 0; start < unique.length; start += BY_ID_READ_CHUNK) {
+			chunks.push(unique.slice(start, start + BY_ID_READ_CHUNK));
+		}
+		const pages = await Promise.all(
+			chunks.map((chunk) => fetchMany<NameplateByIdRow>(GET_MANY_BY_ID.bind({nameplate_ids: chunk}))),
+		);
+		return pages.flat();
+	}
+
+	/**
+	 * Writes a personal banner's by-id row (personal banners spec section 5.1): `guild_id = PERSONAL_SCOPE` and its
+	 * owner, and no `guild_nameplates` row (personal banners are listed per user, from `user_nameplates`).
+	 */
+	async createPersonalById(row: NameplateByIdRow): Promise<void> {
+		if (row.guild_id !== PERSONAL_SCOPE || row.owner_id == null) {
+			throw new Error('A personal by-id row needs guild_id PERSONAL_SCOPE and an owner');
+		}
+		await upsertOne(GuildNameplatesById.upsertAll(row));
+	}
+
+	/**
+	 * Changes a personal banner's picture or availability, on its by-id row only. Returns false, writing nothing,
+	 * when the id has no personal row (never a community or instance row). A patch writes a missing row, so a
+	 * row that vanished between the read and the write is read back and the partial row it leaves is deleted.
+	 */
+	async setPersonalById(
+		id: bigint,
+		fields: Pick<NameplateByIdRow, 'hash' | 'animated' | 'available'>,
+	): Promise<boolean> {
+		if (!isPersonal(await this.getById(id))) return false;
+		await upsertOne(
+			GuildNameplatesById.patchByPk(
+				{nameplate_id: id},
+				{hash: Db.set(fields.hash), animated: Db.set(fields.animated), available: Db.set(fields.available)},
+			),
+		);
+		const written = await this.getById(id);
+		if (isPersonal(written)) return true;
+		if (written) await deleteOneOrMany(GuildNameplatesById.deleteByPk({nameplate_id: id}));
+		return false;
 	}
 
 	async get(guildId: bigint, id: bigint): Promise<NameplateRow | null> {
@@ -161,10 +216,17 @@ function isWhole<T extends {hash?: string | null}>(row: T | null): row is T {
 	return row != null && row.hash != null;
 }
 
+/** A personal banner's by-id row, whole: its scope and its owner. */
+function isPersonal(row: NameplateByIdRow | null): row is NameplateByIdRow {
+	return row != null && row.guild_id === PERSONAL_SCOPE && row.owner_id != null && row.hash != null;
+}
+
+/** A community or instance banner's by-id row: it has no owner. */
 function byIdRow(row: NameplateRow): NameplateByIdRow {
 	return {
 		nameplate_id: row.nameplate_id,
 		guild_id: row.guild_id,
+		owner_id: null,
 		hash: row.hash,
 		animated: row.animated,
 		available: row.available,

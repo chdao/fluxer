@@ -1,22 +1,57 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import {readFileSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
 import {createGuildID, createUserID, type GuildID, type UserID} from '@app/api/BrandedTypes';
 import {CosmeticFontRepository} from '@app/api/cosmetics/CosmeticFontRepository';
 import {NameplateRepository} from '@app/api/cosmetics/NameplateRepository';
-import type {CosmeticFontRow, NameplateRow, WearerKey} from '@app/api/database/types/CosmeticsTypes';
+import {
+	clearPersonalNameplateCacheForTesting,
+	forgetPersonalById,
+	getPersonalById,
+	personalNameplateCacheSizeForTesting,
+	primePersonalById,
+	setPersonalNameplateCacheClockForTesting,
+} from '@app/api/cosmetics/PersonalNameplateCache';
+import {PersonalNameplateRepository} from '@app/api/cosmetics/PersonalNameplateRepository';
+import {setCassandraQueryExecutorForTesting} from '@app/api/database/CassandraQueryExecution';
+import type {CassandraParams, PreparedQuery} from '@app/api/database/CassandraTypes';
+import {
+	type CosmeticFontRow,
+	GUILD_PERSONAL_WEARER_COLUMNS,
+	type GuildPersonalWearerRow,
+	type NameplateByIdRow,
+	type NameplateRow,
+	USER_NAMEPLATE_COLUMNS,
+	type UserNameplateRow,
+	type UserNameplateState,
+	type WearerKey,
+} from '@app/api/database/types/CosmeticsTypes';
+import {GUILD_COLUMNS, GUILD_MEMBER_COLUMNS, type GuildRow} from '@app/api/database/types/GuildTypes';
 import {GuildRepository} from '@app/api/guild/repositories/GuildRepository';
 import {addMemberRole, createRole, setupTestGuildWithMembers, updateMember} from '@app/api/guild/tests/GuildTestUtils';
+import {Guild} from '@app/api/models/Guild';
+import {GuildNameplatesById, GuildPersonalNameplateWearers, UserNameplates} from '@app/api/Tables';
 import {type ApiTestHarness, createApiTestHarness} from '@app/api/test/ApiTestHarness';
+import {InMemoryCassandraQueryExecutor} from '@app/api/test/InMemoryCassandraQueryExecutor';
 import {HTTP_STATUS} from '@app/api/test/TestConstants';
 import {createBuilder} from '@app/api/test/TestRequestBuilder';
-import {INSTANCE_SCOPE} from '@fluxer/constants/src/CosmeticsConstants';
-import {afterEach, beforeEach, describe, expect, test} from 'vitest';
+import {
+	INSTANCE_SCOPE,
+	PERSONAL_NAMEPLATE_CACHE_MAX,
+	PERSONAL_NAMEPLATE_CACHE_TTL_MS,
+	PERSONAL_NAMEPLATES_CEILING,
+	PERSONAL_SCOPE,
+} from '@fluxer/constants/src/CosmeticsConstants';
+import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest';
 
 const GUILD_ID = 1420000000000000001n;
 const OTHER_GUILD_ID = 1420000000000000002n;
 const CREATOR_ID = 1420000000000000100n;
 const NAMEPLATE_ID = 1420000000000000500n;
 const FONT_ID = 1420000000000000700n;
+const PERSONAL_ID = 1420000000000000600n;
+const OWNER_ID = 1420000000000000200n;
 
 function nameplateRow(overrides: Partial<NameplateRow> = {}): NameplateRow {
 	return {
@@ -94,6 +129,7 @@ describe('NameplateRepository', () => {
 		expect(await repository.getById(NAMEPLATE_ID)).toEqual({
 			nameplate_id: NAMEPLATE_ID,
 			guild_id: GUILD_ID,
+			owner_id: null,
 			hash: 'a_1f2e3d4c',
 			animated: true,
 			available: true,
@@ -160,6 +196,373 @@ describe('NameplateRepository', () => {
 	});
 });
 
+interface TargetSchemaTable {
+	name: string;
+	columns: Array<{name: string; type: string}>;
+	primary_key: string;
+}
+
+function targetSchemaTable(name: string): TargetSchemaTable {
+	const path = fileURLToPath(new URL('../../../../../tools/dev/cassandra_target_schema.json', import.meta.url));
+	const schema = JSON.parse(readFileSync(path, 'utf8')) as {tables: Array<TargetSchemaTable>};
+	const table = schema.tables.find((entry) => entry.name === name);
+	if (!table) throw new Error(`${name} is not in the target schema`);
+	return table;
+}
+
+function slotRow(overrides: Partial<UserNameplateRow> = {}): UserNameplateRow {
+	return {
+		user_id: OWNER_ID,
+		nameplate_id: PERSONAL_ID,
+		slot: 0,
+		hash: 'a_1f2e3d4c',
+		animated: true,
+		size_bytes: 98_765,
+		created_at: new Date('2026-11-28T12:00:00Z'),
+		updated_at: new Date('2026-11-28T12:30:00Z'),
+		state: 'active',
+		version: 3,
+		...overrides,
+	};
+}
+
+function personalByIdRow(overrides: Partial<NameplateByIdRow> = {}): NameplateByIdRow {
+	return {
+		nameplate_id: PERSONAL_ID,
+		guild_id: PERSONAL_SCOPE,
+		owner_id: OWNER_ID,
+		hash: 'a_1f2e3d4c',
+		animated: true,
+		available: true,
+		...overrides,
+	};
+}
+
+/** The in-memory executor, keeping every statement it is sent. */
+class SpyExecutor extends InMemoryCassandraQueryExecutor {
+	readonly seen: Array<PreparedQuery> = [];
+
+	override async executeQuery<T = Record<string, unknown>, P extends CassandraParams = CassandraParams>(
+		query: PreparedQuery<P>,
+	): Promise<Array<T>> {
+		this.seen.push(query as PreparedQuery);
+		return super.executeQuery<T>(query as PreparedQuery);
+	}
+}
+
+describe('PersonalNameplateRepository', () => {
+	const repository = new PersonalNameplateRepository();
+	const owner = createUserID(OWNER_ID);
+
+	test('slot_rows_round_trip_with_every_column', async () => {
+		const states: Array<UserNameplateState> = ['active', 'deleting', 'empty'];
+		const rows = states.map((state, slot) =>
+			slotRow({
+				nameplate_id: PERSONAL_ID + BigInt(slot),
+				slot,
+				state,
+				hash: state === 'empty' ? null : `0000000${slot}`,
+				animated: slot === 1,
+			}),
+		);
+		for (const row of rows) await repository.upsertSlot(row);
+		expect(await repository.listSlots(owner)).toEqual(rows);
+		for (const row of rows) expect(await repository.getSlot(owner, row.slot)).toEqual(row);
+		expect(await repository.getSlot(owner, 7)).toBeNull();
+		expect(await repository.listSlots(createUserID(OWNER_ID + 1n))).toEqual([]);
+
+		const replaced = {...rows[0]!, hash: 'feedbeef', animated: false, size_bytes: 1, version: 4};
+		await repository.upsertSlot(replaced);
+		expect(await repository.getSlot(owner, 0)).toEqual(replaced);
+		const emptied = {...replaced, hash: null, state: 'empty' as const, version: 5};
+		await repository.upsertSlot(emptied);
+		expect((await repository.getSlot(owner, 0))?.hash).toBeNull();
+
+		await repository.deleteAllSlots(owner);
+		expect(await repository.listSlots(owner)).toEqual([]);
+	});
+
+	test('list_slots_is_in_slot_order_and_bounded', async () => {
+		// Ids run opposite to slots, so clustering order (nameplate_id) is not slot order.
+		for (let slot = 0; slot < 12; slot++) {
+			await repository.upsertSlot(slotRow({nameplate_id: PERSONAL_ID + BigInt(100 - slot), slot}));
+		}
+		const listed = await repository.listSlots(owner);
+		expect(listed).toHaveLength(PERSONAL_NAMEPLATES_CEILING);
+		const slots = listed.map((row) => row.slot);
+		expect(slots).toEqual([...slots].sort((left, right) => left - right));
+	});
+
+	test('guild_wearers_page_with_a_cursor', async () => {
+		const spy = new SpyExecutor();
+		setCassandraQueryExecutorForTesting(spy);
+		try {
+			const guildId = createGuildID(GUILD_ID);
+			for (let index = 0; index < 250; index++) {
+				// Written out of order: pages follow user_id.
+				const userId = createUserID(1420000000000002000n + BigInt((index * 7) % 250));
+				await repository.addGuildWearer(guildId, userId, PERSONAL_ID + BigInt(index));
+			}
+			await repository.addGuildWearer(createGuildID(OTHER_GUILD_ID), owner, PERSONAL_ID);
+			spy.seen.length = 0;
+
+			const pages: Array<Array<GuildPersonalWearerRow>> = [];
+			let cursor: UserID | undefined;
+			for (;;) {
+				const page = await repository.listGuildWearers(guildId, cursor);
+				if (page.length === 0) break;
+				pages.push(page);
+				cursor = createUserID(page[page.length - 1]!.user_id);
+				if (pages.length > 10) throw new Error('paging does not terminate');
+			}
+			expect(pages.map((page) => page.length)).toEqual([100, 100, 50]);
+			const seen = pages.flat().map((row) => row.user_id);
+			expect(new Set(seen).size).toBe(250);
+			for (let index = 1; index < seen.length; index++) expect(seen[index]! > seen[index - 1]!).toBe(true);
+			for (const row of pages.flat()) expect(row.guild_id).toBe(GUILD_ID);
+
+			const reads = spy.seen.filter((query) => query.kvMeta?.table.name === 'guild_personal_nameplate_wearers');
+			expect(reads).toHaveLength(4);
+			expect(reads[0]!.params.user_id).toBeUndefined();
+			// The second page's read starts after the cursor, not from the first row.
+			expect(reads[1]!.params.user_id).toBe(pages[0]![99]!.user_id);
+			expect(reads[1]!.kvMeta?.where?.some((clause) => clause.kind === 'gt' && clause.col === 'user_id')).toBe(true);
+			for (const read of reads) expect(read.kvMeta?.limit).toBe(100);
+
+			const small = await repository.listGuildWearers(guildId, undefined, 7);
+			expect(small.map((row) => row.user_id)).toEqual(seen.slice(0, 7));
+
+			await repository.removeGuildWearer(guildId, createUserID(seen[0]!));
+			expect((await repository.listGuildWearers(guildId))[0]?.user_id).toBe(seen[1]);
+		} finally {
+			setCassandraQueryExecutorForTesting(new InMemoryCassandraQueryExecutor());
+		}
+	});
+
+	test('the_tables_match_the_target_schema', () => {
+		const slots = targetSchemaTable('user_nameplates');
+		expect(slots.columns.map((column) => column.name)).toEqual([...USER_NAMEPLATE_COLUMNS]);
+		expect(slots.primary_key).toBe('((user_id), nameplate_id)');
+		expect(UserNameplates.primaryKey).toEqual(['user_id', 'nameplate_id']);
+		expect(UserNameplates.partitionKey).toEqual(['user_id']);
+		expect(Object.fromEntries(slots.columns.map((column) => [column.name, column.type]))).toEqual({
+			user_id: 'bigint',
+			nameplate_id: 'bigint',
+			slot: 'int',
+			hash: 'text',
+			animated: 'boolean',
+			size_bytes: 'int',
+			created_at: 'timestamp',
+			updated_at: 'timestamp',
+			state: 'text',
+			version: 'int',
+		});
+
+		const wearers = targetSchemaTable('guild_personal_nameplate_wearers');
+		expect(wearers.columns.map((column) => column.name)).toEqual([...GUILD_PERSONAL_WEARER_COLUMNS]);
+		expect(wearers.primary_key).toBe('((guild_id), user_id)');
+		expect(GuildPersonalNameplateWearers.primaryKey).toEqual(['guild_id', 'user_id']);
+		expect(GuildPersonalNameplateWearers.partitionKey).toEqual(['guild_id']);
+		expect(wearers.columns.every((column) => column.type === 'bigint')).toBe(true);
+
+		const byId = targetSchemaTable('guild_nameplates_by_id');
+		expect(byId.columns.map((column) => column.name)).toEqual([...GuildNameplatesById.columns]);
+		expect(byId.columns.find((column) => column.name === 'owner_id')?.type).toBe('bigint');
+		// Older tables list their columns in another order than the DSL: compare as sets.
+		const names = (table: string) => new Set(targetSchemaTable(table).columns.map((column) => column.name));
+		expect(names('guild_members')).toEqual(new Set(GUILD_MEMBER_COLUMNS));
+		expect(names('guilds')).toEqual(new Set(GUILD_COLUMNS));
+		const typeOf = (table: string, name: string) =>
+			targetSchemaTable(table).columns.find((column) => column.name === name)?.type;
+		expect(typeOf('guild_members', 'personal_nameplate_id')).toBe('bigint');
+		expect(typeOf('guilds', 'nameplate_flags')).toBe('int');
+	});
+});
+
+describe('personal by-id rows', () => {
+	const repository = new NameplateRepository();
+
+	test('by_id_owner_id_round_trips', async () => {
+		const row = personalByIdRow();
+		await repository.createPersonalById(row);
+		expect(await repository.getById(PERSONAL_ID)).toEqual(row);
+		// Personal banners have no row in a guild's list (spec section 5.1).
+		expect(await repository.listByGuild(PERSONAL_SCOPE)).toEqual([]);
+
+		expect(await repository.setPersonalById(PERSONAL_ID, {hash: '0badf00d', animated: false, available: false})).toBe(
+			true,
+		);
+		expect(await repository.getById(PERSONAL_ID)).toEqual({
+			...row,
+			hash: '0badf00d',
+			animated: false,
+			available: false,
+		});
+		expect(await repository.getManyById([PERSONAL_ID, PERSONAL_ID + 1n])).toEqual([
+			{...row, hash: '0badf00d', animated: false, available: false},
+		]);
+	});
+
+	test('set_personal_by_id_writes_no_row_from_nothing_and_never_a_community_row', async () => {
+		expect(await repository.setPersonalById(PERSONAL_ID, {hash: '0badf00d', animated: false, available: true})).toBe(
+			false,
+		);
+		expect(await repository.getById(PERSONAL_ID)).toBeNull();
+
+		await repository.create(nameplateRow());
+		expect(await repository.setPersonalById(NAMEPLATE_ID, {hash: '0badf00d', animated: false, available: true})).toBe(
+			false,
+		);
+		expect((await repository.getById(NAMEPLATE_ID))?.hash).toBe('a_1f2e3d4c');
+	});
+
+	test('create_personal_by_id_refuses_a_row_outside_the_personal_scope', async () => {
+		await expect(repository.createPersonalById(personalByIdRow({guild_id: GUILD_ID}))).rejects.toThrow();
+		await expect(repository.createPersonalById(personalByIdRow({owner_id: null}))).rejects.toThrow();
+		expect(await repository.getById(PERSONAL_ID)).toBeNull();
+	});
+
+	test('community_by_id_rows_have_no_owner', async () => {
+		await repository.create(nameplateRow());
+		await repository.create(nameplateRow({guild_id: INSTANCE_SCOPE, nameplate_id: NAMEPLATE_ID + 9n}));
+		expect((await repository.getById(NAMEPLATE_ID))?.owner_id ?? null).toBeNull();
+		expect((await repository.getById(NAMEPLATE_ID + 9n))?.owner_id ?? null).toBeNull();
+	});
+});
+
+describe('PersonalNameplateCache', () => {
+	const repository = new NameplateRepository();
+	let now = 1_000_000;
+
+	beforeEach(() => {
+		now = 1_000_000;
+		clearPersonalNameplateCacheForTesting();
+		setPersonalNameplateCacheClockForTesting(() => now);
+	});
+	afterEach(() => {
+		vi.restoreAllMocks();
+		setPersonalNameplateCacheClockForTesting(null);
+		clearPersonalNameplateCacheForTesting();
+	});
+
+	function countReads() {
+		return vi.spyOn(NameplateRepository.prototype, 'getManyById');
+	}
+
+	test('cache_expires_after_10s_and_forget_drops_at_once', async () => {
+		await repository.createPersonalById(personalByIdRow());
+		const reads = countReads();
+		expect(await getPersonalById(PERSONAL_ID)).toEqual(personalByIdRow());
+		expect(reads).toHaveBeenCalledTimes(1);
+
+		await repository.setPersonalById(PERSONAL_ID, {hash: '0badf00d', animated: false, available: true});
+		now += PERSONAL_NAMEPLATE_CACHE_TTL_MS - 1;
+		expect((await getPersonalById(PERSONAL_ID))?.hash).toBe('a_1f2e3d4c');
+		expect(reads).toHaveBeenCalledTimes(1);
+
+		now += 1;
+		expect((await getPersonalById(PERSONAL_ID))?.hash).toBe('0badf00d');
+		expect(reads).toHaveBeenCalledTimes(2);
+
+		await repository.setPersonalById(PERSONAL_ID, {hash: 'a_12345678', animated: true, available: true});
+		forgetPersonalById(PERSONAL_ID);
+		expect((await getPersonalById(PERSONAL_ID))?.hash).toBe('a_12345678');
+		expect(reads).toHaveBeenCalledTimes(3);
+	});
+
+	test('cache_batches_reads_of_one_turn', async () => {
+		const ids = [PERSONAL_ID, PERSONAL_ID + 1n, PERSONAL_ID + 2n];
+		const reads = countReads();
+		const spy = new SpyExecutor();
+		setCassandraQueryExecutorForTesting(spy);
+		try {
+			for (const id of ids) await repository.createPersonalById(personalByIdRow({nameplate_id: id}));
+			spy.seen.length = 0;
+			const lookups = Array.from({length: 300}, (_, index) => getPersonalById(ids[index % 3]!));
+			const rows = await Promise.all(lookups);
+			rows.forEach((row, index) => expect(row?.nameplate_id).toBe(ids[index % 3]));
+			// One batched read of the turn, naming each of the 3 ids once.
+			expect(reads).toHaveBeenCalledTimes(1);
+			expect([...reads.mock.calls[0]![0]].sort()).toEqual(ids);
+			const byIdReads = spy.seen.filter((query) => query.kvMeta?.table.name === 'guild_nameplates_by_id');
+			expect(byIdReads).toHaveLength(1);
+			expect(byIdReads[0]!.kvMeta?.action).toBe('select');
+		} finally {
+			setCassandraQueryExecutorForTesting(new InMemoryCassandraQueryExecutor());
+		}
+	});
+
+	test('cache_answers_only_personal_rows_and_remembers_misses', async () => {
+		await repository.create(nameplateRow());
+		const reads = countReads();
+		expect(await getPersonalById(NAMEPLATE_ID)).toBeNull();
+		expect(await getPersonalById(PERSONAL_ID + 50n)).toBeNull();
+		expect(reads).toHaveBeenCalledTimes(2);
+		expect(await getPersonalById(NAMEPLATE_ID)).toBeNull();
+		expect(await getPersonalById(PERSONAL_ID + 50n)).toBeNull();
+		expect(reads).toHaveBeenCalledTimes(2);
+	});
+
+	test('a_failed_read_is_not_cached', async () => {
+		await repository.createPersonalById(personalByIdRow());
+		const reads = countReads().mockRejectedValueOnce(new Error('database down'));
+		await expect(getPersonalById(PERSONAL_ID)).rejects.toThrow('database down');
+		expect(await getPersonalById(PERSONAL_ID)).toEqual(personalByIdRow());
+		expect(reads).toHaveBeenCalledTimes(2);
+	});
+
+	test('cache_holds_at_most_4096', async () => {
+		const reads = countReads();
+		for (let index = 0; index <= PERSONAL_NAMEPLATE_CACHE_MAX; index++) {
+			primePersonalById(personalByIdRow({nameplate_id: PERSONAL_ID + BigInt(index)}));
+		}
+		expect(personalNameplateCacheSizeForTesting()).toBe(PERSONAL_NAMEPLATE_CACHE_MAX);
+		const newest = PERSONAL_ID + BigInt(PERSONAL_NAMEPLATE_CACHE_MAX);
+		expect((await getPersonalById(newest))?.nameplate_id).toBe(newest);
+		expect(reads).not.toHaveBeenCalled();
+		// The oldest entry was evicted: looking it up reads it (there is no row).
+		expect(await getPersonalById(PERSONAL_ID)).toBeNull();
+		expect(reads).toHaveBeenCalledTimes(1);
+		expect(personalNameplateCacheSizeForTesting()).toBe(PERSONAL_NAMEPLATE_CACHE_MAX);
+	});
+
+	test('prime_replaces_a_cached_row', async () => {
+		await repository.createPersonalById(personalByIdRow());
+		const reads = countReads();
+		expect((await getPersonalById(PERSONAL_ID))?.hash).toBe('a_1f2e3d4c');
+		primePersonalById(personalByIdRow({hash: '0badf00d', animated: false}));
+		expect(await getPersonalById(PERSONAL_ID)).toEqual(personalByIdRow({hash: '0badf00d', animated: false}));
+		expect(reads).toHaveBeenCalledTimes(1);
+	});
+
+	test('a_read_in_flight_does_not_overwrite_a_prime_or_a_forget', async () => {
+		const stale = personalByIdRow({hash: 'a_1f2e3d4c'});
+		let release: (rows: Array<NameplateByIdRow>) => void = () => {};
+		const reads = countReads().mockImplementationOnce(
+			() =>
+				new Promise((resolve) => {
+					release = resolve;
+				}),
+		);
+		const inFlight = getPersonalById(PERSONAL_ID);
+		const other = getPersonalById(PERSONAL_ID + 1n);
+		await new Promise((resolve) => setImmediate(resolve));
+		expect(reads).toHaveBeenCalledTimes(1);
+		primePersonalById(personalByIdRow({hash: '0badf00d'}));
+		forgetPersonalById(PERSONAL_ID + 1n);
+		await repository.createPersonalById(personalByIdRow({nameplate_id: PERSONAL_ID + 1n}));
+		release([stale]);
+		expect(await inFlight).toEqual(stale);
+		expect(await other).toBeNull();
+
+		// The read that started before the prime and the forget is not cached over them.
+		expect((await getPersonalById(PERSONAL_ID))?.hash).toBe('0badf00d');
+		expect(reads).toHaveBeenCalledTimes(1);
+		expect((await getPersonalById(PERSONAL_ID + 1n))?.nameplate_id).toBe(PERSONAL_ID + 1n);
+		expect(reads).toHaveBeenCalledTimes(2);
+	});
+});
+
 describe('CosmeticFontRepository', () => {
 	const repository = new CosmeticFontRepository();
 
@@ -214,6 +617,7 @@ describe('member and guild cosmetics columns', () => {
 		expect(member).not.toBeNull();
 		return {
 			nameplateId: member!.nameplateId,
+			personalNameplateId: member!.personalNameplateId,
 			nameplateHash: member!.nameplateHash,
 			nameplateSourceGuildId: member!.nameplateSourceGuildId,
 			nameFontId: member!.nameFontId,
@@ -225,6 +629,7 @@ describe('member and guild cosmetics columns', () => {
 		const {guild, members} = await setupTestGuildWithMembers(harness, 1);
 		expect(await readCosmetics(createGuildID(BigInt(guild.id)), createUserID(BigInt(members[0]!.userId)))).toEqual({
 			nameplateId: null,
+			personalNameplateId: null,
 			nameplateHash: null,
 			nameplateSourceGuildId: null,
 			nameFontId: null,
@@ -243,6 +648,7 @@ describe('member and guild cosmetics columns', () => {
 			{
 				...before!.toRow(),
 				nameplate_id: NAMEPLATE_ID,
+				personal_nameplate_id: PERSONAL_ID,
 				nameplate_hash: 'a_1f2e3d4c',
 				nameplate_source_guild_id: OTHER_GUILD_ID,
 				name_font_id: FONT_ID,
@@ -252,6 +658,7 @@ describe('member and guild cosmetics columns', () => {
 		);
 		const worn = {
 			nameplateId: NAMEPLATE_ID,
+			personalNameplateId: PERSONAL_ID,
 			nameplateHash: 'a_1f2e3d4c',
 			nameplateSourceGuildId: OTHER_GUILD_ID,
 			nameFontId: FONT_ID,
@@ -300,5 +707,29 @@ describe('member and guild cosmetics columns', () => {
 
 		const cleared = await repository.upsertPartial(guildId, {nameplate_blocklist: null}, renamed.toRow());
 		expect(cleared.nameplateBlocklist).toEqual(new Set());
+	});
+	test('guild_nameplate_flags_absent_reads_as_0', async () => {
+		const {guild} = await setupTestGuildWithMembers(harness, 0);
+		const guildId = createGuildID(BigInt(guild.id));
+		const repository = new GuildRepository();
+		const initial = await repository.findUnique(guildId);
+		expect(initial?.nameplateFlags).toBe(0);
+		expect(initial?.toRow().nameplate_flags).toBeNull();
+
+		// Unknown bits are kept as stored.
+		const flagged = await repository.upsertPartial(guildId, {nameplate_flags: 19}, initial!.toRow());
+		expect(flagged.nameplateFlags).toBe(19);
+		const reread = await repository.findUnique(guildId);
+		expect(reread?.nameplateFlags).toBe(19);
+		expect(reread?.toRow().nameplate_flags).toBe(19);
+		const renamed = await repository.upsertPartial(guildId, {name: 'Still flagged'}, reread!.toRow());
+		expect(renamed.nameplateFlags).toBe(19);
+
+		const cleared = await repository.upsertPartial(guildId, {nameplate_flags: 0}, renamed.toRow());
+		expect(cleared.nameplateFlags).toBe(0);
+
+		const {nameplate_flags: _absent, ...oldRow} = cleared.toRow();
+		expect(new Guild(oldRow as GuildRow).nameplateFlags).toBe(0);
+		expect(new Guild({...oldRow, nameplate_flags: null} as GuildRow).nameplateFlags).toBe(0);
 	});
 });

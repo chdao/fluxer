@@ -434,6 +434,7 @@ export class GuildOperationsService {
 			invites_paused_until: null,
 			planned_join_waves_until: null,
 			nameplate_blocklist: null,
+			nameplate_flags: null,
 			version: 1,
 		};
 		batch.addPrepared(Guilds.insert(guildData));
@@ -464,6 +465,7 @@ export class GuildOperationsService {
 				nameplate_source_guild_id: null,
 				name_font_id: null,
 				name_font_hash: null,
+				personal_nameplate_id: null,
 				version: 1,
 			}),
 		);
