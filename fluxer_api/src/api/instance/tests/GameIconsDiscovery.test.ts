@@ -20,9 +20,7 @@ describe('game icons capability', () => {
 		await harness?.shutdown();
 	});
 
-	async function sessionReady(
-		existing?: TestAccount,
-	): Promise<{disabled_gateway_features?: Array<string>}> {
+	async function sessionReady(existing?: TestAccount): Promise<{disabled_gateway_features?: Array<string>}> {
 		const account = existing ?? (await createTestAccount(harness));
 		const response = await createBuilder<{data: {disabled_gateway_features?: Array<string>}}>(harness, '')
 			.post('/test/rpc-session-init')

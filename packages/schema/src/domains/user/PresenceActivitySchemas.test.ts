@@ -231,10 +231,17 @@ describe('activity icon', () => {
 		}
 	});
 
-	it('the admin list defaults to steam and takes an optional state', () => {
-		expect(AdminGameIconQuery.parse({})).toEqual({source: 'steam'});
-		expect(AdminGameIconQuery.parse({state: 'blocked'})).toEqual({source: 'steam', state: 'blocked'});
+	it('the admin list defaults to steam and a page of 1000, and takes an optional state and cursor', () => {
+		expect(AdminGameIconQuery.parse({})).toEqual({source: 'steam', limit: 1000});
+		expect(AdminGameIconQuery.parse({state: 'blocked'})).toEqual({source: 'steam', state: 'blocked', limit: 1000});
+		expect(AdminGameIconQuery.parse({limit: '5000', after: '1145360'})).toEqual({
+			source: 'steam',
+			limit: 5000,
+			after: 1145360,
+		});
 		expect(AdminGameIconQuery.safeParse({state: 'gone'}).success).toBe(false);
 		expect(AdminGameIconQuery.safeParse({source: 'epic'}).success).toBe(false);
+		for (const limit of ['0', '5001', '1.5', 'x']) expect(AdminGameIconQuery.safeParse({limit}).success).toBe(false);
+		for (const after of ['0', '-1', '01', 'x']) expect(AdminGameIconQuery.safeParse({after}).success).toBe(false);
 	});
 });
