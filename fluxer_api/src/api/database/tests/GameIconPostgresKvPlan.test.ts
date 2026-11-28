@@ -111,5 +111,15 @@ describe('game icons on the Postgres key-value backend', () => {
 		expect(partitionReads[0]!.meta.table.name).toBe('game_icons');
 		expect(partitionReads[0]!.meta.action).toBe('select');
 		expect(planKind(partitionReads[0]!)).toBe('range');
+
+		await repository.delete('steam', 1145360n);
+		const deletes = recorder.recorded.splice(0);
+		expect(deletes.map((entry) => entry.meta.action)).toEqual(['delete']);
+		for (const entry of deletes) {
+			expect(entry.meta.table.name).toBe('game_icons');
+			expectWriteBindsTheKey(entry);
+			expect(planKind(entry)).toBe('rowKeys');
+		}
+		expect(await repository.get('steam', 1145360n)).toBeNull();
 	});
 });

@@ -2,6 +2,7 @@
 
 import {createGuildID, createRoleID, createUserID} from '@app/api/BrandedTypes';
 import {Config} from '@app/api/Config';
+import {isGameIconStorageKeyReferenced} from '@app/api/game_icons/GameIconBlobs';
 import type {GuildRepository} from '@app/api/guild/repositories/GuildRepository';
 import {stripAnimationPrefix} from '@app/api/infrastructure/AssetEntitlementUtils';
 import type {IPurgeQueue} from '@app/api/infrastructure/CachePurgeQueue';
@@ -187,6 +188,9 @@ async function isQueuedAssetStillCurrent(
 	}
 	if (item.s3Key.startsWith('custom-badges/')) {
 		return isCustomBadgeAssetReferenced(deps.instanceConfigRepository, item.s3Key);
+	}
+	if (item.s3Key.startsWith('game-icons/')) {
+		return isGameIconStorageKeyReferenced(item.s3Key);
 	}
 	if (item.s3Key.startsWith('role-icons/')) {
 		return isRoleIconStillCurrent(item, deps);

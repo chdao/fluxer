@@ -40,6 +40,8 @@ const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
 const DAY_MS = 24 * HOUR_MS;
 const START = Date.UTC(2026, 10, 28);
+/** A user-triggered first fetch may use two thirds of the instance's minute budget. */
+const FIRST_FETCHES_PER_MINUTE = Math.floor((GAME_ICON_STEAM_REQUESTS_PER_MINUTE * 2) / 3);
 const HADES = BigInt(HADES_APP_ID);
 
 const ALICE = createUserID(900_000_000_000_000_001n);
@@ -360,7 +362,7 @@ describe('GameIconService', () => {
 			expect(await k.service.resolveForValidation(ALICE, HADES_APP_ID)).toBeNull();
 			expect(await k.service.lookupStored(HADES_APP_ID)).toBeNull();
 			expect(await k.service.refresh(HADES_APP_ID)).toMatchObject({state: 'blocked'});
-			expect(await k.service.sweep()).toEqual({retiredDeleted: 0, refreshesQueued: 0});
+			expect(await k.service.sweep()).toEqual({retiredDeleted: 0, refreshesQueued: 0, unusedDeleted: 0});
 			expect(k.steamRequests()).toBe(0);
 			expect(k.worker.jobs).toHaveLength(0);
 		});
@@ -410,6 +412,12 @@ describe('GameIconService', () => {
 				next_check_at: new Date(START - MINUTE_MS),
 			});
 			await k.repository.upsert(current);
+			await k.storage.uploadObject({
+				bucket: Config.s3.buckets.cdn,
+				key: gameIconStorageKey(current.hash!),
+				body: new Uint8Array([1]),
+			});
+			k.storage.uploadObjectSpy.mockClear();
 			const row = await k.service.refresh(HADES_APP_ID);
 			expect(k.unfurler.requests).toHaveLength(1);
 			expect(k.media.externalRequests).toHaveLength(0);
@@ -461,21 +469,28 @@ describe('GameIconService', () => {
 
 		it('instance_budget_31st_request_in_a_minute_is_refused', async () => {
 			const k = await kit();
-			// `none` answers make one Steam request per app, so 30 apps spend the minute.
+			// `none` answers make one Steam request per app. First fetches may use two thirds of the minute.
 			k.unfurler.answerWith((request) => steamAnswersIconFor(request, {visible: false}));
-			for (let app = 1; app <= GAME_ICON_STEAM_REQUESTS_PER_MINUTE; app++) {
+			for (let app = 1; app <= FIRST_FETCHES_PER_MINUTE; app++) {
 				expect(await k.service.resolveForValidation(userNumber(app), app)).toBeNull();
 				expect((await k.repository.get('steam', BigInt(app)))?.state).toBe('none');
 			}
-			expect(await k.service.resolveForValidation(userNumber(31), 31)).toBeNull();
-			expect(k.unfurler.requests).toHaveLength(GAME_ICON_STEAM_REQUESTS_PER_MINUTE);
-			expect(await k.repository.get('steam', 31n)).toMatchObject({
+			expect(await k.service.resolveForValidation(userNumber(21), 21)).toBeNull();
+			expect(k.unfurler.requests).toHaveLength(FIRST_FETCHES_PER_MINUTE);
+			expect(await k.repository.get('steam', 21n)).toMatchObject({
 				state: 'failed',
 				failures: 0,
 				next_check_at: new Date(START + GAME_ICON_BUDGET_EMPTY_RETRY_MS),
 			});
 
-			// A failed row refused by the budget keeps its failure count; an ok row keeps its icon.
+			// Refreshes may use the rest of the minute, up to the 30th request.
+			for (let app = 50; app < 50 + GAME_ICON_STEAM_REQUESTS_PER_MINUTE - FIRST_FETCHES_PER_MINUTE; app++) {
+				await k.repository.upsert(iconRow(BigInt(app), {state: 'none', hash: null, next_check_at: new Date(START)}));
+				expect(await k.service.refresh(app)).toMatchObject({state: 'none'});
+			}
+			expect(k.unfurler.requests).toHaveLength(GAME_ICON_STEAM_REQUESTS_PER_MINUTE);
+
+			// The 31st is refused: a failed row keeps its failure count; an ok row keeps its icon.
 			await k.repository.upsert(
 				iconRow(40n, {state: 'failed', hash: null, failures: 3, next_check_at: new Date(START)}),
 			);
@@ -516,8 +531,8 @@ describe('GameIconService', () => {
 
 		it('image_request_counts_against_the_instance_budget', async () => {
 			const k = await kit();
-			for (let i = 0; i < GAME_ICON_STEAM_REQUESTS_PER_MINUTE - 1; i++) await k.budget.takeSteamRequest();
-			// The lookup takes the last token, so the image is refused and the row is a budget `failed`.
+			for (let i = 0; i < FIRST_FETCHES_PER_MINUTE - 2; i++) await k.budget.takeSteamRequest();
+			// The lookup takes the 19th token; the image is charged two and the 21st is past a first fetch's share.
 			expect(await k.service.resolveForValidation(ALICE, HADES_APP_ID)).toBeNull();
 			expect(k.unfurler.requests).toHaveLength(1);
 			expect(k.media.externalRequests).toHaveLength(0);
@@ -585,9 +600,8 @@ describe('GameIconService', () => {
 			await vi.advanceTimersByTimeAsync(3_000);
 			expect(await refresh).toEqual(stale);
 			expect(await k.repository.get('steam', HADES)).toEqual(stale);
-			// The blob it uploaded serves no row, so it is queued for deletion; the other holder's lock is untouched.
-			const hash = await expectedHash();
-			expect(k.deletions.queued.map((item) => item.s3Key)).toEqual([`game-icons/steam/${hash}`]);
+			// The blob it uploaded is left in place (the other holder may store the same bytes); nothing is deleted.
+			expect(k.deletions.queued).toEqual([]);
 			expect(await k.kv.get(`game_icon:steam:${HADES_APP_ID}`)).toBe('other');
 		});
 	});

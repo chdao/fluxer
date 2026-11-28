@@ -90,4 +90,56 @@ describe('GameIconBudget', () => {
 		vi.setSystemTime(START + DAY_MS);
 		expect(await budget.takeSteamRequest()).toBe(true);
 	});
+
+	it('first_fetches_use_at_most_two_thirds_of_the_instance_budget', async () => {
+		const budget = setup();
+		const minuteShare = Math.floor((GAME_ICON_STEAM_REQUESTS_PER_MINUTE * 2) / 3);
+		const firsts: Array<boolean> = [];
+		for (let i = 0; i < 25; i++) firsts.push(await budget.takeSteamRequest('first_fetch'));
+		expect(firsts.filter(Boolean)).toHaveLength(minuteShare);
+		// Refreshes may still use the rest of the minute.
+		const refreshes = await Promise.all(Array.from({length: 15}, () => budget.takeSteamRequest('refresh')));
+		expect(refreshes.filter(Boolean)).toHaveLength(GAME_ICON_STEAM_REQUESTS_PER_MINUTE - minuteShare);
+	});
+
+	it('concurrent_first_fetches_never_pass_their_share', async () => {
+		const budget = setup();
+		const minuteShare = Math.floor((GAME_ICON_STEAM_REQUESTS_PER_MINUTE * 2) / 3);
+		const firsts = await Promise.all(Array.from({length: 40}, () => budget.takeSteamRequest('first_fetch')));
+		expect(firsts.filter(Boolean)).toHaveLength(minuteShare);
+	});
+
+	it('first_fetches_stop_at_two_thirds_of_the_day', async () => {
+		const budget = setup();
+		const dayShare = Math.floor((GAME_ICON_STEAM_REQUESTS_PER_DAY * 2) / 3);
+		let granted = 0;
+		for (let minute = 0; granted < dayShare; minute++) {
+			vi.setSystemTime(START + minute * MINUTE_MS);
+			for (let i = 0; i < 20; i++) if (await budget.takeSteamRequest('first_fetch')) granted++;
+		}
+		expect(granted).toBe(dayShare);
+		vi.setSystemTime(START + 20 * HOUR_MS);
+		expect(await budget.takeSteamRequest('first_fetch')).toBe(false);
+		expect(await budget.takeSteamRequest('refresh')).toBe(true);
+	});
+
+	it('peek_user_fetch_reads_without_taking', async () => {
+		const budget = setup();
+		for (let i = 0; i < GAME_ICON_USER_FETCHES_PER_HOUR - 1; i++) await budget.takeUserFetch(ALICE);
+		expect(await budget.peekUserFetch(ALICE)).toBe(true);
+		expect(await budget.peekUserFetch(ALICE)).toBe(true);
+		expect(await budget.takeUserFetch(ALICE)).toBe(true);
+		expect(await budget.peekUserFetch(ALICE)).toBe(false);
+	});
+
+	it('every_counter_has_an_expiry_even_if_a_separate_expire_would_fail', async () => {
+		const kv = new MockKVProvider();
+		vi.spyOn(kv, 'expire').mockRejectedValue(new Error('connection reset'));
+		const budget = new GameIconBudget(kv, () => Date.now());
+		expect(await budget.takeUserFetch(ALICE)).toBe(true);
+		expect(await budget.takeSteamRequest()).toBe(true);
+		const keys = await kv.scan('game_icon_budget:*', 100);
+		expect(keys.length).toBeGreaterThanOrEqual(3);
+		for (const key of keys) expect(await kv.ttl(key), key).toBeGreaterThan(0);
+	});
 });

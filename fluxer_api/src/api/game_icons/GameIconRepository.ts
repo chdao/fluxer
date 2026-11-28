@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import {fetchMany, fetchOne, upsertOne} from '@app/api/database/CassandraQueryExecution';
+import {deleteOneOrMany, fetchMany, fetchOne, upsertOne} from '@app/api/database/CassandraQueryExecution';
 import type {GameIconRow} from '@app/api/database/types/GameIconTypes';
 import {GameIcons} from '@app/api/Tables';
 import type {GameIconSource} from '@fluxer/constants/src/GameIconConstants';
@@ -24,6 +24,11 @@ export class GameIconRepository {
 	/** Writes every column of the row, so a column set to null is cleared. */
 	async upsert(row: GameIconRow): Promise<void> {
 		await upsertOne(GameIcons.upsertAll(row));
+	}
+
+	/** Removes one row: an unblocked app, or a `none`/`failed` row nobody has played for 90 days. */
+	async delete(source: GameIconSource, appId: bigint): Promise<void> {
+		await deleteOneOrMany(GameIcons.deleteByPk({source, app_id: appId}));
 	}
 
 	/** The whole partition of one source, in `app_id` order. */
