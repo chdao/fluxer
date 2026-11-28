@@ -77,6 +77,7 @@ fn asset_kind_name(kind: AssetKind) -> &'static str {
         AssetKind::Branding => "branding",
         AssetKind::RoleIcon => "role_icon",
         AssetKind::Nameplate => "nameplate",
+        AssetKind::GameIcon => "game_icon",
     }
 }
 
