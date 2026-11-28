@@ -83,20 +83,23 @@ done
 - Clients: the gateway restart closes every websocket; clients reconnect by themselves, and
   voice calls in progress drop and must be rejoined.
 
-### Order: any order is safe
+### Order: roll media-proxy first
 
-Each half ignores what the other half adds, so old and new pods can run side by side:
+**Roll media-proxy first**, then the others. An old media proxy ignores `follow_redirects`, so a
+new API in front of it would have its Steam image fetches follow redirects (each hop still checked
+by the proxy's public network policy, the image still re-encoded, and scanned if an NSFW endpoint
+is configured), and an icon URL it is asked for answers 404 (`no-store`, so nothing caches it).
+`kubectl apply` rolls every deployment at once, so if you apply the whole file, check
+`rollout status deployment media-proxy` first and only then trust the icons; if you roll by hand,
+media-proxy goes first.
+
+The other halves tolerate each other while pods of both versions run:
 
 - An old gateway drops `steam_app_id` from a client's activity (unknown keys are not kept), so a
   new API never sees one and asks Steam nothing. A new gateway in front of an old API sends the
   id; the old API's schema strips it, so again no icon and no Steam request.
 - A new API's `icon` reaching an old gateway is dropped by the old parser; old clients ignore
   `icon` anyway.
-- A new API with an old media proxy: the old proxy ignores `follow_redirects`, so during the
-  rollout an image fetch could follow a redirect (each hop still checked by the proxy's public
-  network policy, the image still NSFW-checked and re-encoded), and an icon URL it is asked for
-  answers 404 (`no-store`, so nothing caches it). Both last only while the old proxy runs.
-  `kubectl apply` rolls them all at once; if you roll by hand, roll media-proxy first.
 
 ## 4. Database
 
@@ -144,7 +147,17 @@ processes:
   validations anyway. The daily sweep deletes `none`/`failed` rows nobody played for 90 days and
   replaced pictures 7 days after they were replaced.
 - A validation waits at most 1.5 s for Steam; a slower fetch finishes in the background and the
-  icon shows from the player's next activity change.
+  icon shows from the player's next activity change. On a cold connection (the first fetch after a
+  pod start, or Steam slow to answer) the 1.5 s is often missed: viewers then see the glyph for
+  the rest of that session of the first player of a game, and every later player gets the icon
+  at once. Watch `duration_ms` in the `Fetched game icon` logs for the first days: if most first
+  fetches take over 1.5 s, the budget is too short for this instance.
+- **NSFW:** if an NSFW endpoint is configured for the media proxy
+  (`FLUXER_NSFW_SERVICE_ENDPOINT`), every Steam image is scanned before it is stored and an image
+  it flags is a failed fetch. If it is configured but down, the scan fails, the image is not
+  stored (it is never stored unscanned) and the fetch counts as failed: the game gets no icon and
+  is retried after 1 hour, doubling up to 24 hours, until the endpoint answers again. With no
+  endpoint configured, images are not scanned.
 
 ## 7. Check the feature
 
@@ -202,6 +215,9 @@ admin audit log. No panel page uses them yet (a follow-up); call them with `curl
 - **Unblock:** `POST /v1/admin/game-icons/steam/{app_id}/unblock` deletes a blocked row, so the
   next activity naming the game looks it up as new. Answers `{"unblocked": true}`, or `false`
   (nothing changed) when the row was not blocked.
+- **A blocked picture another game shares stays served:** pictures are stored by content, so a
+  demo and its game can share one. Blocking one app stops that app's icon, but the picture stays
+  stored and served for the other app's row until that app is blocked too.
 - **A blocked icon may stay visible for a while:** icon URLs have a one-year cache lifetime and
   never change, so a viewer's own cache and any shared cache (a CDN, a proxy) that already holds
   the picture keep it until it expires there. Other API processes may answer the old row from their
@@ -227,19 +243,32 @@ rule (which carries every stock default, 1 here) matches. Check with the limits 
 ## 10. Rollback
 
 Re-pin the previous tag (`scripts/pin-images.sh <old tag>`, or copy the step 2 backup's yaml back)
-and `kubectl apply -f k8s/50-core.yaml`. Nothing to undo in the data:
+and `kubectl apply -f k8s/50-core.yaml`. What really happens then:
 
-- the `game_icons` rows, the Valkey keys (locks and counters expire by themselves) and the
-  `game-icons/` objects stay, unused by the old code;
-- queued `refreshGameIcon` / `sweepGameIcons` jobs are terminated by the old worker ("Unknown task
-  type"); if the cron entry the new worker registered is kept by the scheduler, the old worker
-  terminates its daily `sweepGameIcons` job the same way, harmlessly;
-- old clients ignore `icon`, and an old gateway drops `steam_app_id`.
+- The `game_icons` rows, the Valkey keys (locks and counters expire by themselves) and the
+  `game-icons/` objects stay, unused by the old code.
+- The old worker does not subscribe to the new job types (`refreshGameIcon`,
+  `refreshDueGameIcons`, `sweepGameIcons`), so jobs queued before the rollback are never
+  delivered to it: they stay in the jobs stream until it expires them, and a later roll forward
+  runs them (harmless: each re-checks its row under the lock). The cron entries live in the worker's
+  memory only, so the old worker has no game icon cron at all.
+- **The old asset deletion queue has no `game-icons/` check**: a game icon blob queued for deletion
+  when you roll back (a retired picture, a blocked one, a discarded upload) is deleted unchecked,
+  even if a row serves it again by then. After a rollback and a later roll forward such an icon
+  can answer 404 until its row's next refresh (up to 30 days) stores it again. To avoid it, before
+  rolling back set `feature_game_icons` to 0 for everyone (step 9) and wait until the asset
+  deletion queue has run twice (it runs every 5 minutes) so no `game-icons/` deletion is still
+  queued; or accept that a few icons may be missing for a while after a roll forward.
+- Old clients ignore `icon`, and an old gateway drops `steam_app_id`.
 
 Clients see another gateway reconnect, and activities lose their icons.
 
 ## Known gaps
 
+- **The own lookup tells anyone whether an icon is stored:** any signed-in user can call
+  `POST /game-icons/steam/lookup` with any app id, so they can learn whether the instance stores an
+  icon for that game (roughly, whether someone here has played it). It never says who, and it is
+  rate limited to 30 a minute per user.
 - **A slow first fetch shows from the next activity change**, not at once: republishing running
   presences when the fetch ends is a follow-up (spec §12).
 - **No admin panel page** for the icon table; the routes are there.
