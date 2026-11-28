@@ -22,6 +22,11 @@ import {DonationRepository} from '@app/api/donation/DonationRepository';
 import {createEmailProvider} from '@app/api/email/EmailProviderFactory';
 import {EnforcementDecisionRepository} from '@app/api/enforcement/EnforcementDecisionRepository';
 import {FavoriteMemeRepository} from '@app/api/favorite_meme/FavoriteMemeRepository';
+import {GameIconBudget} from '@app/api/game_icons/GameIconBudget';
+import {GameIconLru} from '@app/api/game_icons/GameIconLru';
+import {GameIconRepository} from '@app/api/game_icons/GameIconRepository';
+import {GameIconService} from '@app/api/game_icons/GameIconService';
+import {SteamIconFetcher} from '@app/api/game_icons/SteamIconFetcher';
 import {GatewayRequestService} from '@app/api/gateway/GatewayRequestService';
 import {createNatsGifProvider} from '@app/api/gif/NatsGifProvider';
 import {GuildAuditLogService} from '@app/api/guild/GuildAuditLogService';
@@ -501,6 +506,25 @@ export const getCosmeticsCleanup = singleton(
 				await fonts.delete(fontId);
 				forgetCachedCosmeticFont(fontId);
 			},
+		}),
+);
+export const getGameIconRepository = singleton(() => new GameIconRepository());
+/**
+ * Game icons (spec 6.3): one service, and so one LRU and one set of in-process flights, per process. Its KV
+ * holds the single-flight locks and the budgets shared by every process. Not yet consulted by validation.
+ */
+export const getGameIconService = keyedSingleton(
+	getKVClient,
+	(kv) =>
+		new GameIconService({
+			repository: getGameIconRepository(),
+			lru: new GameIconLru(),
+			fetcher: new SteamIconFetcher(getUnfurlerService(), getMediaService()),
+			storage: getStorageService(),
+			kv,
+			budget: new GameIconBudget(kv),
+			worker: getWorkerService(),
+			deletions: getAssetDeletionQueue(),
 		}),
 );
 export const getGatewayRequestService = singleton(() => new GatewayRequestService(getBotAuthService()));
