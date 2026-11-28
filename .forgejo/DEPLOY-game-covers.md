@@ -77,7 +77,8 @@ Only once every `rollout status` reports `successfully rolled out`.
    next activity update the cover too); the cover answers `200`, `image/webp`, `public, max-age=31536000`, and decodes to
    128x128. Rows stored before this release get their cover at their next refresh (at most 30 days; the
    hourly pass and players' validations refresh due rows), not at once.
-2. **Logs:** `Fetched game icon` lines now carry `cover: true|false`; `Game cover not stored` (info) names the
+2. **Logs:** `Fetched game icon` lines now carry `cover: true|false` (the cover kept at the icon's write), and a
+   `Fetched game cover` line follows when a cover was fetched; `Game cover not stored` (info) names the
    reason (`dimensions`, `format`, `too_large`, `nsfw`, `transport`) with the app id only. Never a user id.
 3. **Banners:** upload a still and an animated banner above 1.5 MiB (up to 8 MiB) from the web client or the
    admin panel; both are stored. The still URL of the animated one (`/nameplates/{id}/{digest}.webp`, no
