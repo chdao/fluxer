@@ -4,8 +4,10 @@ import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 import {Config} from '@app/api/Config';
 import {
+	encodeNameplateStill,
 	NAMEPLATE_WEBP_QUALITY,
 	NameplateImageService,
+	nameplateStillKey,
 	type PreparedNameplate,
 } from '@app/api/cosmetics/NameplateImageService';
 import type {
@@ -78,7 +80,7 @@ function createMediaStub(options: StubOptions = {}) {
 function createHarness(options: StubOptions = {}) {
 	const media = createMediaStub(options);
 	const storage = {
-		uploadObject: vi.fn(async () => {}),
+		uploadObject: vi.fn(async (_params: {key: string}) => {}),
 		deleteObject: vi.fn(async () => {}),
 	};
 	const service = new NameplateImageService(storage as unknown as IStorageService, media as unknown as IMediaService);
@@ -225,6 +227,25 @@ describe('NameplateImageService.prepare', () => {
 		expect(prepared.hash).toBe(crypto.createHash('md5').update(prepared.bytes).digest('hex').slice(0, 8));
 		expect(prepared.sizeBytes).toBe(prepared.bytes.length);
 		expect(media.getMetadata).toHaveBeenCalledWith(expect.objectContaining({type: 'base64', nsfw: 'block'}));
+	});
+
+	test('an_animated_banner_gets_its_first_frame_as_a_stored_still', async () => {
+		const {service} = createHarness();
+		const gif = await animatedGif(640, 128, 3, 100);
+		const prepared = await service.prepare(dataUri(gif, 'image/gif'), NAMEPLATE_UPLOAD_MAX_SIZE);
+		expect(prepared.still).not.toBeNull();
+		const meta = await sharp(prepared.still!, {animated: true}).metadata();
+		expect(meta).toMatchObject({format: 'webp', width: NAMEPLATE_WIDTH, height: NAMEPLATE_HEIGHT});
+		expect(meta.pages ?? 1).toBe(1);
+		// Made from the stored animation's first frame, exactly as the backfill makes it.
+		expect(prepared.still!.equals(await encodeNameplateStill(prepared.bytes))).toBe(true);
+		const firstFrame = await sharp(prepared.bytes, {animated: false}).webp({quality: 95}).toBuffer();
+		expect(prepared.still!.equals(firstFrame)).toBe(true);
+		// The hash and the moderation stay those of the animation.
+		expect(prepared.hash).toBe(`a_${crypto.createHash('md5').update(prepared.bytes).digest('hex').slice(0, 8)}`);
+
+		const png = await solidPng(640, 128);
+		expect((await service.prepare(dataUri(png, 'image/png'), NAMEPLATE_UPLOAD_MAX_SIZE)).still).toBeNull();
 	});
 
 	test('banners_are_encoded_at_quality_95', async () => {
@@ -471,8 +492,20 @@ describe('NameplateImageService.prepare', () => {
 });
 
 describe('NameplateImageService storage', () => {
-	const STILL: PreparedNameplate = {bytes: Buffer.from('still'), hash: '1f2e3d4c', animated: false, sizeBytes: 5};
-	const ANIMATED: PreparedNameplate = {bytes: Buffer.from('anim'), hash: 'a_9a8b7c6d', animated: true, sizeBytes: 4};
+	const STILL: PreparedNameplate = {
+		bytes: Buffer.from('still'),
+		still: null,
+		hash: '1f2e3d4c',
+		animated: false,
+		sizeBytes: 5,
+	};
+	const ANIMATED: PreparedNameplate = {
+		bytes: Buffer.from('anim'),
+		still: Buffer.from('frame one'),
+		hash: 'a_9a8b7c6d',
+		animated: true,
+		sizeBytes: 4,
+	};
 
 	test('uploads to nameplates/{id}/{digest} in the CDN bucket', async () => {
 		const {service, storage} = createHarness();
@@ -490,21 +523,35 @@ describe('NameplateImageService storage', () => {
 			body: ANIMATED.bytes,
 			contentType: 'image/webp',
 		});
+		// The animated banner's still, beside it under its own prefix; a still banner has none.
+		expect(storage.uploadObject).toHaveBeenNthCalledWith(3, {
+			bucket: Config.s3.buckets.cdn,
+			key: `nameplate-stills/${NAMEPLATE_ID}/9a8b7c6d`,
+			body: ANIMATED.still,
+			contentType: 'image/webp',
+		});
+		expect(storage.uploadObject).toHaveBeenCalledTimes(3);
+		expect(nameplateStillKey(NAMEPLATE_ID, 'a_9a8b7c6d')).toBe(`nameplate-stills/${NAMEPLATE_ID}/9a8b7c6d`);
+	});
+
+	test('a_still_that_cannot_be_stored_does_not_fail_the_upload', async () => {
+		const {service, storage} = createHarness();
+		storage.uploadObject.mockImplementation(async (params: {key: string}) => {
+			if (params.key.startsWith('nameplate-stills/')) throw new Error('storage down');
+		});
+		await expect(service.upload(NAMEPLATE_ID, ANIMATED)).resolves.toBeUndefined();
 	});
 
 	test('deleteMedia removes the same key, with or without the a_ prefix', async () => {
 		const {service, storage} = createHarness();
 		await service.deleteMedia(NAMEPLATE_ID, 'a_9a8b7c6d');
 		await service.deleteMedia(NAMEPLATE_ID, '1f2e3d4c');
-		expect(storage.deleteObject).toHaveBeenNthCalledWith(
-			1,
-			Config.s3.buckets.cdn,
-			`nameplates/${NAMEPLATE_ID}/9a8b7c6d`,
-		);
-		expect(storage.deleteObject).toHaveBeenNthCalledWith(
-			2,
-			Config.s3.buckets.cdn,
-			`nameplates/${NAMEPLATE_ID}/1f2e3d4c`,
-		);
+		// The still first, then the animation: a still never outlives what it was made from.
+		expect(storage.deleteObject.mock.calls).toEqual([
+			[Config.s3.buckets.cdn, `nameplate-stills/${NAMEPLATE_ID}/9a8b7c6d`],
+			[Config.s3.buckets.cdn, `nameplates/${NAMEPLATE_ID}/9a8b7c6d`],
+			[Config.s3.buckets.cdn, `nameplate-stills/${NAMEPLATE_ID}/1f2e3d4c`],
+			[Config.s3.buckets.cdn, `nameplates/${NAMEPLATE_ID}/1f2e3d4c`],
+		]);
 	});
 });

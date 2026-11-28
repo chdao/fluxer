@@ -220,7 +220,7 @@ Returns a sticker cropped to a square in the sticker size class. Output is alway
 
 <RouteHeader method="GET" path="/nameplates/{nameplate_id}/{hash}.{ext}" unauthenticated />
 
-Returns a [name banner](/http-api/member-cosmetics/#name-banner-object), stored as a 640x128 WebP. Without `size` it returns the stored picture; `size` is clamped to 320-640 pixels wide. An animated banner animates only with an `a_` hash or `animated=true`. The path never names the guild the banner comes from.
+Returns a [name banner](/http-api/member-cosmetics/#name-banner-object), stored as a 640x128 WebP. Without `size` it returns the stored picture; `size` is clamped to 320-640 pixels wide. An animated banner animates only with an `a_` hash or `animated=true`; without them you get its first frame as a still, which banners uploaded from now on keep stored beside the animation (served as it is, or scaled down for `size`), and older ones have cut from the animation on request. A still smaller than the stored size is encoded losslessly. The path never names the guild the banner comes from.
 
 ## Get game icon
 

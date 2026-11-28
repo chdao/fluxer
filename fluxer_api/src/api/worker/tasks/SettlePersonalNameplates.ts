@@ -4,6 +4,7 @@ import {createUserID} from '@app/api/BrandedTypes';
 import {Config} from '@app/api/Config';
 import type {PersonalClearJob} from '@app/api/cosmetics/CosmeticsCleanup';
 import {withCosmeticsLock} from '@app/api/cosmetics/CosmeticsService';
+import {nameplateStillKey} from '@app/api/cosmetics/NameplateImageService';
 import type {NameplateRepository} from '@app/api/cosmetics/NameplateRepository';
 import type {PersonalNameplateRepository} from '@app/api/cosmetics/PersonalNameplateRepository';
 import {enqueuePersonalJob} from '@app/api/cosmetics/PersonalNameplateService';
@@ -149,6 +150,8 @@ async function deleteUnlessNamed(
 				return 'kept';
 			}
 		}
+		// The stored still first (if any), so it never outlives the animation it was made from.
+		await deps.storage.deleteObject(Config.s3.buckets.cdn, nameplateStillKey(picture.nameplateId, picture.digest));
 		await deps.storage.deleteObject(Config.s3.buckets.cdn, picture.key);
 		await remove();
 		return 'deleted';

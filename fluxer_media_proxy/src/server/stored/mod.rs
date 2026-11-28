@@ -89,12 +89,22 @@ pub(in crate::server) async fn serve_asset_image(
     } else {
         ResizeMode::Fit
     };
+    let stored_still = if asset.kind == AssetKind::Nameplate && !animated {
+        read_stored_nameplate_still(app, &asset.storage_key).await
+    } else {
+        None
+    };
     let CdnSourceObject {
         object,
         content_identity,
-    } = match read_cdn_object_with_fallback(app, &asset.storage_key, asset.original_ext).await {
-        Ok(source) => source,
-        Err(err) => return storage_error_response(&asset.storage_key, err),
+    } = match stored_still {
+        Some(still) => still,
+        None => {
+            match read_cdn_object_with_fallback(app, &asset.storage_key, asset.original_ext).await {
+                Ok(source) => source,
+                Err(err) => return storage_error_response(&asset.storage_key, err),
+            }
+        }
     };
     let sniffed = mime::sniff(&object.data);
     let sniffed_source_ext = extension_from_mime(sniffed.mime);
@@ -271,6 +281,43 @@ fn asset_transform_failure_response(failure: AssetTransformFailure<'_>) -> Respo
 struct CdnSourceObject {
     object: storage::Object,
     content_identity: String,
+}
+
+/// Where the API stores an animated name banner's first frame: `nameplate-stills/{id}/{digest}`,
+/// beside the animation at `nameplates/{id}/{digest}`. No route serves this prefix itself.
+const NAMEPLATE_PREFIX: &str = "nameplates/";
+const NAMEPLATE_STILL_PREFIX: &str = "nameplate-stills/";
+
+/// The stored still of a name banner, read for a still request in place of the whole animation
+/// (which the proxy would otherwise fetch and cut frame one from). `None` (and the request goes on
+/// as before) when there is no stored still: a still banner, or an animated one stored before the
+/// API kept stills. Served only while the animation itself is stored, so a still left behind by a
+/// failed deletion never keeps a removed banner viewable.
+async fn read_stored_nameplate_still(
+    app: &Arc<AppState>,
+    storage_key: &str,
+) -> Option<CdnSourceObject> {
+    let rest = storage_key.strip_prefix(NAMEPLATE_PREFIX)?;
+    let still_key = format!("{NAMEPLATE_STILL_PREFIX}{rest}");
+    let bucket = &app.cfg.storage.bucket_cdn;
+    let read = app
+        .store
+        .read_object_limited_with_digest(
+            bucket,
+            &still_key,
+            constants::MAX_MEDIA_PROXY_BYTES,
+            app.media.stored_buffer_bytes(),
+        )
+        .await
+        .ok()?;
+    app.store.head_object(bucket, storage_key).await.ok()?;
+    Some(CdnSourceObject {
+        content_identity: hex::encode(read.content_digest?),
+        object: storage::Object {
+            data: Bytes::from_owner(read.data),
+            content_type: read.content_type,
+        },
+    })
 }
 
 async fn read_cdn_object_with_fallback(

@@ -1123,6 +1123,129 @@ mod tests {
         assert!(!is_lossless_webp(&body), "{uri}");
     }
 
+    /// An animated banner stored with its still (`nameplate-stills/{id}/{digest}`): the still URL
+    /// reads that file as it is, `size` only scales it down, `animated=true` still answers the
+    /// animation, and the headers are those of the still made by extraction.
+    #[tokio::test]
+    async fn a_stored_nameplate_still_is_served_as_a_plain_read() {
+        let tmp = tempfile::tempdir().expect("storage root");
+        let root = tmp.path().canonicalize().expect("canonical storage root");
+        let nameplate_id = "1420000000000000001";
+        let animation_key = format!("nameplates/{nameplate_id}/1f2e3d4c");
+        write_object(&root, "cdn", &animation_key, ANIMATED_NAMEPLATE);
+        let app = dispatch_app("mp", &root, &[]);
+        let still_uri = format!("/nameplates/{nameplate_id}/1f2e3d4c.webp");
+        let extracted = dispatch_uri(&app, Method::GET, &still_uri, &[], None).await;
+        assert_eq!(StatusCode::OK, extracted.status());
+        let extracted_headers: Vec<_> = [
+            header::CONTENT_TYPE.as_str(),
+            header::CACHE_CONTROL.as_str(),
+            "cdn-cache-control",
+        ]
+        .iter()
+        .map(|name| header_value(&extracted, *name))
+        .collect();
+
+        let stored_still = crate::test_fixtures::synthetic_image(640, 128, ".webp");
+        write_object(
+            &root,
+            "cdn",
+            &format!("nameplate-stills/{nameplate_id}/1f2e3d4c"),
+            &stored_still,
+        );
+        let app = dispatch_app("mp", &root, &[]);
+        let response = dispatch_uri(&app, Method::GET, &still_uri, &[], None).await;
+        assert_eq!(StatusCode::OK, response.status());
+        let headers: Vec<_> = [
+            header::CONTENT_TYPE.as_str(),
+            header::CACHE_CONTROL.as_str(),
+            "cdn-cache-control",
+        ]
+        .iter()
+        .map(|name| header_value(&response, *name))
+        .collect();
+        assert_eq!(extracted_headers, headers, "the same headers as before");
+        assert_eq!(stored_still.as_slice(), body_of(response).await.as_ref());
+
+        let small = dispatch_uri(
+            &app,
+            Method::GET,
+            &format!("{still_uri}?size=320"),
+            &[],
+            None,
+        )
+        .await;
+        assert_eq!(StatusCode::OK, small.status());
+        let small = body_of(small).await;
+        let sniffed = crate::mime::sniff(&small);
+        assert_eq!(
+            (320, 64, false),
+            (sniffed.width, sniffed.height, sniffed.animated)
+        );
+
+        let animated = dispatch_uri(
+            &app,
+            Method::GET,
+            &format!("/nameplates/{nameplate_id}/a_1f2e3d4c.webp?animated=true"),
+            &[],
+            None,
+        )
+        .await;
+        assert_eq!(StatusCode::OK, animated.status());
+        let animated = body_of(animated).await;
+        assert!(
+            crate::mime::sniff(&animated).animated,
+            "the animation, not the still"
+        );
+    }
+
+    /// A still left behind by a deletion that failed half way never keeps a removed banner
+    /// viewable: without its animation the still URL is 404, like the animated one.
+    #[tokio::test]
+    async fn a_stored_nameplate_still_without_its_animation_is_404() {
+        let tmp = tempfile::tempdir().expect("storage root");
+        let root = tmp.path().canonicalize().expect("canonical storage root");
+        let nameplate_id = "1420000000000000001";
+        write_object(
+            &root,
+            "cdn",
+            &format!("nameplate-stills/{nameplate_id}/1f2e3d4c"),
+            &crate::test_fixtures::synthetic_image(640, 128, ".webp"),
+        );
+        let app = dispatch_app("mp", &root, &[]);
+        for uri in [
+            format!("/nameplates/{nameplate_id}/1f2e3d4c.webp"),
+            format!("/nameplates/{nameplate_id}/1f2e3d4c.webp?size=320"),
+            format!("/nameplates/{nameplate_id}/a_1f2e3d4c.webp?animated=true"),
+        ] {
+            let response = dispatch_uri(&app, Method::GET, &uri, &[], None).await;
+            assert_eq!(StatusCode::NOT_FOUND, response.status(), "{uri}");
+        }
+    }
+
+    /// The stills prefix is no public path of its own.
+    #[tokio::test]
+    async fn the_nameplate_stills_prefix_has_no_route() {
+        let tmp = tempfile::tempdir().expect("storage root");
+        let root = tmp.path().canonicalize().expect("canonical storage root");
+        let nameplate_id = "1420000000000000001";
+        write_object(
+            &root,
+            "cdn",
+            &format!("nameplate-stills/{nameplate_id}/1f2e3d4c"),
+            &crate::test_fixtures::synthetic_image(640, 128, ".webp"),
+        );
+        let app = dispatch_app("mp", &root, &[]);
+        for uri in [
+            format!("/nameplate-stills/{nameplate_id}/1f2e3d4c.webp"),
+            format!("/nameplate-stills/{nameplate_id}/1f2e3d4c"),
+            format!("/nameplates/{nameplate_id}/../nameplate-stills/{nameplate_id}/1f2e3d4c.webp"),
+        ] {
+            let response = dispatch_uri(&app, Method::GET, &uri, &[], None).await;
+            assert_ne!(StatusCode::OK, response.status(), "{uri}");
+        }
+    }
+
     #[tokio::test]
     async fn serves_nameplates_still_and_animated_at_their_stored_size() {
         let tmp = tempfile::tempdir().expect("storage root");

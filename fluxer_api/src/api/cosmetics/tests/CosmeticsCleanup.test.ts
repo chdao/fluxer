@@ -14,7 +14,7 @@ import type {CosmeticFontRow, NameplateRow} from '@app/api/database/types/Cosmet
 import {GuildRepository} from '@app/api/guild/repositories/GuildRepository';
 import {acceptInvite, createChannelInvite, createGuild, leaveGuild} from '@app/api/guild/tests/GuildTestUtils';
 import {ensureSessionStarted} from '@app/api/message/tests/MessageTestUtils';
-import {getGatewayService, setInjectedWorkerService} from '@app/api/middleware/ServiceRegistry';
+import {getGatewayService, getMediaService, setInjectedWorkerService} from '@app/api/middleware/ServiceRegistry';
 import {getCosmeticsCleanup, getCosmeticsService, getUserRepository} from '@app/api/middleware/ServiceSingletons';
 import {type ApiTestHarness, createApiTestHarness} from '@app/api/test/ApiTestHarness';
 import {NoopWorkerService} from '@app/api/test/NoopWorkerService';
@@ -364,6 +364,80 @@ describe('Cosmetics clearing jobs', () => {
 			);
 		}
 		expect(await nameplates.listByGuild(BigInt(world.source.id))).toEqual([]);
+	});
+
+	test('every_community_and_instance_deletion_removes_an_animated_banners_still_with_it', async () => {
+		// Two frames that differ, so the GIF really animates.
+		const frames = Buffer.concat([Buffer.alloc(640 * 128 * 3, 40), Buffer.alloc(640 * 128 * 3, 200)]);
+		const gif = await sharp(frames, {
+			raw: {width: 640, height: 256, channels: 3, pageHeight: 128},
+		})
+			.gif({delay: [100, 100], loop: 0})
+			.toBuffer();
+		const animatedUri = `data:image/gif;base64,${gif.toString('base64')}`;
+		const upload = (guild: GuildResponse, name: string) =>
+			createBuilder<NameplateResponse>(harness, world.owner.token)
+				.post(`/guilds/${guild.id}/nameplates`)
+				.body({name, image: animatedUri})
+				.expect(HTTP_STATUS.OK)
+				.execute();
+		const stored = (key: string) => harness.storageService.hasObject(Config.s3.buckets.cdn, key);
+		const keys = (banner: {id: string; asset: string}) => {
+			const digest = banner.asset.replace(/^a_/, '');
+			return {animation: `nameplates/${banner.id}/${digest}`, still: `nameplate-stills/${banner.id}/${digest}`};
+		};
+		const both = (banner: {id: string; asset: string}) => {
+			const {animation, still} = keys(banner);
+			return [stored(animation), stored(still)];
+		};
+
+		// A community's own delete.
+		const own = await upload(world.source, 'Own');
+		expect(own.asset).toMatch(/^a_/);
+		expect(both(own)).toEqual([true, true]);
+		await createBuilder(harness, world.owner.token)
+			.delete(`/guilds/${world.source.id}/nameplates/${own.id}`)
+			.expect(HTTP_STATUS.NO_CONTENT)
+			.execute();
+		// Hidden at once, its media kept for the clearing job, which removes both.
+		expect(both(own)).toEqual([true, true]);
+		await drain();
+		expect(both(own)).toEqual([false, false]);
+
+		// An admin's removal of a community's banner, and an instance banner deleted by an admin.
+		const admin = await createAdminWithAcls(harness, [AdminACLs.ASSET_PURGE]);
+		const removed = await upload(world.source, 'Removed');
+		await createBuilder(harness, admin.token)
+			.delete(`/admin/guilds/${world.source.id}/nameplates/${removed.id}`)
+			.expect(HTTP_STATUS.NO_CONTENT)
+			.execute();
+		await drain();
+		expect(both(removed)).toEqual([false, false]);
+
+		const prepared = await new NameplateImageService(harness.storageService, getMediaService()).prepare(
+			animatedUri,
+			8 * 1024 * 1024,
+		);
+		const instanceId = 1420000000000000599n;
+		await new NameplateImageService(harness.storageService, getMediaService()).upload(instanceId, prepared);
+		await nameplates.create(nameplateRow({nameplate_id: instanceId, hash: prepared.hash, animated: true}));
+		const instance = {id: instanceId.toString(), asset: prepared.hash};
+		expect(both(instance)).toEqual([true, true]);
+		await getCosmeticsService().deleteGuildNameplate(createGuildID(INSTANCE_SCOPE), instanceId, {
+			kind: 'admin',
+			userId: createUserID(BigInt(world.owner.userId)),
+		});
+		await drain();
+		expect(both(instance)).toEqual([false, false]);
+
+		// A community deleted with its banners.
+		const purged = await upload(world.other, 'Purged');
+		await createTestGuildStack().guildService.data.operations.purgeGuild(
+			createGuildID(BigInt(world.other.id)),
+			'purge',
+		);
+		await drain();
+		expect(both(purged)).toEqual([false, false]);
 	});
 
 	test('deleting_a_guild_queues_its_banner_jobs_only_after_its_member_rows_are_gone', async () => {

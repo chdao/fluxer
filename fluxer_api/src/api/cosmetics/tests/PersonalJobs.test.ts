@@ -757,6 +757,55 @@ describe('Personal banners: jobs, the ledger, the cron, the checked deletion, ac
 		expect(stored(keyOf(replaced))).toBe(false);
 	});
 
+	test('an_animated_pictures_still_goes_with_it_on_every_personal_path', async () => {
+		const animatedOf = async (first: Rgb, second: Rgb) => {
+			const frame = (colour: Rgb) => {
+				const raw = Buffer.alloc(NAMEPLATE_WIDTH * NAMEPLATE_HEIGHT * 3);
+				for (let i = 0; i < raw.length; i += 3) raw.set(colour, i);
+				return raw;
+			};
+			const gif = await sharp(Buffer.concat([frame(first), frame(second)]), {
+				raw: {width: NAMEPLATE_WIDTH, height: NAMEPLATE_HEIGHT * 2, channels: 3, pageHeight: NAMEPLATE_HEIGHT},
+			})
+				.gif({delay: [100, 100], loop: 0})
+				.toBuffer();
+			return `data:image/gif;base64,${gif.toString('base64')}`;
+		};
+		const stillKeyOf = (banner: {id: string; asset: string}) =>
+			`nameplate-stills/${banner.id}/${banner.asset.replace(/^a_/, '')}`;
+		const both = (banner: {id: string; asset: string}) => [stored(keyOf(banner)), stored(stillKeyOf(banner))];
+		const afterGrace = () => cron(PERSONAL_NAMEPLATE_RETIRE_GRACE_MS + 1_000);
+
+		// The replace path: the old animation and its still go once the cron's checked deletion runs.
+		const first = await replace(await animatedOf(RED, BLUE));
+		expect(first.asset).toMatch(/^a_/);
+		expect(both(first)).toEqual([true, true]);
+		const second = await replace(await animatedOf(GREEN, RED));
+		await drain();
+		expect(both(first)).toEqual([true, true]);
+		await afterGrace();
+		expect(both(first)).toEqual([false, false]);
+		expect(both(second)).toEqual([true, true]);
+
+		// The owner's delete (an admin's personal_nameplate profile reset does the same).
+		await remove();
+		await drain();
+		await afterGrace();
+		expect(both(second)).toEqual([false, false]);
+
+		// Account deletion.
+		const third = await upload(await animatedOf(BLUE, GREEN));
+		expect(both(third)).toEqual([true, true]);
+		await deleteAccount(harness, world.wearer.token, world.wearer.password);
+		await setPendingDeletionAt(harness, world.wearer.userId, new Date(Date.now() - 60_000));
+		await createBuilderWithoutAuth(harness)
+			.post(`/test/worker/process-pending-deletion/${world.wearer.userId}`)
+			.expect(HTTP_STATUS.OK)
+			.execute();
+		await afterGrace();
+		expect(both(third)).toEqual([false, false]);
+	});
+
 	test('account_deletion_is_retried_when_the_banner_cleanup_fails', async () => {
 		// A transient failure (a KV or database error, or the slot lock held past its wait) fails the deletion job, so
 		// the worker retries it; logging and going on would leave the banners available and their pictures stored.
