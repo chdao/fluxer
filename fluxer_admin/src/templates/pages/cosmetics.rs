@@ -29,7 +29,7 @@ use maud::{Markup, PreEscaped, html};
 pub const FONT_SAMPLE_TEXT: &str = "Sphinx of black quartz, judge my vow";
 
 /// The rule the API applies to banner images, said before an upload.
-pub const BANNER_RULES: &str = "PNG, JPEG, WebP, GIF or a still APNG, at least 320 by 64 pixels and at most 4 MB. Animated GIF and animated WebP banners are accepted; an animated APNG is refused, so animate with GIF or WebP instead. Animations can last at most 8 seconds and 150 frames. Every banner is stored as a 640 by 128 WebP, cropped from the centre, and its image cannot be changed afterwards.";
+pub const BANNER_RULES: &str = "PNG, JPEG, WebP, GIF or a still APNG, at least 320 by 64 pixels and at most 8 MB. Animated GIF and animated WebP banners are accepted; an animated APNG is refused, so animate with GIF or WebP instead. Animations can last at most 8 seconds and 150 frames. Every banner is stored as a 640 by 128 WebP, cropped from the centre, and its image cannot be changed afterwards.";
 
 /// What happens after a font is disabled or deleted, said next to those actions.
 pub const FONT_CACHE_NOTE: &str = "Members stop showing a disabled or deleted font at once on the API process that handled it, and within 10 seconds on the others.";
@@ -232,7 +232,7 @@ fn banner_upload_card(config: &AdminConfig, csrf_token: &str) -> Markup {
                     span class=(FORM_LABEL_CLASS) { "Image" }
                     input type="file" id="banner-new-image" name="image" required
                         accept=(NAMEPLATE_IMAGE_TYPES.join(",")) class="text-sm"
-                        onchange=(file_size_check(NAMEPLATE_UPLOAD_MAX_BYTES, "The image must be at most 4 MB"));
+                        onchange=(file_size_check(NAMEPLATE_UPLOAD_MAX_BYTES, "The image must be at most 8 MB"));
                     span class="text-neutral-500 text-xs" { (BANNER_RULES) }
                 }
                 div { (submit_button("Upload banner")) }

@@ -87,7 +87,7 @@ describe('GET /cosmetics/catalogue', () => {
 
 		const response = await catalogue(user.token).expect(HTTP_STATUS.OK).execute();
 
-		expect(response.limits).toEqual({max_guild_nameplates: 20, upload_max_bytes: 4_194_304});
+		expect(response.limits).toEqual({max_guild_nameplates: 20, upload_max_bytes: 8_388_608});
 		expect(response.nameplates).toEqual([
 			{id: '1420000000000000101', guild_id: null, name: 'Aurora', asset: '1f2e3d4c', animated: false},
 			{id: '1420000000000000102', guild_id: null, name: 'Ember', asset: 'a_5a6b7c8d', animated: true},
@@ -115,7 +115,7 @@ describe('GET /cosmetics/catalogue', () => {
 		expect(response).toEqual({
 			nameplates: [],
 			fonts: [],
-			limits: {max_guild_nameplates: 20, upload_max_bytes: 4_194_304},
+			limits: {max_guild_nameplates: 20, upload_max_bytes: 8_388_608},
 		});
 	});
 

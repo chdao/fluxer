@@ -426,13 +426,14 @@ describe('NameplateImageService.prepare', () => {
 
 	test('refuses_too_large_after_conversion', async () => {
 		const {service} = createHarness();
-		const noise = await animatedWebp(640, 128, Array(40).fill(100), true);
+		// 100 noise frames of 50 ms: about 6 MiB at the banner quality, over the 5 MiB stored limit.
+		const noise = await animatedWebp(640, 128, Array(100).fill(50), true);
 		const error = await service.prepare(dataUri(noise, 'image/webp'), BIG_UPLOAD).catch((caught: unknown) => caught);
 		expect(error).toBeInstanceOf(InputValidationError);
 		expect((error as InputValidationError).data).toMatchObject({
 			errors: [{path: 'image', code: ValidationErrorCodes.NAMEPLATE_TOO_LARGE_AFTER_CONVERSION}],
 		});
-		expect(NAMEPLATE_STORED_MAX_BYTES).toBe(1_572_864);
+		expect(NAMEPLATE_STORED_MAX_BYTES).toBe(5_242_880);
 	});
 
 	test('nsfw_is_refused_at_upload', async () => {

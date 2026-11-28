@@ -9,7 +9,7 @@ describe('cosmetics limit defaults', () => {
 	it('limit_defaults_match_spec', () => {
 		for (const limits of [DEFAULT_STOCK_LIMITS, DEFAULT_RESTRICTED_LIMITS]) {
 			expect(limits.max_guild_nameplates).toBe(20);
-			expect(limits.nameplate_upload_max_size).toBe(4_194_304);
+			expect(limits.nameplate_upload_max_size).toBe(8_388_608);
 			expect(limits.feature_member_cosmetics).toBe(1);
 			expect(limits.member_cosmetics_everywhere_per_minute).toBe(3);
 			expect(limits.member_cosmetics_saves_per_minute).toBe(10);
@@ -36,7 +36,7 @@ describe('nameplate_upload_max_size in both contexts', () => {
 		for (const traits of [new Set<string>(), new Set(['premium'])]) {
 			const ctx = {traits, guildFeatures: new Set<string>()};
 			expect(resolveLimit(stockRules, ctx, 'nameplate_upload_max_size', {evaluationContext: 'guild'})).toBe(
-				4 * 1024 * 1024,
+				8 * 1024 * 1024,
 			);
 		}
 	});

@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The largest banner upload the API takes (`nameplate_upload_max_size` default, the asset policy's cap).
-pub const NAMEPLATE_UPLOAD_MAX_BYTES: usize = 4 * 1024 * 1024;
+pub const NAMEPLATE_UPLOAD_MAX_BYTES: usize = 8 * 1024 * 1024;
 /// The largest font file the API takes (`FONT_MAX_BYTES`).
 pub const FONT_MAX_BYTES: usize = 1024 * 1024;
 /// The banner formats the API decodes. An APNG may come as `image/png` or `image/apng`.

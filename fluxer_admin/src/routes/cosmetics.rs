@@ -185,7 +185,7 @@ async fn create_nameplate(
     multipart: Multipart,
 ) -> Response {
     let config = state.config();
-    let upload = match read_upload(multipart, "image", "The image must be at most 4 MB").await {
+    let upload = match read_upload(multipart, "image", "The image must be at most 8 MB").await {
         Ok(upload) => upload,
         Err(message) => return flash::redirect_error(config, &back(config), message),
     };
@@ -208,7 +208,7 @@ async fn create_nameplate(
         );
     }
     if bytes.len() > NAMEPLATE_UPLOAD_MAX_BYTES {
-        return flash::redirect_error(config, &back(config), "The image must be at most 4 MB");
+        return flash::redirect_error(config, &back(config), "The image must be at most 8 MB");
     }
     let client = AdminApiClient::new(state.http_client(), config, &auth.0.session);
     let result = client
