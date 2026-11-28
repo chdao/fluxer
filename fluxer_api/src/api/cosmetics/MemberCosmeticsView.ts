@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import {createUserID} from '@app/api/BrandedTypes';
+import {createUserID, type GuildID} from '@app/api/BrandedTypes';
 import {CosmeticFontRepository} from '@app/api/cosmetics/CosmeticFontRepository';
+import {personalLimitMayBeBelow, personalNameplateLimit} from '@app/api/cosmetics/PersonalNameplateAvailability';
+import {getPersonalById} from '@app/api/cosmetics/PersonalNameplateCache';
 import type {CosmeticFontRow} from '@app/api/database/types/CosmeticsTypes';
 import {Logger} from '@app/api/Logger';
 import {
@@ -11,8 +13,10 @@ import {
 	userHasFeature,
 } from '@app/api/limits/FeatureAvailability';
 import type {RequestCache} from '@app/api/middleware/RequestCacheMiddleware';
+import type {Guild} from '@app/api/models/Guild';
 import type {GuildMember} from '@app/api/models/GuildMember';
 import type {User} from '@app/api/models/User';
+import {NAMEPLATE_FLAGS, PERSONAL_SCOPE} from '@fluxer/constants/src/CosmeticsConstants';
 import type {LimitKey} from '@fluxer/constants/src/LimitConfigMetadata';
 import type {LimitConfigSnapshot} from '@fluxer/limits/src/LimitTypes';
 import type {MemberCosmeticsResponse} from '@fluxer/schema/src/domains/guild/GuildMemberSchemas';
@@ -107,9 +111,25 @@ async function flushUserBatch(
 	}
 }
 
-async function readMayShow(userId: bigint): Promise<boolean> {
+/**
+ * The member's user, for the checks that depend on it: read once per request (the request cache) and in one batch
+ * with the other members being mapped. Rejects when the read fails.
+ */
+function readMemberUser(userId: bigint, requestCache?: RequestCache): Promise<User | null> {
+	const cached = requestCache?.memberCosmeticsUsers.get(userId);
+	if (cached) return cached;
+	const user = readUserBatched(userId);
+	if (requestCache) {
+		// Every caller sharing `user` handles its rejection; this only keeps an unobserved copy from being reported.
+		user.catch(() => {});
+		requestCache.memberCosmeticsUsers.set(userId, user);
+	}
+	return user;
+}
+
+async function readMayShow(userId: bigint, requestCache?: RequestCache): Promise<boolean> {
 	try {
-		return userMayWearCosmetics(await readUserBatched(userId));
+		return userMayWearCosmetics(await readMemberUser(userId, requestCache));
 	} catch (error) {
 		// A member object is never refused for its cosmetics: without the user, the key is left out.
 		Logger.warn({error, userId: userId.toString()}, 'Failed to resolve feature_member_cosmetics');
@@ -126,36 +146,107 @@ function memberMayShowCosmetics(member: GuildMember, requestCache?: RequestCache
 	const userId = BigInt(member.userId);
 	const cached = requestCache?.memberCosmeticsAllowed.get(userId);
 	if (cached) return cached;
-	const allowed = readMayShow(userId);
+	const allowed = readMayShow(userId, requestCache);
 	requestCache?.memberCosmeticsAllowed.set(userId, allowed);
 	return allowed;
+}
+
+/** What the personal banner's display depends on in the member's community (personal banners spec 5.4, 5.5). */
+export type MemberCosmeticsGuild = Pick<Guild, 'id' | 'nameplateFlags' | 'nameplateBlocklist'>;
+
+/**
+ * The member's community, for a caller that did not pass it: the guild this request already loaded when there is
+ * one, else read once per request. Rejects when the read fails.
+ */
+async function readCosmeticsGuild(guildId: GuildID, requestCache?: RequestCache): Promise<MemberCosmeticsGuild | null> {
+	const loaded = requestCache?.guilds.get(guildId);
+	if (loaded) return loaded;
+	const cached = requestCache?.memberCosmeticsGuilds.get(guildId);
+	if (cached) return cached;
+	const guild = import('@app/api/middleware/ServiceSingletons').then(({getGuildRepository}) =>
+		getGuildRepository().findUnique(guildId),
+	);
+	if (requestCache) {
+		guild.catch(() => {});
+		requestCache.memberCosmeticsGuilds.set(guildId, guild);
+	}
+	return guild;
+}
+
+/**
+ * Whether a personal banner in `slot` is within its owner's `max_personal_nameplates`. Free unless a limit rule can
+ * resolve the key below `slot + 1` for someone; then the owner (the member) is read like the feature check's user.
+ */
+async function slotWithinOwnerLimit(userId: bigint, slot: number, requestCache?: RequestCache): Promise<boolean> {
+	if (!personalLimitMayBeBelow(slot + 1)) return true;
+	const owner = await readMemberUser(userId, requestCache);
+	return owner != null && slot < personalNameplateLimit(owner);
+}
+
+/**
+ * The member's personal banner as viewers receive it (personal banners spec 5.5), or null to show the `nameplate_id`
+ * slot instead: when the community hides personal banners or blocks this one, or when the banner is not the member's
+ * own available personal banner within their limit. Ownership is enforced here, whatever the member row says. A
+ * failed read logs the banner id only (never with the user) and gives null; this never throws.
+ */
+async function resolvePersonalNameplate(
+	member: GuildMember,
+	requestCache?: RequestCache,
+	guild?: MemberCosmeticsGuild,
+): Promise<NonNullable<MemberCosmeticsResponse['nameplate']> | null> {
+	const nameplateId = member.personalNameplateId!;
+	try {
+		const community = guild ?? (await readCosmeticsGuild(member.guildId, requestCache));
+		if (!community) return null;
+		if ((community.nameplateFlags & NAMEPLATE_FLAGS.HIDE_PERSONAL_NAMEPLATES) !== 0) return null;
+		if (community.nameplateBlocklist.has(nameplateId)) return null;
+		const row = await getPersonalById(nameplateId);
+		if (!row?.available || row.guild_id !== PERSONAL_SCOPE || row.slot == null) return null;
+		const ownerId = BigInt(member.userId);
+		if (row.owner_id !== ownerId) return null;
+		if (!(await slotWithinOwnerLimit(ownerId, row.slot, requestCache))) return null;
+		return {id: nameplateId.toString(), asset: row.hash, personal: true};
+	} catch (error) {
+		Logger.warn({error, nameplateId: nameplateId.toString()}, 'Failed to resolve a worn personal banner');
+		return null;
+	}
 }
 
 /**
  * The `cosmetics` key of a member object (spec 5.5), or null to omit it: when the member wears nothing, when
  * the instance turned `feature_member_cosmetics` off for them, or when the worn font is gone. It carries the
  * banner id and hash and the font's id, hash, format and family, and never the banner's source community.
- * A member who wears nothing costs no read, and this never throws.
+ *
+ * The banner is the member's personal banner when it is displayed here (`resolvePersonalNameplate`, with
+ * `personal: true`), else the `nameplate_id` slot, the fallback, from its denormalised hash. `guild` is the
+ * member's community when the caller holds it; otherwise it is read once per request, and only for a member who
+ * wears a personal banner. A member who wears nothing costs no read, and this never throws.
  */
 export async function resolveMemberCosmetics(
 	member: GuildMember,
 	requestCache?: RequestCache,
+	guild?: MemberCosmeticsGuild,
 ): Promise<MemberCosmeticsResponse | null> {
+	const hasPersonal = member.personalNameplateId != null;
 	const hasNameplate = member.nameplateId != null && member.nameplateHash != null;
 	const hasFont = member.nameFontId != null && member.nameFontHash != null;
-	if (!hasNameplate && !hasFont) return null;
+	if (!hasPersonal && !hasNameplate && !hasFont) return null;
 	if (!(await memberMayShowCosmetics(member, requestCache))) return null;
-	let nameFont: MemberCosmeticsResponse['name_font'] = null;
-	if (hasFont) {
-		const font = await getFont(member.nameFontId!).catch((error) => {
-			Logger.warn({error, fontId: member.nameFontId!.toString()}, 'Failed to read a worn cosmetic font');
-			return null;
-		});
-		if (font?.available) {
-			nameFont = {id: font.font_id.toString(), asset: member.nameFontHash!, format: font.format, family: font.family};
-		}
-	}
-	const nameplate = hasNameplate ? {id: member.nameplateId!.toString(), asset: member.nameplateHash!} : null;
+	const [personal, nameFont] = await Promise.all([
+		hasPersonal ? resolvePersonalNameplate(member, requestCache, guild) : null,
+		hasFont ? resolveFont(member) : null,
+	]);
+	const nameplate =
+		personal ?? (hasNameplate ? {id: member.nameplateId!.toString(), asset: member.nameplateHash!} : null);
 	if (!nameplate && !nameFont) return null;
 	return {nameplate, name_font: nameFont};
+}
+
+async function resolveFont(member: GuildMember): Promise<MemberCosmeticsResponse['name_font']> {
+	const font = await getFont(member.nameFontId!).catch((error) => {
+		Logger.warn({error, fontId: member.nameFontId!.toString()}, 'Failed to read a worn cosmetic font');
+		return null;
+	});
+	if (!font?.available) return null;
+	return {id: font.font_id.toString(), asset: member.nameFontHash!, format: font.format, family: font.family};
 }

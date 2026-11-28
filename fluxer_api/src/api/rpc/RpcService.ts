@@ -28,7 +28,7 @@ import {
 	loadThreadCollectionRpcData,
 	resolveThreadGateRpcData,
 } from '@app/api/channel/services/thread/ThreadRpcData';
-import {memberCosmeticsAvailable} from '@app/api/cosmetics/MemberCosmeticsView';
+import {type MemberCosmeticsGuild, memberCosmeticsAvailable} from '@app/api/cosmetics/MemberCosmeticsView';
 import {personalNameplatesAvailable} from '@app/api/cosmetics/PersonalNameplateAvailability';
 import {getChannelThreadsConfig, isTainted, type ThreadViewer} from '@app/api/experiment/ChannelThreadsGate';
 import {mapFavoriteMemeToResponse} from '@app/api/favorite_meme/FavoriteMemeModel';
@@ -793,14 +793,16 @@ export class RpcService {
 		guildId: GuildID;
 		members: Array<GuildMember>;
 		requestCache: RequestCache;
+		/** The guild when this request holds it; the members' cosmetics read it once per request otherwise. */
+		guild?: MemberCosmeticsGuild;
 	}): Promise<Array<GuildMemberResponse>> {
-		const {guildId, members, requestCache} = params;
+		const {guildId, members, requestCache, guild} = params;
 		await this.userCacheService.getUserPartialResponses(
 			members.map((member) => member.userId),
 			requestCache,
 		);
 		const mappedMembers = await allSettledWithConcurrency(members, RPC_RESPONSE_MAP_CONCURRENCY, (member) =>
-			mapGuildMemberToResponse(member, this.userCacheService, requestCache),
+			mapGuildMemberToResponse(member, this.userCacheService, requestCache, guild),
 		);
 		const validMembers: Array<GuildMemberResponse> = [];
 		for (const [index, mappedMember] of mappedMembers.entries()) {
@@ -1488,14 +1490,12 @@ export class RpcService {
 		afterUserId?: UserID;
 		limit?: number;
 	}): Promise<RpcResponseGuildCollectionData> {
-		if (!afterUserId) {
-			await this.getGuildOrThrow(guildId);
-		}
+		const guild = afterUserId ? undefined : await this.getGuildOrThrow(guildId);
 		const chunkSize = this.resolveGuildCollectionLimit(limit);
 		const members = await this.guildRepository.listMembersPaginated(guildId, chunkSize + 1, afterUserId);
 		const hasMore = members.length > chunkSize;
 		const pageMembers = hasMore ? members.slice(0, chunkSize) : members;
-		const mappedMembers = await this.mapRpcGuildMembers({guildId, members: pageMembers, requestCache});
+		const mappedMembers = await this.mapRpcGuildMembers({guildId, members: pageMembers, requestCache, guild});
 		let nextAfterUserId: string | null = null;
 		if (hasMore) {
 			const lastMember = pageMembers[pageMembers.length - 1];

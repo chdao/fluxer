@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {Config} from '@app/api/Config';
-import {resolveMemberCosmetics} from '@app/api/cosmetics/MemberCosmeticsView';
+import {type MemberCosmeticsGuild, resolveMemberCosmetics} from '@app/api/cosmetics/MemberCosmeticsView';
 import {mapGuildFeatures} from '@app/api/guild/GuildFeatureUtils';
 import {
 	stripGuildBannerForFeatures,
@@ -84,6 +84,8 @@ export function mapGuildToGuildResponse(
 		disabled_operations: guild.disabledOperations,
 		message_history_cutoff: guild.messageHistoryCutoff ? guild.messageHistoryCutoff.toISOString() : null,
 		permissions: options?.permissions != null ? options.permissions.toString() : undefined,
+		// Omitted when 0; every stored bit is sent, the ones this server does not use included.
+		...(guild.nameplateFlags > 0 ? {nameplate_flags: guild.nameplateFlags} : {}),
 	};
 }
 
@@ -172,14 +174,19 @@ export function isGuildMemberTimedOut(member?: GuildMemberResponse | null): bool
 	return !Number.isNaN(timestamp) && timestamp > Date.now();
 }
 
+/**
+ * `guild` is the member's community when the caller holds it (its name banner flags and blocklist decide whether a
+ * personal banner is displayed); without it, the cosmetics read it once per request when they need it.
+ */
 export async function mapGuildMemberToResponse(
 	member: GuildMember,
 	userCacheService: Pick<UserCacheService, 'getUserPartialResponse'>,
 	requestCache: RequestCache,
+	guild?: MemberCosmeticsGuild,
 ): Promise<GuildMemberResponse> {
 	const [userPartial, cosmetics] = await Promise.all([
 		userCacheService.getUserPartialResponse(member.userId, requestCache),
-		resolveMemberCosmetics(member, requestCache),
+		resolveMemberCosmetics(member, requestCache, guild),
 	]);
 	return mapMemberWithUser(member, userPartial, cosmetics);
 }
