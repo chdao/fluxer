@@ -22,6 +22,13 @@ export const GameIconRef = z
 			.string()
 			.regex(GAME_ICON_HASH_PATTERN)
 			.describe('The stored icon: 16 lowercase hex characters, the first 64 bits of the SHA-256 of the WebP'),
+		cover: z
+			.string()
+			.regex(GAME_ICON_HASH_PATTERN)
+			.optional()
+			.describe(
+				'The stored cover picture (the top square of the Steam library capsule, 128x128): 16 lowercase hex characters, made like hash, served at game-icons/<source>/<cover>.webp. Absent when there is no usable cover',
+			),
 	})
 	.describe('The icon of the game being played');
 
@@ -102,6 +109,10 @@ export const AdminGameIconRow = z
 		app_id: z.string().describe('The Steam app id, as a string'),
 		state: GameIconStateType,
 		hash: z.string().nullable().describe('The stored icon, when the state is ok'),
+		cover: z
+			.string()
+			.nullable()
+			.describe('The stored cover picture, when the state is ok and Steam has a usable cover; null otherwise'),
 		checked_at: z.string().nullable().describe('When Steam was last asked, as an ISO 8601 time'),
 		next_check_at: z.string().nullable().describe('When Steam is asked again, as an ISO 8601 time'),
 		failures: z.number().int().describe('Failed fetches in a row'),

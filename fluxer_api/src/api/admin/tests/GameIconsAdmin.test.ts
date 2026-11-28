@@ -9,16 +9,23 @@
 import {createAdminWithAcls} from '@app/api/admin/tests/AdminTestUtils';
 import {createTestAccount, type TestAccount} from '@app/api/auth/tests/AuthTestUtils';
 import {Config} from '@app/api/Config';
-import {encodeGameIcon} from '@app/api/game_icons/GameIconEncoder';
+import {encodeGameCover, encodeGameIcon} from '@app/api/game_icons/GameIconEncoder';
 import {GameIconRepository} from '@app/api/game_icons/GameIconRepository';
 import {GameIconBusyError, type GameIconService, gameIconStorageKey} from '@app/api/game_icons/GameIconService';
 import {SteamIconFetcher} from '@app/api/game_icons/SteamIconFetcher';
-import {FakeSteamMedia, FakeSteamUnfurler, HADES_APP_ID, metadataFor} from '@app/api/game_icons/tests/FakeSteam';
+import {
+	FakeSteamMedia,
+	FakeSteamUnfurler,
+	HADES_APP_ID,
+	isCoverUrl,
+	metadataFor,
+} from '@app/api/game_icons/tests/FakeSteam';
 import {
 	iconRow,
 	RecordingDeletionQueue,
 	RecordingLogger,
 	steamAnswersIconFor,
+	steamCoverBytes,
 	steamIconBytes,
 } from '@app/api/game_icons/tests/GameIconServiceKit';
 import {getKVClient} from '@app/api/middleware/ServiceRegistry';
@@ -55,18 +62,21 @@ describe('game icon admin routes', () => {
 	let admin: TestAccount;
 	let now: number;
 	let stored: string;
+	let storedCover: string;
 	const logger = new RecordingLogger();
 
 	beforeAll(async () => {
 		harness = await createApiTestHarness();
 		stored = (await encodeGameIcon(await steamIconBytes())).hash;
+		storedCover = (await encodeGameCover(steamCoverBytes())).hash;
 	});
 
 	beforeEach(async () => {
 		await harness.reset();
 		unfurler = new FakeSteamUnfurler((request) => steamAnswersIconFor(request));
 		const image = await metadataFor(await steamIconBytes());
-		media = new FakeSteamMedia(() => image);
+		const cover = await metadataFor(steamCoverBytes());
+		media = new FakeSteamMedia((url) => (isCoverUrl(url) ? cover : image));
 		deletions = new RecordingDeletionQueue();
 		now = Date.now();
 		service = createGameIconService(getKVClient(), {
@@ -161,6 +171,7 @@ describe('game icon admin routes', () => {
 			app_id: '10',
 			state: 'ok',
 			hash: HASH,
+			cover: null,
 			checked_at: expect.any(String),
 			next_check_at: expect.any(String),
 			failures: 0,
@@ -243,7 +254,7 @@ describe('game icon admin routes', () => {
 	it('admin_block_sets_blocked_and_queues_deletion', async () => {
 		const player = await createTestAccount(harness);
 		expect(await validate(player.userId, HADES_APP_ID)).toEqual([
-			{type: 0, name: 'Hades', icon: {source: 'steam', hash: stored}},
+			{type: 0, name: 'Hades', icon: {source: 'steam', hash: stored, cover: storedCover}},
 		]);
 		const before = await auditLogIds();
 		const answer = await block(admin, HADES_APP_ID).expect(HTTP_STATUS.OK).execute();
@@ -252,6 +263,7 @@ describe('game icon admin routes', () => {
 			app_id: String(HADES_APP_ID),
 			state: 'blocked',
 			hash: null,
+			cover: null,
 			checked_at: expect.any(String),
 			next_check_at: null,
 			failures: 0,
@@ -263,6 +275,11 @@ describe('game icon admin routes', () => {
 				cdnUrl: `${Config.endpoints.media}/game-icons/steam/${stored}.webp`,
 				reason: 'game_icon_blocked',
 			},
+			{
+				s3Key: gameIconStorageKey(storedCover),
+				cdnUrl: `${Config.endpoints.media}/game-icons/steam/${storedCover}.webp`,
+				reason: 'game_icon_blocked',
+			},
 		]);
 		expect(await auditLogsSince(before)).toEqual([
 			{
@@ -270,7 +287,7 @@ describe('game icon admin routes', () => {
 				targetType: 'game_icon',
 				targetId: String(HADES_APP_ID),
 				adminUserId: admin.userId,
-				metadata: {source: 'steam', previous_hash: stored},
+				metadata: {source: 'steam', previous_hash: stored, previous_cover_hash: storedCover},
 			},
 		]);
 	});
@@ -278,7 +295,7 @@ describe('game icon admin routes', () => {
 	it('after_block_validation_answers_no_icon_and_no_refetch', async () => {
 		const player = await createTestAccount(harness);
 		expect(await validate(player.userId, HADES_APP_ID)).toEqual([
-			{type: 0, name: 'Hades', icon: {source: 'steam', hash: stored}},
+			{type: 0, name: 'Hades', icon: {source: 'steam', hash: stored, cover: storedCover}},
 		]);
 		await block(admin, HADES_APP_ID).expect(HTTP_STATUS.OK).execute();
 		const requests = steamRequests();
@@ -324,7 +341,10 @@ describe('game icon admin routes', () => {
 		expect(order).toEqual(['refresh', 'block']);
 		expect(await getGameIconRepository().get('steam', HADES)).toMatchObject({state: 'blocked', hash: null});
 		// The blob the refresh stored is queued: a blocked row serves nothing.
-		expect(deletions.queued.map((item) => item.s3Key)).toEqual([gameIconStorageKey(stored)]);
+		expect(deletions.queued.map((item) => item.s3Key)).toEqual([
+			gameIconStorageKey(stored),
+			gameIconStorageKey(storedCover),
+		]);
 		const player = await createTestAccount(harness);
 		const requests = steamRequests();
 		expect(await validate(player.userId, HADES_APP_ID)).toEqual([{type: 0, name: 'Hades'}]);
@@ -384,7 +404,7 @@ describe('game icon admin routes', () => {
 		// The app is new again: the next validation asks Steam and carries the icon.
 		const player = await createTestAccount(harness);
 		expect(await validate(player.userId, HADES_APP_ID)).toEqual([
-			{type: 0, name: 'Hades', icon: {source: 'steam', hash: stored}},
+			{type: 0, name: 'Hades', icon: {source: 'steam', hash: stored, cover: storedCover}},
 		]);
 	});
 

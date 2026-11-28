@@ -8,12 +8,16 @@ import {GameIconUrlRefused} from '@app/api/game_icons/SteamIconFetcher';
 import {
 	HADES_APP_ID,
 	HADES_COMMUNITY_ICON,
+	HADES_LIBRARY_CAPSULE,
 	jsonAnswer,
 	metadataFor,
 	testImage,
 } from '@app/api/game_icons/tests/FakeSteam';
 import {
+	coverRequests,
 	createServiceKit,
+	expectedCoverHash,
+	iconRequests,
 	iconRow,
 	RecordingLogger,
 	requestedAppId,
@@ -127,10 +131,16 @@ describe('GameIconService', () => {
 		it('miss_fetches_stores_and_answers_icon', async () => {
 			const k = await kit();
 			const hash = await expectedHash();
-			expect(await k.service.resolveForValidation(ALICE, HADES_APP_ID)).toEqual({source: 'steam', hash});
+			expect(await k.service.resolveForValidation(ALICE, HADES_APP_ID)).toEqual({
+				source: 'steam',
+				hash,
+				cover: await expectedCoverHash(),
+			});
 			expect(k.unfurler.requests).toHaveLength(1);
-			expect(k.media.externalRequests).toHaveLength(1);
-			expect(k.storage.uploadObjectSpy).toHaveBeenCalledTimes(1);
+			expect(iconRequests(k)).toHaveLength(1);
+			// The icon and the cover.
+			expect(coverRequests(k)).toHaveLength(1);
+			expect(k.storage.uploadObjectSpy).toHaveBeenCalledTimes(2);
 			expect(k.storage.uploadObjectSpy).toHaveBeenCalledWith(
 				expect.objectContaining({
 					bucket: Config.s3.buckets.cdn,
@@ -158,10 +168,10 @@ describe('GameIconService', () => {
 				k.service.resolveForValidation(ALICE, HADES_APP_ID),
 				k.service.resolveForValidation(BOB, HADES_APP_ID),
 			]);
-			expect(alice).toEqual({source: 'steam', hash});
-			expect(bob).toEqual({source: 'steam', hash});
+			expect(alice).toEqual({source: 'steam', hash, cover: await expectedCoverHash()});
+			expect(bob).toEqual({source: 'steam', hash, cover: await expectedCoverHash()});
 			expect(k.unfurler.requests).toHaveLength(1);
-			expect(k.media.externalRequests).toHaveLength(1);
+			expect(iconRequests(k)).toHaveLength(1);
 		});
 
 		it('two_processes_cause_one_fetch_through_the_lock', async () => {
@@ -177,14 +187,19 @@ describe('GameIconService', () => {
 				first.service.resolveForValidation(ALICE, HADES_APP_ID),
 				second.service.resolveForValidation(BOB, HADES_APP_ID),
 			]);
-			expect(first.steamRequests() + second.steamRequests()).toBe(2);
+			// The lookup, the icon and the cover.
+			expect(first.steamRequests() + second.steamRequests()).toBe(3);
 			expect(second.steamRequests()).toBe(0);
-			expect(a).toEqual({source: 'steam', hash});
-			expect(b).toEqual({source: 'steam', hash});
+			expect(a).toEqual({source: 'steam', hash, cover: await expectedCoverHash()});
+			expect(b).toEqual({source: 'steam', hash, cover: await expectedCoverHash()});
 			// A third process that read the miss before the row existed finds it under the lock and fetches nothing.
 			const third = await createServiceKit({logger, kv: first.kv});
 			third.lru.set('steam', HADES, null);
-			expect(await third.service.resolveForValidation(BOB, HADES_APP_ID)).toEqual({source: 'steam', hash});
+			expect(await third.service.resolveForValidation(BOB, HADES_APP_ID)).toEqual({
+				source: 'steam',
+				hash,
+				cover: await expectedCoverHash(),
+			});
 			expect(third.steamRequests()).toBe(0);
 		});
 
@@ -208,7 +223,11 @@ describe('GameIconService', () => {
 			await vi.advanceTimersByTimeAsync(3_000);
 			await k.service.whenIdle();
 			expect(await k.repository.get('steam', HADES)).toMatchObject({state: 'ok', hash});
-			expect(await k.service.resolveForValidation(BOB, HADES_APP_ID)).toEqual({source: 'steam', hash});
+			expect(await k.service.resolveForValidation(BOB, HADES_APP_ID)).toEqual({
+				source: 'steam',
+				hash,
+				cover: await expectedCoverHash(),
+			});
 			expect(k.unfurler.requests).toHaveLength(1);
 		});
 
@@ -293,11 +312,23 @@ describe('GameIconService', () => {
 			const hash = await expectedHash();
 			const requests = k.steamRequests();
 			later(GAME_ICON_OK_RECHECK_MS - MINUTE_MS);
-			expect(await k.service.resolveForValidation(ALICE, HADES_APP_ID)).toEqual({source: 'steam', hash});
+			expect(await k.service.resolveForValidation(ALICE, HADES_APP_ID)).toEqual({
+				source: 'steam',
+				hash,
+				cover: await expectedCoverHash(),
+			});
 			expect(k.worker.jobs).toHaveLength(0);
 			later(2 * MINUTE_MS);
-			expect(await k.service.resolveForValidation(ALICE, HADES_APP_ID)).toEqual({source: 'steam', hash});
-			expect(await k.service.resolveForValidation(BOB, HADES_APP_ID)).toEqual({source: 'steam', hash});
+			expect(await k.service.resolveForValidation(ALICE, HADES_APP_ID)).toEqual({
+				source: 'steam',
+				hash,
+				cover: await expectedCoverHash(),
+			});
+			expect(await k.service.resolveForValidation(BOB, HADES_APP_ID)).toEqual({
+				source: 'steam',
+				hash,
+				cover: await expectedCoverHash(),
+			});
 			expect(k.worker.byTask('refreshGameIcon')).toEqual([
 				{taskType: 'refreshGameIcon', payload: {source: 'steam', app_id: String(HADES_APP_ID)}, options: undefined},
 			]);
@@ -314,7 +345,7 @@ describe('GameIconService', () => {
 				failures: 0,
 				next_check_at: new Date(START + GAME_ICON_NONE_RECHECK_MS),
 			});
-			expect(k.media.externalRequests).toHaveLength(0);
+			expect(iconRequests(k)).toHaveLength(0);
 			later(GAME_ICON_NONE_RECHECK_MS - MINUTE_MS);
 			expect(await k.service.resolveForValidation(ALICE, HADES_APP_ID)).toBeNull();
 			expect(k.worker.jobs).toHaveLength(0);
@@ -387,13 +418,17 @@ describe('GameIconService', () => {
 				next_check_at: new Date(START + GAME_ICON_OK_RECHECK_MS),
 			});
 			expect(await k.repository.get('steam', HADES)).toEqual(row);
-			expect(k.media.externalRequests).toHaveLength(1);
+			expect(iconRequests(k)).toHaveLength(1);
 			expect(k.storage.uploadObjectSpy).toHaveBeenCalledWith(
 				expect.objectContaining({key: `game-icons/steam/${hash}`}),
 			);
 			// The old row object, still held by the LRU of another reader, is untouched.
 			expect(old.hash).toBe('00000000aaaaaaaa');
-			expect(await k.service.resolveForValidation(ALICE, HADES_APP_ID)).toEqual({source: 'steam', hash});
+			expect(await k.service.resolveForValidation(ALICE, HADES_APP_ID)).toEqual({
+				source: 'steam',
+				hash,
+				cover: await expectedCoverHash(),
+			});
 
 			// A second change before the sweep ran: the older retired blob is queued for deletion at once.
 			k.unfurler.answerWith((request) =>
@@ -411,17 +446,21 @@ describe('GameIconService', () => {
 			const current = iconRow(HADES, {
 				checked_at: new Date(START - GAME_ICON_OK_RECHECK_MS),
 				next_check_at: new Date(START - MINUTE_MS),
+				cover_hash: '5e1fa0c2b3d4e5f6',
+				steam_cover: HADES_LIBRARY_CAPSULE,
 			});
 			await k.repository.upsert(current);
-			await k.storage.uploadObject({
-				bucket: Config.s3.buckets.cdn,
-				key: gameIconStorageKey(current.hash!),
-				body: new Uint8Array([1]),
-			});
+			for (const hash of [current.hash!, current.cover_hash!]) {
+				await k.storage.uploadObject({
+					bucket: Config.s3.buckets.cdn,
+					key: gameIconStorageKey(hash),
+					body: new Uint8Array([1]),
+				});
+			}
 			k.storage.uploadObjectSpy.mockClear();
 			const row = await k.service.refresh(HADES_APP_ID);
 			expect(k.unfurler.requests).toHaveLength(1);
-			expect(k.media.externalRequests).toHaveLength(0);
+			expect(iconRequests(k)).toHaveLength(0);
 			expect(k.storage.uploadObjectSpy).not.toHaveBeenCalled();
 			expect(row).toEqual({
 				...current,
@@ -592,7 +631,7 @@ describe('GameIconService', () => {
 			// The lookup takes the 19th token; the image is charged two and the 21st is past a first fetch's share.
 			expect(await k.service.resolveForValidation(ALICE, HADES_APP_ID)).toBeNull();
 			expect(k.unfurler.requests).toHaveLength(1);
-			expect(k.media.externalRequests).toHaveLength(0);
+			expect(iconRequests(k)).toHaveLength(0);
 			expect(await k.repository.get('steam', HADES)).toMatchObject({
 				state: 'failed',
 				failures: 0,
@@ -616,7 +655,7 @@ describe('GameIconService', () => {
 			);
 			const rows = await Promise.all([k.service.refresh(HADES_APP_ID), k.service.refresh(HADES_APP_ID)]);
 			expect(k.unfurler.requests).toHaveLength(1);
-			expect(k.media.externalRequests).toHaveLength(1);
+			expect(iconRequests(k)).toHaveLength(1);
 			expect(rows.map((row) => row?.state)).toEqual(['ok', 'ok']);
 			// A duplicate job delivered after the first finished finds the row fresh and fetches nothing.
 			await k.service.refresh(HADES_APP_ID);

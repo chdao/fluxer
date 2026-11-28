@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 /**
- * Where game icon blobs live and when one is still needed. Stored names are content hashes, so two apps with
- * the same icon (a demo and its game) share one blob: a blob is deleted only when no row uses it. The asset
+ * Where game icon and cover blobs live and when one is still needed. Icons and covers share one path family and
+ * one hash space (`game-icons/<source>/<hash>`), so "in use" is checked against both kinds of every row. Stored
+ * names are content hashes, so two apps with the same icon (a demo and its game) share one blob: a blob is
+ * deleted only when no row uses it, as an icon or as a cover. The asset
  * deletion queue checks again when it runs (`createGameIconStorageKeyCheck`), so a row written after a deletion
  * was queued still keeps its blob.
  */
@@ -14,7 +16,7 @@ import {GAME_ICON_RETIRED_KEEP_MS, type GameIconSource} from '@fluxer/constants/
 
 const STORAGE_KEY_PATTERN = /^game-icons\/(steam)\/([0-9a-f]{16})$/;
 
-/** `game-icons/steam/<hash>` in `Config.s3.buckets.cdn`. */
+/** `game-icons/steam/<hash>` in `Config.s3.buckets.cdn`, for an icon and a cover alike. */
 export function gameIconStorageKey(hash: string, source: GameIconSource = 'steam'): string {
 	return `game-icons/${source}/${hash}`;
 }
@@ -24,23 +26,34 @@ export function gameIconCdnUrl(hash: string, source: GameIconSource = 'steam'): 
 	return `${Config.endpoints.media}/game-icons/${source}/${hash}.webp`;
 }
 
-/** Whether a row retired `hash` less than `GAME_ICON_RETIRED_KEEP_MS` ago (or at an unknown time). */
-function retiredAndKept(row: GameIconRow, hash: string, now: number): boolean {
-	return row.retired_hash === hash && (!row.retired_at || row.retired_at.getTime() + GAME_ICON_RETIRED_KEEP_MS > now);
+/** Whether a retired blob retired at `retiredAt` is kept: less than `GAME_ICON_RETIRED_KEEP_MS` ago, or unknown. */
+function keptSince(retiredAt: Date | null | undefined, now: number): boolean {
+	return !retiredAt || retiredAt.getTime() + GAME_ICON_RETIRED_KEEP_MS > now;
 }
 
-/** Whether any of `rows` serves `hash` or keeps it as a retired blob that is not yet due. */
+/**
+ * Every hash one row still needs: the icon and cover it serves, and its retired icon and cover not yet due. A
+ * cover column is read whatever the state (a row an older API blocked may still name one), so a blob is never
+ * thought free while a row names it; the sweep clears such a stale cover first.
+ */
+function rowHashes(row: GameIconRow, now: number): Array<string> {
+	const hashes: Array<string> = [];
+	if (row.hash) hashes.push(row.hash);
+	if (row.cover_hash) hashes.push(row.cover_hash);
+	if (row.retired_hash && keptSince(row.retired_at, now)) hashes.push(row.retired_hash);
+	if (row.retired_cover_hash && keptSince(row.retired_cover_at, now)) hashes.push(row.retired_cover_hash);
+	return hashes;
+}
+
+/** Whether any of `rows` serves `hash` (as an icon or a cover) or keeps it as a retired blob not yet due. */
 export function gameIconBlobReferenced(hash: string, rows: ReadonlyArray<GameIconRow>, now: number): boolean {
-	return rows.some((row) => row.hash === hash || retiredAndKept(row, hash, now));
+	return rows.some((row) => rowHashes(row, now).includes(hash));
 }
 
 /** Every hash `rows` still need, for checking many candidates against one partition read. */
 export function gameIconHashesInUse(rows: ReadonlyArray<GameIconRow>, now: number): Set<string> {
 	const hashes = new Set<string>();
-	for (const row of rows) {
-		if (row.hash) hashes.add(row.hash);
-		if (row.retired_hash && retiredAndKept(row, row.retired_hash, now)) hashes.add(row.retired_hash);
-	}
+	for (const row of rows) for (const hash of rowHashes(row, now)) hashes.add(hash);
 	return hashes;
 }
 

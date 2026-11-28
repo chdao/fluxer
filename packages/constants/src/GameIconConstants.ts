@@ -22,7 +22,7 @@ export const GAME_ICON_HASH_PATTERN = /^[0-9a-f]{16}$/;
 /** Steam's `assets.community_icon`: 40 lowercase hex characters. Anything else is never put in a URL. */
 export const STEAM_COMMUNITY_ICON_PATTERN = /^[0-9a-f]{40}$/;
 
-/** The only hosts the server ever requests for a game icon, over HTTPS on the default port. */
+/** The only hosts the server ever requests for a game icon or cover, over HTTPS on the default port. */
 export const STEAM_LOOKUP_HOST = 'api.steampowered.com';
 export const STEAM_IMAGE_HOST = 'shared.fastly.steamstatic.com';
 export const STEAM_IMAGE_FALLBACK_HOST = 'cdn.akamai.steamstatic.com';
@@ -41,6 +41,29 @@ export const GAME_ICON_SOURCE_MIN_EDGE = 16;
 export const GAME_ICON_SOURCE_MAX_EDGE = 256;
 /** A stored icon is never larger than this edge, in pixels (and never enlarged). */
 export const GAME_ICON_STORED_MAX_EDGE = 64;
+
+/**
+ * Game covers: the top square of Steam's library capsule (the 2:3 box art), stored next to the icon as
+ * `game-icons/<source>/<cover>.webp`, its hash made like an icon's (`GAME_ICON_HASH_PATTERN`).
+ *
+ * Steam's `assets.library_capsule`: `library_600x900.jpg`, optionally under a 40-hex directory. Anything else is
+ * never put in a URL. The file is requested from `STEAM_IMAGE_HOST` only, at
+ * `/store_item_assets/steam/apps/<app id>/<library_capsule>`.
+ */
+export const STEAM_LIBRARY_CAPSULE_PATTERN = /^([0-9a-f]{40}\/)?library_600x900\.jpg$/;
+/** Largest cover source read, in bytes (512 KiB). */
+export const GAME_COVER_SOURCE_MAX_BYTES = 524_288;
+/**
+ * The only sizes a cover source may have, as `[width, height]`. Steam names the file 600x900 and serves it at
+ * that size for some apps, but every recorded answer (2026-11-28, six apps) was 300x450: the same 2:3 picture
+ * at half size (the 600x900 one is `library_capsule_2x`). Both are accepted, nothing else.
+ */
+export const GAME_COVER_SOURCE_SIZES: ReadonlyArray<readonly [number, number]> = Object.freeze([
+	Object.freeze([600, 900] as const),
+	Object.freeze([300, 450] as const),
+]);
+/** A stored cover's edge, in pixels: the source's top square (width by width) scaled to this. */
+export const GAME_COVER_STORED_EDGE = 128;
 
 /** Longest a validation waits for Steam inside the synchronous `validate_activities` RPC. */
 export const GAME_ICON_VALIDATION_BUDGET_MS = 1_500;

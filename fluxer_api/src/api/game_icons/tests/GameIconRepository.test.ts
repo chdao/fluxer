@@ -23,6 +23,10 @@ function iconRow(overrides: Partial<GameIconRow> = {}): GameIconRow {
 		failures: 0,
 		retired_hash: null,
 		retired_at: null,
+		cover_hash: null,
+		steam_cover: null,
+		retired_cover_hash: null,
+		retired_cover_at: null,
 		...overrides,
 	};
 }
@@ -104,7 +108,33 @@ describe('GameIconRepository', () => {
 			failures: 'int',
 			retired_hash: 'text',
 			retired_at: 'timestamp',
+			cover_hash: 'text',
+			steam_cover: 'text',
+			retired_cover_hash: 'text',
+			retired_cover_at: 'timestamp',
 		});
+	});
+
+	test('cover_columns_round_trip', async () => {
+		const ok = iconRow({
+			cover_hash: '5e1fa0c2b3d4e5f6',
+			steam_cover: `${'0a'.repeat(20)}/library_600x900.jpg`,
+			retired_cover_hash: '0000cccc1111dddd',
+			retired_cover_at: new Date('2026-11-27T08:00:00Z'),
+		});
+		await repository.upsert(ok);
+		expect(await repository.get('steam', HADES)).toEqual(ok);
+	});
+
+	test('a_row_stored_before_covers_reads_its_cover_columns_as_null', async () => {
+		// The columns an API without covers writes: none of the four cover columns.
+		const {cover_hash, steam_cover, retired_cover_hash, retired_cover_at, ...old} = iconRow();
+		void [cover_hash, steam_cover, retired_cover_hash, retired_cover_at];
+		await repository.upsert(old as GameIconRow);
+		const expected = iconRow();
+		expect(await repository.get('steam', HADES)).toEqual(expected);
+		expect(await repository.list('steam')).toEqual([expected]);
+		expect(await repository.listPage('steam', null, 10)).toEqual([expected]);
 	});
 });
 

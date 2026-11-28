@@ -14,6 +14,17 @@ them: nothing is trimmed. No test or script may request Steam: tests answer from
 All three came with `content-type: application/json; charset=UTF-8` (`RECORDED_STEAM_CONTENT_TYPE` in
 `FakeSteam.ts`), status 200, `x-eresult: 1` and `cache-control: public, max-age=120`.
 
+- `steam_getitems_730.json`: Counter-Strike 2 (730), the same request, recorded for game covers
+  (charles/fluxer-native#1523). Several of its assets sit under a 40-hex directory (`main_capsule`, `header`, …),
+  but its `library_capsule` is a bare `library_600x900.jpg`, as it is in every recorded answer.
+
+Recorded pictures (byte for byte, as Steam's image host served them; recorded by the orchestrating session):
+
+- `steam_library_capsule_1145360.jpg` and `steam_library_capsule_730.jpg`: the `library_capsule` of Hades and
+  Counter-Strike 2 from `shared.fastly.steamstatic.com/store_item_assets/steam/apps/<app id>/library_600x900.jpg`.
+  Both are baseline JPEGs of **300x450**, not the 600x900 the name says (Steam's 600x900 is `library_capsule_2x`);
+  the fetcher accepts both sizes (`GAME_COVER_SOURCE_SIZES`).
+
 Other answers (invisible, hostile, oversize, …) are mutations of these made in the tests.
 
 What the fetcher makes of an answer (spec §6.2, amended 2026-11-28): `none` only for a well-formed answer, that

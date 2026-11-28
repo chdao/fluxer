@@ -7,6 +7,7 @@ import {GameIconBusyError, gameIconStorageKey} from '@app/api/game_icons/GameIco
 import {HADES_APP_ID} from '@app/api/game_icons/tests/FakeSteam';
 import {
 	createServiceKit,
+	expectedCoverHash,
 	iconRow,
 	RecordingLogger,
 	steamAnswersIconFor,
@@ -38,10 +39,17 @@ describe('GameIconService.block', () => {
 	it('block_sets_blocked_forgets_the_lru_and_queues_the_blob', async () => {
 		const k = await createServiceKit({logger});
 		const hash = await expectedHash();
-		expect(await k.service.resolveForValidation(ALICE, HADES_APP_ID)).toEqual({source: 'steam', hash});
-		const {row, previousHash} = await k.service.block(HADES_APP_ID);
+		expect(await k.service.resolveForValidation(ALICE, HADES_APP_ID)).toEqual({
+			source: 'steam',
+			hash,
+			cover: await expectedCoverHash(),
+		});
+		const cover = await expectedCoverHash();
+		const {row, previousHash, previousCoverHash} = await k.service.block(HADES_APP_ID);
 		// What was blocked, for the audit log.
 		expect(previousHash).toBe(hash);
+		expect(previousCoverHash).toBe(cover);
+		expect(row).toMatchObject({cover_hash: null});
 		expect(row).toMatchObject({state: 'blocked', hash: null, next_check_at: null});
 		expect(await k.repository.get('steam', HADES)).toEqual(row);
 		expect(k.lru.get('steam', HADES)?.state).not.toBe('ok');
@@ -50,6 +58,11 @@ describe('GameIconService.block', () => {
 			{
 				s3Key: gameIconStorageKey(hash),
 				cdnUrl: `${Config.endpoints.media}/game-icons/steam/${hash}.webp`,
+				reason: 'game_icon_blocked',
+			},
+			{
+				s3Key: gameIconStorageKey(cover),
+				cdnUrl: `${Config.endpoints.media}/game-icons/steam/${cover}.webp`,
 				reason: 'game_icon_blocked',
 			},
 		]);
@@ -130,6 +143,7 @@ describe('GameIconService.block', () => {
 		expect(await k.service.resolveForValidation(ALICE, HADES_APP_ID)).toEqual({
 			source: 'steam',
 			hash: await expectedHash(),
+			cover: await expectedCoverHash(),
 		});
 		// Unblocking a row that is not blocked changes nothing.
 		expect(await k.service.unblock(HADES_APP_ID)).toBe(false);

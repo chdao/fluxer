@@ -22,6 +22,20 @@ export interface GameIconRow {
 	/** The previous blob after an icon change, deleted by the daily sweep once it is 7 days old. */
 	retired_hash: string | null;
 	retired_at: Date | null;
+	/**
+	 * Our 16-hex hash of the stored cover WebP (the top square of Steam's library capsule), when the row is `ok`
+	 * and Steam has a usable cover. Rows written before covers existed have none of the four cover columns; the
+	 * repository reads them as null.
+	 */
+	cover_hash: string | null;
+	/**
+	 * Steam's `library_capsule` file name that `cover_hash` was made from, or that was refused (then
+	 * `cover_hash` is null), to notice a change. Null when Steam named none, or none was tried yet.
+	 */
+	steam_cover: string | null;
+	/** The previous cover blob after a cover change, deleted by the daily sweep once it is 7 days old. */
+	retired_cover_hash: string | null;
+	retired_cover_at: Date | null;
 }
 
 export const GAME_ICON_COLUMNS = [
@@ -35,4 +49,8 @@ export const GAME_ICON_COLUMNS = [
 	'failures',
 	'retired_hash',
 	'retired_at',
+	'cover_hash',
+	'steam_cover',
+	'retired_cover_hash',
+	'retired_cover_at',
 ] as const satisfies ReadonlyArray<keyof GameIconRow>;

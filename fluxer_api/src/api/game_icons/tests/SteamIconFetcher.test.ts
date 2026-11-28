@@ -101,7 +101,11 @@ function decodedInputJson(url: URL): unknown {
 describe('SteamIconFetcher.lookup', () => {
 	it('lookup_reads_the_recorded_answer', async () => {
 		const {unfurler, fetcher} = setup();
-		expect(await fetcher.lookup(HADES_APP_ID)).toEqual({kind: 'icon', communityIcon: HADES_COMMUNITY_ICON});
+		expect(await fetcher.lookup(HADES_APP_ID)).toEqual({
+			kind: 'icon',
+			communityIcon: HADES_COMMUNITY_ICON,
+			libraryCapsule: 'library_600x900.jpg',
+		});
 		expect(unfurler.requests).toEqual([
 			{method: 'GET', url: buildLookupUrl(HADES_APP_ID).href, headers: [['accept', 'application/json']], body: null},
 		]);
@@ -142,6 +146,7 @@ describe('SteamIconFetcher.lookup', () => {
 			expect(await fetcher.lookup(HADES_APP_ID), contentType).toEqual({
 				kind: 'icon',
 				communityIcon: HADES_COMMUNITY_ICON,
+				libraryCapsule: 'library_600x900.jpg',
 			});
 		}
 	});
@@ -230,7 +235,11 @@ describe('SteamIconFetcher.lookup', () => {
 		const answer = hades();
 		const other = {...hadesItem(answer), id: 431960, appid: 431960};
 		answer.response.store_items.unshift(other);
-		expect(await lookupOf(answer)).toEqual({kind: 'icon', communityIcon: HADES_COMMUNITY_ICON});
+		expect(await lookupOf(answer)).toEqual({
+			kind: 'icon',
+			communityIcon: HADES_COMMUNITY_ICON,
+			libraryCapsule: 'library_600x900.jpg',
+		});
 	});
 
 	it('unexpected_shape_is_failed_shape', async () => {
@@ -635,7 +644,8 @@ describe('SteamIconFetcher hostile answers', () => {
 		media.answerWith(() => good);
 
 		const lookup = await fetcher.lookup(HADES_APP_ID);
-		expect(lookup).toEqual({kind: 'icon', communityIcon: HADES_COMMUNITY_ICON});
+		// A URL in `library_capsule` is no file name: no cover, and the icon stands.
+		expect(lookup).toEqual({kind: 'icon', communityIcon: HADES_COMMUNITY_ICON, libraryCapsule: null});
 		if (lookup.kind !== 'icon') throw new Error('unreachable');
 		expect(await fetcher.fetchImage(HADES_APP_ID, lookup.communityIcon)).toMatchObject({kind: 'ok'});
 		expect(unfurler.requests.map((r) => r.url)).toEqual([buildLookupUrl(HADES_APP_ID).href]);
