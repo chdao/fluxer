@@ -241,8 +241,8 @@ describe('Personal banners: instance admin', () => {
 		expect(answered.personal_nameplates).toEqual([]);
 		expect(answered.bio).toBe('still here');
 		expect(personalJobs()).toEqual([
-			{kind: 'personal_deleted', nameplateId: first.id},
-			{kind: 'personal_deleted', nameplateId: second.id},
+			{kind: 'personal_deleted', nameplateId: first.id, ledgerAt: expect.stringMatching(/^\d+$/)},
+			{kind: 'personal_deleted', nameplateId: second.id, ledgerAt: expect.stringMatching(/^\d+$/)},
 		]);
 		await drain();
 
@@ -303,7 +303,9 @@ describe('Personal banners: instance admin', () => {
 				metadata: expect.objectContaining({fields: 'personal_nameplate,bio', basis: 'enforcement'}),
 			},
 		]);
-		expect(personalJobs()).toEqual([{kind: 'personal_deleted', nameplateId: banner.id}]);
+		expect(personalJobs()).toEqual([
+			{kind: 'personal_deleted', nameplateId: banner.id, ledgerAt: expect.stringMatching(/^\d+$/)},
+		]);
 	});
 
 	test('admin_user_response_lists_personal_nameplates', async () => {
