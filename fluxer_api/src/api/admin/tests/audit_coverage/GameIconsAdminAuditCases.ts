@@ -34,7 +34,8 @@ export const GameIconsAdminAuditCases: ReadonlyArray<AdminAuditCoverageCase> = [
 					action: 'block_game_icon',
 					targetType: 'game_icon',
 					targetId: String(AUDIT_APP_ID),
-					metadata: {source: 'steam'},
+					// Never looked up: no icon was blocked.
+					metadata: {source: 'steam', previous_hash: 'null'},
 				},
 			};
 		},

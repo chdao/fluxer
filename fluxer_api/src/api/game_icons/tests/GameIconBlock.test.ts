@@ -39,7 +39,9 @@ describe('GameIconService.block', () => {
 		const k = await createServiceKit({logger});
 		const hash = await expectedHash();
 		expect(await k.service.resolveForValidation(ALICE, HADES_APP_ID)).toEqual({source: 'steam', hash});
-		const row = await k.service.block(HADES_APP_ID);
+		const {row, previousHash} = await k.service.block(HADES_APP_ID);
+		// What was blocked, for the audit log.
+		expect(previousHash).toBe(hash);
 		expect(row).toMatchObject({state: 'blocked', hash: null, next_check_at: null});
 		expect(await k.repository.get('steam', HADES)).toEqual(row);
 		expect(k.lru.get('steam', HADES)?.state).not.toBe('ok');
@@ -61,7 +63,9 @@ describe('GameIconService.block', () => {
 
 	it('block_of_unknown_id_creates_blocked_row', async () => {
 		const k = await createServiceKit({logger});
-		expect(await k.service.block(77)).toMatchObject({state: 'blocked', app_id: 77n});
+		expect(await k.service.block(77)).toMatchObject({row: {state: 'blocked', app_id: 77n}, previousHash: null});
+		// Blocking it again: nothing was served, so nothing was blocked.
+		expect((await k.service.block(77)).previousHash).toBeNull();
 		expect(await k.service.resolveForValidation(ALICE, 77)).toBeNull();
 		expect(k.steamRequests()).toBe(0);
 		expect(k.deletions.queued).toEqual([]);

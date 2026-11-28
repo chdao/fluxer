@@ -8,7 +8,7 @@ import RouteHeader from '@/components/RouteHeader.astro';
 
 [Game icons](/http-api/game-icons/) are the Steam icons shown on "Playing" activities. The instance keeps one row per Steam app it has looked up, and no user: the rows say which games someone played, never who. Instance admins can list the rows and block or unblock a game's icon.
 
-These routes take an Admin API key, or the session token of an account with `admin:authenticate`, and need `asset:purge`. The list is recorded in the [Admin audit log](/admin-api/#admin-audit-entry-object) as a read (`list_game_icons`), and the block and the unblock as writes (`block_game_icon`, `unblock_game_icon`, target type `game_icon`, target ID the app id).
+These routes take an Admin API key, or the session token of an account with `admin:authenticate`, and need `asset:purge`. The list is recorded in the [Admin audit log](/admin-api/#admin-audit-entry-object) as a read (`list_game_icons`), and the block and the unblock as writes (`block_game_icon`, `unblock_game_icon`, target type `game_icon`, target ID the app id). A block's entry has `previous_hash`: the stored icon it blocked, or `null` when the app served none.
 
 To turn game icons off altogether, set the `feature_game_icons` [limit](/http-api/instance/#limit-keys) to 0 for everyone: discovery and READY then stop offering the feature and the instance never contacts Steam.
 

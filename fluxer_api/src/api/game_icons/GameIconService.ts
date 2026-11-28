@@ -328,8 +328,9 @@ export class GameIconService {
 	 * Blocks an app (spec 6.6): under the app's lock, waiting for a running fetch to finish, the row becomes
 	 * `blocked` (created if absent) and serves nothing; this process forgets it, and its blob is queued for
 	 * deletion (kept if another row still uses it). Throws `GameIconBusyError` if the lock never came free.
+	 * Answers the blocked row and `previousHash`, the icon it served until now (`null` if none), for the audit log.
 	 */
-	async block(appId: number): Promise<GameIconRow> {
+	async block(appId: number): Promise<{row: GameIconRow; previousHash: string | null}> {
 		if (!isSteamAppId(appId)) throw new RangeError('steam app id out of range');
 		return this.withAppLock(appId, async (lease) => {
 			const current = await this.repository.get(SOURCE, BigInt(appId));
@@ -350,7 +351,7 @@ export class GameIconService {
 			this.lru.forget(SOURCE, blocked.app_id);
 			if (current?.hash) await this.queueBlobDeletion(current.hash, 'game_icon_blocked');
 			this.logger.info({source: SOURCE, app_id: appId, state: 'blocked'}, 'Blocked game icon');
-			return blocked;
+			return {row: blocked, previousHash: current?.hash ?? null};
 		});
 	}
 

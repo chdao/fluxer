@@ -270,7 +270,7 @@ describe('game icon admin routes', () => {
 				targetType: 'game_icon',
 				targetId: String(HADES_APP_ID),
 				adminUserId: admin.userId,
-				metadata: {source: 'steam'},
+				metadata: {source: 'steam', previous_hash: stored},
 			},
 		]);
 	});

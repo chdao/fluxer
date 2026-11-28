@@ -92,7 +92,7 @@ export function GameIconsAdminController(app: HonoApp) {
 		OpenAPI({
 			operationId: 'block_admin_game_icon',
 			summary: 'Block game icon',
-			description: `Blocks a Steam app's icon: its row becomes blocked (created if the app was never looked up), Steam is never asked about it again, and activities validated from now on carry no icon for it. A fetch of the app that is running when the block arrives finishes first and the block then wins; when that fetch never lets go within 35 s, the answer is 503 SERVICE_UNAVAILABLE with Retry-After ${BUSY_RETRY_AFTER_S}. The stored image and its CDN copy are queued for deletion (kept while another app's row uses the same image). Icon URLs are served with a one-year cache lifetime and never change, so a viewer or a shared cache that already holds the image keeps it until it expires there; activities already published keep their icon until they change. Answers the blocked row. Creates audit log entry. Requires ASSET_PURGE permission.`,
+			description: `Blocks a Steam app's icon: its row becomes blocked (created if the app was never looked up), Steam is never asked about it again, and activities validated from now on carry no icon for it. A fetch of the app that is running when the block arrives finishes first and the block then wins; when that fetch never lets go within 35 s, the answer is 503 SERVICE_UNAVAILABLE with Retry-After ${BUSY_RETRY_AFTER_S}. The stored image and its CDN copy are queued for deletion (kept while another app's row uses the same image). Icon URLs are served with a one-year cache lifetime and never change, so a viewer or a shared cache that already holds the image keeps it until it expires there; activities already published keep their icon until they change. Answers the blocked row. Creates audit log entry, whose previous_hash is the icon that was blocked (null when there was none). Requires ASSET_PURGE permission.`,
 			responseSchema: AdminGameIconRow,
 			statusCode: 200,
 			security: SECURITY,
@@ -101,8 +101,9 @@ export function GameIconsAdminController(app: HonoApp) {
 		async (ctx) => {
 			const {app_id: appId} = ctx.req.valid('param');
 			let row: GameIconRow;
+			let previousHash: string | null;
 			try {
-				row = await getGameIconService().block(appId);
+				({row, previousHash} = await getGameIconService().block(appId));
 			} catch (error) {
 				if (error instanceof GameIconBusyError) throw busyError();
 				throw error;
@@ -111,7 +112,9 @@ export function GameIconsAdminController(app: HonoApp) {
 				targetType: 'game_icon',
 				targetId: BigInt(appId),
 				action: 'block_game_icon',
-				metadata: {source: row.source},
+				// The icon that was blocked; the string `null` when the row served none (never looked up, no
+				// icon on Steam, failed, or blocked already).
+				metadata: {source: row.source, previous_hash: previousHash ?? 'null'},
 			});
 			return ctx.json(adminRow(row) satisfies AdminGameIconRow);
 		},
