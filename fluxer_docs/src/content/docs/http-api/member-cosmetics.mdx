@@ -84,7 +84,7 @@ The file is at `{media}/cosmetic-fonts/{id}/{asset}.{format}`, served verbatim. 
 | Field | Type | Description |
 | --- | --- | --- |
 | max_guild_nameplates | integer | How many banners a guild can own, the `max_guild_nameplates` [limit key](/http-api/instance/#limit-keys) (20 by default) |
-| upload_max_bytes | integer | The largest banner upload in bytes before conversion, the `nameplate_upload_max_size` limit key (4194304 by default) |
+| upload_max_bytes | integer | The largest banner upload in bytes before conversion, the `nameplate_upload_max_size` limit key (8388608, 8 MiB, by default) |
 
 ## Member cosmetics update object
 
@@ -105,9 +105,9 @@ An omitted field is left as it is.
 A banner upload is a data URL or base64 string of a PNG, JPEG, WebP, GIF or still APNG image, at most `nameplate_upload_max_size` bytes and at least 320x64 pixels. AVIF, HEIC, JXL and SVG are refused, and so is an animated APNG: animate with GIF or WebP.
 
 - The source can have at most 8 Mi pixels (8,388,608) per frame and 48 Mi pixels (50,331,648) across all its frames, read from the image header before anything is decoded, or it's refused with `NAMEPLATE_SOURCE_TOO_LARGE`. That allows a 4K screenshot, or 150 frames of a 1280x256 banner.
-- The image is scaled to cover exactly 640x128, cropped from the centre, and stored as WebP with its metadata stripped. A still image is stored at quality 85.
+- The image is scaled to cover exactly 640x128, cropped from the centre, and stored as WebP with its metadata stripped. Still and animated banners are stored at WebP quality 95. An animated banner's first frame is also stored as a still, which is what its still URL serves; it is made from the stored animation, never uploaded on its own, and deleted with it.
 - An animation can have at most 150 frames and last at most 8 seconds, or it's refused with `NAMEPLATE_ANIMATION_TOO_LONG`. It is never cut short.
-- The stored WebP can be at most 1.5 MiB, or the upload is refused with `NAMEPLATE_TOO_LARGE_AFTER_CONVERSION`.
+- The stored WebP can be at most 5 MiB, or the upload is refused with `NAMEPLATE_TOO_LARGE_AFTER_CONVERSION`.
 - Explicit images and banned image hashes are refused.
 - A guild or instance banner's image never changes after the upload. Only its name can. A [personal banner](#personal-name-banners)'s picture can be replaced, which changes its `asset`.
 

@@ -172,6 +172,10 @@ describe('processAssetDeletionQueue', () => {
 				failures: 0,
 				retired_hash: null,
 				retired_at: null,
+				cover_hash: null,
+				steam_cover: null,
+				retired_cover_hash: null,
+				retired_cover_at: null,
 				...overrides,
 			};
 		}

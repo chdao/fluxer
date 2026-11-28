@@ -8,6 +8,10 @@
  * Every write to a row happens under the KV lock `game_icon:steam:<id>`: fetches, the sweep, `block` and
  * `unblock` alike. A writer re-reads the row under the lock and never turns a `blocked` row back.
  *
+ * Covers (the top square of Steam's library capsule) ride on the icon: they are fetched in the same flight, under
+ * the same lock and budgets (one more Steam request), stored in the same path family, retired, swept and blocked
+ * like icons. A cover that is missing, malformed, refused or not fetched never changes the icon's outcome.
+ *
  * Blobs are content-addressed and may be shared by several rows. Nothing here deletes a blob directly: deletions
  * go through the asset deletion queue, which checks again when it runs (`createGameIconStorageKeyCheck`). A blob a
  * discarded fetch uploaded is left in place and becomes a candidate the sweep collects after 7 days if no row
@@ -23,10 +27,10 @@ import {Config} from '@app/api/Config';
 import type {GameIconRow} from '@app/api/database/types/GameIconTypes';
 import {gameIconCdnUrl, gameIconHashesInUse, gameIconStorageKey} from '@app/api/game_icons/GameIconBlobs';
 import {type GameIconBudget, type SteamRequestPurpose, steamRequestLimit} from '@app/api/game_icons/GameIconBudget';
-import {type EncodedGameIcon, encodeGameIcon} from '@app/api/game_icons/GameIconEncoder';
+import {type EncodedGameIcon, encodeGameCover, encodeGameIcon} from '@app/api/game_icons/GameIconEncoder';
 import type {GameIconLru} from '@app/api/game_icons/GameIconLru';
 import type {GameIconRepository} from '@app/api/game_icons/GameIconRepository';
-import type {SteamIconFetcher, SteamImage, SteamLookup} from '@app/api/game_icons/SteamIconFetcher';
+import type {SteamCover, SteamIconFetcher, SteamImage, SteamLookup} from '@app/api/game_icons/SteamIconFetcher';
 import type {IAssetDeletionQueue} from '@app/api/infrastructure/IAssetDeletionQueue';
 import type {IStorageService} from '@app/api/infrastructure/IStorageService';
 import {Logger} from '@app/api/Logger';
@@ -81,10 +85,12 @@ const STEAM_REQUESTS_PER_IMAGE_FETCH = 2;
  *
  * The cap is the third of each minute's Steam budget that first fetches may not use (30 - 20 = 10 requests). A
  * typical refresh (icon unchanged, blob stored) is one lookup, so a pass fits in that third and never refuses a
- * first fetch; if every icon changed (three requests each: the lookup and `STEAM_REQUESTS_PER_IMAGE_FETCH`) it is one minute's budget,
- * and a refresh the budget refuses is only retried 10 minutes later. Over a day that is at most 240 refreshes
- * and 720 requests, under a quarter of the daily 3,000, so the rest stays for first fetches and the refreshes
- * validations queue. Rows past the cap are the least overdue: the next pass, or a validation, refreshes them.
+ * first fetch; a refresh that also fetches the cover (a row stored before covers existed, or a changed cover) is
+ * two. If every icon and cover changed (four requests each: the lookup, `STEAM_REQUESTS_PER_IMAGE_FETCH` and the
+ * cover) it is more than one minute's budget, and a refresh or a cover the budget refuses is only retried 10
+ * minutes later. Over a day that is at most 240 refreshes and 960 requests, under a third of the daily 3,000, so
+ * the rest stays for first fetches and the refreshes validations queue. Rows past the cap are the least overdue:
+ * the next pass, or a validation, refreshes them.
  */
 export const REFRESH_PASS_CAP =
 	GAME_ICON_STEAM_REQUESTS_PER_MINUTE - steamRequestLimit('first_fetch', GAME_ICON_STEAM_REQUESTS_PER_MINUTE);
@@ -96,6 +102,14 @@ const REFRESH_PASS_PAGE_ROWS = 1_000;
  * means nobody has played the game for at least 90 days less one re-check period.
  */
 export const GAME_ICON_UNUSED_ROW_KEEP_MS = 90 * DAY_MS;
+
+/**
+ * A cover that could not be fetched or stored for a passing reason (a transport error, a refused redirect, a
+ * storage error) is asked again after this, not after the 30 days of an `ok` row. No doubling: it is the longest
+ * back-off of a failed icon, so a cover host that stays down costs at most one lookup and one cover request per
+ * played game a day, while the icon keeps serving.
+ */
+const GAME_COVER_RETRY_MS = GAME_ICON_FAILED_MAX_MS;
 
 /** Blobs no row may use any more, with the time they stopped being used: collected by the sweep. */
 const BLOB_CANDIDATES_KEY = `game_icon:blob_candidates:${SOURCE}`;
@@ -124,7 +138,8 @@ function isSteamAppId(appId: number): boolean {
 }
 
 function refOf(row: GameIconRow | null): GameIconRef | null {
-	return row?.state === 'ok' && row.hash ? {source: SOURCE, hash: row.hash} : null;
+	if (row?.state !== 'ok' || !row.hash) return null;
+	return row.cover_hash ? {source: SOURCE, hash: row.hash, cover: row.cover_hash} : {source: SOURCE, hash: row.hash};
 }
 
 /** `failures` consecutive failures wait 1 h, 2 h, 4 h, … up to 24 h. */
@@ -154,6 +169,8 @@ export interface GameIconServiceDeps {
 	fetchingAllowed?: () => boolean;
 	/** The re-encoder; tests replace it to exercise a rejection. */
 	encode?: (bytes: Buffer) => Promise<EncodedGameIcon>;
+	/** The cover's crop and re-encode; tests replace it to exercise a rejection. */
+	encodeCover?: (bytes: Buffer) => Promise<EncodedGameIcon>;
 }
 
 /**
@@ -232,10 +249,27 @@ class LockLease {
 /** What a fetch decided, before the lock and the block are checked again. */
 interface FetchOutcome {
 	row: GameIconRow;
-	/** A blob this fetch uploaded that no row served before, for collection if the outcome is discarded. */
+	/** Blobs this fetch uploaded that the row did not serve before (icon, cover), collected if discarded. */
+	uploadedHashes: Array<string>;
+	/** Retired blobs pushed out of `retired_*` or `retired_cover_*` by this outcome, with when they were retired. */
+	displaced: Array<{hash: string; retiredAt: number}>;
+	/** A cover still to fetch once this outcome is written (the answer never waits for it). */
+	pendingCover?: {libraryCapsule: string};
+}
+
+/** What the first write of a fetch answered, and the row once its cover (if any) has been fetched too. */
+interface WrittenFetch {
+	first: GameIconRow | null;
+	final: Promise<GameIconRow | null>;
+}
+
+/** The cover columns a fetch decided, and what it uploaded. */
+interface CoverOutcome {
+	coverHash: string | null;
+	steamCover: string | null;
 	uploadedHash: string | null;
-	/** A retired blob pushed out of `retired_*` by this outcome, with when it was retired. */
-	displaced: {hash: string; retiredAt: number} | null;
+	/** When the cover could not be decided now (budget, transport): ask Steam again this soon, not in 30 days. */
+	retryInMs: number | null;
 }
 
 export class GameIconService {
@@ -251,9 +285,12 @@ export class GameIconService {
 	private readonly logger: LoggerInterface;
 	private readonly fetchingAllowed: () => boolean;
 	private readonly encode: (bytes: Buffer) => Promise<EncodedGameIcon>;
+	private readonly encodeCover: (bytes: Buffer) => Promise<EncodedGameIcon>;
 	/** Validation misses running in this process, by app id: a second validation joins the first. */
 	private readonly flights = new Map<number, Promise<GameIconRow | null>>();
 	private readonly refreshQueuedAt = new Map<number, number>();
+	/** Cover fetches still running after the icon was written and answered. */
+	private readonly coverTasks = new Set<Promise<unknown>>();
 
 	constructor(deps: GameIconServiceDeps) {
 		this.repository = deps.repository;
@@ -268,6 +305,7 @@ export class GameIconService {
 		this.logger = deps.logger ?? Logger;
 		this.fetchingAllowed = deps.fetchingAllowed ?? (() => true);
 		this.encode = deps.encode ?? encodeGameIcon;
+		this.encodeCover = deps.encodeCover ?? encodeGameCover;
 	}
 
 	/**
@@ -316,9 +354,8 @@ export class GameIconService {
 			// Only the icons people already see may use the refresh third of the Steam budget. A re-check of a
 			// `none` or `failed` row is a player asking about a game again, so it is paid like a first fetch.
 			const purpose: SteamRequestPurpose = row?.state === 'ok' ? 'refresh' : 'first_fetch';
-			return (
-				(await this.fetchAndWrite(appId, row, lease, purpose)) ?? (await this.repository.get(SOURCE, BigInt(appId)))
-			);
+			const {first, final} = await this.fetchAndWrite(appId, row, lease, purpose);
+			return (await final) ?? first ?? (await this.repository.get(SOURCE, BigInt(appId)));
 		} finally {
 			await lease.release();
 		}
@@ -326,11 +363,14 @@ export class GameIconService {
 
 	/**
 	 * Blocks an app (spec 6.6): under the app's lock, waiting for a running fetch to finish, the row becomes
-	 * `blocked` (created if absent) and serves nothing; this process forgets it, and its blob is queued for
-	 * deletion (kept if another row still uses it). Throws `GameIconBusyError` if the lock never came free.
-	 * Answers the blocked row and `previousHash`, the icon it served until now (`null` if none), for the audit log.
+	 * `blocked` (created if absent) and serves nothing; this process forgets it, and its icon and cover blobs are
+	 * queued for deletion (each kept if another row still uses it). Throws `GameIconBusyError` if the lock never
+	 * came free. Answers the blocked row, `previousHash` and `previousCoverHash`, the icon and cover it named until
+	 * now (`null` if none), for the audit log.
 	 */
-	async block(appId: number): Promise<{row: GameIconRow; previousHash: string | null}> {
+	async block(
+		appId: number,
+	): Promise<{row: GameIconRow; previousHash: string | null; previousCoverHash: string | null}> {
 		if (!isSteamAppId(appId)) throw new RangeError('steam app id out of range');
 		return this.withAppLock(appId, async (lease) => {
 			const current = await this.repository.get(SOURCE, BigInt(appId));
@@ -345,13 +385,21 @@ export class GameIconService {
 				failures: 0,
 				retired_hash: current?.retired_hash ?? null,
 				retired_at: current?.retired_at ?? null,
+				cover_hash: null,
+				steam_cover: current?.steam_cover ?? null,
+				retired_cover_hash: current?.retired_cover_hash ?? null,
+				retired_cover_at: current?.retired_cover_at ?? null,
 			};
 			if (!(await lease.stillHeld())) throw new GameIconBusyError();
 			await this.repository.upsert(blocked);
 			this.lru.forget(SOURCE, blocked.app_id);
 			if (current?.hash) await this.queueBlobDeletion(current.hash, 'game_icon_blocked');
+			// Whatever the state: a row an older API blocked may still name a cover.
+			if (current?.cover_hash && current.cover_hash !== current.hash) {
+				await this.queueBlobDeletion(current.cover_hash, 'game_icon_blocked');
+			}
 			this.logger.info({source: SOURCE, app_id: appId, state: 'blocked'}, 'Blocked game icon');
-			return {row: blocked, previousHash: current?.hash ?? null};
+			return {row: blocked, previousHash: current?.hash ?? null, previousCoverHash: current?.cover_hash ?? null};
 		});
 	}
 
@@ -367,6 +415,15 @@ export class GameIconService {
 			if (!(await lease.stillHeld())) throw new GameIconBusyError();
 			await this.repository.delete(SOURCE, current.app_id);
 			this.lru.forget(SOURCE, current.app_id);
+			// The deleted row's retired blobs keep their 7 days as candidates instead of being forgotten.
+			if (current.retired_hash) {
+				await this.addBlobCandidate(current.retired_hash, current.retired_at?.getTime() ?? this.clock());
+			}
+			if (current.retired_cover_hash) {
+				await this.addBlobCandidate(current.retired_cover_hash, current.retired_cover_at?.getTime() ?? this.clock());
+			}
+			// A row an older API blocked may still name a cover: nothing else would ever collect that blob.
+			if (current.cover_hash) await this.addBlobCandidate(current.cover_hash, this.clock());
 			this.logger.info({source: SOURCE, app_id: appId}, 'Unblocked game icon');
 			return true;
 		});
@@ -429,7 +486,10 @@ export class GameIconService {
 	/**
 	 * The daily sweep (plan Decision 3, amended 2026-11-28: refreshes moved to the hourly `refreshDue`), on one
 	 * partition read:
-	 * - clears `retired_*` 7 days after retirement and queues the blob's deletion unless a row still uses it;
+	 * - clears `retired_*` and `retired_cover_*` 7 days after retirement and queues the blob's deletion unless a row
+	 *   still uses it;
+	 * - clears a `cover_hash` left on a row that is not `ok` (only an older API's block leaves one) and queues
+	 *   that blob's deletion, which the queue checks again when it runs;
 	 * - queues the blob candidates (discarded uploads, displaced retired blobs) once they are 7 days old;
 	 * - deletes `none` and `failed` rows nobody has played for `GAME_ICON_UNUSED_ROW_KEEP_MS`.
 	 */
@@ -461,6 +521,35 @@ export class GameIconService {
 				});
 				if (cleared) await collect(hash);
 			}
+			if (row.retired_cover_hash && this.retiredCoverDue(row, now)) {
+				const hash = row.retired_cover_hash;
+				const cleared = await this.underLockIfFree(Number(row.app_id), async (lease) => {
+					const current = await this.repository.get(SOURCE, row.app_id);
+					if (!current || current.retired_cover_hash !== hash || !this.retiredCoverDue(current, now)) return false;
+					if (!(await lease.stillHeld())) return false;
+					await this.repository.upsert({...current, retired_cover_hash: null, retired_cover_at: null});
+					this.lru.forget(SOURCE, row.app_id);
+					return true;
+				});
+				if (cleared) await collect(hash);
+			}
+			if (row.state !== 'ok' && row.cover_hash) {
+				const hash = row.cover_hash;
+				const cleared = await this.underLockIfFree(Number(row.app_id), async (lease) => {
+					const current = await this.repository.get(SOURCE, row.app_id);
+					if (!current || current.state === 'ok' || current.cover_hash !== hash) return false;
+					if (!(await lease.stillHeld())) return false;
+					await this.repository.upsert({...current, cover_hash: null});
+					this.lru.forget(SOURCE, row.app_id);
+					return true;
+				});
+				// Straight to the queue: `inUse` still counts this row's cover, and the queue checks the table again.
+				if (cleared && !queued.has(hash)) {
+					await this.queueBlobDeletion(hash, 'game_icon_blocked');
+					queued.add(hash);
+					retiredDeleted++;
+				}
+			}
 			if ((row.state === 'none' || row.state === 'failed') && this.unused(row, now)) {
 				const deleted = await this.underLockIfFree(Number(row.app_id), async (lease) => {
 					const current = await this.repository.get(SOURCE, row.app_id);
@@ -488,7 +577,17 @@ export class GameIconService {
 
 	/** Settles when every validation miss this process started has finished. For tests and shutdown. */
 	async whenIdle(): Promise<void> {
-		while (this.flights.size > 0) await Promise.allSettled([...this.flights.values()]);
+		while (this.flights.size > 0 || this.coverTasks.size > 0) {
+			await Promise.allSettled([...this.flights.values(), ...this.coverTasks]);
+		}
+	}
+
+	/** A cover fetch that outlives the validation that started it: never rejects, and `whenIdle` waits for it. */
+	private trackCover(task: Promise<unknown>): void {
+		const tracked = task
+			.catch((error: unknown) => this.logger.warn({source: SOURCE, error}, 'Game cover fetch failed'))
+			.finally(() => this.coverTasks.delete(tracked));
+		this.coverTasks.add(tracked);
 	}
 
 	private async withAppLock<T>(appId: number, body: (lease: LockLease) => Promise<T>): Promise<T> {
@@ -514,6 +613,10 @@ export class GameIconService {
 
 	private retiredDue(row: GameIconRow, now: number): boolean {
 		return !!row.retired_at && row.retired_at.getTime() + GAME_ICON_RETIRED_KEEP_MS <= now;
+	}
+
+	private retiredCoverDue(row: GameIconRow, now: number): boolean {
+		return !!row.retired_cover_at && row.retired_cover_at.getTime() + GAME_ICON_RETIRED_KEEP_MS <= now;
 	}
 
 	private unused(row: GameIconRow, now: number): boolean {
@@ -554,6 +657,7 @@ export class GameIconService {
 		try {
 			const lease = await LockLease.acquire(this.kv, lockKey(appId));
 			if (!lease) return await this.waitForRow(appId);
+			let release = true;
 			try {
 				// Another process may have written the row since this one read the miss.
 				const existing = await this.repository.get(SOURCE, BigInt(appId));
@@ -563,9 +667,13 @@ export class GameIconService {
 				}
 				// The user's budget is taken only for a fetch that will really start, so cached ids never count.
 				if (!(await this.budget.takeUserFetch(userId))) return null;
-				return await this.fetchAndWrite(appId, null, lease, 'first_fetch');
+				const {first, final} = await this.fetchAndWrite(appId, null, lease, 'first_fetch');
+				// The icon answers now; the cover goes on under the same lease, which is released when it ends.
+				release = false;
+				this.trackCover(final.finally(() => lease.release()));
+				return first;
 			} finally {
-				await lease.release();
+				if (release) await lease.release();
 			}
 		} catch (error) {
 			this.logger.warn({source: SOURCE, app_id: appId, error}, 'Game icon fetch failed');
@@ -646,15 +754,53 @@ export class GameIconService {
 		previous: GameIconRow | null,
 		lease: LockLease,
 		purpose: SteamRequestPurpose,
-	): Promise<GameIconRow | null> {
+	): Promise<WrittenFetch> {
 		const started = this.clock();
 		const outcome = await this.fetch(appId, previous, purpose);
-		const written = await this.write(appId, outcome, lease);
+		const first = await this.write(appId, outcome, lease);
 		this.logger.info(
-			{source: SOURCE, app_id: appId, state: written?.state ?? 'discarded', duration_ms: this.clock() - started},
+			{
+				source: SOURCE,
+				app_id: appId,
+				state: first?.state ?? 'discarded',
+				cover: !!first?.cover_hash,
+				duration_ms: this.clock() - started,
+			},
 			'Fetched game icon',
 		);
-		return written;
+		const pending = outcome.pendingCover;
+		// Only an outcome really written (not discarded for a lost lock, not refused by a block) goes on to its cover.
+		if (!pending || first !== outcome.row) {
+			return {first, final: Promise.resolve(first)};
+		}
+		return {first, final: this.coverPhase(appId, first, pending.libraryCapsule, purpose, lease)};
+	}
+
+	/**
+	 * The second write of a fetch: the cover, fetched after the icon row is written (so a validation never waits
+	 * for it), under the same lease, and written over that row like any outcome (a lost lock or a block discards it).
+	 */
+	private async coverPhase(
+		appId: number,
+		written: GameIconRow,
+		libraryCapsule: string,
+		purpose: SteamRequestPurpose,
+		lease: LockLease,
+	): Promise<GameIconRow | null> {
+		const cover = await this.fetchCoverSource(appId, written, libraryCapsule, purpose);
+		const nextCheck = written.next_check_at?.getTime() ?? this.clock() + GAME_ICON_OK_RECHECK_MS;
+		const next: GameIconRow = {
+			...written,
+			cover_hash: cover.coverHash,
+			steam_cover: cover.steamCover,
+			next_check_at: new Date(
+				cover.retryInMs === null ? nextCheck : Math.min(nextCheck, this.clock() + cover.retryInMs),
+			),
+		};
+		const outcome = this.withRetirement(written, next, cover.uploadedHash ? [cover.uploadedHash] : []);
+		const final = await this.write(appId, outcome, lease);
+		this.logger.info({source: SOURCE, app_id: appId, cover: !!final?.cover_hash}, 'Fetched game cover');
+		return final;
 	}
 
 	private async fetch(
@@ -662,7 +808,7 @@ export class GameIconService {
 		previous: GameIconRow | null,
 		purpose: SteamRequestPurpose,
 	): Promise<FetchOutcome> {
-		const plain = (row: GameIconRow): FetchOutcome => ({row, uploadedHash: null, displaced: null});
+		const plain = (row: GameIconRow): FetchOutcome => ({row, uploadedHashes: [], displaced: []});
 		if (!(await this.budget.takeSteamRequest(purpose))) return plain(this.budgetEmptyRow(appId, previous));
 
 		let lookup: SteamLookup;
@@ -674,9 +820,11 @@ export class GameIconService {
 			lookup = {kind: 'failed', reason: 'transport'};
 		}
 		if (lookup.kind === 'failed') return plain(this.failedRow(appId, previous));
-		if (lookup.kind === 'none') return this.withRetirement(previous, null, this.noneRow(appId, previous), null);
+		if (lookup.kind === 'none') return this.withRetirement(previous, this.noneRow(appId, previous), []);
 
-		const {communityIcon} = lookup;
+		const {communityIcon, libraryCapsule} = lookup;
+		let iconHash: string;
+		let uploadedIcon: string | null = null;
 		if (
 			previous?.state === 'ok' &&
 			previous.hash &&
@@ -684,10 +832,26 @@ export class GameIconService {
 			(await this.blobPresent(previous.hash))
 		) {
 			// Steam's icon is unchanged and its blob is stored: no image request.
-			return plain(this.okRow(appId, previous, previous.hash, communityIcon));
+			iconHash = previous.hash;
+		} else {
+			if (!(await this.takeImageBudget(purpose))) return plain(this.budgetEmptyRow(appId, previous));
+			const stored = await this.fetchIcon(appId, communityIcon);
+			if (!stored) return plain(this.failedRow(appId, previous));
+			iconHash = stored;
+			uploadedIcon = previous?.hash === stored ? null : stored;
 		}
-		if (!(await this.takeImageBudget(purpose))) return plain(this.budgetEmptyRow(appId, previous));
 
+		const plan = await this.planCover(previous, libraryCapsule);
+		const outcome = this.withRetirement(
+			previous,
+			this.okRow(appId, previous, iconHash, communityIcon, plan.now),
+			uploadedIcon ? [uploadedIcon] : [],
+		);
+		return plan.fetch && libraryCapsule !== null ? {...outcome, pendingCover: {libraryCapsule}} : outcome;
+	}
+
+	/** The icon image, re-encoded and stored: its hash, or `null` for a failed fetch (logged here). */
+	private async fetchIcon(appId: number, communityIcon: string): Promise<string | null> {
 		let image: SteamImage;
 		try {
 			image = await this.fetcher.fetchImage(appId, communityIcon);
@@ -695,15 +859,19 @@ export class GameIconService {
 			this.logger.warn({source: SOURCE, app_id: appId, error}, 'Game icon image fetch threw');
 			image = {kind: 'failed', reason: 'transport'};
 		}
-		if (image.kind === 'failed') return plain(this.failedRow(appId, previous));
+		if (image.kind === 'failed') return null;
 
 		let encoded: EncodedGameIcon;
 		try {
 			encoded = await this.encode(image.bytes);
 		} catch (error) {
 			this.logger.warn({source: SOURCE, app_id: appId, error}, 'Game icon could not be re-encoded');
-			return plain(this.failedRow(appId, previous));
+			return null;
 		}
+		return (await this.store(appId, encoded, 'Game icon could not be stored')) ? encoded.hash : null;
+	}
+
+	private async store(appId: number, encoded: EncodedGameIcon, failure: string): Promise<boolean> {
 		try {
 			await this.storage.uploadObject({
 				bucket: Config.s3.buckets.cdn,
@@ -711,17 +879,89 @@ export class GameIconService {
 				body: encoded.webp,
 				contentType: 'image/webp',
 			});
+			return true;
 		} catch (error) {
-			this.logger.warn({source: SOURCE, app_id: appId, error}, 'Game icon could not be stored');
-			return plain(this.failedRow(appId, previous));
+			this.logger.warn({source: SOURCE, app_id: appId, error}, failure);
+			return false;
 		}
-		const uploaded = previous?.hash === encoded.hash ? null : encoded.hash;
-		return this.withRetirement(
-			previous,
-			encoded.hash,
-			this.okRow(appId, previous, encoded.hash, communityIcon),
-			uploaded,
-		);
+	}
+
+	/**
+	 * The cover columns written with the icon, without any cover request, and whether a cover request follows (after
+	 * that write: `coverPhase`). Never fails the icon: whatever happens, the row is `ok` with or without a cover.
+	 *
+	 * - No usable `library_capsule` (none, or not `STEAM_LIBRARY_CAPSULE_PATTERN`): no cover, nothing to fetch.
+	 * - The same file name as before and its blob stored, or refused before: kept as it is, nothing to fetch.
+	 * - The same file name but its blob gone: written without a cover (never a hash whose blob is known missing),
+	 *   then fetched.
+	 * - Another file name: the old cover stays until the new one is stored, then fetched.
+	 */
+	private async planCover(
+		previous: GameIconRow | null,
+		libraryCapsule: string | null,
+	): Promise<{now: CoverOutcome; fetch: boolean}> {
+		const none: CoverOutcome = {coverHash: null, steamCover: null, uploadedHash: null, retryInMs: null};
+		if (libraryCapsule === null) return {now: none, fetch: false};
+		const before = previous?.state === 'ok' ? previous : null;
+		if (before?.steam_cover === libraryCapsule) {
+			if (!before.cover_hash) return {now: {...none, steamCover: libraryCapsule}, fetch: false};
+			if (await this.blobPresent(before.cover_hash)) {
+				return {now: {...none, coverHash: before.cover_hash, steamCover: libraryCapsule}, fetch: false};
+			}
+			return {now: none, fetch: true};
+		}
+		return {
+			now: {...none, coverHash: before?.cover_hash ?? null, steamCover: before?.steam_cover ?? null},
+			fetch: true,
+		};
+	}
+
+	/**
+	 * One cover request for `libraryCapsule`, charged like an icon request to `purpose`, over the row `written` with
+	 * the icon. A refused source (not a JPEG of an accepted size, too large, NSFW) or one that cannot be re-encoded
+	 * is final for that file name: no cover until Steam names another. An empty budget, a transport error (a refused
+	 * redirect and a 404 included) or a storage error keeps what `written` has and asks again soon (`retryInMs`).
+	 */
+	private async fetchCoverSource(
+		appId: number,
+		written: GameIconRow,
+		libraryCapsule: string,
+		purpose: SteamRequestPurpose,
+	): Promise<CoverOutcome> {
+		const kept = (retryInMs: number | null): CoverOutcome => ({
+			coverHash: written.cover_hash,
+			steamCover: written.steam_cover,
+			uploadedHash: null,
+			retryInMs,
+		});
+		const refused: CoverOutcome = {coverHash: null, steamCover: libraryCapsule, uploadedHash: null, retryInMs: null};
+		if (!(await this.budget.takeSteamRequest(purpose))) return kept(GAME_ICON_BUDGET_EMPTY_RETRY_MS);
+
+		let source: SteamCover;
+		try {
+			source = await this.fetcher.fetchCover(appId, libraryCapsule);
+		} catch (error) {
+			this.logger.warn({source: SOURCE, app_id: appId, error}, 'Game cover fetch threw');
+			source = {kind: 'failed', reason: 'transport'};
+		}
+		if (source.kind === 'failed') {
+			this.logger.info({source: SOURCE, app_id: appId, reason: source.reason}, 'Game cover not stored');
+			return source.reason === 'transport' ? kept(GAME_COVER_RETRY_MS) : refused;
+		}
+		let encoded: EncodedGameIcon;
+		try {
+			encoded = await this.encodeCover(source.bytes);
+		} catch (error) {
+			this.logger.warn({source: SOURCE, app_id: appId, error}, 'Game cover could not be re-encoded');
+			return refused;
+		}
+		if (!(await this.store(appId, encoded, 'Game cover could not be stored'))) return kept(GAME_COVER_RETRY_MS);
+		return {
+			coverHash: encoded.hash,
+			steamCover: libraryCapsule,
+			uploadedHash: written.cover_hash === encoded.hash ? null : encoded.hash,
+			retryInMs: null,
+		};
 	}
 
 	/** Whether a stored icon's blob exists. A storage error counts as present: no Steam request over a blip. */
@@ -742,23 +982,31 @@ export class GameIconService {
 	}
 
 	/**
-	 * Moves the previous row's blob to `retired_*` when the new row no longer serves it. A blob already retired
-	 * (and not being served again) is displaced: it keeps its own 7 days, then the sweep collects it.
+	 * Moves the previous row's icon blob to `retired_*`, and its cover blob to `retired_cover_*`, when the new row no
+	 * longer serves it. A blob already retired (and not being served again) is displaced: it keeps its own 7 days,
+	 * then the sweep collects it.
 	 */
-	private withRetirement(
-		previous: GameIconRow | null,
-		newHash: string | null,
-		next: GameIconRow,
-		uploadedHash: string | null,
-	): FetchOutcome {
+	private withRetirement(previous: GameIconRow | null, next: GameIconRow, uploadedHashes: Array<string>): FetchOutcome {
+		const now = this.clock();
+		const displaced: FetchOutcome['displaced'] = [];
+		let row = next;
 		const oldHash = previous?.hash ?? null;
-		if (!oldHash || oldHash === newHash) return {row: next, uploadedHash, displaced: null};
-		const priorRetired = previous?.retired_hash ?? null;
-		const displaced =
-			priorRetired && priorRetired !== oldHash && priorRetired !== newHash
-				? {hash: priorRetired, retiredAt: previous?.retired_at?.getTime() ?? this.clock()}
-				: null;
-		return {row: {...next, retired_hash: oldHash, retired_at: new Date(this.clock())}, uploadedHash, displaced};
+		if (oldHash && oldHash !== next.hash) {
+			const priorRetired = previous?.retired_hash ?? null;
+			if (priorRetired && priorRetired !== oldHash && priorRetired !== next.hash) {
+				displaced.push({hash: priorRetired, retiredAt: previous?.retired_at?.getTime() ?? now});
+			}
+			row = {...row, retired_hash: oldHash, retired_at: new Date(now)};
+		}
+		const oldCover = previous?.cover_hash ?? null;
+		if (oldCover && oldCover !== next.cover_hash) {
+			const priorRetired = previous?.retired_cover_hash ?? null;
+			if (priorRetired && priorRetired !== oldCover && priorRetired !== next.cover_hash) {
+				displaced.push({hash: priorRetired, retiredAt: previous?.retired_cover_at?.getTime() ?? now});
+			}
+			row = {...row, retired_cover_hash: oldCover, retired_cover_at: new Date(now)};
+		}
+		return {row, uploadedHashes, displaced};
 	}
 
 	/**
@@ -769,30 +1017,29 @@ export class GameIconService {
 	private async write(appId: number, outcome: FetchOutcome, lease: LockLease): Promise<GameIconRow | null> {
 		if (!(await lease.stillHeld())) {
 			this.logger.warn({source: SOURCE, app_id: appId}, 'Game icon lock lost; result discarded');
-			await this.addBlobCandidate(outcome.uploadedHash, this.clock());
+			for (const hash of outcome.uploadedHashes) await this.addBlobCandidate(hash, this.clock());
 			return null;
 		}
 		const current = await this.repository.get(SOURCE, BigInt(appId));
 		if (current?.state === 'blocked') {
-			await this.addBlobCandidate(outcome.uploadedHash, this.clock());
+			for (const hash of outcome.uploadedHashes) await this.addBlobCandidate(hash, this.clock());
 			this.lru.forget(SOURCE, current.app_id);
 			return current;
 		}
 		await this.repository.upsert(outcome.row);
 		this.lru.set(SOURCE, outcome.row.app_id, outcome.row);
-		if (outcome.displaced) {
-			if (outcome.displaced.retiredAt + GAME_ICON_RETIRED_KEEP_MS <= this.clock()) {
-				await this.queueBlobDeletion(outcome.displaced.hash, 'game_icon_retired');
+		for (const displaced of outcome.displaced) {
+			if (displaced.retiredAt + GAME_ICON_RETIRED_KEEP_MS <= this.clock()) {
+				await this.queueBlobDeletion(displaced.hash, 'game_icon_retired');
 			} else {
-				await this.addBlobCandidate(outcome.displaced.hash, outcome.displaced.retiredAt);
+				await this.addBlobCandidate(displaced.hash, displaced.retiredAt);
 			}
 		}
 		return outcome.row;
 	}
 
 	/** Remembers a blob that may have no row any more; the sweep queues it 7 days after `since` if still unused. */
-	private async addBlobCandidate(hash: string | null, since: number): Promise<void> {
-		if (!hash) return;
+	private async addBlobCandidate(hash: string, since: number): Promise<void> {
 		await this.kv.zadd(BLOB_CANDIDATES_KEY, since, hash).catch((error: unknown) => {
 			this.logger.warn({source: SOURCE, error}, 'Could not record a game icon blob candidate');
 		});
@@ -815,16 +1062,29 @@ export class GameIconService {
 			failures: 0,
 			retired_hash: previous?.retired_hash ?? null,
 			retired_at: previous?.retired_at ?? null,
+			cover_hash: null,
+			steam_cover: null,
+			retired_cover_hash: previous?.retired_cover_hash ?? null,
+			retired_cover_at: previous?.retired_cover_at ?? null,
 		};
 	}
 
-	private okRow(appId: number, previous: GameIconRow | null, hash: string, communityIcon: string): GameIconRow {
+	private okRow(
+		appId: number,
+		previous: GameIconRow | null,
+		hash: string,
+		communityIcon: string,
+		cover: CoverOutcome,
+	): GameIconRow {
+		const recheckMs = Math.min(GAME_ICON_OK_RECHECK_MS, cover.retryInMs ?? GAME_ICON_OK_RECHECK_MS);
 		return {
 			...this.baseRow(appId, previous),
 			state: 'ok',
 			hash,
 			steam_icon: communityIcon,
-			next_check_at: new Date(this.clock() + GAME_ICON_OK_RECHECK_MS),
+			next_check_at: new Date(this.clock() + recheckMs),
+			cover_hash: cover.coverHash,
+			steam_cover: cover.steamCover,
 		};
 	}
 

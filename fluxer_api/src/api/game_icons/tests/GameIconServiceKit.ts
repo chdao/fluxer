@@ -7,6 +7,7 @@
 
 import type {GameIconRow} from '@app/api/database/types/GameIconTypes';
 import {GameIconBudget} from '@app/api/game_icons/GameIconBudget';
+import {encodeGameCover} from '@app/api/game_icons/GameIconEncoder';
 import {GameIconLru} from '@app/api/game_icons/GameIconLru';
 import {GameIconRepository} from '@app/api/game_icons/GameIconRepository';
 import {GameIconService, type GameIconServiceDeps} from '@app/api/game_icons/GameIconService';
@@ -15,8 +16,10 @@ import {
 	FakeSteamMedia,
 	FakeSteamUnfurler,
 	HADES_COMMUNITY_ICON,
+	isCoverUrl,
 	jsonAnswer,
 	loadSteamFixture,
+	loadSteamPicture,
 	metadataFor,
 	testImage,
 } from '@app/api/game_icons/tests/FakeSteam';
@@ -27,6 +30,7 @@ import {RecordingWorkerService} from '@app/api/test/RecordingWorkerService';
 import type {LoggerInterface} from '@fluxer/logger/src/LoggerInterface';
 import type {IKVProvider} from '@pkgs/kv_client/src/IKVProvider';
 import {MockKVProvider} from '@pkgs/kv_client/src/testing/MockKVProvider';
+import {onTestFinished} from 'vitest';
 
 export interface LogEntry {
 	level: string;
@@ -139,6 +143,7 @@ export interface KitOptions {
 	kv?: IKVProvider;
 	fetchingAllowed?: () => boolean;
 	encode?: GameIconServiceDeps['encode'];
+	encodeCover?: GameIconServiceDeps['encodeCover'];
 }
 
 /** A 32 px JPEG, as Steam's community icons are. */
@@ -146,12 +151,33 @@ export async function steamIconBytes(): Promise<Buffer> {
 	return testImage(32, 32, 'jpeg');
 }
 
+/** The recorded Hades library capsule: a 300x450 JPEG, as Steam serves `library_600x900.jpg`. */
+export function steamCoverBytes(): Buffer {
+	return loadSteamPicture('steam_library_capsule_1145360.jpg');
+}
+
+/** The cover requests a kit's media fake was asked for. */
+export function coverRequests(kit: Pick<ServiceKit, 'media'>): Array<{url: string}> {
+	return kit.media.externalRequests.filter((request) => isCoverUrl(request.url));
+}
+
+/** The icon image requests a kit's media fake was asked for (covers left out). */
+export function iconRequests(kit: Pick<ServiceKit, 'media'>): Array<{url: string}> {
+	return kit.media.externalRequests.filter((request) => !isCoverUrl(request.url));
+}
+
+/** The hash of the stored cover the default kit makes from the recorded Hades capsule. */
+export async function expectedCoverHash(): Promise<string> {
+	return (await encodeGameCover(steamCoverBytes())).hash;
+}
+
 export async function createServiceKit(options: KitOptions): Promise<ServiceKit> {
 	const kv = options.kv ?? new MockKVProvider();
 	const clock = () => Date.now();
 	const unfurler = new FakeSteamUnfurler((request) => steamAnswersIconFor(request));
 	const image = await metadataFor(await steamIconBytes());
-	const media = new FakeSteamMedia(() => image);
+	const cover = await metadataFor(steamCoverBytes());
+	const media = new FakeSteamMedia((url) => (isCoverUrl(url) ? cover : image));
 	const storage = new MockStorageService();
 	const worker = new RecordingWorkerService();
 	const deletions = new RecordingDeletionQueue();
@@ -172,6 +198,11 @@ export async function createServiceKit(options: KitOptions): Promise<ServiceKit>
 		logger: options.logger,
 		fetchingAllowed: options.fetchingAllowed,
 		encode: options.encode,
+		encodeCover: options.encodeCover,
+	});
+	// A cover fetch goes on after a validation answered: let it end before the next test reuses the shared table.
+	onTestFinished(async () => {
+		await Promise.race([service.whenIdle(), new Promise((resolve) => setTimeout(resolve, 2_000))]);
 	});
 	return {
 		service,
@@ -201,6 +232,10 @@ export function iconRow(appId: bigint, overrides: Partial<GameIconRow> = {}): Ga
 		failures: 0,
 		retired_hash: null,
 		retired_at: null,
+		cover_hash: null,
+		steam_cover: null,
+		retired_cover_hash: null,
+		retired_cover_at: null,
 		...overrides,
 	};
 }

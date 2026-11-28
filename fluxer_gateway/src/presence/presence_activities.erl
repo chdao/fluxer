@@ -10,10 +10,11 @@
 %% - `parse_input/1` reads what a client sent. It keeps a valid `steam_app_id` (so the input
 %%   compare and the RPC see it) and never keeps an `icon`: only the API may set one.
 %% - `parse_validated/1` reads the API's answer and what goes into a presence object. It keeps
-%%   a well-formed `icon` (`{source: "steam", hash: <16 lowercase hex>}`) and never keeps
-%%   `steam_app_id`: the app id is not republished to viewers.
+%%   a well-formed `icon` (`{source: "steam", hash: <16 lowercase hex>}`, with an optional
+%%   `cover: <16 lowercase hex>`) and never keeps `steam_app_id`: the app id is not republished
+%%   to viewers.
 %% A bad `steam_app_id` or `icon` drops that key only; the activity stands, as an icon is
-%% decoration.
+%% decoration. A bad `cover` drops the cover only; the icon stands.
 
 -module(presence_activities).
 -typing([eqwalizer]).
@@ -117,23 +118,42 @@ with_extra(#{<<"steam_app_id">> := AppId}, input, Activity) when
 ->
     Activity#{<<"steam_app_id">> => AppId};
 with_extra(#{<<"icon">> := Icon}, validated, Activity) ->
-    case valid_icon(Icon) of
-        true -> Activity#{<<"icon">> => Icon};
+    case checked_icon(Icon) of
+        {ok, Checked} -> Activity#{<<"icon">> => Checked};
         false -> Activity
     end;
 with_extra(_Entry, _Mode, Activity) ->
     Activity.
 
-%% Exactly `source` and `hash`; the source is "steam", the hash 16 lowercase hex characters.
--spec valid_icon(term()) -> boolean().
-valid_icon(#{<<"source">> := <<"steam">>, <<"hash">> := Hash} = Icon) when
-    %% Exactly two keys, on purpose: the kept map is republished as is, so an unknown member
-    %% from the API must not reach viewers. When the API adds a member to `icon`, check it
-    %% here and raise this count (or rebuild the map from the checked members).
-    map_size(Icon) =:= 2, is_binary(Hash), byte_size(Hash) =:= ?ICON_HASH_BYTES
-->
+%% `source` and `hash`, and optionally `cover`; the source is "steam", the hash and the cover
+%% 16 lowercase hex characters each. The icon goes out rebuilt from the checked members only,
+%% so nothing unchecked from the API reaches viewers. A malformed `cover` is left out and the
+%% icon kept; any other member makes the whole icon invalid (as before covers), so an icon
+%% with a member this gateway does not know is never shown half-checked.
+-spec checked_icon(term()) -> {ok, map()} | false.
+checked_icon(#{<<"source">> := <<"steam">>, <<"hash">> := Hash} = Icon) ->
+    Known = maps:with([<<"source">>, <<"hash">>, <<"cover">>], Icon),
+    case map_size(Known) =:= map_size(Icon) andalso valid_hash(Hash) of
+        true -> {ok, with_cover(Icon, #{<<"source">> => <<"steam">>, <<"hash">> => Hash})};
+        false -> false
+    end;
+checked_icon(_) ->
+    false.
+
+%% The API's `cover` when it is 16 lowercase hex characters; anything else is left out.
+-spec with_cover(map(), map()) -> map().
+with_cover(#{<<"cover">> := Cover}, Base) ->
+    case valid_hash(Cover) of
+        true -> Base#{<<"cover">> => Cover};
+        false -> Base
+    end;
+with_cover(_Icon, Base) ->
+    Base.
+
+-spec valid_hash(term()) -> boolean().
+valid_hash(Hash) when is_binary(Hash), byte_size(Hash) =:= ?ICON_HASH_BYTES ->
     lowercase_hex(Hash);
-valid_icon(_) ->
+valid_hash(_) ->
     false.
 
 -spec lowercase_hex(binary()) -> boolean().

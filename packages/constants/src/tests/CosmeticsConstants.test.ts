@@ -21,6 +21,7 @@ import {
 	NAMEPLATE_NAME_MAX,
 	NAMEPLATE_NAME_MIN,
 	NAMEPLATE_STORED_MAX_BYTES,
+	NAMEPLATE_UPLOAD_MAX_SIZE,
 	NAMEPLATE_WIDTH,
 	PERSONAL_CRON_BATCH,
 	PERSONAL_JOB_RETRY_MS,
@@ -41,7 +42,7 @@ describe('cosmetics constants', () => {
 		expect(MAX_INSTANCE_NAMEPLATES).toBe(200);
 		expect(MAX_INSTANCE_FONTS).toBe(24);
 		expect(FONT_MAX_BYTES).toBe(1_048_576);
-		expect(NAMEPLATE_STORED_MAX_BYTES).toBe(1_572_864);
+		expect(NAMEPLATE_STORED_MAX_BYTES).toBe(5_242_880);
 		expect(MAX_NAMEPLATE_BLOCKLIST).toBe(200);
 		expect(NAMEPLATE_NAME_MIN).toBe(2);
 		expect(NAMEPLATE_NAME_MAX).toBe(32);
@@ -162,7 +163,8 @@ describe('nameplate asset kind', () => {
 		const policy = getPolicy('nameplate');
 		expect([...policy.upload]).toEqual(['png', 'jpeg', 'webp', 'gif', 'apng']);
 		expect(policy.animated).not.toBe('never');
-		expect(policy.maxBytes).toBe(4 * 1024 * 1024);
+		expect(policy.maxBytes).toBe(8 * 1024 * 1024);
+		expect(policy.maxBytes).toBe(NAMEPLATE_UPLOAD_MAX_SIZE);
 		for (const ext of ['png', 'jpeg', 'jpg', 'webp', 'gif', 'apng']) {
 			expect(isExtensionAllowed('nameplate', ext)).toBe(true);
 		}

@@ -7,6 +7,7 @@ import {requireAdminACL} from '@app/api/middleware/AdminMiddleware';
 import {RateLimitMiddleware} from '@app/api/middleware/RateLimitMiddleware';
 import {jsonAssetBodyLimit, RequestBodyLimit} from '@app/api/middleware/RequestBodyLimitMiddleware';
 import {OpenAPI} from '@app/api/middleware/ResponseTypeMiddleware';
+import {createNameplateStillsBackfill} from '@app/api/middleware/ServiceSingletons';
 import {RateLimitConfigs} from '@app/api/RateLimitConfig';
 import {AdminRateLimitConfigs} from '@app/api/rate_limit_configs/AdminRateLimitConfig';
 import type {HonoApp} from '@app/api/types/HonoEnv';
@@ -17,6 +18,8 @@ import {GuildIdParam} from '@fluxer/schema/src/domains/common/CommonParamSchemas
 import {
 	AdminCosmeticFontListResponse,
 	AdminCosmeticFontResponse,
+	AdminNameplateStillsBackfillProgress,
+	AdminNameplateStillsBackfillTriggerResponse,
 	CosmeticFontCreateRequest,
 	CosmeticFontIdParam,
 	CosmeticFontUpdateRequest,
@@ -120,6 +123,56 @@ export function CosmeticsAdminController(app: HonoApp) {
 				metadata: {name},
 			});
 			return ctx.json(banner);
+		},
+	);
+	app.post(
+		'/admin/cosmetics/nameplate-stills/backfill',
+		RateLimitMiddleware(RateLimitConfigs.ADMIN_USER_MODIFY),
+		requireAdminACL(AdminACLs.COSMETICS_UPDATE),
+		OpenAPI({
+			operationId: 'backfill_admin_nameplate_stills',
+			summary: 'Backfill name banner stills',
+			description:
+				'Starts the one-off backfill of name banner stills: every animated banner (instance, community and personal) stored before banners kept their first frame as a still gets one, made from its stored animation exactly as an upload makes it. Answers at once: a background job works through the banners a page at a time. accepted is false, and nothing changes, while a run is already moving; a run that stopped moving for 5 minutes (its job was lost to a restart) is resumed where it stopped. Banners that have a still are skipped, so it is safe to run again. Until a banner has its still, the media proxy keeps cutting it from the animation. Read the progress with the GET of the same path. Creates audit log entry. Requires COSMETICS_UPDATE permission.',
+			responseSchema: AdminNameplateStillsBackfillTriggerResponse,
+			statusCode: 200,
+			security: SECURITY,
+			tags: 'Admin',
+		}),
+		async (ctx) => {
+			const result = await createNameplateStillsBackfill().trigger();
+			await recordAdminWrite(ctx, {
+				targetType: 'nameplate',
+				targetId: 0n,
+				action: 'backfill_nameplate_stills',
+				metadata: {accepted: result.accepted},
+			});
+			return ctx.json(result satisfies AdminNameplateStillsBackfillTriggerResponse);
+		},
+	);
+	app.get(
+		'/admin/cosmetics/nameplate-stills/backfill',
+		RateLimitMiddleware(AdminRateLimitConfigs.ADMIN_LOOKUP),
+		requireAdminACL(AdminACLs.COSMETICS_LIST),
+		OpenAPI({
+			operationId: 'get_admin_nameplate_stills_backfill',
+			summary: 'Get name banner stills backfill progress',
+			description:
+				'The progress of the name banner stills backfill: its state (idle, running or done) and how many animated banners it has looked at, given a still, skipped (a still already, or no longer available) and failed. Requires COSMETICS_LIST permission.',
+			responseSchema: AdminNameplateStillsBackfillProgress,
+			statusCode: 200,
+			security: SECURITY,
+			tags: 'Admin',
+		}),
+		async (ctx) => {
+			const progress = await createNameplateStillsBackfill().progress();
+			await recordAdminRead(ctx, {
+				targetType: 'nameplate',
+				targetId: 0n,
+				action: AdminAuditReadActions.GET_NAMEPLATE_STILLS_BACKFILL,
+				metadata: {state: progress.state},
+			});
+			return ctx.json(progress satisfies AdminNameplateStillsBackfillProgress);
 		},
 	);
 	app.delete(

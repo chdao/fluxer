@@ -1,14 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 /**
- * The Steam side of game icons (spec 6.2): the GetItems lookup of one app's `community_icon`, then the square
- * image itself. Stateless; the caller owns locks, budgets and the table.
+ * The Steam side of game icons (spec 6.2): the GetItems lookup of one app's `community_icon` and
+ * `library_capsule`, then the square icon image and the cover (the library capsule). Stateless; the caller owns
+ * locks, budgets and the table.
  *
  * SSRF rule: no URL from Steam's answer or from a client is ever fetched. Every URL is built here from the
- * integer app id, a 40-hex hash checked against `STEAM_COMMUNITY_ICON_PATTERN`, and constants, and passes
- * `assertAllowedSteamUrl` for its own kind of request (the lookup host, or the two image hosts) immediately
- * before the call. Redirects are never followed: the lookup fails on a 3xx, and every image request asks the
- * media proxy to fail on one (`follow_redirects: false`).
+ * integer app id, a 40-hex hash checked against `STEAM_COMMUNITY_ICON_PATTERN` or a file name checked against
+ * `STEAM_LIBRARY_CAPSULE_PATTERN`, and constants, and passes `assertAllowedSteamUrl` for its own kind of request
+ * (the lookup host, the two icon hosts, or the one cover host) immediately before the call. Redirects are never
+ * followed: the lookup fails on a 3xx, and every image request asks the media proxy to fail on one
+ * (`follow_redirects: false`).
+ *
+ * A cover is decoration on the icon: a missing or malformed `library_capsule` is read as "no cover" and never
+ * changes what the lookup answers about the icon.
  *
  * `none` is kept for well-formed answers only (spec 6.2, amended 2026-11-28): `success: 15` for the asked `id`,
  * the item with `visible: false`, or no or an empty `community_icon`. Every other answer is `failed` and is
@@ -18,6 +23,8 @@
 import type {IMediaService, MediaProxyMetadataResponse} from '@app/api/infrastructure/IMediaService';
 import type {ExternalFetchResponse, IUnfurlerService} from '@app/api/infrastructure/IUnfurlerService';
 import {
+	GAME_COVER_SOURCE_MAX_BYTES,
+	GAME_COVER_SOURCE_SIZES,
 	GAME_ICON_SOURCE_MAX_BYTES,
 	GAME_ICON_SOURCE_MAX_EDGE,
 	GAME_ICON_SOURCE_MIN_EDGE,
@@ -27,6 +34,7 @@ import {
 	STEAM_COMMUNITY_ICON_PATTERN,
 	STEAM_IMAGE_FALLBACK_HOST,
 	STEAM_IMAGE_HOST,
+	STEAM_LIBRARY_CAPSULE_PATTERN,
 	STEAM_LOOKUP_HOST,
 	STEAM_LOOKUP_MAX_BYTES,
 } from '@fluxer/constants/src/GameIconConstants';
@@ -42,7 +50,8 @@ export class GameIconUrlRefused extends Error {
 }
 
 export type SteamLookup =
-	| {kind: 'icon'; communityIcon: string}
+	/** `libraryCapsule`: Steam's checked `library_capsule` file name, or null when it named none or a malformed one. */
+	| {kind: 'icon'; communityIcon: string; libraryCapsule: string | null}
 	/** `bad_answer` is no longer produced (a malformed answer is `failed`); it stays in the type for its users. */
 	| {kind: 'none'; reason: 'unknown' | 'invisible' | 'no_icon' | 'bad_answer'}
 	| {
@@ -67,8 +76,13 @@ export type SteamImage =
 			reason: 'transport' | 'status' | 'format' | 'not_square' | 'edge' | 'too_large' | 'animated' | 'nsfw';
 	  };
 
+/** A cover source: a JPEG of one of `GAME_COVER_SOURCE_SIZES`. Only `transport` is worth asking again soon. */
+export type SteamCover =
+	| {kind: 'ok'; bytes: Buffer; width: number; height: number}
+	| {kind: 'failed'; reason: 'transport' | 'format' | 'dimensions' | 'too_large' | 'nsfw'};
+
 /** What `onRequest` is told before each outbound request. */
-export type SteamRequestKind = 'lookup' | 'image';
+export type SteamRequestKind = 'lookup' | 'image' | 'cover';
 
 export interface SteamIconFetcherOptions {
 	/** Called right before each outbound request, so a fetch that falls back to the second host reports two. */
@@ -79,6 +93,8 @@ export interface SteamIconFetcherOptions {
 export const STEAM_LOOKUP_HOSTS: ReadonlyArray<string> = Object.freeze([STEAM_LOOKUP_HOST]);
 /** The only hosts an image request may go to. With `STEAM_LOOKUP_HOSTS`, exactly `STEAM_ALLOWED_HOSTS`. */
 export const STEAM_IMAGE_HOSTS: ReadonlyArray<string> = Object.freeze([STEAM_IMAGE_HOST, STEAM_IMAGE_FALLBACK_HOST]);
+/** The only host a cover request may go to: the primary image host, with no fallback. */
+export const STEAM_COVER_HOSTS: ReadonlyArray<string> = Object.freeze([STEAM_IMAGE_HOST]);
 /** How long one image request through the media proxy may take. */
 export const STEAM_IMAGE_REQUEST_TIMEOUT_MS = 5_000;
 
@@ -140,6 +156,20 @@ export function buildImageUrls(appId: number, communityIcon: string): [URL, URL]
 	];
 }
 
+/** `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/<appid>/<library_capsule>`. */
+export function buildCoverUrl(appId: number, libraryCapsule: string): URL {
+	assertAppId(appId);
+	if (!STEAM_LIBRARY_CAPSULE_PATTERN.test(libraryCapsule)) {
+		throw new GameIconUrlRefused('library capsule is not library_600x900.jpg under an optional 40-hex directory');
+	}
+	const url = new URL(`https://${STEAM_IMAGE_HOST}/store_item_assets/steam/apps/${appId}/${libraryCapsule}`);
+	// The pattern allows no `.`, `%`, `?` or `#` that URL parsing could turn into another path.
+	if (url.pathname !== `/store_item_assets/steam/apps/${appId}/${libraryCapsule}` || url.search !== '') {
+		throw new GameIconUrlRefused('cover url changed in parsing');
+	}
+	return url;
+}
+
 function headerValue(response: ExternalFetchResponse, name: string): string | null {
 	const found = response.headers.find(([key]) => key.toLowerCase() === name);
 	return found ? found[1] : null;
@@ -189,7 +219,9 @@ function readLookupAnswer(appId: number, body: string): SteamLookup {
 	const icon = item.assets.community_icon;
 	if (icon === undefined || icon === null || icon === '') return {kind: 'none', reason: 'no_icon'};
 	if (typeof icon !== 'string' || !STEAM_COMMUNITY_ICON_PATTERN.test(icon)) return lookupFailed('bad_icon');
-	return {kind: 'icon', communityIcon: icon};
+	const capsule = item.assets.library_capsule;
+	const libraryCapsule = typeof capsule === 'string' && STEAM_LIBRARY_CAPSULE_PATTERN.test(capsule) ? capsule : null;
+	return {kind: 'icon', communityIcon: icon, libraryCapsule};
 }
 
 /** Whether a PNG announces an APNG animation (`acTL` before the first `IDAT`); sharp reads only the first frame. */
@@ -250,6 +282,51 @@ async function readImageAnswer(meta: MediaProxyMetadataResponse): Promise<SteamI
 	return {kind: 'ok', bytes, width, height};
 }
 
+type CoverFailure = Extract<SteamCover, {kind: 'failed'}>;
+
+function coverFailed(reason: CoverFailure['reason']): CoverFailure {
+	return {kind: 'failed', reason};
+}
+
+/** Whether `width` by `height` is one of `GAME_COVER_SOURCE_SIZES`. */
+function coverSourceSize(width: number, height: number): boolean {
+	return GAME_COVER_SOURCE_SIZES.some(([w, h]) => w === width && h === height);
+}
+
+/**
+ * Checks a cover answer like `readImageAnswer` does an icon: the bytes decide. Only a still baseline-or-progressive
+ * JPEG of one of `GAME_COVER_SOURCE_SIZES`, at most `GAME_COVER_SOURCE_MAX_BYTES`, with no EXIF rotation (which
+ * would make it another size once oriented), is accepted.
+ */
+async function readCoverAnswer(meta: MediaProxyMetadataResponse): Promise<SteamCover> {
+	if (meta.nsfw) return coverFailed('nsfw');
+	if (meta.size > GAME_COVER_SOURCE_MAX_BYTES) return coverFailed('too_large');
+	if (!meta.base64) return coverFailed('format');
+	const bytes = Buffer.from(meta.base64, 'base64');
+	if (bytes.length === 0) return coverFailed('format');
+	if (bytes.length > GAME_COVER_SOURCE_MAX_BYTES) return coverFailed('too_large');
+
+	// Header only; nothing is decoded here.
+	const decoded = await sharp(bytes, {animated: true, limitInputPixels: false})
+		.metadata()
+		.catch(() => null);
+	if (!decoded) return coverFailed('format');
+	if (
+		meta.animated === true ||
+		(decoded.pages ?? 1) > 1 ||
+		decoded.format !== 'jpeg' ||
+		meta.format.toLowerCase() !== 'jpeg' ||
+		mediaType(meta.content_type) !== 'image/jpeg' ||
+		(decoded.orientation ?? 1) !== 1
+	) {
+		return coverFailed('format');
+	}
+	const width = decoded.width ?? 0;
+	const height = decoded.height ?? 0;
+	if (!coverSourceSize(width, height)) return coverFailed('dimensions');
+	return {kind: 'ok', bytes, width, height};
+}
+
 export class SteamIconFetcher {
 	constructor(
 		private readonly unfurler: IUnfurlerService,
@@ -292,6 +369,28 @@ export class SteamIconFetcher {
 		const first = await this.fetchOne(primary);
 		if (first.kind === 'failed' && first.reason === 'transport') return this.fetchOne(fallback);
 		return first;
+	}
+
+	/**
+	 * The cover for a `libraryCapsule` that `lookup` answered, through the media proxy exactly as an icon image
+	 * (public network policy, NSFW block if configured, `follow_redirects: false`, the same timeout), from
+	 * `STEAM_IMAGE_HOST` only. One request: a refused redirect, a 404 and a timeout are all `transport`.
+	 */
+	async fetchCover(appId: number, libraryCapsule: string): Promise<SteamCover> {
+		const url = buildCoverUrl(appId, libraryCapsule);
+		assertAllowedSteamUrl(url, STEAM_COVER_HOSTS);
+		this.options.onRequest?.('cover');
+		let meta: MediaProxyMetadataResponse | null;
+		try {
+			meta = await this.media.getMetadata(
+				{type: 'external', url: url.href, with_base64: true, nsfw: 'block', follow_redirects: false},
+				{sizeBytes: GAME_COVER_SOURCE_MAX_BYTES, timeoutMs: STEAM_IMAGE_REQUEST_TIMEOUT_MS},
+			);
+		} catch (error) {
+			return coverFailed(error instanceof ExplicitContentCannotBeSentError ? 'nsfw' : 'transport');
+		}
+		if (!meta) return coverFailed('transport');
+		return readCoverAnswer(meta);
 	}
 
 	private async fetchOne(url: URL): Promise<SteamImage> {

@@ -75,6 +75,36 @@ export const CosmeticsAdminAuditCases: ReadonlyArray<AdminAuditCoverageCase> = [
 		},
 	},
 	{
+		method: 'POST',
+		route: '/admin/cosmetics/nameplate-stills/backfill',
+		async prepare() {
+			return {
+				request: {path: '/admin/cosmetics/nameplate-stills/backfill'},
+				expected: {
+					action: 'backfill_nameplate_stills',
+					targetType: 'nameplate',
+					targetId: '0',
+					metadata: {accepted: 'true'},
+				},
+			};
+		},
+	},
+	{
+		method: 'GET',
+		route: '/admin/cosmetics/nameplate-stills/backfill',
+		async prepare() {
+			return {
+				request: {path: '/admin/cosmetics/nameplate-stills/backfill'},
+				expected: {
+					action: 'get_nameplate_stills_backfill',
+					targetType: 'nameplate',
+					targetId: '0',
+					metadata: {state: 'idle'},
+				},
+			};
+		},
+	},
+	{
 		method: 'PATCH',
 		route: '/admin/cosmetics/nameplates/:nameplate_id',
 		async prepare({harness, admin}) {

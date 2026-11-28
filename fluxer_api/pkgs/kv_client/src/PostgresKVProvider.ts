@@ -115,6 +115,7 @@ FROM (SELECT 1) one LEFT JOIN ${T.key} k ON k.key = $1`,
 	zadd: `SELECT ${F.zadd}($1, $2, $3) AS changed`,
 	zrem: `SELECT ${F.zrem}($1, $2) AS changed`,
 	zcard: `SELECT count(*)::int AS n FROM ${T.zset} z WHERE z.key = $1 AND ${NOT_EXPIRED('z')}`,
+	zscore: `SELECT z.score FROM ${T.zset} z WHERE z.key = $1 AND z.member = $2 AND ${NOT_EXPIRED('z')}`,
 	zrangebyscore: `SELECT member FROM ${T.zset} z WHERE z.key = $1 AND z.score >= $2 AND z.score <= $3 AND ${NOT_EXPIRED('z')}
 ORDER BY z.score, z.member OFFSET $4 LIMIT $5`,
 	rpush: `SELECT ${F.rpush}($1, $2) AS length`,
@@ -523,6 +524,13 @@ export class PostgresKVProvider implements IKVProvider {
 		return await this.run('zcard', async () => {
 			const {rows} = await this.query(this.pool, SQL.zcard, [encodeKV(key)]);
 			return int(rows[0].n);
+		});
+	}
+
+	async zscore(key: string, member: string): Promise<number | null> {
+		return await this.run('zscore', async () => {
+			const {rows} = await this.query(this.pool, SQL.zscore, [encodeKV(key), encodeKV(member)]);
+			return rows.length === 0 ? null : Number(rows[0].score);
 		});
 	}
 

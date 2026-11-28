@@ -1084,6 +1084,205 @@ mod tests {
         );
     }
 
+    const ANIMATED_NAMEPLATE: &[u8] = include_bytes!("testdata/nameplate_animated.webp");
+
+    fn is_lossless_webp(body: &[u8]) -> bool {
+        body.len() > 16
+            && &body[0..4] == b"RIFF"
+            && &body[8..12] == b"WEBP"
+            && &body[12..16] == b"VP8L"
+    }
+
+    fn is_lossy_webp(body: &[u8]) -> bool {
+        body.len() > 16
+            && &body[0..4] == b"RIFF"
+            && &body[8..12] == b"WEBP"
+            && &body[12..16] == b"VP8 "
+    }
+
+    /// The still of an animated banner (its first frame) and a smaller size of any banner are
+    /// made here from the API's quality 95 WebP: lossy at that same quality (95), never lossless
+    /// by default, which made them several times larger.
+    #[tokio::test]
+    async fn nameplate_stills_made_by_the_proxy_are_lossy_at_the_banner_quality() {
+        let tmp = tempfile::tempdir().expect("storage root");
+        let root = tmp.path().canonicalize().expect("canonical storage root");
+        let nameplate_id = "1420000000000000001";
+        write_object(
+            &root,
+            "cdn",
+            &format!("nameplates/{nameplate_id}/1f2e3d4c"),
+            ANIMATED_NAMEPLATE,
+        );
+        write_object(
+            &root,
+            "cdn",
+            &format!("nameplates/{nameplate_id}/9a8b7c6d"),
+            &crate::test_fixtures::detailed_image(640, 128, ".webp"),
+        );
+        let app = dispatch_app("mp", &root, &[]);
+        for uri in [
+            format!("/nameplates/{nameplate_id}/1f2e3d4c.webp"),
+            format!("/nameplates/{nameplate_id}/1f2e3d4c.webp?size=320"),
+            format!("/nameplates/{nameplate_id}/9a8b7c6d.webp?size=320"),
+        ] {
+            let response = dispatch_uri(&app, Method::GET, &uri, &[], None).await;
+            assert_eq!(StatusCode::OK, response.status(), "{uri}");
+            let body = body_of(response).await;
+            assert!(!crate::mime::sniff(&body).animated, "{uri}: a still");
+            assert!(is_lossy_webp(&body), "{uri}: lossy");
+        }
+        // A detailed frame stays in the lossy range: well under the lossless size of the same still.
+        let get = |uri: String| {
+            let app = app.clone();
+            async move { body_of(dispatch_uri(&app, Method::GET, &uri, &[], None).await).await }
+        };
+        let lossy = get(format!("/nameplates/{nameplate_id}/9a8b7c6d.webp?size=320")).await;
+        let lossless = get(format!(
+            "/nameplates/{nameplate_id}/9a8b7c6d.webp?size=320&quality=lossless"
+        ))
+        .await;
+        assert!(
+            is_lossless_webp(&lossless),
+            "an explicit quality is still honoured"
+        );
+        assert!(
+            lossy.len() * 2 < lossless.len(),
+            "lossy {} bytes against lossless {}",
+            lossy.len(),
+            lossless.len()
+        );
+        // And at the banner quality, not the 85 of other assets.
+        let high = get(format!(
+            "/nameplates/{nameplate_id}/9a8b7c6d.webp?size=320&quality=high"
+        ))
+        .await;
+        assert!(lossy.len() > high.len(), "95 is larger than 85");
+    }
+
+    /// An animated banner stored with its still (`nameplate-stills/{id}/{digest}`): the still URL
+    /// reads that file as it is, `size` only scales it down, `animated=true` still answers the
+    /// animation, and the headers are those of the still made by extraction.
+    #[tokio::test]
+    async fn a_stored_nameplate_still_is_served_as_a_plain_read() {
+        let tmp = tempfile::tempdir().expect("storage root");
+        let root = tmp.path().canonicalize().expect("canonical storage root");
+        let nameplate_id = "1420000000000000001";
+        let animation_key = format!("nameplates/{nameplate_id}/1f2e3d4c");
+        write_object(&root, "cdn", &animation_key, ANIMATED_NAMEPLATE);
+        let app = dispatch_app("mp", &root, &[]);
+        let still_uri = format!("/nameplates/{nameplate_id}/1f2e3d4c.webp");
+        let extracted = dispatch_uri(&app, Method::GET, &still_uri, &[], None).await;
+        assert_eq!(StatusCode::OK, extracted.status());
+        let extracted_headers: Vec<_> = [
+            header::CONTENT_TYPE.as_str(),
+            header::CACHE_CONTROL.as_str(),
+            "cdn-cache-control",
+        ]
+        .iter()
+        .map(|name| header_value(&extracted, *name))
+        .collect();
+
+        let stored_still = crate::test_fixtures::synthetic_image(640, 128, ".webp");
+        write_object(
+            &root,
+            "cdn",
+            &format!("nameplate-stills/{nameplate_id}/1f2e3d4c"),
+            &stored_still,
+        );
+        let app = dispatch_app("mp", &root, &[]);
+        let response = dispatch_uri(&app, Method::GET, &still_uri, &[], None).await;
+        assert_eq!(StatusCode::OK, response.status());
+        let headers: Vec<_> = [
+            header::CONTENT_TYPE.as_str(),
+            header::CACHE_CONTROL.as_str(),
+            "cdn-cache-control",
+        ]
+        .iter()
+        .map(|name| header_value(&response, *name))
+        .collect();
+        assert_eq!(extracted_headers, headers, "the same headers as before");
+        assert_eq!(stored_still.as_slice(), body_of(response).await.as_ref());
+
+        let small = dispatch_uri(
+            &app,
+            Method::GET,
+            &format!("{still_uri}?size=320"),
+            &[],
+            None,
+        )
+        .await;
+        assert_eq!(StatusCode::OK, small.status());
+        let small = body_of(small).await;
+        let sniffed = crate::mime::sniff(&small);
+        assert_eq!(
+            (320, 64, false),
+            (sniffed.width, sniffed.height, sniffed.animated)
+        );
+
+        let animated = dispatch_uri(
+            &app,
+            Method::GET,
+            &format!("/nameplates/{nameplate_id}/a_1f2e3d4c.webp?animated=true"),
+            &[],
+            None,
+        )
+        .await;
+        assert_eq!(StatusCode::OK, animated.status());
+        let animated = body_of(animated).await;
+        assert!(
+            crate::mime::sniff(&animated).animated,
+            "the animation, not the still"
+        );
+    }
+
+    /// A still left behind by a deletion that failed half way never keeps a removed banner
+    /// viewable: without its animation the still URL is 404, like the animated one.
+    #[tokio::test]
+    async fn a_stored_nameplate_still_without_its_animation_is_404() {
+        let tmp = tempfile::tempdir().expect("storage root");
+        let root = tmp.path().canonicalize().expect("canonical storage root");
+        let nameplate_id = "1420000000000000001";
+        write_object(
+            &root,
+            "cdn",
+            &format!("nameplate-stills/{nameplate_id}/1f2e3d4c"),
+            &crate::test_fixtures::synthetic_image(640, 128, ".webp"),
+        );
+        let app = dispatch_app("mp", &root, &[]);
+        for uri in [
+            format!("/nameplates/{nameplate_id}/1f2e3d4c.webp"),
+            format!("/nameplates/{nameplate_id}/1f2e3d4c.webp?size=320"),
+            format!("/nameplates/{nameplate_id}/a_1f2e3d4c.webp?animated=true"),
+        ] {
+            let response = dispatch_uri(&app, Method::GET, &uri, &[], None).await;
+            assert_eq!(StatusCode::NOT_FOUND, response.status(), "{uri}");
+        }
+    }
+
+    /// The stills prefix is no public path of its own.
+    #[tokio::test]
+    async fn the_nameplate_stills_prefix_has_no_route() {
+        let tmp = tempfile::tempdir().expect("storage root");
+        let root = tmp.path().canonicalize().expect("canonical storage root");
+        let nameplate_id = "1420000000000000001";
+        write_object(
+            &root,
+            "cdn",
+            &format!("nameplate-stills/{nameplate_id}/1f2e3d4c"),
+            &crate::test_fixtures::synthetic_image(640, 128, ".webp"),
+        );
+        let app = dispatch_app("mp", &root, &[]);
+        for uri in [
+            format!("/nameplate-stills/{nameplate_id}/1f2e3d4c.webp"),
+            format!("/nameplate-stills/{nameplate_id}/1f2e3d4c"),
+            format!("/nameplates/{nameplate_id}/../nameplate-stills/{nameplate_id}/1f2e3d4c.webp"),
+        ] {
+            let response = dispatch_uri(&app, Method::GET, &uri, &[], None).await;
+            assert_ne!(StatusCode::OK, response.status(), "{uri}");
+        }
+    }
+
     #[tokio::test]
     async fn serves_nameplates_still_and_animated_at_their_stored_size() {
         let tmp = tempfile::tempdir().expect("storage root");
@@ -1165,14 +1364,14 @@ mod tests {
         assert_eq!(StatusCode::OK, head.status());
     }
 
-    /// The 32 px fixture above cannot tell "served as is" from "resized to the 64 px cap", so
-    /// this one stores a 128×128 WebP (larger than the API ever writes): with no `size`, the
+    /// The 32 px fixture above cannot tell "served as is" from "resized to the 128 px cap", so
+    /// this one stores a 256×256 WebP (larger than the API ever writes): with no `size`, the
     /// proxy still serves the stored bytes untouched, and only an explicit `size` is clamped.
     #[tokio::test]
     async fn game_icon_without_size_serves_a_large_stored_file_as_is() {
         let tmp = tempfile::tempdir().expect("storage root");
         let root = tmp.path().canonicalize().expect("canonical storage root");
-        let stored = crate::test_fixtures::synthetic_image(128, 128, ".webp");
+        let stored = crate::test_fixtures::synthetic_image(256, 256, ".webp");
         write_object(
             &root,
             "cdn",
@@ -1184,17 +1383,50 @@ mod tests {
         assert_eq!(StatusCode::OK, response.status());
         let body = body_of(response).await;
         let sniffed = crate::mime::sniff(&body);
-        assert_eq!((128, 128), (sniffed.width, sniffed.height));
+        assert_eq!((256, 256), (sniffed.width, sniffed.height));
         assert_eq!(stored.as_slice(), body.as_ref(), "the stored file as it is");
         assert_eq!(
-            (64, 64),
+            (128, 128),
             game_icon_dimensions(&app, &format!("{GAME_ICON_PATH}?size=512")).await,
-            "an explicit size is still cut to 64"
+            "an explicit size is still cut to 128"
         );
     }
 
+    /// A 128×128 cover, as the API stores it beside the icon: 128 answers it whole, smaller
+    /// sizes scale it down, 16 is the floor and nothing above 128 is ever made.
     #[tokio::test]
-    async fn game_icon_size_is_clamped_to_16_64() {
+    async fn game_cover_size_is_clamped_to_16_128() {
+        let tmp = tempfile::tempdir().expect("storage root");
+        let root = tmp.path().canonicalize().expect("canonical storage root");
+        let stored = crate::test_fixtures::synthetic_image(128, 128, ".webp");
+        write_object(
+            &root,
+            "cdn",
+            &format!("game-icons/steam/{GAME_ICON_HASH}"),
+            &stored,
+        );
+        let app = dispatch_app("mp", &root, &[]);
+        for (query, edge) in [
+            ("size=128", 128),
+            ("size=96", 96),
+            ("size=64", 64),
+            ("size=16", 16),
+            ("size=8", 16),
+            ("size=129", 128),
+            ("size=512", 128),
+            ("size=4096", 128),
+        ] {
+            let uri = format!("{GAME_ICON_PATH}?{query}");
+            assert_eq!(
+                (edge, edge),
+                game_icon_dimensions(&app, &uri).await,
+                "{uri}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn game_icon_size_is_clamped_to_16_128() {
         let (_tmp, app, _stored) = game_icon_app();
         assert_eq!(
             (16, 16),
@@ -1208,7 +1440,12 @@ mod tests {
         assert_eq!(
             (32, 32),
             game_icon_dimensions(&app, &format!("{GAME_ICON_PATH}?size=512")).await,
-            "size=512 is cut to 64, which a 32 px icon does not reach"
+            "size=512 is cut to 128, which a 32 px icon does not reach"
+        );
+        assert_eq!(
+            (32, 32),
+            game_icon_dimensions(&app, &format!("{GAME_ICON_PATH}?size=128")).await,
+            "a 32 px icon still answers 32 at the new cap"
         );
     }
 

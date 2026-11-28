@@ -8,6 +8,7 @@ import {contentModerationService} from '@app/api/infrastructure/ContentModeratio
 import type {IMediaService} from '@app/api/infrastructure/IMediaService';
 import {decodeValidatedImage} from '@app/api/infrastructure/ImageUploadValidation';
 import type {IStorageService} from '@app/api/infrastructure/IStorageService';
+import {Logger} from '@app/api/Logger';
 import {bannedAvatarHashCache} from '@app/api/middleware/BannedAvatarHashCache';
 import {formatAssetUploadExtensions} from '@fluxer/constants/src/AssetFormatPolicy';
 import {
@@ -39,6 +40,11 @@ export interface NameplateModeration {
 /** A banner ready to store: exactly 640x128 WebP, metadata stripped. */
 export interface PreparedNameplate {
 	bytes: Buffer;
+	/**
+	 * An animated banner's first frame as a still 640x128 WebP (`encodeNameplateStill` of `bytes`), stored beside the
+	 * animation so the media proxy serves the still URL as a plain read. Null for a still banner.
+	 */
+	still: Buffer | null;
 	/** `md5[0..8]` of `bytes`, `a_`-prefixed when animated. */
 	hash: string;
 	animated: boolean;
@@ -47,7 +53,11 @@ export interface PreparedNameplate {
 
 const ERROR_PATH = 'image';
 const STORAGE_PREFIX = 'nameplates';
-const STATIC_WEBP_QUALITY = 85;
+/**
+ * The WebP quality of every stored banner, still or animated: 95, so the smooth gradients of dark skies keep no
+ * visible blocking (85 showed it). Banners only; nothing else uses this constant.
+ */
+export const NAMEPLATE_WEBP_QUALITY = 95;
 /** What sharp itself must recognise in the bytes; APNG decodes as `png`. AVIF (`heif`), SVG and the rest are refused. */
 const DECODABLE_FORMATS: ReadonlySet<string> = new Set(['png', 'jpeg', 'webp', 'gif']);
 /** Browsers play frame delays at or under 10 ms as 100 ms; the duration limit counts what viewers see. */
@@ -169,6 +179,32 @@ function storageKey(nameplateId: bigint, hash: string): string {
 	return `${STORAGE_PREFIX}/${nameplateId}/${stripAnimationPrefix(hash)}`;
 }
 
+/**
+ * Where an animated banner's stored still lives: `nameplate-stills/{id}/{digest}`, the animation's id and digest
+ * under a prefix of its own. The media proxy has no route for this prefix, so it is never a public URL of its own:
+ * it is read only for today's still URL `nameplates/{id}/{digest}.webp`, and only while the animation itself is
+ * stored. No code lists or deletes `nameplates/` by prefix, and none lists this one.
+ */
+export const NAMEPLATE_STILL_PREFIX = 'nameplate-stills';
+
+export function nameplateStillKey(nameplateId: bigint, hash: string): string {
+	return `${NAMEPLATE_STILL_PREFIX}/${nameplateId}/${stripAnimationPrefix(hash)}`;
+}
+
+/**
+ * The first frame of a stored (or just encoded) animated banner, as a still 640x128 WebP at the banner quality.
+ * One code path for uploads and for the stills backfill. sharp reads page 0 only, so the decode is one frame.
+ */
+export async function encodeNameplateStill(animation: Buffer): Promise<Buffer> {
+	const still = await sharp(animation, {animated: false, limitInputPixels: NAMEPLATE_WIDTH * NAMEPLATE_HEIGHT})
+		.webp({quality: NAMEPLATE_WEBP_QUALITY})
+		.toBuffer({resolveWithObject: true});
+	if (still.info.width !== NAMEPLATE_WIDTH || still.info.height !== NAMEPLATE_HEIGHT) {
+		throw new Error('a stored banner is not 640x128');
+	}
+	return still.data;
+}
+
 export class NameplateImageService {
 	constructor(
 		private readonly storageService: IStorageService,
@@ -247,8 +283,8 @@ export class NameplateImageService {
 					position: 'centre',
 				});
 				return await (animated
-					? pipeline.webp({quality: STATIC_WEBP_QUALITY, delay: delays, loop: 0})
-					: pipeline.webp({quality: STATIC_WEBP_QUALITY})
+					? pipeline.webp({quality: NAMEPLATE_WEBP_QUALITY, delay: delays, loop: 0})
+					: pipeline.webp({quality: NAMEPLATE_WEBP_QUALITY})
 				).toBuffer();
 			} catch {
 				throw invalidFormat();
@@ -261,10 +297,22 @@ export class NameplateImageService {
 		}
 		this.refuseBanned(bytes, moderation);
 		const digest = md5Short(bytes);
-		return {bytes, hash: animated ? `a_${digest}` : digest, animated, sizeBytes: bytes.length};
+		// Derived from the checked animation, never uploaded: the moderation above stays keyed on the animation.
+		const still = animated
+			? await encodeSlots.run(() =>
+					encodeNameplateStill(bytes).catch(() => {
+						throw invalidFormat();
+					}),
+				)
+			: null;
+		return {bytes, still, hash: animated ? `a_${digest}` : digest, animated, sizeBytes: bytes.length};
 	}
 
-	/** Stores a prepared banner at `nameplates/{id}/{digest}` in the CDN bucket. */
+	/**
+	 * Stores a prepared banner at `nameplates/{id}/{digest}` in the CDN bucket, then an animated one's still at
+	 * `nameplateStillKey`. A still that cannot be stored is logged and left out: the proxy then makes the still from
+	 * the animation as before, and every deletion removes a still whether or not it exists.
+	 */
 	async upload(nameplateId: bigint, prepared: PreparedNameplate): Promise<void> {
 		await this.storageService.uploadObject({
 			bucket: Config.s3.buckets.cdn,
@@ -272,10 +320,29 @@ export class NameplateImageService {
 			body: prepared.bytes,
 			contentType: 'image/webp',
 		});
+		if (prepared.still) {
+			await this.storeStill(nameplateId, prepared.hash, prepared.still).catch((error: unknown) => {
+				Logger.warn({error, nameplateId: nameplateId.toString()}, 'Could not store a name banner still');
+			});
+		}
 	}
 
-	/** Removes a stored banner; `hash` may carry the `a_` prefix. */
+	/** Stores an animated banner's still beside its animation (the upload and the backfill). */
+	async storeStill(nameplateId: bigint, hash: string, still: Buffer): Promise<void> {
+		await this.storageService.uploadObject({
+			bucket: Config.s3.buckets.cdn,
+			key: nameplateStillKey(nameplateId, hash),
+			body: still,
+			contentType: 'image/webp',
+		});
+	}
+
+	/**
+	 * Removes a stored banner; `hash` may carry the `a_` prefix. The still goes first: should the animation's
+	 * deletion then fail, the retry finds the still already gone, and a still never outlives its animation.
+	 */
 	async deleteMedia(nameplateId: bigint, hash: string): Promise<void> {
+		await this.storageService.deleteObject(Config.s3.buckets.cdn, nameplateStillKey(nameplateId, hash));
 		await this.storageService.deleteObject(Config.s3.buckets.cdn, storageKey(nameplateId, hash));
 	}
 

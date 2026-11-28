@@ -26,8 +26,17 @@ const FIXTURES_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fi
 /** Recorded answers of Steam's public GetItems endpoint (see fixtures/README.md). */
 export type SteamFixtureName =
 	| 'steam_getitems_1145360.json'
+	| 'steam_getitems_730.json'
 	| 'steam_getitems_1.json'
 	| 'steam_getitems_4000000001.json';
+
+/** Recorded Steam pictures (see fixtures/README.md). */
+export type SteamPictureFixtureName = 'steam_library_capsule_1145360.jpg' | 'steam_library_capsule_730.jpg';
+
+/** A recorded picture, byte for byte. */
+export function loadSteamPicture(name: SteamPictureFixtureName): Buffer {
+	return fs.readFileSync(path.join(FIXTURES_DIR, name));
+}
 
 /** A fixture as text, exactly as checked in. */
 export function loadSteamFixtureText(name: SteamFixtureName): string {
@@ -46,6 +55,13 @@ export interface SteamGetItemsAnswer {
 /** The Hades fixture's app id and `assets.community_icon`. */
 export const HADES_APP_ID = 1145360;
 export const HADES_COMMUNITY_ICON = '8a3fca36a00883e8066263ad35dd15d77a1f9abc';
+/** The Hades fixture's `assets.library_capsule` (recorded without a hash directory). */
+export const HADES_LIBRARY_CAPSULE = 'library_600x900.jpg';
+
+/** Whether a media request is for a cover (`store_item_assets`), not an icon. */
+export function isCoverUrl(url: string): boolean {
+	return new URL(url).pathname.startsWith('/store_item_assets/');
+}
 /** The `content-type` Steam answered the recorded lookups with (2026-11-28). */
 export const RECORDED_STEAM_CONTENT_TYPE = 'application/json; charset=UTF-8';
 

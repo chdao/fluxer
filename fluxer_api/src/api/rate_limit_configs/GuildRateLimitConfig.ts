@@ -192,6 +192,14 @@ export const GuildRateLimitConfigs = {
 		bucket: 'guild:nameplate:upload::guild_id',
 		config: {limit: 10, windowMs: ms('600 seconds')},
 	} as RouteRateLimitConfig,
+	NAMEPLATE_UPLOAD_PER_USER: {
+		bucket: 'user:nameplate:upload',
+		// Per user across every community (the bucket above is per user and community): an upload holds up to about
+		// 30 MB (its JSON body and decoded source) before it waits for an encode slot. Twice the per-community 10, so
+		// a moderator who filled one community's catalogue can still upload in a second one, but not in any number.
+		// Not counted again against the global limit.
+		config: {limit: 20, windowMs: ms('600 seconds'), exemptFromGlobal: true},
+	} as RouteRateLimitConfig,
 	NAMEPLATE_LIST: {
 		bucket: 'guild:nameplate:list::guild_id',
 		config: {limit: 60, windowMs: ms('10 seconds')},

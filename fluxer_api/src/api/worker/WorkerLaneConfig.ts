@@ -121,6 +121,7 @@ const LANE_CONFIG = {
 			'refreshDueGameIcons',
 			'sweepGameIcons',
 			'settlePersonalNameplates',
+			'backfillNameplateStills',
 			'syncUrlBlocklists',
 			'syncFileShaBlocklists',
 			'flushUserActivityBuffer',

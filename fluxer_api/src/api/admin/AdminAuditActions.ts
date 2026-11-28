@@ -6,6 +6,7 @@ import type {AdminAuditAccess} from '@fluxer/schema/src/domains/admin/AdminSchem
 export const AdminAuditReadActions = {
 	CHECK_BLOCKLIST_ENTRY: 'check_blocklist_entry',
 	GET_ADMIN_API_KEY: 'get_admin_api_key',
+	GET_NAMEPLATE_STILLS_BACKFILL: 'get_nameplate_stills_backfill',
 	GET_BILLING_DOCUMENT: 'get_billing_document',
 	GET_BILLING_DOCUMENT_EXPORT: 'get_billing_document_export',
 	GET_BILLING_DOCUMENT_LEGACY_IMPORT: 'get_billing_document_legacy_import',

@@ -53,6 +53,8 @@ response_fixture_is_read_with_its_icon_test() ->
     {ok, Activities} = presence_activities_validation:parse_response(Data),
     ?assertEqual(maps:get(<<"activities">>, Data), Activities),
     ?assertMatch([#{<<"icon">> := #{<<"source">> := <<"steam">>}}], Activities),
+    %% The cover the API answers passes through as it is.
+    ?assertMatch([#{<<"icon">> := #{<<"cover">> := <<"5e1fa0c2b3d4e5f6">>}}], Activities),
     ?assertEqual([], [A || A <- Activities, maps:is_key(<<"steam_app_id">>, A)]).
 
 -endif.

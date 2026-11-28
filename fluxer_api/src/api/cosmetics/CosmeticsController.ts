@@ -78,6 +78,7 @@ export function CosmeticsController(app: HonoApp) {
 		'/guilds/:guild_id/nameplates',
 		RequestBodyLimit(jsonAssetBodyLimit({nameplate: 1})),
 		RateLimitMiddleware(RateLimitConfigs.NAMEPLATE_UPLOAD),
+		RateLimitMiddleware(RateLimitConfigs.NAMEPLATE_UPLOAD_PER_USER),
 		LoginRequired,
 		Validator('param', GuildIdParam),
 		Validator('json', NameplateCreateRequest),

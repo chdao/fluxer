@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {
+	GAME_COVER_SOURCE_MAX_BYTES,
+	GAME_COVER_SOURCE_SIZES,
+	GAME_COVER_STORED_EDGE,
 	GAME_ICON_BUDGET_EMPTY_RETRY_MS,
 	GAME_ICON_FAILED_BASE_MS,
 	GAME_ICON_FAILED_MAX_MS,
@@ -28,6 +31,7 @@ import {
 	STEAM_COMMUNITY_ICON_PATTERN,
 	STEAM_IMAGE_FALLBACK_HOST,
 	STEAM_IMAGE_HOST,
+	STEAM_LIBRARY_CAPSULE_PATTERN,
 	STEAM_LOOKUP_HOST,
 	STEAM_LOOKUP_MAX_BYTES,
 } from '@fluxer/constants/src/GameIconConstants';
@@ -84,6 +88,32 @@ describe('game icon constants', () => {
 		expect(STEAM_COMMUNITY_ICON_PATTERN.test('a'.repeat(40))).toBe(true);
 		for (const bad of ['a'.repeat(39), 'a'.repeat(41), 'A'.repeat(40), `${'a'.repeat(39)}/`]) {
 			expect(STEAM_COMMUNITY_ICON_PATTERN.test(bad)).toBe(false);
+		}
+	});
+
+	it('cover_constants_match_the_contract', () => {
+		expect(GAME_COVER_SOURCE_MAX_BYTES).toBe(512 * 1024);
+		expect(GAME_COVER_STORED_EDGE).toBe(128);
+		expect(GAME_COVER_SOURCE_SIZES.map(([w, h]) => `${w}x${h}`)).toEqual(['600x900', '300x450']);
+		expect(Object.isFrozen(GAME_COVER_SOURCE_SIZES)).toBe(true);
+		for (const good of ['library_600x900.jpg', `${'0a'.repeat(20)}/library_600x900.jpg`]) {
+			expect(STEAM_LIBRARY_CAPSULE_PATTERN.test(good), good).toBe(true);
+		}
+		for (const bad of [
+			'',
+			'library_600x900_2x.jpg',
+			'library_600x900.png',
+			'library_600x900.jpg/',
+			'/library_600x900.jpg',
+			'../library_600x900.jpg',
+			`${'A'.repeat(40)}/library_600x900.jpg`,
+			`${'a'.repeat(39)}/library_600x900.jpg`,
+			`${'a'.repeat(40)}/${'b'.repeat(40)}/library_600x900.jpg`,
+			'library_600x900.jpg?x=1',
+			'library_600x900.jpg\n',
+			'library_600x900xjpg',
+		]) {
+			expect(STEAM_LIBRARY_CAPSULE_PATTERN.test(bad), JSON.stringify(bad)).toBe(false);
 		}
 	});
 });

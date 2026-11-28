@@ -302,6 +302,16 @@ describe.skipIf(VALKEY_URL === '' || POSTGRES_URL === '')('PostgresKVProvider pa
 			},
 			() => {
 				const key = pick(KEYS);
+				const member = pick(VALUE_PIECES);
+				return {
+					name: `zscore ${key} ${member}`,
+					reads: 'zset',
+					keys: [key],
+					run: (p) => p.zscore(key, member),
+				};
+			},
+			() => {
+				const key = pick(KEYS);
 				const values = Array.from({length: int(0, 4)}, value);
 				return {
 					name: `rpush ${key} ${values.length}`,

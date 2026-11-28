@@ -15,6 +15,7 @@ import {
 import {ensureSessionStarted} from '@app/api/message/tests/MessageTestUtils';
 import {getGatewayService, setInjectedWorkerService} from '@app/api/middleware/ServiceRegistry';
 import {getCosmeticsService} from '@app/api/middleware/ServiceSingletons';
+import {RateLimitConfigs} from '@app/api/RateLimitConfig';
 import {type ApiTestHarness, createApiTestHarness} from '@app/api/test/ApiTestHarness';
 import {NoopWorkerService} from '@app/api/test/NoopWorkerService';
 import {SyncTaskWorkerService} from '@app/api/test/SyncTaskWorkerService';
@@ -337,6 +338,25 @@ describe('Community banner routes', () => {
 		await expectEntry(AuditLogActionType.NAMEPLATE_CREATE, 'name', undefined, 'Sunset');
 		await expectEntry(AuditLogActionType.NAMEPLATE_UPDATE, 'name', 'Sunset', 'Dawn');
 		await expectEntry(AuditLogActionType.NAMEPLATE_DELETE, 'name', 'Dawn', undefined);
+	});
+
+	test('community_uploads_are_limited_per_user_across_communities', async () => {
+		const limited = (guildId: string) =>
+			createBuilder(harness, world.owner.token)
+				.post(`/guilds/${guildId}/nameplates`)
+				.header('x-fluxer-test-enable-rate-limits', 'true')
+				.body({name: 'Sunset', image: 'bm90IGFuIGltYWdl'});
+		const second = await createGuild(harness, world.owner.token, 'Second community');
+		const third = await createGuild(harness, world.owner.token, 'Third community');
+		// 10 in each of two communities, each at its own 10: the user's 20 is spent, a third community refuses.
+		for (const guild of [world.guild.id, second.id]) {
+			for (let index = 0; index < 10; index++) {
+				await limited(guild).expect(HTTP_STATUS.BAD_REQUEST, APIErrorCodes.INVALID_FORM_BODY).execute();
+			}
+		}
+		const {response} = await limited(third.id).expect(429).executeWithResponse();
+		expect(response.headers.get('X-RateLimit-Limit')).toBe('20');
+		expect(RateLimitConfigs.NAMEPLATE_UPLOAD_PER_USER.config).toMatchObject({limit: 20, windowMs: 600_000});
 	});
 
 	test('delete_removes_rows_and_media', async () => {

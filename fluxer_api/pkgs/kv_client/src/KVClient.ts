@@ -423,6 +423,11 @@ export class KVClient implements IKVProvider {
 		return await this.execute('zcard', async () => this.client.zcard(key));
 	}
 
+	async zscore(key: string, member: string): Promise<number | null> {
+		const raw = await this.execute('zscore', async () => this.client.zscore(key, member));
+		return raw === null ? null : Number(raw);
+	}
+
 	async zrangebyscore(
 		key: string,
 		min: string | number,

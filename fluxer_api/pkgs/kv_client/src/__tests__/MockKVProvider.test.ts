@@ -65,3 +65,16 @@ describe('MockKVProvider sorted-set score bounds', () => {
 		await expect(provider.zrangebyscore('scores', min, max)).resolves.toEqual(expected);
 	});
 });
+
+describe('MockKVProvider zscore', () => {
+	it('answers a member score, or null for a member or key it does not hold', async () => {
+		const kv = new MockKVProvider();
+		await kv.zadd('set', 5, 'five', -1.5, 'negative');
+		expect(await kv.zscore('set', 'five')).toBe(5);
+		expect(await kv.zscore('set', 'negative')).toBe(-1.5);
+		expect(await kv.zscore('set', 'absent')).toBeNull();
+		expect(await kv.zscore('missing', 'five')).toBeNull();
+		await kv.zrem('set', 'five');
+		expect(await kv.zscore('set', 'five')).toBeNull();
+	});
+});

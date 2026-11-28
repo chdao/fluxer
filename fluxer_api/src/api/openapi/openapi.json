@@ -44977,6 +44977,11 @@
 						"type": "string",
 						"pattern": "^[0-9a-f]{16}$",
 						"description": "The stored icon: 16 lowercase hex characters, the first 64 bits of the SHA-256 of the WebP"
+					},
+					"cover": {
+						"description": "The stored cover picture (the top square of the Steam library capsule, 128x128): 16 lowercase hex characters, made like hash, served at game-icons/<source>/<cover>.webp. Absent when there is no usable cover",
+						"type": "string",
+						"pattern": "^[0-9a-f]{16}$"
 					}
 				},
 				"required": ["source", "hash"],

@@ -54,6 +54,8 @@ export interface IKVProvider {
 	zadd(key: string, ...scoreMembers: Array<number | string>): Promise<number>;
 	zrem(key: string, ...members: Array<string>): Promise<number>;
 	zcard(key: string): Promise<number>;
+	/** The member's score, or null when it is not in the set. */
+	zscore(key: string, member: string): Promise<number | null>;
 	zrangebyscore(
 		key: string,
 		min: string | number,

@@ -90,6 +90,10 @@ describe('game icons on the Postgres key-value backend', () => {
 			failures: 0,
 			retired_hash: null,
 			retired_at: null,
+			cover_hash: '5e1fa0c2b3d4e5f6',
+			steam_cover: 'library_600x900.jpg',
+			retired_cover_hash: null,
+			retired_cover_at: null,
 		});
 		const writes = recorder.recorded.splice(0);
 		expect(writes.map((entry) => entry.meta.action)).toEqual(['upsert']);

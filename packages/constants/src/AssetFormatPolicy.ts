@@ -190,7 +190,9 @@ export const ASSET_FORMAT_POLICY: Readonly<Record<AssetKind, AssetFormatPolicyEn
 		mimes: pickMimes(NAMEPLATE_UPLOAD),
 		storeAs: STORE_NAMEPLATE,
 		animated: 'always',
-		maxBytes: 4 * 1024 * 1024,
+		// The `nameplate_upload_max_size` default; the banner routes' JSON body limit is made from it (an 8 MiB
+		// picture as a base64 data URL is about 10.7 MiB, the limit about 11.7 MiB).
+		maxBytes: 8 * 1024 * 1024,
 	},
 });
 

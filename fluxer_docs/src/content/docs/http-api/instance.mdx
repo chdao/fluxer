@@ -401,7 +401,7 @@ A `feature_` key is `1` when the feature is available and `0` when it isn't. The
 | max_webhooks_per_guild | Maximum webhooks per guild (guild) |
 | member_cosmetics_everywhere_per_minute | How many times a minute a user may [use their name banner and font everywhere](/http-api/member-cosmetics/#use-cosmetics-everywhere), 3 by default; 0 turns it off (user) |
 | member_cosmetics_saves_per_minute | How many times a minute a user may [save their name banner or font in a guild](/http-api/member-cosmetics/#update-my-guild-cosmetics), 10 by default; 0 turns it off (user) |
-| nameplate_upload_max_size | Maximum name banner upload size in bytes before conversion, 4194304 by default. Community uploads read it for the guild, personal uploads for the user (user and guild) |
+| nameplate_upload_max_size | Maximum name banner upload size in bytes before conversion, 8388608 (8 MiB) by default. Community uploads read it for the guild, personal uploads for the user (user and guild) |
 | sticker_max_size | Maximum sticker upload size in bytes, up to 104857600 (guild) |
 
 Threads and forums have fixed limits, listed under [thread lifecycle](/http-api/threads/#thread-lifecycle), [thread members](/http-api/thread-members/) and [forum channel fields](/http-api/forums/#forum-channel-fields).

@@ -5521,6 +5521,22 @@
 				{
 					"name": "retired_at",
 					"type": "timestamp"
+				},
+				{
+					"name": "cover_hash",
+					"type": "text"
+				},
+				{
+					"name": "steam_cover",
+					"type": "text"
+				},
+				{
+					"name": "retired_cover_hash",
+					"type": "text"
+				},
+				{
+					"name": "retired_cover_at",
+					"type": "timestamp"
 				}
 			],
 			"primary_key": "((source), app_id)",

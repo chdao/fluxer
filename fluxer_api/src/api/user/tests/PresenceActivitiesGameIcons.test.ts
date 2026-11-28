@@ -10,13 +10,14 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createTestAccount, setUserACLs, type TestAccount} from '@app/api/auth/tests/AuthTestUtils';
 import {createUserID} from '@app/api/BrandedTypes';
-import {encodeGameIcon} from '@app/api/game_icons/GameIconEncoder';
+import {encodeGameCover, encodeGameIcon} from '@app/api/game_icons/GameIconEncoder';
 import type {GameIconService} from '@app/api/game_icons/GameIconService';
 import {SteamIconFetcher} from '@app/api/game_icons/SteamIconFetcher';
 import {
 	FakeSteamMedia,
 	FakeSteamUnfurler,
 	HADES_APP_ID,
+	isCoverUrl,
 	jsonAnswer,
 	metadataFor,
 } from '@app/api/game_icons/tests/FakeSteam';
@@ -25,6 +26,7 @@ import {
 	RecordingLogger,
 	serialiseLogEntry,
 	steamAnswersIconFor,
+	steamCoverBytes,
 	steamIconBytes,
 } from '@app/api/game_icons/tests/GameIconServiceKit';
 import {contentModerationService} from '@app/api/infrastructure/ContentModerationService';
@@ -50,7 +52,7 @@ interface ValidatedActivity {
 	type: number;
 	name: string;
 	started_at?: number;
-	icon?: {source: string; hash: string};
+	icon?: {source: string; hash: string; cover?: string};
 }
 
 interface RpcValidateActivitiesResponse {
@@ -75,18 +77,21 @@ describe('validate_activities RPC with game icons', () => {
 	let worker: RecordingWorkerService;
 	let service: GameIconService;
 	let hash: string;
+	let cover: string;
 	const logger = new RecordingLogger();
 
 	beforeAll(async () => {
 		harness = await createApiTestHarness();
 		hash = (await encodeGameIcon(await steamIconBytes())).hash;
+		cover = (await encodeGameCover(steamCoverBytes())).hash;
 	});
 
 	beforeEach(async () => {
 		await harness.reset();
 		unfurler = new FakeSteamUnfurler((request) => steamAnswersIconFor(request));
 		const image = await metadataFor(await steamIconBytes());
-		media = new FakeSteamMedia(() => image);
+		const cover = await metadataFor(steamCoverBytes());
+		media = new FakeSteamMedia((url) => (isCoverUrl(url) ? cover : image));
 		worker = new RecordingWorkerService();
 		// The production wiring (`fetchingAllowed` follows the limits), with Steam replaced by the fakes.
 		service = createGameIconService(getKVClient(), {
@@ -189,14 +194,17 @@ describe('validate_activities RPC with game icons', () => {
 		const activities = await validate(account.userId, [
 			{type: 0, name: 'Hades', started_at: startedAt, steam_app_id: HADES_APP_ID},
 		]);
+		// The icon at once; its cover is fetched after the icon row is written, and shows from the next validation.
 		expect(activities).toEqual([{type: 0, name: 'Hades', started_at: startedAt, icon: {source: 'steam', hash}}]);
+		await service.whenIdle();
 		expect(unfurler.requests).toHaveLength(1);
-		expect(media.externalRequests).toHaveLength(1);
+		// The icon and the cover.
+		expect(media.externalRequests).toHaveLength(2);
 		// A second validation is served from the stored row: no Steam request.
 		expect(await validate(account.userId, [{type: 0, name: 'Hades', steam_app_id: HADES_APP_ID}])).toEqual([
-			{type: 0, name: 'Hades', icon: {source: 'steam', hash}},
+			{type: 0, name: 'Hades', icon: {source: 'steam', hash, cover}},
 		]);
-		expect(steamRequests()).toBe(2);
+		expect(steamRequests()).toBe(3);
 	});
 
 	it('rpc_matches_the_fixture_pair_the_gateway_tests_read', async () => {
@@ -209,9 +217,12 @@ describe('validate_activities RPC with game icons', () => {
 		};
 		const expected = readSharedFixture('validate_activities_response.json') as RpcValidateActivitiesResponse;
 		const storedHash = expected.data.activities[0]!.icon!.hash;
+		const storedCover = expected.data.activities[0]!.icon!.cover;
+		expect(storedCover).toMatch(/^[0-9a-f]{16}$/);
 		await getGameIconRepository().upsert(
 			iconRow(BigInt(request.activities[0]!.steam_app_id), {
 				hash: storedHash,
+				cover_hash: storedCover ?? null,
 				next_check_at: new Date(Date.now() + 60_000),
 			}),
 		);
@@ -326,7 +337,7 @@ describe('validate_activities RPC with game icons', () => {
 			answer?.();
 			await service.whenIdle();
 			expect(await validate(account.userId, [{type: 0, name: 'Hades', steam_app_id: HADES_APP_ID}])).toEqual([
-				{type: 0, name: 'Hades', icon: {source: 'steam', hash}},
+				{type: 0, name: 'Hades', icon: {source: 'steam', hash, cover}},
 			]);
 		});
 	});
@@ -372,6 +383,7 @@ describe('validate_activities RPC with game icons', () => {
 			expect(await validate(on.userId, [{type: 0, name: 'Hades II', steam_app_id: 1145350}])).toEqual([
 				{type: 0, name: 'Hades II', icon: {source: 'steam', hash}},
 			]);
+			await service.whenIdle();
 			expect(unfurler.requests).toHaveLength(1);
 		});
 	});

@@ -98,12 +98,15 @@ async function animatedGif(frames: number, delayMs: number): Promise<Buffer> {
 		.toBuffer();
 }
 
-/** Noise frames: under the 4 MiB upload limit as sent, over the 1.5 MiB stored limit once converted. */
+/**
+ * Noise frames (50 ms each): under the 8 MiB upload limit as sent (sent at quality 50, about 3.8 MiB for 100
+ * frames), over the 5 MiB stored limit once converted at the banner quality (about 6 MiB).
+ */
 async function noiseWebp(frames: number): Promise<Buffer> {
 	return sharp(framesRaw(NAMEPLATE_WIDTH, NAMEPLATE_HEIGHT, frames, true), {
 		raw: {width: NAMEPLATE_WIDTH, height: NAMEPLATE_HEIGHT * frames, channels: 3, pageHeight: NAMEPLATE_HEIGHT},
 	})
-		.webp({delay: Array(frames).fill(100), loop: 0, quality: 95})
+		.webp({delay: Array(frames).fill(50), loop: 0, quality: 50})
 		.toBuffer();
 }
 
@@ -309,7 +312,7 @@ describe('Personal banner routes', () => {
 			['too many pixels', dataUri(bombPng(16_000, 16_000), 'image/png')],
 			['animated APNG', dataUri(animatedPng(), 'image/png')],
 			['too long', dataUri(await animatedGif(151, 50), 'image/gif')],
-			['too large after conversion', dataUri(await noiseWebp(36), 'image/webp')],
+			['too large after conversion', dataUri(await noiseWebp(100), 'image/webp')],
 			[
 				'banned hash',
 				dataUri(banned, 'image/png'),
@@ -376,6 +379,27 @@ describe('Personal banner routes', () => {
 		expect((await list().expect(HTTP_STATUS.OK).execute()).limits.upload_max_bytes).toBe(NAMEPLATE_UPLOAD_MAX_SIZE);
 		await raise();
 		await restore();
+	});
+
+	test('an_8_mib_upload_passes_every_size_cap_and_one_byte_more_is_refused', async () => {
+		expect(NAMEPLATE_UPLOAD_MAX_SIZE).toBe(8 * 1024 * 1024);
+		// A real PNG padded to exactly the limit with a trailing chunk the decoder skips: about 10.7 MiB of JSON.
+		const base = await stillPng(RED);
+		const iend = base.subarray(base.length - 12);
+		const pad = (bytes: number) => {
+			const data = Buffer.alloc(bytes - base.length - 12);
+			return Buffer.concat([base.subarray(0, base.length - 12), pngChunk('zzZz', data), iend]);
+		};
+		const over = pad(NAMEPLATE_UPLOAD_MAX_SIZE + 1);
+		const {response, json} = await upload(dataUri(over, 'image/png')).executeRaw();
+		// Refused as too large by the validation, not cut off by a body limit (which would be 413).
+		expect(response.status).toBe(HTTP_STATUS.BAD_REQUEST);
+		expect(JSON.stringify(json)).toContain('IMAGE_SIZE_EXCEEDS_LIMIT');
+
+		const exact = pad(NAMEPLATE_UPLOAD_MAX_SIZE);
+		expect(exact.length).toBe(NAMEPLATE_UPLOAD_MAX_SIZE);
+		const banner = await upload(dataUri(exact, 'image/png')).expect(HTTP_STATUS.OK).execute();
+		expect(banner.asset).toMatch(/^[0-9a-f]{8}$/);
 	});
 
 	test('feature_member_cosmetics_off_refuses_upload_and_replace_but_not_delete', async () => {

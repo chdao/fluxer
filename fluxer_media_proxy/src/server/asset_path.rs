@@ -579,7 +579,7 @@ mod tests {
     }
 
     #[test]
-    fn game_icon_size_is_clamped_to_16_64() {
+    fn game_icon_size_is_clamped_to_16_128() {
         let size = |raw: &str| {
             crate::constants::clamp_size(
                 crate::constants::parse_image_size(Some(raw)),
@@ -590,8 +590,10 @@ mod tests {
         assert_eq!(16, size("1"));
         assert_eq!(32, size("32"));
         assert_eq!(64, size("64"));
-        assert_eq!(64, size("512"));
-        assert_eq!(64, size("16384"));
+        assert_eq!(128, size("128"));
+        assert_eq!(128, size("129"));
+        assert_eq!(128, size("512"));
+        assert_eq!(128, size("16384"));
     }
 
     #[test]

@@ -1,6 +1,6 @@
 {
 	"type": "validate_activities",
 	"data": {
-		"activities": [{"type": 0, "name": "Hades", "icon": {"source": "steam", "hash": "3f9c0a7d12e4b8a6"}}]
+		"activities": [{"type": 0, "name": "Hades", "icon": {"source": "steam", "hash": "3f9c0a7d12e4b8a6", "cover": "5e1fa0c2b3d4e5f6"}}]
 	}
 }
