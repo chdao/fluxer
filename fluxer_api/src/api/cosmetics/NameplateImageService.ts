@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import crypto from 'node:crypto';
+import type {UserID} from '@app/api/BrandedTypes';
 import {Config} from '@app/api/Config';
 import {stripAnimationPrefix} from '@app/api/infrastructure/AssetEntitlementUtils';
 import {contentModerationService} from '@app/api/infrastructure/ContentModerationService';
@@ -25,6 +26,15 @@ import {InputValidationError} from '@fluxer/errors/src/domains/core/InputValidat
 import {ServiceUnavailableError} from '@fluxer/errors/src/domains/core/ServiceUnavailableError';
 import {ExplicitContentCannotBeSentError} from '@fluxer/errors/src/domains/moderation/ExplicitContentCannotBeSentError';
 import sharp from 'sharp';
+
+/**
+ * Who uploads a personal banner (personal banners spec 5.2): the moderation logs name the uploader on the
+ * `personal_nameplate` surface. A community or instance banner passes none.
+ */
+export interface NameplateModeration {
+	userId: UserID;
+	surface: 'personal_nameplate';
+}
 
 /** A banner ready to store: exactly 640x128 WebP, metadata stripped. */
 export interface PreparedNameplate {
@@ -170,8 +180,9 @@ export class NameplateImageService {
 	 * animates. Refuses rather than truncates: too small, too many pixels (checked from the header, before any
 	 * decode), wrong format, NSFW, banned, too long an animation, or too large once converted. At most
 	 * `NAMEPLATE_ENCODE_CONCURRENCY` encodes run at once in this process; a long queue is a retryable 503.
+	 * Personal banners share those slots and pass `moderation`, so the file scan names their uploader.
 	 */
-	async prepare(dataUri: string, maxUploadBytes: number): Promise<PreparedNameplate> {
+	async prepare(dataUri: string, maxUploadBytes: number, moderation?: NameplateModeration): Promise<PreparedNameplate> {
 		const {imageBuffer, metadata} = await decodeValidatedImage(this.mediaService, {
 			base64Image: dataUri,
 			errorPath: ERROR_PATH,
@@ -182,7 +193,7 @@ export class NameplateImageService {
 			throw new ExplicitContentCannotBeSentError(metadata.nsfw_probability ?? 0);
 		}
 		const source = Buffer.from(imageBuffer);
-		this.refuseBanned(source);
+		this.refuseBanned(source, moderation);
 
 		// Header only: no pixel is decoded here, so sharp's own pixel limit is lifted and ours applies below.
 		const sourceMeta = await sharp(source, {animated: true, limitInputPixels: false})
@@ -248,7 +259,7 @@ export class NameplateImageService {
 				max_bytes: NAMEPLATE_STORED_MAX_BYTES,
 			});
 		}
-		this.refuseBanned(bytes);
+		this.refuseBanned(bytes, moderation);
 		const digest = md5Short(bytes);
 		return {bytes, hash: animated ? `a_${digest}` : digest, animated, sizeBytes: bytes.length};
 	}
@@ -269,16 +280,16 @@ export class NameplateImageService {
 	}
 
 	/** Banned avatar hashes (`md5[0..8]`) and the sha256 file blocklist, as avatars and emojis use. */
-	private refuseBanned(bytes: Buffer): void {
+	private refuseBanned(bytes: Buffer, moderation?: NameplateModeration): void {
 		if (bannedAvatarHashCache.isBanned(md5Short(bytes))) {
 			throw new ContentBlockedError();
 		}
 		contentModerationService.scanFileBuffer(bytes, {
-			userId: null,
+			userId: moderation?.userId ?? null,
 			guildId: null,
 			channelId: null,
 			messageId: null,
-			surface: 'nameplate',
+			surface: moderation?.surface ?? 'nameplate',
 		});
 	}
 }

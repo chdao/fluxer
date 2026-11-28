@@ -18,6 +18,9 @@ import {CosmeticsService} from '@app/api/cosmetics/CosmeticsService';
 import {forgetCachedCosmeticFont} from '@app/api/cosmetics/MemberCosmeticsView';
 import {NameplateImageService} from '@app/api/cosmetics/NameplateImageService';
 import {NameplateRepository} from '@app/api/cosmetics/NameplateRepository';
+import {PersonalNameplateRepository} from '@app/api/cosmetics/PersonalNameplateRepository';
+import {enqueuePersonalJob, PersonalNameplateService} from '@app/api/cosmetics/PersonalNameplateService';
+import {PersonalRetirement} from '@app/api/cosmetics/PersonalRetirement';
 import {DonationRepository} from '@app/api/donation/DonationRepository';
 import {createEmailProvider} from '@app/api/email/EmailProviderFactory';
 import {EnforcementDecisionRepository} from '@app/api/enforcement/EnforcementDecisionRepository';
@@ -488,6 +491,23 @@ export const getCosmeticsService = singleton(
 				rateLimit: getRateLimitService(),
 			},
 		),
+);
+export const getPersonalNameplateRepository = singleton(() => new PersonalNameplateRepository());
+/** Personal banners (personal banners spec 5.1): one per KV, whose sorted sets hold the retired pictures and the ledger. */
+export const getPersonalNameplateService = keyedSingleton(
+	getKVClient,
+	(kv) =>
+		new PersonalNameplateService({
+			slots: getPersonalNameplateRepository(),
+			nameplates: getNameplateRepository(),
+			images: getNameplateImageService(),
+			snowflakes: getSnowflakeService(),
+			limitConfigService: getLimitConfigService(),
+			locks: getCacheService(),
+			retirement: new PersonalRetirement(kv),
+			countWearers: (nameplateId) => getCosmeticsService().countWearersCached(nameplateId),
+			queueJob: enqueuePersonalJob,
+		}),
 );
 export const getCosmeticsCleanup = singleton(
 	() =>

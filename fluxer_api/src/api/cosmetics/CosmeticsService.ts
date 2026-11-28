@@ -420,8 +420,11 @@ export class CosmeticsService {
 		});
 	}
 
-	/** A banner's wearer count, reused for `WORN_BY_CACHE_TTL_MS`. */
-	private countWearersCached(nameplateId: bigint): Promise<number> {
+	/**
+	 * A banner's wearer count, reused for `WORN_BY_CACHE_TTL_MS`; a member write in this process forgets it. Personal
+	 * banners' `worn_in_count` reads it too.
+	 */
+	countWearersCached(nameplateId: bigint): Promise<number> {
 		const key = nameplateId.toString();
 		const now = Date.now();
 		const cached = this.wornByCache.get(key);
@@ -954,7 +957,18 @@ export async function withNameplateCountLock<T>(
 	scope: bigint,
 	fn: () => Promise<T>,
 ): Promise<T> {
-	const lockKey = `cosmetics:nameplates:${scope}:count`;
+	return withCosmeticsLock(locks, `cosmetics:nameplates:${scope}:count`, fn);
+}
+
+/**
+ * Runs `fn` holding the cosmetics lock `lockKey` (held at most `NAMEPLATE_COUNT_LOCK_TTL_SECONDS`), waiting up to
+ * `NAMEPLATE_COUNT_LOCK_MAX_WAIT_MS` for it; a lock still held then is `RESOURCE_LOCKED`.
+ */
+export async function withCosmeticsLock<T>(
+	locks: GuildMemberRoleWriteLocks,
+	lockKey: string,
+	fn: () => Promise<T>,
+): Promise<T> {
 	const startedAt = Date.now();
 	let token: string | null = null;
 	while (token === null && Date.now() - startedAt < NAMEPLATE_COUNT_LOCK_MAX_WAIT_MS) {
