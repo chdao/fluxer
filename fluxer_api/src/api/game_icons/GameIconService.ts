@@ -44,6 +44,7 @@ import {
 	GAME_ICON_STEAM_REQUESTS_PER_MINUTE,
 	GAME_ICON_VALIDATION_BUDGET_MS,
 	type GameIconSource,
+	type GameIconState,
 	STEAM_APP_ID_MAX,
 	STEAM_APP_ID_MIN,
 } from '@fluxer/constants/src/GameIconConstants';
@@ -357,6 +358,12 @@ export class GameIconService {
 			this.logger.info({source: SOURCE, app_id: appId}, 'Unblocked game icon');
 			return true;
 		});
+	}
+
+	/** The table for the admin list (spec 6.6): one partition read, by app id, optionally only one state. */
+	async list(state?: GameIconState): Promise<Array<GameIconRow>> {
+		const rows = await this.repository.list(SOURCE);
+		return state ? rows.filter((row) => row.state === state) : rows;
 	}
 
 	/**

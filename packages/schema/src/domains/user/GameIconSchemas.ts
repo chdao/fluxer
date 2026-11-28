@@ -35,12 +35,17 @@ export const OwnGameIconResponse = z
 
 export type OwnGameIconResponse = z.infer<typeof OwnGameIconResponse>;
 
-export const SteamAppIdType = z.coerce
-	.number()
-	.int()
-	.min(STEAM_APP_ID_MIN)
-	.max(STEAM_APP_ID_MAX)
-	.describe(`The Steam app id (${STEAM_APP_ID_MIN}-${STEAM_APP_ID_MAX})`);
+/**
+ * Canonical decimal digits only, checked before the number is made: `z.coerce.number()` alone would also take
+ * `0x10`, `1e3`, `+5`, ` 42 ` and `001145360`, so one app would have many spellings.
+ */
+const STEAM_APP_ID_PATTERN = /^[1-9][0-9]{0,9}$/;
+
+export const SteamAppIdType = z
+	.string()
+	.regex(STEAM_APP_ID_PATTERN)
+	.pipe(z.coerce.number<string>().int().min(STEAM_APP_ID_MIN).max(STEAM_APP_ID_MAX))
+	.describe(`The Steam app id (${STEAM_APP_ID_MIN}-${STEAM_APP_ID_MAX}), in decimal without leading zeros`);
 
 export const SteamAppIdParam = z.object({
 	app_id: SteamAppIdType,

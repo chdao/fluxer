@@ -14,6 +14,7 @@ import {CodesAdminController} from '@app/api/admin/controllers/CodesAdminControl
 import {CosmeticsAdminController} from '@app/api/admin/controllers/CosmeticsAdminController';
 import {DiscoveryAdminController} from '@app/api/admin/controllers/DiscoveryAdminController';
 import {EnforcementAdminController} from '@app/api/admin/controllers/EnforcementAdminController';
+import {GameIconsAdminController} from '@app/api/admin/controllers/GameIconsAdminController';
 import {GatewayAdminController} from '@app/api/admin/controllers/GatewayAdminController';
 import {GuildAdminController} from '@app/api/admin/controllers/GuildAdminController';
 import {InstanceConfigAdminController} from '@app/api/admin/controllers/InstanceConfigAdminController';
@@ -63,4 +64,5 @@ export function registerAdminControllers(app: HonoApp) {
 	SystemDmAdminController(app);
 	JobsAdminController(app);
 	CosmeticsAdminController(app);
+	GameIconsAdminController(app);
 }

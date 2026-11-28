@@ -4396,6 +4396,146 @@
 				}
 			}
 		},
+		"/admin/game-icons": {
+			"get": {
+				"operationId": "list_admin_game_icons",
+				"summary": "List game icons",
+				"tags": ["Admin"],
+				"responses": {
+					"200": {
+						"description": "Success",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/AdminGameIconListResponse"}}}
+					},
+					"400": {
+						"description": "Bad Request - The request was malformed or contained invalid data",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"401": {
+						"description": "Unauthorized - Authentication is required or the token is invalid",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"403": {
+						"description": "Forbidden - You do not have permission to perform this action",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"429": {
+						"description": "Too Many Requests - You are being rate limited",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/ThrottledError"}}},
+						"headers": {
+							"Retry-After": {
+								"description": "Number of seconds to wait before retrying (only on 429)",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Limit": {
+								"description": "The number of requests that can be made in the current window",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Remaining": {
+								"description": "The number of remaining requests that can be made",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Reset": {
+								"description": "Unix timestamp when the rate limit resets",
+								"schema": {"type": "integer"}
+							}
+						}
+					},
+					"500": {
+						"description": "Internal Server Error - An unexpected error occurred",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					}
+				},
+				"description": "Lists the game icon table: one row per Steam app the instance has looked up, with its state (ok, none, failed or blocked), its stored icon and when Steam is asked again. Rows hold no user. state filters to one state. Requires ASSET_PURGE permission.",
+				"security": [{"adminApiKey": []}, {"sessionToken": []}],
+				"parameters": [
+					{
+						"name": "source",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"default": "steam",
+							"description": "Where the icons come from; only steam",
+							"type": "string",
+							"enum": ["steam"]
+						},
+						"description": "Where the icons come from; only steam"
+					},
+					{
+						"name": "state",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"description": "Only the rows in this state",
+							"type": "string",
+							"enum": ["ok", "none", "failed", "blocked"]
+						},
+						"description": "Only the rows in this state"
+					}
+				]
+			}
+		},
+		"/admin/game-icons/steam/{app_id}": {
+			"delete": {
+				"operationId": "block_admin_game_icon",
+				"summary": "Block game icon",
+				"tags": ["Admin"],
+				"responses": {
+					"200": {
+						"description": "Success",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/AdminGameIconRow"}}}
+					},
+					"400": {
+						"description": "Bad Request - The request was malformed or contained invalid data",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"401": {
+						"description": "Unauthorized - Authentication is required or the token is invalid",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"403": {
+						"description": "Forbidden - You do not have permission to perform this action",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"429": {
+						"description": "Too Many Requests - You are being rate limited",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/ThrottledError"}}},
+						"headers": {
+							"Retry-After": {
+								"description": "Number of seconds to wait before retrying (only on 429)",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Limit": {
+								"description": "The number of requests that can be made in the current window",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Remaining": {
+								"description": "The number of remaining requests that can be made",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Reset": {
+								"description": "Unix timestamp when the rate limit resets",
+								"schema": {"type": "integer"}
+							}
+						}
+					},
+					"500": {
+						"description": "Internal Server Error - An unexpected error occurred",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					}
+				},
+				"description": "Blocks a Steam app's icon: its row becomes blocked (created if the app was never looked up), Steam is never asked about it again, and activities validated from now on carry no icon for it. A fetch of the app that is running when the block arrives finishes first and the block then wins; when that fetch never lets go within 35 s, the answer is 503 SERVICE_UNAVAILABLE with Retry-After 5. The stored image and its CDN copy are queued for deletion (kept while another app's row uses the same image). Icon URLs are served with a one-year cache lifetime and never change, so a viewer or a shared cache that already holds the image keeps it until it expires there; activities already published keep their icon until they change. Answers the blocked row. Creates audit log entry. Requires ASSET_PURGE permission.",
+				"security": [{"adminApiKey": []}, {"sessionToken": []}],
+				"parameters": [
+					{
+						"name": "app_id",
+						"in": "path",
+						"required": true,
+						"schema": {"allOf": [{"$ref": "#/components/schemas/SteamAppIdType"}]},
+						"description": "The Steam app id (1-4294967295), in decimal without leading zeros"
+					}
+				]
+			}
+		},
 		"/admin/gateway/memory-stats": {
 			"get": {
 				"operationId": "get_admin_gateway_memory_stats",
@@ -20378,6 +20518,48 @@
 				},
 				"required": ["guilds"],
 				"additionalProperties": false
+			},
+			"SteamAppIdType": {
+				"description": "The Steam app id (1-4294967295), in decimal without leading zeros",
+				"type": "string",
+				"pattern": "^[1-9][0-9]{0,9}$"
+			},
+			"AdminGameIconRow": {
+				"type": "object",
+				"properties": {
+					"source": {"type": "string", "enum": ["steam"], "description": "Where the icon comes from"},
+					"app_id": {"type": "string", "description": "The Steam app id, as a string"},
+					"state": {
+						"type": "string",
+						"enum": ["ok", "none", "failed", "blocked"],
+						"description": "ok, none, failed or blocked"
+					},
+					"hash": {"nullable": true, "description": "The stored icon, when the state is ok", "type": "string"},
+					"checked_at": {
+						"nullable": true,
+						"description": "When Steam was last asked, as an ISO 8601 time",
+						"type": "string"
+					},
+					"next_check_at": {
+						"nullable": true,
+						"description": "When Steam is asked again, as an ISO 8601 time",
+						"type": "string"
+					},
+					"failures": {
+						"type": "integer",
+						"minimum": -9007199254740991,
+						"maximum": 9007199254740991,
+						"description": "Failed fetches in a row"
+					}
+				},
+				"required": ["source", "app_id", "state", "hash", "checked_at", "next_check_at", "failures"],
+				"additionalProperties": false,
+				"description": "A game icon row"
+			},
+			"AdminGameIconListResponse": {
+				"type": "array",
+				"items": {"allOf": [{"$ref": "#/components/schemas/AdminGameIconRow"}]},
+				"description": "The game icon rows"
 			},
 			"EnforcementDecisionNoteRequest": {
 				"type": "object",

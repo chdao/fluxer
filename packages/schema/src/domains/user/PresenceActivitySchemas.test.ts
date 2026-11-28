@@ -211,7 +211,22 @@ describe('activity icon', () => {
 	it('the app id path parameter is a u32 above 0', () => {
 		expect(SteamAppIdParam.parse({app_id: '1145360'})).toEqual({app_id: 1145360});
 		expect(SteamAppIdParam.parse({app_id: '4294967295'})).toEqual({app_id: 4_294_967_295});
-		for (const id of ['0', '-1', '4294967296', '1.5', 'abc', '']) {
+		for (const id of [
+			'0',
+			'-1',
+			'4294967296',
+			'1.5',
+			'abc',
+			'',
+			'0x10',
+			'1e3',
+			'+5',
+			' 42 ',
+			'42 ',
+			'001145360',
+			'00',
+			'99999999999',
+		]) {
 			expect(SteamAppIdParam.safeParse({app_id: id}).success).toBe(false);
 		}
 	});

@@ -16,6 +16,7 @@ import {CodesAdminAuditCases} from '@app/api/admin/tests/audit_coverage/CodesAdm
 import {CosmeticsAdminAuditCases} from '@app/api/admin/tests/audit_coverage/CosmeticsAdminAuditCases';
 import {DiscoveryAdminAuditCases} from '@app/api/admin/tests/audit_coverage/DiscoveryAdminAuditCases';
 import {EnforcementAdminAuditCases} from '@app/api/admin/tests/audit_coverage/EnforcementAdminAuditCases';
+import {GameIconsAdminAuditCases} from '@app/api/admin/tests/audit_coverage/GameIconsAdminAuditCases';
 import {GatewayAdminAuditCases} from '@app/api/admin/tests/audit_coverage/GatewayAdminAuditCases';
 import {GuildAdminAuditCases} from '@app/api/admin/tests/audit_coverage/GuildAdminAuditCases';
 import {InstanceConfigAdminAuditCases} from '@app/api/admin/tests/audit_coverage/InstanceConfigAdminAuditCases';
@@ -51,6 +52,7 @@ const ALL_CASES = [
 	...CosmeticsAdminAuditCases,
 	...DiscoveryAdminAuditCases,
 	...EnforcementAdminAuditCases,
+	...GameIconsAdminAuditCases,
 	...GatewayAdminAuditCases,
 	...GuildAdminAuditCases,
 	...InstanceConfigAdminAuditCases,
