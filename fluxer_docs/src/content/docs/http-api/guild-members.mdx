@@ -67,10 +67,12 @@ What a member wears in one guild's member list. See [Member cosmetics](/http-api
 
 | Field | Type | Description |
 | --- | --- | --- |
-| nameplate | ?object | The banner: `id` (snowflake) and `asset` (the image hash, starting with `a_` when animated), or null |
+| nameplate | ?object | The banner shown: `id` (snowflake), `asset` (the image hash, starting with `a_` when animated) and `personal` (`true`, only when it is the member's own [personal name banner](/http-api/member-cosmetics/#personal-name-banners); otherwise left out), or null |
 | name_font | ?object | The name font: `id` (snowflake), `asset` (the file hash), `format` (`ttf` or `otf`) and `family` (the family name to register it under), or null |
 
 The banner image is at `{media}/nameplates/{id}/{asset without a_}.webp`, and the font file at `{media}/cosmetic-fonts/{id}/{asset}.{format}`.
+
+A personal banner is drawn like any other: same URL, same image rules. It is in the object only where the guild shows personal banners and the member may show one; otherwise `nameplate` is the community or instance banner the member chose in this guild, or null. The object only says what is shown. A member's own hidden choices are in [Get my guild cosmetics](/http-api/member-cosmetics/#get-my-guild-cosmetics).
 
 ### Example
 
