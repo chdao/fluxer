@@ -16,6 +16,7 @@ import type {APIConfig} from '@app/api/config/APIConfig';
 import {ConnectionController} from '@app/api/connection/ConnectionController';
 import {OAuthConnectionController} from '@app/api/connection/OAuthConnectionController';
 import {CosmeticsController} from '@app/api/cosmetics/CosmeticsController';
+import {PersonalNameplateController} from '@app/api/cosmetics/PersonalNameplateController';
 import {DonationController} from '@app/api/donation/DonationController';
 import {DownloadController} from '@app/api/download/DownloadController';
 import {ExperimentController} from '@app/api/experiment/ExperimentController';
@@ -77,6 +78,7 @@ export function registerControllers(routes: HonoApp, config: APIConfig): void {
 	ReportController(routes);
 	GuildController(routes);
 	CosmeticsController(routes);
+	PersonalNameplateController(routes);
 	GameIconController(routes);
 	SearchController(routes);
 	GifController(routes);
