@@ -19,6 +19,7 @@ import {PersonalLogAudit} from '@app/api/cosmetics/tests/PersonalLogAudit';
 import {GuildRepository} from '@app/api/guild/repositories/GuildRepository';
 import {GuildMemberEventService} from '@app/api/guild/services/member/GuildMemberEventService';
 import {acceptInvite, createChannelInvite, createGuild} from '@app/api/guild/tests/GuildTestUtils';
+import {canonicalizePurgeUrl} from '@app/api/infrastructure/CachePurgePaths';
 import type {IPurgeQueue} from '@app/api/infrastructure/CachePurgeQueue';
 import {ensureSessionStarted} from '@app/api/message/tests/MessageTestUtils';
 import {createRequestCache} from '@app/api/middleware/RequestCacheMiddleware';
@@ -383,6 +384,14 @@ describe('Personal banners: jobs, the ledger, the cron, the checked deletion, ac
 		expect(stored(keyOf(original))).toBe(false);
 		expect(await sortedSet(PERSONAL_RETIRED_KEY)).toEqual([]);
 		expect(purge.urls).toEqual([`${Config.endpoints.media}/${keyOf(original)}.webp`]);
+		// The purge queue turns that URL into prefixes without the extension or query, for both spellings of the
+		// hash, so the animated URL clients fetch (`a_{digest}.webp?animated=true`) is purged with it.
+		const media = Config.endpoints.media.replace(/^https?:\/\//, '').replace(/\/+$/, '');
+		const digest = original.asset.replace(/^a_/, '');
+		expect(canonicalizePurgeUrl(purge.urls[0]!)).toEqual([
+			`${media}/nameplates/${original.id}/${digest}`,
+			`${media}/nameplates/${original.id}/a_${digest}`,
+		]);
 	});
 
 	test('retired_picture_named_again_is_kept', async () => {
