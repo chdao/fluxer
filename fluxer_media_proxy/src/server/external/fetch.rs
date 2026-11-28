@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 use super::{
-    ExternalBody, ExternalFetchError, ExternalSuccessStatus, FetchedExternal,
+    ExternalBody, ExternalFetchError, ExternalRedirects, ExternalSuccessStatus, FetchedExternal,
     byte_range::{ExternalRangeSelection, validate_external_partial},
     is_redirect_status,
     response::{ExternalStreamDecision, external_stream_decision},
@@ -40,6 +40,7 @@ pub(super) struct ExternalFetchRequest<'a> {
     pub(super) url: &'a str,
     pub(super) range: Option<ExternalRangeSelection<'a>>,
     pub(super) mode: ExternalFetchMode,
+    pub(super) redirects: ExternalRedirects,
 }
 
 pub(super) async fn fetch_external_with_range(
@@ -61,6 +62,7 @@ async fn send_external_request(
     url: &str,
     method: Method,
     range: Option<ExternalRangeSelection<'_>>,
+    redirects: ExternalRedirects,
 ) -> Result<ExternalUpstream, ExternalFetchError> {
     let external_metrics = app.metrics.external();
     let mut current_url = url.to_owned();
@@ -99,6 +101,11 @@ async fn send_external_request(
         })?;
         let status = response.status();
         if is_redirect_status(status) {
+            if redirects == ExternalRedirects::Refuse {
+                warn!(url = %public_net_policy::external_url_for_log(&current_url), status = status.as_u16(), "redirect refused for this request");
+                external_metrics.fetch_failures.inc();
+                return Err(ExternalFetchError::RedirectRefused);
+            }
             let location = match bounded_single_visible_header(
                 response.headers(),
                 &header::LOCATION,
@@ -141,7 +148,8 @@ pub(super) async fn fetch_external_head(
     url: &str,
 ) -> Result<ExternalHead, ExternalFetchError> {
     let start_ms = metrics::now_ms();
-    let result = send_external_request(app, url, Method::HEAD, None).await;
+    let result =
+        send_external_request(app, url, Method::HEAD, None, ExternalRedirects::Follow).await;
     request_log::record_stage(Stage::Fetch, (metrics::now_ms() - start_ms).max(0) as u64);
     let ExternalUpstream { url, response } = result?;
     Ok(ExternalHead {
@@ -160,12 +168,13 @@ async fn fetch_external_inner(
         url,
         range,
         mode,
+        redirects,
     } = request;
     let external_metrics = app.metrics.external();
     let ExternalUpstream {
         url: current_url,
         mut response,
-    } = send_external_request(app, url, Method::GET, range).await?;
+    } = send_external_request(app, url, Method::GET, range, redirects).await?;
     let content_type = external_content_type(response.headers());
     let declared_length = validated_content_length(response.headers());
     if let Some(len) = declared_length

@@ -149,7 +149,7 @@ export class MediaService extends IMediaService {
 		const response = await this.makeRequest(
 			'/_metadata',
 			this.toMetadataWireRequest(request, nsfwMode),
-			metadataRequestTimeoutMs(options.sizeBytes),
+			options.timeoutMs ?? metadataRequestTimeoutMs(options.sizeBytes),
 		);
 		if (!response) {
 			return null;

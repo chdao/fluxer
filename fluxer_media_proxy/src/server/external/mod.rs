@@ -167,6 +167,15 @@ impl ExternalBody {
     }
 }
 
+/// Whether an external fetch follows the origin's redirects (up to its limit, each hop checked
+/// against the public network policy) or fails on the first 3xx.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(in crate::server) enum ExternalRedirects {
+    #[default]
+    Follow,
+    Refuse,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub(in crate::server) enum ExternalFetchError {
     BlockedUrl,
@@ -175,6 +184,7 @@ pub(in crate::server) enum ExternalFetchError {
     BufferAllocationFailed,
     UpstreamFailure(StatusCode),
     TooManyRedirects,
+    RedirectRefused,
     FetchFailed,
 }
 
@@ -257,6 +267,7 @@ impl<'a> PreparedExternalRequest<'a> {
             url: &self.url,
             range,
             mode,
+            redirects: ExternalRedirects::Follow,
         })
         .await
         .map_err(|err| Box::new(external_fetch_error_response(&self.url, err)))
@@ -426,12 +437,14 @@ async fn serve_fetched_external(
 pub(in crate::server) async fn fetch_external(
     app: &AppState,
     url: &str,
+    redirects: ExternalRedirects,
 ) -> Result<(String, BudgetedBytes), ExternalFetchError> {
     let fetched = fetch_external_with_range(ExternalFetchRequest {
         app,
         url,
         range: None,
         mode: ExternalFetchMode::Buffered,
+        redirects,
     })
     .await?;
     let FetchedExternal { url, body, .. } = fetched;
@@ -471,6 +484,12 @@ fn external_fetch_error_response(url: &str, err: ExternalFetchError) -> Response
             "Upstream fetch failed",
             "external_upstream_status",
             format!("url={url} upstream_status={}", status.as_u16()),
+        ),
+        ExternalFetchError::RedirectRefused => text_with_source(
+            StatusCode::BAD_GATEWAY,
+            "Bad Gateway",
+            "external_redirect_refused",
+            url,
         ),
         ExternalFetchError::TooManyRedirects | ExternalFetchError::FetchFailed => text_with_source(
             StatusCode::BAD_GATEWAY,

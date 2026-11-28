@@ -11,3 +11,11 @@ requested from Steam**, and no test or script may request it: tests answer from 
   assets.
 
 Other answers (invisible, hostile, oversize, …) are mutations of these made in the tests.
+
+What the fetcher makes of an answer (spec §6.2, amended 2026-11-28): `none` only for a well-formed
+answer, that is `success: 15` for the asked id (`unknown`), the item with `visible: false`
+(`invisible`), or no, a null or an empty `assets.community_icon` (`no_icon`). Everything else is
+`failed` and retried with back-off, each cause with its own reason for the logs: `redirect` (3xx),
+`status` (any other non-200, 4xx included), `too_large`, `content_type`, `not_json`, `shape` (no
+item, `visible` or `assets` of the wrong type, …), `app_mismatch`, `success_code` (any `success`
+but 1 and 15) and `bad_icon` (a `community_icon` that is not 40 lowercase hex).

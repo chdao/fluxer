@@ -21,6 +21,7 @@ pub(in crate::server) enum MediaFailure {
     ExternalSourceBufferAllocationFailed,
     ExternalSourceUpstreamStatus(StatusCode),
     ExternalSourceFetchFailed,
+    ExternalSourceRedirectRefused,
     MetadataSvgRasterizeTimeout { detail: String },
     MetadataSvgRasterizeFailed { detail: String },
     MetadataExtractionFailed { detail: String },
@@ -50,6 +51,7 @@ impl MediaFailure {
             }
             Self::ExternalSourceUpstreamStatus(_) => "metadata_external_status",
             Self::ExternalSourceFetchFailed => "metadata_external_fetch",
+            Self::ExternalSourceRedirectRefused => "metadata_external_redirect_refused",
             Self::MetadataSvgRasterizeTimeout { .. } => "metadata_svg_rasterize_timeout",
             Self::MetadataSvgRasterizeFailed { .. } => "metadata_svg_rasterize_failed",
             Self::MetadataExtractionFailed { .. } => "metadata_extraction_failed",
@@ -82,7 +84,9 @@ impl MediaFailure {
             Self::ExternalSourceUpstreamStatus(status) => {
                 map_internal_metadata_upstream_status(*status)
             }
-            Self::ExternalSourceFetchFailed => StatusCode::BAD_GATEWAY,
+            Self::ExternalSourceFetchFailed | Self::ExternalSourceRedirectRefused => {
+                StatusCode::BAD_GATEWAY
+            }
             Self::MetadataSvgRasterizeTimeout { .. } => StatusCode::GATEWAY_TIMEOUT,
         }
     }
@@ -120,6 +124,7 @@ impl From<ExternalFetchError> for MediaFailure {
             ExternalFetchError::UpstreamFailure(status) => {
                 Self::ExternalSourceUpstreamStatus(status)
             }
+            ExternalFetchError::RedirectRefused => Self::ExternalSourceRedirectRefused,
             ExternalFetchError::TooManyRedirects | ExternalFetchError::FetchFailed => {
                 Self::ExternalSourceFetchFailed
             }

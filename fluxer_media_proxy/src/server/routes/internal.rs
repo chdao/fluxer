@@ -54,6 +54,8 @@ struct MetadataRequest {
     key: Option<String>,
     url: Option<String>,
     with_base64: Option<bool>,
+    /// External only: `false` fails the fetch on the origin's first 3xx. Absent means follow.
+    follow_redirects: Option<bool>,
 }
 
 impl MetadataRequest {
@@ -77,6 +79,7 @@ impl MetadataRequest {
             "external" => Ok(MediaInput::External {
                 url: self.url.ok_or(MediaFailure::MediaInputMissingField)?,
                 filename: self.filename,
+                follow_redirects: self.follow_redirects.unwrap_or(true),
             }),
             _ => Err(MediaFailure::MediaInputUnsupportedType),
         }
@@ -109,6 +112,7 @@ impl FramesRequest {
             key: self.key,
             url: self.url,
             with_base64: None,
+            follow_redirects: None,
         }
     }
 }
@@ -138,6 +142,7 @@ impl MediaSourceRequest {
             key: self.key,
             url: None,
             with_base64: None,
+            follow_redirects: None,
         };
         (request, self.content_type)
     }
@@ -537,6 +542,167 @@ mod tests {
             .expect("collected body")
             .to_bytes();
         String::from_utf8(bytes.to_vec()).expect("utf8 body")
+    }
+
+    // A 1x1 PNG.
+    const ONE_PIXEL_PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+    // A public-looking name the policy accepts. It is never resolved: the test client sends
+    // every http request to the local fake origin through an explicit proxy.
+    const REDIRECTING_ORIGIN: &str = "http://redirecting-origin.example.com";
+
+    struct FakeOrigin {
+        proxy: String,
+        paths: Arc<parking_lot::Mutex<Vec<String>>>,
+    }
+
+    // `/start.png` answers 302 to `/icon.png`, which answers the PNG.
+    async fn fake_redirecting_origin() -> FakeOrigin {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bound fake origin");
+        let addr = listener.local_addr().expect("fake origin address");
+        let paths = Arc::new(parking_lot::Mutex::new(Vec::new()));
+        let seen = Arc::clone(&paths);
+        let router =
+            axum::Router::new().fallback(axum::routing::any(move |request: Request<Body>| {
+                let seen = Arc::clone(&seen);
+                async move {
+                    let path = request.uri().path().to_owned();
+                    seen.lock().push(path.clone());
+                    let builder = Response::builder();
+                    match path.as_str() {
+                        "/start.png" => builder
+                            .status(StatusCode::FOUND)
+                            .header(header::LOCATION, "/icon.png")
+                            .body(Body::empty()),
+                        "/icon.png" => builder
+                            .status(StatusCode::OK)
+                            .header(header::CONTENT_TYPE, "image/png")
+                            .body(Body::from(
+                                general_purpose::STANDARD
+                                    .decode(ONE_PIXEL_PNG)
+                                    .expect("png fixture"),
+                            )),
+                        _ => builder.status(StatusCode::NOT_FOUND).body(Body::empty()),
+                    }
+                    .expect("fake origin response")
+                }
+            }));
+        tokio::spawn(async move {
+            axum::serve(listener, router).await.expect("fake origin");
+        });
+        FakeOrigin {
+            proxy: format!("http://{addr}"),
+            paths,
+        }
+    }
+
+    fn proxied_app(storage_root: &Path, proxy: &str) -> Arc<AppState> {
+        let client = reqwest::Client::builder()
+            .proxy(reqwest::Proxy::http(proxy).expect("fake origin proxy"))
+            .redirect(reqwest::redirect::Policy::none())
+            .build()
+            .expect("proxied test client");
+        Arc::new(AppState::for_tests_with_external_client(
+            local_storage_config(storage_root),
+            Arc::new(crate::metrics::Metrics::new()),
+            reqwest_middleware::ClientBuilder::new(client).build(),
+        ))
+    }
+
+    async fn external_metadata(app: &Arc<AppState>, follow_redirects: Option<bool>) -> Response {
+        let mut body = serde_json::json!({
+            "version": 2,
+            "type": "external",
+            "url": format!("{REDIRECTING_ORIGIN}/start.png"),
+            "nsfw": "allow",
+            "with_base64": true,
+        });
+        if let Some(follow) = follow_redirects {
+            body["follow_redirects"] = serde_json::Value::Bool(follow);
+        }
+        metadata_handler(
+            State(Arc::clone(app)),
+            authorized_headers(),
+            json_request(body.to_string()),
+        )
+        .await
+    }
+
+    #[tokio::test]
+    async fn external_metadata_refuses_a_redirect_when_asked_not_to_follow() {
+        let tmp = tempfile::tempdir().expect("temp storage root");
+        let origin = fake_redirecting_origin().await;
+        let app = proxied_app(&tmp.path().canonicalize().expect("root"), &origin.proxy);
+
+        let response = external_metadata(&app, Some(false)).await;
+        assert_eq!(StatusCode::BAD_GATEWAY, response.status());
+        let reason = response
+            .extensions()
+            .get::<crate::request_log::ErrorReason>()
+            .expect("a refusal has an error reason")
+            .clone();
+        assert_eq!("metadata_external_redirect_refused", reason.code);
+        assert_eq!(vec!["/start.png".to_owned()], *origin.paths.lock());
+    }
+
+    #[tokio::test]
+    async fn external_metadata_follows_a_redirect_by_default() {
+        let tmp = tempfile::tempdir().expect("temp storage root");
+        let origin = fake_redirecting_origin().await;
+        let app = proxied_app(&tmp.path().canonicalize().expect("root"), &origin.proxy);
+
+        for follow_redirects in [None, Some(true)] {
+            origin.paths.lock().clear();
+            let response = external_metadata(&app, follow_redirects).await;
+            assert_eq!(StatusCode::OK, response.status(), "{follow_redirects:?}");
+            let metadata: serde_json::Value =
+                serde_json::from_str(&response_body(response).await).expect("metadata json");
+            assert_eq!("image/png", metadata["content_type"]);
+            assert_eq!(ONE_PIXEL_PNG, metadata["base64"]);
+            assert_eq!(
+                vec!["/start.png".to_owned(), "/icon.png".to_owned()],
+                *origin.paths.lock(),
+                "{follow_redirects:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn only_the_metadata_request_carries_the_redirect_flag() {
+        let request: MetadataRequest = serde_json::from_str(
+            r#"{"version":2,"type":"external","url":"https://a.example.com/x.png","nsfw":"allow","follow_redirects":false}"#,
+        )
+        .expect("metadata request");
+        assert!(matches!(
+            request.into_media_input(),
+            Ok(MediaInput::External {
+                follow_redirects: false,
+                ..
+            })
+        ));
+        let request: MetadataRequest = serde_json::from_str(
+            r#"{"version":2,"type":"external","url":"https://a.example.com/x.png","nsfw":"allow"}"#,
+        )
+        .expect("metadata request");
+        assert!(matches!(
+            request.into_media_input(),
+            Ok(MediaInput::External {
+                follow_redirects: true,
+                ..
+            })
+        ));
+        let frames: FramesRequest = serde_json::from_str(
+            r#"{"type":"external","url":"https://a.example.com/x.png","follow_redirects":false}"#,
+        )
+        .expect("frames request");
+        assert!(matches!(
+            frames.into_metadata_request().into_media_input(),
+            Ok(MediaInput::External {
+                follow_redirects: true,
+                ..
+            })
+        ));
     }
 
     #[test]
