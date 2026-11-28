@@ -23,9 +23,9 @@ routes still holds. This file only says what changes.
 
 | Image | Changes | Needed? |
 | --- | --- | --- |
-| api (also runs the worker) | covers in the Steam fetch, the `game_icons` row and the icon object; cover blobs retired, swept, blocked; banner limits, quality 95, stored stills (upload and every deletion path); the stills backfill routes and the worker task `backfillNameplateStills` | yes |
+| api (also runs the worker) | covers in the Steam fetch (written after the icon, so a validation never waits for a cover), the `game_icons` row and the icon object; cover blobs retired, swept, blocked; banner limits, quality 95, stored stills (upload and every deletion path); the stills backfill routes and the worker task `backfillNameplateStills` | yes |
 | gateway | passes the API's `icon.cover` through, sanitised (16 lowercase hex, else left out; the icon is kept) | yes, **before the api** (see Order) |
-| media-proxy | game picture `size` 16..128 (was 16..64); a banner still it makes (frame one of an animation, or a smaller `size`) is encoded losslessly; a still request for a banner reads the stored still when there is one and the animation is still stored | yes, first |
+| media-proxy | game picture `size` 16..128 (was 16..64); a banner still it makes (frame one of an animation, or a smaller `size`) is encoded at WebP quality 95 (was 85; a `quality` in the URL still wins); a still request for a banner reads the stored still when there is one and the animation is still stored | yes, first |
 | admin | `NAMEPLATE_UPLOAD_MAX_BYTES` 8 MiB (and the form body limit made from it), "at most 8 MB" texts, regenerated `openapi-admin.json` (covers, backfill routes) | yes, for 8 MiB instance banner uploads from the panel |
 | app-proxy-self-hosted | nothing in `fluxer_app` uses the changed constants | no behaviour change |
 
@@ -73,7 +73,8 @@ Only once every `rollout status` reports `successfully rolled out`.
    curl -sI "$MEDIA/game-icons/steam/$COVER.webp?size=128" | grep -iE '^(HTTP|content-type|cache-control)'
    ```
 
-   A row gets a `cover`; the cover answers `200`, `image/webp`, `public, max-age=31536000`, and decodes to
+   A row gets a `cover` (a moment after its icon: the first activity of a new game carries the icon only, the
+   next activity update the cover too); the cover answers `200`, `image/webp`, `public, max-age=31536000`, and decodes to
    128x128. Rows stored before this release get their cover at their next refresh (at most 30 days; the
    hourly pass and players' validations refresh due rows), not at once.
 2. **Logs:** `Fetched game icon` lines now carry `cover: true|false`; `Game cover not stored` (info) names the
@@ -81,7 +82,8 @@ Only once every `rollout status` reports `successfully rolled out`.
 3. **Banners:** upload a still and an animated banner above 1.5 MiB (up to 8 MiB) from the web client or the
    admin panel; both are stored. The still URL of the animated one (`/nameplates/{id}/{digest}.webp`, no
    `animated=true`) answers the same headers as before and its body equals the object at
-   `nameplate-stills/{id}/{digest}` in the bucket.
+   `nameplate-stills/{id}/{digest}` in the bucket. Community banner uploads are now limited to 20 per user per
+   10 minutes across all communities (`user:nameplate:upload`), on top of 10 per user per community.
 
 ## Post-deploy step: backfill the stills of older banners
 
@@ -98,7 +100,9 @@ It needs `cosmetics:update` (the trigger) and `cosmetics:list` (the progress), a
 routes. It walks every banner (instance, every community's, personal) 25 at a time with a pause after each
 animated banner, in the worker's batch lane. Calling it again while it runs answers `accepted: false`; after
 it is done, calling it again walks once more and skips everything. If the worker restarts mid-run and the
-progress stops moving for 5 minutes, call the POST again: it resumes where it stopped. `failed` banners keep
+progress stops moving for 5 minutes, call the POST again: it resumes where it stopped. A page that finds
+another page holding the lock is delivered again later by the worker; on its last delivery the run ends
+`"state":"failed"` (so it never shows `running` with no job alive): call the POST again to start over. `failed` banners keep
 the extraction path; the worker log line `A name banner still could not be backfilled` says why (no ids in
 any backfill log line). Without the backfill nothing breaks: the proxy keeps cutting stills from the
 animation for every banner that has no stored still.

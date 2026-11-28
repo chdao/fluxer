@@ -21323,8 +21323,8 @@
 				"properties": {
 					"state": {
 						"type": "string",
-						"enum": ["idle", "running", "done"],
-						"description": "idle (never run), running (a job is working through the banners) or done"
+						"enum": ["idle", "running", "done", "failed"],
+						"description": "idle (never run), running (a job is working through the banners), done, or failed (its job gave up; trigger it again)"
 					},
 					"total": {
 						"type": "integer",
