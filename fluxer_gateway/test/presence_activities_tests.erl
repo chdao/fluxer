@@ -7,6 +7,7 @@
 
 -define(STARTED_AT, 1763700000000).
 -define(HASH, <<"3f9c0a7d12e4b8a6">>).
+-define(COVER, <<"5e1fa0c2b3d4e5f6">>).
 
 %% parse_input: what an op 3 or Identify may carry
 
@@ -122,6 +123,49 @@ parse_validated_drops_bad_icon_only_test() ->
         end,
         Bad
     ).
+
+parse_validated_keeps_a_well_formed_cover_test() ->
+    Icon = (icon(?HASH))#{<<"cover">> => ?COVER},
+    Entry = (playing(<<"Hades">>))#{<<"icon">> => Icon},
+    ?assertEqual({ok, [Entry]}, presence_activities:parse_validated([Entry])),
+    %% A presence object is read with the same parser, so the cover reaches viewers.
+    ?assertEqual(
+        [Entry],
+        presence_activities:visible(<<"online">>, false, [Entry])
+    ).
+
+parse_validated_drops_a_bad_cover_and_keeps_the_icon_test() ->
+    Bad = [
+        binary:part(?COVER, 0, 15),
+        <<?COVER/binary, "0">>,
+        <<"5E1FA0C2B3D4E5F6">>,
+        <<"5e1fa0c2b3d4e5fg">>,
+        <<"https://example.invalid/x.png">>,
+        <<>>,
+        binary_to_list(?COVER),
+        42,
+        null,
+        #{<<"hash">> => ?COVER}
+    ],
+    lists:foreach(
+        fun(Cover) ->
+            Entry = (playing(<<"Hades">>))#{<<"icon">> => (icon(?HASH))#{<<"cover">> => Cover}},
+            ?assertEqual(
+                {ok, [(playing(<<"Hades">>))#{<<"icon">> => icon(?HASH)}]},
+                presence_activities:parse_validated([Entry])
+            )
+        end,
+        Bad
+    ).
+
+parse_validated_never_keeps_a_cover_without_a_valid_icon_test() ->
+    Entry = (playing(<<"Hades">>))#{
+        <<"icon">> => #{<<"source">> => <<"steam">>, <<"hash">> => <<"bad">>, <<"cover">> => ?COVER}
+    },
+    ?assertEqual({ok, [playing(<<"Hades">>)]}, presence_activities:parse_validated([Entry])),
+    %% A client cannot send a cover either.
+    Input = (playing(<<"Hades">>))#{<<"icon">> => (icon(?HASH))#{<<"cover">> => ?COVER}},
+    ?assertEqual({ok, [playing(<<"Hades">>)]}, presence_activities:parse_input([Input])).
 
 parse_validated_refuses_what_parse_input_refuses_test() ->
     ?assertEqual(invalid, presence_activities:parse_validated(<<"Hades">>)),

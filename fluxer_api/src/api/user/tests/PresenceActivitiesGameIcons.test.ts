@@ -215,9 +215,12 @@ describe('validate_activities RPC with game icons', () => {
 		};
 		const expected = readSharedFixture('validate_activities_response.json') as RpcValidateActivitiesResponse;
 		const storedHash = expected.data.activities[0]!.icon!.hash;
+		const storedCover = expected.data.activities[0]!.icon!.cover;
+		expect(storedCover).toMatch(/^[0-9a-f]{16}$/);
 		await getGameIconRepository().upsert(
 			iconRow(BigInt(request.activities[0]!.steam_app_id), {
 				hash: storedHash,
+				cover_hash: storedCover ?? null,
 				next_check_at: new Date(Date.now() + 60_000),
 			}),
 		);
