@@ -112,6 +112,9 @@ pub(in crate::server) fn served_variant(app: &AppState, url: &str) -> Option<Ser
     })
 }
 
+/// Game icons (`game-icons/<source>/<16 hex>.webp`) are parsed by `parse_standard_asset_path`,
+/// which checks the source and the filename; with no `size` they are served as stored (the
+/// API stores them at 16..64 px already), and an explicit `size` is clamped to 16..64.
 fn parse_asset_path(path: &str) -> Option<ParsedAssetPath> {
     parse_guild_member_asset_path(path)
         .or_else(|| parse_simple_asset_path(path, AssetKind::Emoji))
