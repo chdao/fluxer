@@ -106,7 +106,8 @@ export function steamAnswersIconFor(
 ): ExternalFetchResponse {
 	const answer = loadSteamFixture('steam_getitems_1145360.json');
 	const stored = answer.response.store_items[0]!;
-	answer.response.store_items[0] = {...stored, appid: requestedAppId(request), ...item};
+	const appId = requestedAppId(request);
+	answer.response.store_items[0] = {...stored, id: appId, appid: appId, ...item};
 	return jsonAnswer(answer);
 }
 

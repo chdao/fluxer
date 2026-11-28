@@ -107,15 +107,43 @@ describe('SteamIconFetcher.lookup', () => {
 		]);
 	});
 
-	it('success_15_is_none_unknown', async () => {
-		const {unfurler, fetcher} = setup();
-		unfurler.answerWith(() => jsonAnswer(loadSteamFixtureText('steam_getitems_unknown_1.json')));
-		expect(await fetcher.lookup(1)).toEqual({kind: 'none', reason: 'unknown'});
-		// And the same shape for the asked id.
-		expect(await lookupOf({response: {store_items: [{appid: HADES_APP_ID, success: 15}]}})).toEqual({
-			kind: 'none',
-			reason: 'unknown',
-		});
+	it('recorded_unknown_answers_are_none_unknown', async () => {
+		// Steam's real answer for an id it does not know: `id` is the asked id, `appid` is 0, `success: 15`.
+		for (const [appId, fixture] of [
+			[1, 'steam_getitems_1.json'],
+			[4_000_000_001, 'steam_getitems_4000000001.json'],
+		] as const) {
+			const {unfurler, fetcher} = setup();
+			unfurler.answerWith(() => jsonAnswer(loadSteamFixtureText(fixture)));
+			expect(await fetcher.lookup(appId), fixture).toEqual({kind: 'none', reason: 'unknown'});
+		}
+	});
+
+	it('success_15_is_none_unknown_whatever_appid_says', async () => {
+		for (const appid of [0, HADES_APP_ID, undefined, null, 431960]) {
+			const answer = {response: {store_items: [{item_type: 0, id: HADES_APP_ID, success: 15, visible: false, appid}]}};
+			expect(await lookupOf(answer), String(appid)).toEqual({kind: 'none', reason: 'unknown'});
+		}
+	});
+
+	it('the_recorded_content_type_with_charset_is_accepted', async () => {
+		for (const contentType of [
+			'application/json; charset=UTF-8',
+			'application/json;charset=utf-8',
+			'Application/JSON; charset=UTF-8',
+			'application/json',
+		]) {
+			const {unfurler, fetcher} = setup();
+			unfurler.answerWith(() => ({
+				status: 200,
+				headers: [['Content-Type', contentType]],
+				body: loadSteamFixtureText('steam_getitems_1145360.json'),
+			}));
+			expect(await fetcher.lookup(HADES_APP_ID), contentType).toEqual({
+				kind: 'icon',
+				communityIcon: HADES_COMMUNITY_ICON,
+			});
+		}
 	});
 
 	it('visible_false_is_none_invisible', async () => {
@@ -177,17 +205,32 @@ describe('SteamIconFetcher.lookup', () => {
 		}
 	});
 
-	it('other_appid_in_answer_is_failed_app_mismatch', async () => {
-		for (const appid of [431960, String(HADES_APP_ID), undefined, null]) {
+	it('other_appid_in_a_success_1_answer_is_failed_app_mismatch', async () => {
+		for (const appid of [431960, 0, String(HADES_APP_ID), undefined, null]) {
 			const answer = hades();
 			hadesItem(answer).appid = appid;
 			expect(await lookupOf(answer), String(appid)).toEqual({kind: 'failed', reason: 'app_mismatch'});
 		}
-		// Also for an "unknown" answer about another id: only the asked id's success 15 is none.
-		expect(await lookupOf({response: {store_items: [{appid: 1, success: 15}]}})).toEqual({
-			kind: 'failed',
-			reason: 'app_mismatch',
-		});
+	});
+
+	it('an_item_for_another_id_is_failed_app_mismatch', async () => {
+		// The item is matched by `id`, the asked id: an answer about another id says nothing about this one,
+		// "unknown" included.
+		for (const id of [431960, 1, String(HADES_APP_ID), undefined, null]) {
+			const known = hades();
+			hadesItem(known).id = id;
+			expect(await lookupOf(known), `known ${String(id)}`).toEqual({kind: 'failed', reason: 'app_mismatch'});
+			const unknown = JSON.parse(loadSteamFixtureText('steam_getitems_1.json')) as SteamGetItemsAnswer;
+			hadesItem(unknown).id = id;
+			expect(await lookupOf(unknown), `unknown ${String(id)}`).toEqual({kind: 'failed', reason: 'app_mismatch'});
+		}
+	});
+
+	it('the_item_for_the_asked_id_is_found_among_others', async () => {
+		const answer = hades();
+		const other = {...hadesItem(answer), id: 431960, appid: 431960};
+		answer.response.store_items.unshift(other);
+		expect(await lookupOf(answer)).toEqual({kind: 'icon', communityIcon: HADES_COMMUNITY_ICON});
 	});
 
 	it('unexpected_shape_is_failed_shape', async () => {

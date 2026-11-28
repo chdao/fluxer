@@ -10,7 +10,7 @@
  * before the call. Redirects are never followed: the lookup fails on a 3xx, and every image request asks the
  * media proxy to fail on one (`follow_redirects: false`).
  *
- * `none` is kept for well-formed answers only (spec 6.2, amended 2026-11-28): `success: 15` for the asked id,
+ * `none` is kept for well-formed answers only (spec 6.2, amended 2026-11-28): `success: 15` for the asked `id`,
  * the item with `visible: false`, or no or an empty `community_icon`. Every other answer is `failed` and is
  * retried with back-off, so a bad day at Steam cannot pin `none` on an app.
  */
@@ -83,7 +83,7 @@ export const STEAM_IMAGE_HOSTS: ReadonlyArray<string> = Object.freeze([STEAM_IMA
 export const STEAM_IMAGE_REQUEST_TIMEOUT_MS = 5_000;
 
 const LOOKUP_PATH = '/IStoreBrowseService/GetItems/v1';
-/** Steam's GetItems `success` for an id it does not know (probe, id 1). */
+/** Steam's GetItems `success` for an id it does not know (recorded answers for ids 1 and 4000000001). */
 const STEAM_SUCCESS_OK = 1;
 const STEAM_SUCCESS_UNKNOWN = 15;
 const HTTP_OK = 200;
@@ -172,11 +172,16 @@ function readLookupAnswer(appId: number, body: string): SteamLookup {
 	}
 	const response = isRecord(parsed) ? parsed.response : undefined;
 	const items = isRecord(response) ? response.store_items : undefined;
-	const item = Array.isArray(items) ? items[0] : undefined;
-	if (!isRecord(item)) return lookupFailed('shape');
-	if (item.appid !== appId) return lookupFailed('app_mismatch');
+	const records = Array.isArray(items) ? items.filter(isRecord) : [];
+	if (records.length === 0) return lookupFailed('shape');
+	// The item is matched by `id`, the id asked for. Steam's answer for an id it does not know (recorded
+	// 2026-11-28) is `{id: <asked>, success: 15, visible: false, appid: 0}`, so `appid` is checked only once the
+	// item says `success: 1`.
+	const item = records.find((candidate) => candidate.id === appId);
+	if (!item) return lookupFailed('app_mismatch');
 	if (item.success === STEAM_SUCCESS_UNKNOWN) return {kind: 'none', reason: 'unknown'};
 	if (item.success !== STEAM_SUCCESS_OK) return lookupFailed('success_code');
+	if (item.appid !== appId) return lookupFailed('app_mismatch');
 	if (item.visible === false) return {kind: 'none', reason: 'invisible'};
 	if (item.visible !== true) return lookupFailed('shape');
 	if (item.assets === undefined) return {kind: 'none', reason: 'no_icon'};

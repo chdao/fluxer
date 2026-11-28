@@ -23,7 +23,11 @@ import sharp from 'sharp';
 
 const FIXTURES_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures');
 
-export type SteamFixtureName = 'steam_getitems_1145360.json' | 'steam_getitems_unknown_1.json';
+/** Recorded answers of Steam's public GetItems endpoint (see fixtures/README.md). */
+export type SteamFixtureName =
+	| 'steam_getitems_1145360.json'
+	| 'steam_getitems_1.json'
+	| 'steam_getitems_4000000001.json';
 
 /** A fixture as text, exactly as checked in. */
 export function loadSteamFixtureText(name: SteamFixtureName): string {
@@ -39,9 +43,11 @@ export interface SteamGetItemsAnswer {
 	response: {store_items: Array<Record<string, unknown>>};
 }
 
-/** The Hades fixture's `assets.community_icon`. */
+/** The Hades fixture's app id and `assets.community_icon`. */
 export const HADES_APP_ID = 1145360;
-export const HADES_COMMUNITY_ICON = '8a3fca365e1b7c2d4f6a8b0c1d2e3f4051629abc';
+export const HADES_COMMUNITY_ICON = '8a3fca36a00883e8066263ad35dd15d77a1f9abc';
+/** The `content-type` Steam answered the recorded lookups with (2026-11-28). */
+export const RECORDED_STEAM_CONTENT_TYPE = 'application/json; charset=UTF-8';
 
 /** Every URL any fake of this test file was asked for, in order. */
 export const allRequestedSteamUrls: Array<string> = [];
@@ -49,7 +55,7 @@ export const allRequestedSteamUrls: Array<string> = [];
 export function jsonAnswer(body: unknown, status = 200): ExternalFetchResponse {
 	return {
 		status,
-		headers: [['content-type', 'application/json; charset=utf-8']],
+		headers: [['content-type', RECORDED_STEAM_CONTENT_TYPE]],
 		body: typeof body === 'string' ? body : JSON.stringify(body),
 	};
 }
