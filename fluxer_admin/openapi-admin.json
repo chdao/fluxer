@@ -4445,7 +4445,7 @@
 						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
 					}
 				},
-				"description": "Lists the game icon table: one row per Steam app the instance has looked up, with its state (ok, none, failed or blocked), its stored icon and when Steam is asked again. Rows hold no user. state filters to one state. Requires ASSET_PURGE permission.",
+				"description": "Lists the game icon table, one page at a time: one row per Steam app the instance has looked up, by app id, with its state (ok, none, failed or blocked), its stored icon and when Steam is asked again. Rows hold no user. state filters to one state. limit is the page size (1-5000, default 1000); a page with fewer rows is the last. For the next page pass after: the app_id of the last row. Requires ASSET_PURGE permission.",
 				"security": [{"adminApiKey": []}, {"sessionToken": []}],
 				"parameters": [
 					{
@@ -4470,6 +4470,27 @@
 							"enum": ["ok", "none", "failed", "blocked"]
 						},
 						"description": "Only the rows in this state"
+					},
+					{
+						"name": "limit",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"description": "Rows to answer at most (1-5000, default 1000); fewer means the last page",
+							"default": "1000",
+							"type": "string"
+						},
+						"description": "Rows to answer at most (1-5000, default 1000); fewer means the last page"
+					},
+					{
+						"name": "after",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"description": "Only rows with an app id above this one: the app_id of the last row of the previous page",
+							"allOf": [{"$ref": "#/components/schemas/SteamAppIdType"}]
+						},
+						"description": "Only rows with an app id above this one: the app_id of the last row of the previous page"
 					}
 				]
 			}

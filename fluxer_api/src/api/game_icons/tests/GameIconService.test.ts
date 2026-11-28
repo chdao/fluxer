@@ -503,7 +503,12 @@ describe('GameIconService', () => {
 			for (let app = 1; app <= rows; app++) {
 				const state = app % 2 === 0 ? 'none' : 'failed';
 				await k.repository.upsert(
-					iconRow(BigInt(app), {state, hash: null, failures: state === 'failed' ? 1 : 0, next_check_at: new Date(START)}),
+					iconRow(BigInt(app), {
+						state,
+						hash: null,
+						failures: state === 'failed' ? 1 : 0,
+						next_check_at: new Date(START),
+					}),
 				);
 				await k.service.refresh(app);
 			}

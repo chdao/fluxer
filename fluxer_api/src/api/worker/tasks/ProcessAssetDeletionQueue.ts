@@ -2,7 +2,7 @@
 
 import {createGuildID, createRoleID, createUserID} from '@app/api/BrandedTypes';
 import {Config} from '@app/api/Config';
-import {isGameIconStorageKeyReferenced} from '@app/api/game_icons/GameIconBlobs';
+import {createGameIconStorageKeyCheck, type GameIconStorageKeyCheck} from '@app/api/game_icons/GameIconBlobs';
 import type {GuildRepository} from '@app/api/guild/repositories/GuildRepository';
 import {stripAnimationPrefix} from '@app/api/infrastructure/AssetEntitlementUtils';
 import type {IPurgeQueue} from '@app/api/infrastructure/CachePurgeQueue';
@@ -43,6 +43,8 @@ interface AssetReferenceRepositories {
 interface AssetDeletionDependencies extends AssetReferenceRepositories {
 	storageService: IStorageService;
 	purgeQueue: IPurgeQueue;
+	/** One per run: the game icon partition is read once per run, not once per queued icon. */
+	gameIconKeyReferenced: GameIconStorageKeyCheck;
 }
 
 const processAssetDeletionQueue: WorkerTaskHandler = async (_payload, _helpers) => {
@@ -63,6 +65,7 @@ const processAssetDeletionQueue: WorkerTaskHandler = async (_payload, _helpers) 
 		userRepository,
 		guildRepository,
 		instanceConfigRepository,
+		gameIconKeyReferenced: createGameIconStorageKeyCheck(),
 	};
 	let remainingReadBudget = Math.min(MAX_ITEMS_PER_RUN, queueSize);
 	let totalProcessed = 0;
@@ -181,7 +184,7 @@ async function processStoredAsset(
 
 async function isQueuedAssetStillCurrent(
 	item: QueuedAssetDeletion,
-	deps: AssetReferenceRepositories,
+	deps: AssetReferenceRepositories & Pick<AssetDeletionDependencies, 'gameIconKeyReferenced'>,
 ): Promise<boolean> {
 	if (/^branding(?:-backdrops)?\//.test(item.s3Key)) {
 		return (await deps.instanceConfigRepository.readStoredBrandingAssetKeys()).has(item.s3Key);
@@ -190,7 +193,7 @@ async function isQueuedAssetStillCurrent(
 		return isCustomBadgeAssetReferenced(deps.instanceConfigRepository, item.s3Key);
 	}
 	if (item.s3Key.startsWith('game-icons/')) {
-		return isGameIconStorageKeyReferenced(item.s3Key);
+		return deps.gameIconKeyReferenced(item.s3Key);
 	}
 	if (item.s3Key.startsWith('role-icons/')) {
 		return isRoleIconStillCurrent(item, deps);

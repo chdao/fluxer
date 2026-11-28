@@ -3,7 +3,7 @@
 /**
  * Where game icon blobs live and when one is still needed. Stored names are content hashes, so two apps with
  * the same icon (a demo and its game) share one blob: a blob is deleted only when no row uses it. The asset
- * deletion queue asks `isGameIconStorageKeyReferenced` again when it runs, so a row written after a deletion
+ * deletion queue checks again when it runs (`createGameIconStorageKeyCheck`), so a row written after a deletion
  * was queued still keeps its blob.
  */
 
@@ -44,17 +44,31 @@ export function gameIconHashesInUse(rows: ReadonlyArray<GameIconRow>, now: numbe
 	return hashes;
 }
 
+/** Answers `true` to keep the blob a `game-icons/` key names. */
+export type GameIconStorageKeyCheck = (key: string) => Promise<boolean>;
+
 /**
- * The asset deletion queue's check for a `game-icons/` key, made when the deletion runs: `true` keeps the blob.
- * A key this module did not build is kept.
+ * The asset deletion queue's check for `game-icons/` keys, made when the queue runs: `true` keeps the blob, and
+ * a key this module did not build is kept. One check is made per queue run: it reads a source's partition once,
+ * on its first key, and answers every later key of that run from the hashes in use then (amended 2026-11-28:
+ * reading the partition once per queued item made a run of N icon keys N whole-partition reads).
  */
-export async function isGameIconStorageKeyReferenced(
-	key: string,
+export function createGameIconStorageKeyCheck(
 	repository: Pick<GameIconRepository, 'list'> = new GameIconRepository(),
-	now: number = Date.now(),
-): Promise<boolean> {
-	const match = STORAGE_KEY_PATTERN.exec(key);
-	if (!match) return true;
-	const [, source, hash] = match as unknown as [string, GameIconSource, string];
-	return gameIconBlobReferenced(hash, await repository.list(source), now);
+	now: () => number = () => Date.now(),
+): GameIconStorageKeyCheck {
+	const inUse = new Map<GameIconSource, Promise<Set<string>>>();
+	return async (key) => {
+		const match = STORAGE_KEY_PATTERN.exec(key);
+		if (!match) return true;
+		const [, source, hash] = match as unknown as [string, GameIconSource, string];
+		let hashes = inUse.get(source);
+		if (!hashes) {
+			hashes = repository.list(source).then((rows) => gameIconHashesInUse(rows, now()));
+			// A failed read is not kept, so the next key of the run reads again (and its item is retried).
+			hashes.catch(() => inUse.delete(source));
+			inUse.set(source, hashes);
+		}
+		return (await hashes).has(hash);
+	};
 }

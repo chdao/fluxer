@@ -10,6 +10,7 @@ import {createAdminWithAcls} from '@app/api/admin/tests/AdminTestUtils';
 import {createTestAccount, type TestAccount} from '@app/api/auth/tests/AuthTestUtils';
 import {Config} from '@app/api/Config';
 import {encodeGameIcon} from '@app/api/game_icons/GameIconEncoder';
+import {GameIconRepository} from '@app/api/game_icons/GameIconRepository';
 import {GameIconBusyError, type GameIconService, gameIconStorageKey} from '@app/api/game_icons/GameIconService';
 import {SteamIconFetcher} from '@app/api/game_icons/SteamIconFetcher';
 import {FakeSteamMedia, FakeSteamUnfurler, HADES_APP_ID, metadataFor} from '@app/api/game_icons/tests/FakeSteam';
@@ -173,6 +174,40 @@ describe('game icon admin routes', () => {
 		await list(admin, '?state=gone').expect(HTTP_STATUS.BAD_REQUEST, APIErrorCodes.INVALID_FORM_BODY).execute();
 		await list(admin, '?source=epic').expect(HTTP_STATUS.BAD_REQUEST, APIErrorCodes.INVALID_FORM_BODY).execute();
 		expect(steamRequests()).toBe(0);
+	});
+
+	it('admin_list_pages_by_app_id', async () => {
+		const repository = getGameIconRepository();
+		for (let app = 1; app <= 7; app++) {
+			await repository.upsert(iconRow(BigInt(app * 10), app % 2 === 0 ? {state: 'none', hash: null} : {hash: HASH}));
+		}
+		const ids = async (query: string) =>
+			(await list(admin, query).expect(HTTP_STATUS.OK).execute()).map((row) => row.app_id);
+		expect(await ids('?limit=3')).toEqual(['10', '20', '30']);
+		expect(await ids('?limit=3&after=30')).toEqual(['40', '50', '60']);
+		expect(await ids('?limit=3&after=60')).toEqual(['70']);
+		expect(await ids('?after=35')).toEqual(['40', '50', '60', '70']);
+		expect(await ids('?after=70')).toEqual([]);
+		// With a state, a page still has `limit` rows of that state when there are that many.
+		expect(await ids('?state=none&limit=2')).toEqual(['20', '40']);
+		expect(await ids('?state=none&limit=2&after=40')).toEqual(['60']);
+		expect(await ids('?state=ok&limit=5000')).toEqual(['10', '30', '50', '70']);
+		for (const bad of ['?limit=0', '?limit=5001', '?limit=1.5', '?limit=abc', '?after=0', '?after=abc', '?after=-1']) {
+			await list(admin, bad).expect(HTTP_STATUS.BAD_REQUEST, APIErrorCodes.INVALID_FORM_BODY).execute();
+		}
+		expect(steamRequests()).toBe(0);
+	});
+
+	it('admin_list_reads_at_most_a_page_per_query_and_defaults_to_1000', async () => {
+		const page = vi.spyOn(GameIconRepository.prototype, 'listPage');
+		const whole = vi.spyOn(GameIconRepository.prototype, 'list');
+		await list(admin).expect(HTTP_STATUS.OK).execute();
+		expect(page).toHaveBeenCalledWith('steam', null, 1000);
+		await list(admin, '?limit=5000&after=99').expect(HTTP_STATUS.OK).execute();
+		expect(page).toHaveBeenLastCalledWith('steam', 99n, 5000);
+		expect(whole).not.toHaveBeenCalled();
+		page.mockRestore();
+		whole.mockRestore();
 	});
 
 	it('admin_list_is_recorded_as_read', async () => {

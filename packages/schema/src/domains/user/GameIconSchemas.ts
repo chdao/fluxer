@@ -6,6 +6,7 @@ import {
 	STEAM_APP_ID_MAX,
 	STEAM_APP_ID_MIN,
 } from '@fluxer/constants/src/GameIconConstants';
+import {createQueryIntegerType} from '@fluxer/schema/src/primitives/QueryValidators';
 import {z} from 'zod';
 
 /**
@@ -72,10 +73,24 @@ export type SteamAppIdParam = z.infer<typeof SteamAppIdParam>;
 
 const GameIconStateType = z.enum(GAME_ICON_STATES).describe('ok, none, failed or blocked');
 
-/** `GET /admin/game-icons?source=steam&state=` */
+/** Rows one admin list page answers by default, and at most. */
+export const ADMIN_GAME_ICON_LIST_DEFAULT_LIMIT = 1_000;
+export const ADMIN_GAME_ICON_LIST_MAX_LIMIT = 5_000;
+
+/** `GET /admin/game-icons?source=steam&state=&limit=&after=` */
 export const AdminGameIconQuery = z.object({
 	source: z.literal('steam').default('steam').describe('Where the icons come from; only steam'),
 	state: GameIconStateType.optional().describe('Only the rows in this state'),
+	limit: createQueryIntegerType({
+		defaultValue: ADMIN_GAME_ICON_LIST_DEFAULT_LIMIT,
+		minValue: 1,
+		maxValue: ADMIN_GAME_ICON_LIST_MAX_LIMIT,
+	}).describe(
+		`Rows to answer at most (1-${ADMIN_GAME_ICON_LIST_MAX_LIMIT}, default ${ADMIN_GAME_ICON_LIST_DEFAULT_LIMIT}); fewer means the last page`,
+	),
+	after: SteamAppIdType.optional().describe(
+		'Only rows with an app id above this one: the app_id of the last row of the previous page',
+	),
 });
 
 export type AdminGameIconQuery = z.infer<typeof AdminGameIconQuery>;

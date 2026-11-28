@@ -9,7 +9,7 @@
  * `unblock` alike. A writer re-reads the row under the lock and never turns a `blocked` row back.
  *
  * Blobs are content-addressed and may be shared by several rows. Nothing here deletes a blob directly: deletions
- * go through the asset deletion queue, which asks `isGameIconStorageKeyReferenced` again when it runs. A blob a
+ * go through the asset deletion queue, which checks again when it runs (`createGameIconStorageKeyCheck`). A blob a
  * discarded fetch uploaded is left in place and becomes a candidate the sweep collects after 7 days if no row
  * uses it by then.
  *
@@ -363,10 +363,26 @@ export class GameIconService {
 		});
 	}
 
-	/** The table for the admin list (spec 6.6): one partition read, by app id, optionally only one state. */
-	async list(state?: GameIconState): Promise<Array<GameIconRow>> {
-		const rows = await this.repository.list(SOURCE);
-		return state ? rows.filter((row) => row.state === state) : rows;
+	/**
+	 * One page of the admin list (spec 6.6, amended 2026-11-28): at most `limit` rows with an app id above
+	 * `after`, by app id, optionally of one state only. The table is read in pages of `limit` rows, so a request
+	 * never holds more than one page; with a state, pages are read until `limit` rows match or the table ends. A
+	 * page shorter than `limit` is the last; the next page starts after the last row's app id.
+	 */
+	async list(options: {state?: GameIconState; limit: number; after?: bigint | null}): Promise<Array<GameIconRow>> {
+		const {state, limit} = options;
+		const rows: Array<GameIconRow> = [];
+		let cursor = options.after ?? null;
+		for (;;) {
+			const page = await this.repository.listPage(SOURCE, cursor, limit);
+			for (const row of page) {
+				if (state && row.state !== state) continue;
+				rows.push(row);
+				if (rows.length === limit) return rows;
+			}
+			if (page.length < limit) return rows;
+			cursor = page[page.length - 1]!.app_id;
+		}
 	}
 
 	/**

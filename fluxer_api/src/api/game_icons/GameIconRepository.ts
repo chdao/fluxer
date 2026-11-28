@@ -11,6 +11,22 @@ const GET_ICON = GameIcons.select({
 });
 const LIST_ICONS = GameIcons.select({where: GameIcons.where.eq('source')});
 
+function firstPageQuery(limit: number) {
+	return GameIcons.select({
+		where: GameIcons.where.eq('source'),
+		orderBy: {col: 'app_id', direction: 'ASC'},
+		limit,
+	});
+}
+
+function pageAfterQuery(limit: number) {
+	return GameIcons.select({
+		where: [GameIcons.where.eq('source'), GameIcons.where.gt('app_id')],
+		orderBy: {col: 'app_id', direction: 'ASC'},
+		limit,
+	});
+}
+
 /**
  * The `game_icons` table (game icons design, spec section 6.1): one partition per source, one row per app.
  * One row is a key read and the admin list and the daily sweep are one partition read, so the Postgres
@@ -34,5 +50,11 @@ export class GameIconRepository {
 	/** The whole partition of one source, in `app_id` order. */
 	async list(source: GameIconSource): Promise<Array<GameIconRow>> {
 		return fetchMany<GameIconRow>(LIST_ICONS.bind({source}));
+	}
+
+	/** At most `limit` rows of one source with an `app_id` above `after` (from the first with `null`), in order. */
+	async listPage(source: GameIconSource, after: bigint | null, limit: number): Promise<Array<GameIconRow>> {
+		if (after === null) return fetchMany<GameIconRow>(firstPageQuery(limit).bind({source}));
+		return fetchMany<GameIconRow>(pageAfterQuery(limit).bind({source, app_id: after}));
 	}
 }

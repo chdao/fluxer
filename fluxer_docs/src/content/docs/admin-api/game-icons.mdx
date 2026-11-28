@@ -30,7 +30,7 @@ To turn game icons off altogether, set the `feature_game_icons` [limit](/http-ap
 
 <RouteHeader method="GET" path="/v1/admin/game-icons" />
 
-Returns every row as an array of [admin game icon objects](#admin-game-icon-object), by app id.
+Returns one page of rows as an array of [admin game icon objects](#admin-game-icon-object), by app id.
 
 ### Query parameters
 
@@ -38,6 +38,10 @@ Returns every row as an array of [admin game icon objects](#admin-game-icon-obje
 | --- | --- | --- |
 | source? | string | Only `steam`, the default |
 | state? | string | Only the rows in this state |
+| limit? | integer | Rows per page, 1-5000 (default 1000) |
+| after? | string | Only rows with an app id above this one (decimal, 1-4294967295): the `app_id` of the last row of the previous page |
+
+A page with fewer than `limit` rows is the last. To read the whole table, repeat with `after` set to the last row's `app_id` until a short page comes back.
 
 The rate limit is 200 requests per minute, on the `admin:lookup` bucket.
 

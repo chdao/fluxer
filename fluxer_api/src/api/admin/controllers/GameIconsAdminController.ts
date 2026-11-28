@@ -57,20 +57,29 @@ export function GameIconsAdminController(app: HonoApp) {
 			operationId: 'list_admin_game_icons',
 			summary: 'List game icons',
 			description:
-				'Lists the game icon table: one row per Steam app the instance has looked up, with its state (ok, none, failed or blocked), its stored icon and when Steam is asked again. Rows hold no user. state filters to one state. Requires ASSET_PURGE permission.',
+				'Lists the game icon table, one page at a time: one row per Steam app the instance has looked up, by app id, with its state (ok, none, failed or blocked), its stored icon and when Steam is asked again. Rows hold no user. state filters to one state. limit is the page size (1-5000, default 1000); a page with fewer rows is the last. For the next page pass after: the app_id of the last row. Requires ASSET_PURGE permission.',
 			responseSchema: AdminGameIconListResponse,
 			statusCode: 200,
 			security: SECURITY,
 			tags: 'Admin',
 		}),
 		async (ctx) => {
-			const {source, state} = ctx.req.valid('query');
-			const rows = await getGameIconService().list(state);
+			const {source, state, limit, after} = ctx.req.valid('query');
+			const rows = await getGameIconService().list({
+				state,
+				limit,
+				after: after === undefined ? null : BigInt(after),
+			});
 			await recordAdminRead(ctx, {
 				targetType: 'game_icon',
 				targetId: 0n,
 				action: AdminAuditReadActions.LIST_GAME_ICONS,
-				metadata: {source, ...(state ? {state} : {}), result_count: rows.length},
+				metadata: {
+					source,
+					...(state ? {state} : {}),
+					...(after === undefined ? {} : {after: String(after)}),
+					result_count: rows.length,
+				},
 			});
 			return ctx.json(rows.map(adminRow) satisfies AdminGameIconListResponse);
 		},

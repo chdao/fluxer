@@ -13,7 +13,7 @@ import {UserRepository} from '@app/api/user/repositories/UserRepository';
 import processAssetDeletionQueue from '@app/api/worker/tasks/ProcessAssetDeletionQueue';
 import {clearWorkerDependencies, setWorkerDependenciesForTest} from '@app/api/worker/WorkerContext';
 import {MockKVProvider} from '@pkgs/kv_client/src/testing/MockKVProvider';
-import {afterEach, describe, expect, it} from 'vitest';
+import {afterEach, describe, expect, it, vi} from 'vitest';
 
 function createHarness(storageService: MockStorageService) {
 	const kvClient = new MockKVProvider();
@@ -230,6 +230,26 @@ describe('processAssetDeletionQueue', () => {
 			await processAssetDeletionQueue({}, createTestWorkerHelpers());
 
 			expect(storageService.hasObject(Config.s3.buckets.cdn, key)).toBe(false);
+		});
+
+		it('reads the game icon partition once per run, however many game icon keys are queued', async () => {
+			const storageService = new MockStorageService();
+			const {assetDeletionQueue} = createHarness(storageService);
+			const served = '0123456789abcdef';
+			await repository.upsert(gameIconRow(5n, {hash: served}));
+			const keys = [served, ...Array.from({length: 119}, (_, index) => index.toString(16).padStart(16, 'a'))].map(
+				(hash) => `game-icons/steam/${hash}`,
+			);
+			for (const key of keys) await storeAndQueueGameIcon(storageService, assetDeletionQueue, key);
+			const list = vi.spyOn(GameIconRepository.prototype, 'list');
+
+			await processAssetDeletionQueue({}, createTestWorkerHelpers());
+
+			expect(list).toHaveBeenCalledTimes(1);
+			list.mockRestore();
+			expect(storageService.hasObject(Config.s3.buckets.cdn, keys[0]!)).toBe(true);
+			expect(keys.slice(1).filter((key) => storageService.hasObject(Config.s3.buckets.cdn, key))).toEqual([]);
+			expect(await assetDeletionQueue.getQueueSize()).toBe(0);
 		});
 
 		it('keeps a game icon key it cannot read', async () => {
