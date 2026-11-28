@@ -13,7 +13,12 @@ import {NameplateImageService} from '@app/api/cosmetics/NameplateImageService';
 import {NameplateRepository} from '@app/api/cosmetics/NameplateRepository';
 import {clearPersonalNameplateCacheForTesting, getPersonalById} from '@app/api/cosmetics/PersonalNameplateCache';
 import {PersonalNameplateRepository} from '@app/api/cosmetics/PersonalNameplateRepository';
-import {PERSONAL_JOBS_KEY, PERSONAL_RETIRED_KEY, PERSONAL_SETTLE_KEY} from '@app/api/cosmetics/PersonalRetirement';
+import {
+	PERSONAL_JOBS_KEY,
+	PERSONAL_RETIRED_KEY,
+	PERSONAL_SETTLE_KEY,
+	PersonalRetirement,
+} from '@app/api/cosmetics/PersonalRetirement';
 import type {UserNameplateRow} from '@app/api/database/types/CosmeticsTypes';
 import {createGuild} from '@app/api/guild/tests/GuildTestUtils';
 import {contentModerationService} from '@app/api/infrastructure/ContentModerationService';
@@ -496,6 +501,84 @@ describe('Personal banner routes', () => {
 			.expect(HTTP_STATUS.OK)
 			.execute();
 		expect(reused).toMatchObject({id: banner.id, slot: banner.slot});
+
+		// Above 1, a slot being deleted is skipped for a higher free one (a new slot, a new id); 503 only when no
+		// slot below the limit is free.
+		const restore = await setLimitOverride(harness, {max_personal_nameplates: 2});
+		await remove(reused.slot).expect(HTTP_STATUS.NO_CONTENT).execute();
+		const higher = await upload(await still(GREEN))
+			.expect(HTTP_STATUS.OK)
+			.execute();
+		expect(higher.slot).toBe(1);
+		expect(higher.id).not.toBe(banner.id);
+		await remove(higher.slot).expect(HTTP_STATUS.NO_CONTENT).execute();
+		const both = await upload(await still(YELLOW)).executeRaw();
+		expect(both.response.status).toBe(HTTP_STATUS.SERVICE_UNAVAILABLE);
+		expect(both.response.headers.get('Retry-After')).toBe('5');
+		await restore();
+	});
+
+	test('racing_uploads_fill_one_slot_and_store_nothing_for_the_loser', async () => {
+		const putObject = vi.spyOn(harness.storageService, 'uploadObject');
+		const images = await Promise.all([still(RED), still(BLUE)]);
+		const results = await Promise.all(images.map((image) => upload(image).executeRaw()));
+		const statuses = results.map(({response}) => response.status).sort();
+		expect(statuses).toEqual([HTTP_STATUS.OK, HTTP_STATUS.BAD_REQUEST]);
+		const refused = results.find(({response}) => response.status === HTTP_STATUS.BAD_REQUEST)!;
+		expect((refused.json as unknown as {code: string}).code).toBe(APIErrorCodes.MAX_PERSONAL_NAMEPLATES);
+		const stored = putObject.mock.calls.filter(([request]) => request.key.startsWith('nameplates/'));
+		expect(stored).toHaveLength(1);
+		const slots = await new PersonalNameplateRepository().listSlots(createUserID(BigInt(user.userId)));
+		expect(slots).toHaveLength(1);
+		expect(slots[0]).toMatchObject({slot: 0, state: 'active'});
+		expect(stored[0]![0].key).toBe(keyOf({id: slots[0]!.nameplate_id.toString(), asset: slots[0]!.hash!}));
+		expect(await sortedSet(PERSONAL_RETIRED_KEY)).toEqual([]);
+	});
+
+	test('storage_upload_that_throws_retires_its_key', async () => {
+		// A PUT that wrote the object and then timed out: the key is retired, so it cannot stay forever.
+		const uploadObject = harness.storageService.uploadObject.bind(harness.storageService);
+		vi.spyOn(harness.storageService, 'uploadObject').mockImplementationOnce(async (request) => {
+			await uploadObject(request);
+			throw new Error('timed out');
+		});
+		await upload(await still(RED))
+			.expect(HTTP_STATUS.INTERNAL_SERVER_ERROR)
+			.execute();
+		const retired = await sortedSet(PERSONAL_RETIRED_KEY);
+		expect(retired).toHaveLength(1);
+		expect(retired[0]).toMatch(STORAGE_KEY);
+		expect(harness.storageService.hasObject(Config.s3.buckets.cdn, retired[0]!)).toBe(true);
+		expect((await list().expect(HTTP_STATUS.OK).execute()).nameplates).toEqual([]);
+	});
+
+	test('failed_by_id_write_on_replace_retires_both_pictures', async () => {
+		const banner = await upload(await still(RED))
+			.expect(HTTP_STATUS.OK)
+			.execute();
+		// The slot row is written, the by-id row is not: they now name different pictures. Both are retired (the
+		// cron's re-check keeps whichever a row still names), so neither can be left behind unretired.
+		vi.spyOn(NameplateRepository.prototype, 'setPersonalById').mockRejectedValueOnce(new Error('db down'));
+		await replace(banner.slot, await still(BLUE))
+			.expect(HTTP_STATUS.INTERNAL_SERVER_ERROR)
+			.execute();
+		const row = await slotRow(banner.slot);
+		expect(row!.hash).not.toBe(banner.asset);
+		const retired = await sortedSet(PERSONAL_RETIRED_KEY);
+		expect(retired.sort()).toEqual([keyOf(banner), keyOf({id: banner.id, asset: row!.hash!})].sort());
+	});
+
+	test('replace_ledgers_its_job_before_retiring_the_old_picture', async () => {
+		const banner = await upload(await still(RED))
+			.expect(HTTP_STATUS.OK)
+			.execute();
+		// A failure after the old picture is retired (here the settle write) still leaves a ledgered replace job.
+		vi.spyOn(PersonalRetirement.prototype, 'markSettle').mockRejectedValueOnce(new Error('kv down'));
+		await replace(banner.slot, await still(BLUE))
+			.expect(HTTP_STATUS.INTERNAL_SERVER_ERROR)
+			.execute();
+		expect(await sortedSet(PERSONAL_RETIRED_KEY)).toEqual([keyOf(banner)]);
+		expect(await sortedSet(PERSONAL_JOBS_KEY)).toEqual([`replaced:${banner.id}`]);
 	});
 
 	test('replace_keeps_the_id_and_changes_the_digest', async () => {
@@ -625,11 +708,12 @@ describe('Personal banner routes', () => {
 		expect(afterReplace).toHaveLength(2);
 		const blue = afterReplace.find((key) => key !== retired[0])!;
 		expect(blue).toMatch(new RegExp(`^nameplates/${banner.id}/`));
-		// The current picture stays current and is not retired; no replace job ran.
+		// The current picture stays current and is not retired; no replace job ran. Its ledger entry was written
+		// before the rows (so a retired picture always has a job), which only re-sends unchanged updates.
 		expect(afterReplace).not.toContain(keyOf(banner));
 		expect(await slotRow(banner.slot)).toMatchObject({hash: banner.asset});
 		expect(personalJobs()).toEqual([]);
-		expect(await sortedSet(PERSONAL_JOBS_KEY)).toEqual([]);
+		expect(await sortedSet(PERSONAL_JOBS_KEY)).toEqual([`replaced:${banner.id}`]);
 	});
 
 	test('nothing_is_deleted_from_storage_by_these_routes', async () => {

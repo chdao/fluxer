@@ -142,12 +142,14 @@ export class PersonalNameplateService {
 				updated_at: new Date(),
 				version: current.version + 1,
 			};
+			// Ledgered before the old picture can be retired: whatever fails after this, a replace job exists to move
+			// viewers off it (an extra job after a failed write is harmless, every job is idempotent).
+			await this.deps.retirement.ledgerAdd(PersonalLedger.replaced(next.nameplate_id));
 			await this.store(next, prepared, current.hash);
 			return next;
 		});
-		const entry = PersonalLedger.replaced(row.nameplate_id);
 		await this.deps.retirement.markSettle(row.nameplate_id);
-		await this.queue(entry, {kind: 'personal_replaced', nameplateId: row.nameplate_id});
+		await this.deps.queueJob({kind: 'personal_replaced', nameplateId: row.nameplate_id});
 		return toResponse(row, await this.deps.countWearers(row.nameplate_id));
 	}
 
@@ -211,11 +213,11 @@ export class PersonalNameplateService {
 
 	/**
 	 * Stores the picture and writes the slot and by-id rows, under the slot lock. The picture the slot held
-	 * (`previousHash`) is retired once the rows name the new one; if a write fails after the storage upload, the new
-	 * picture is retired instead and the error propagates.
+	 * (`previousHash`) is retired once the rows name the new one. If the storage upload or a row write fails, the new
+	 * picture is retired instead (and the previous one too once the slot row no longer names it), and the error
+	 * propagates. Over-retiring is safe: the cron deletes nothing a row still names.
 	 */
 	private async store(row: UserNameplateRow, prepared: PreparedNameplate, previousHash: string | null): Promise<void> {
-		await this.deps.images.upload(row.nameplate_id, prepared);
 		const byId: NameplateByIdRow = {
 			nameplate_id: row.nameplate_id,
 			guild_id: PERSONAL_SCOPE,
@@ -225,8 +227,12 @@ export class PersonalNameplateService {
 			animated: prepared.animated,
 			available: true,
 		};
+		let slotWritten = false;
 		try {
+			// Inside the try: a PUT that stored the object and then failed (a timeout) still has its key retired.
+			await this.deps.images.upload(row.nameplate_id, prepared);
 			await this.deps.slots.upsertSlot(row);
+			slotWritten = true;
 			const updated = await this.deps.nameplates.setPersonalById(row.nameplate_id, {
 				hash: byId.hash,
 				animated: byId.animated,
@@ -241,6 +247,11 @@ export class PersonalNameplateService {
 			);
 			if (prepared.hash !== previousHash) {
 				await this.deps.retirement.retirePicture(row.nameplate_id, prepared.hash).catch(() => {});
+				// The slot row names the new picture but the by-id row may still name the old one, which the next
+				// replace would not retire (it retires the slot row's). Retire it now; the cron keeps a named one.
+				if (slotWritten && previousHash != null) {
+					await this.deps.retirement.retirePicture(row.nameplate_id, previousHash).catch(() => {});
+				}
 			}
 			throw error;
 		}
