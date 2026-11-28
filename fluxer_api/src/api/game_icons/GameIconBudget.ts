@@ -14,9 +14,10 @@ const DAY_MS = 24 * HOUR_MS;
 const KEY_PREFIX = 'game_icon_budget';
 
 /**
- * Why a Steam request is made. A `first_fetch` (a validation's never-seen app) may use at most two thirds of
- * each instance window, so one account starting many new games cannot starve the refreshes of icons
- * everyone already sees; a `refresh` may use the whole window.
+ * Why a Steam request is made. A `first_fetch` (a validation's never-seen app, or the re-check of a `none` or
+ * `failed` row) may use at most two thirds of each instance window, so one account starting many new games, or
+ * cycling its own old ones, cannot starve the refreshes of icons everyone already sees; a `refresh` (of an
+ * `ok` row) may use the whole window.
  */
 export type SteamRequestPurpose = 'first_fetch' | 'refresh';
 

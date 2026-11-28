@@ -305,8 +305,11 @@ export class GameIconService {
 				this.lru.set(SOURCE, row.app_id, row);
 				return row;
 			}
+			// Only the icons people already see may use the refresh third of the Steam budget. A re-check of a
+			// `none` or `failed` row is a player asking about a game again, so it is paid like a first fetch.
+			const purpose: SteamRequestPurpose = row?.state === 'ok' ? 'refresh' : 'first_fetch';
 			return (
-				(await this.fetchAndWrite(appId, row, lease, 'refresh')) ?? (await this.repository.get(SOURCE, BigInt(appId)))
+				(await this.fetchAndWrite(appId, row, lease, purpose)) ?? (await this.repository.get(SOURCE, BigInt(appId)))
 			);
 		} finally {
 			await lease.release();
@@ -481,7 +484,7 @@ export class GameIconService {
 
 	private async resolve(userId: UserID, appId: number): Promise<GameIconRef | null> {
 		const row = await this.readRow(appId);
-		if (row) return this.answerFromRow(row);
+		if (row) return this.answerFromRow(userId, row);
 		if (!this.fetchingAllowed()) return null;
 		const running = this.flights.get(appId);
 		if (running) return refOf(await running);
@@ -559,8 +562,15 @@ export class GameIconService {
 		return row;
 	}
 
-	private answerFromRow(row: GameIconRow): GameIconRef | null {
-		if (row.state !== 'blocked' && this.isDue(row)) this.queueRefresh(Number(row.app_id));
+	/**
+	 * A due row is refreshed in the worker. A due `ok` row is queued whoever plays it. A due `none` or `failed` row
+	 * is queued only if the player's own fetch budget allows one (taken here, in this process: the job carries no
+	 * user id), so an account cycling games it played long ago cannot make Steam requests past its hourly budget.
+	 */
+	private async answerFromRow(userId: UserID, row: GameIconRow): Promise<GameIconRef | null> {
+		if (row.state !== 'blocked' && this.isDue(row)) {
+			await this.queueRefresh(Number(row.app_id), row.state === 'ok' ? null : userId);
+		}
 		return refOf(row);
 	}
 
@@ -569,14 +579,23 @@ export class GameIconService {
 		return !row.next_check_at || row.next_check_at.getTime() <= this.clock();
 	}
 
-	/** Queued in the background; a failure to enqueue is logged and the next validation tries again. */
-	private queueRefresh(appId: number): void {
+	/**
+	 * Queues a refresh, at most once per app and process within `REFRESH_QUEUE_DEDUP_MS`. With `chargeTo`, the
+	 * user's fetch budget is taken first and nothing is queued when it is spent (a refused take counts nothing).
+	 * The job itself is queued in the background; a failure to enqueue is logged and the next validation retries.
+	 */
+	private async queueRefresh(appId: number, chargeTo: UserID | null): Promise<void> {
 		if (!this.fetchingAllowed()) return;
 		const now = this.clock();
 		const last = this.refreshQueuedAt.get(appId);
 		if (last !== undefined && now - last < REFRESH_QUEUE_DEDUP_MS) return;
 		if (this.refreshQueuedAt.size >= GAME_ICON_LRU_MAX) this.refreshQueuedAt.clear();
 		this.refreshQueuedAt.set(appId, now);
+		if (chargeTo !== null && !(await this.budget.takeUserFetch(chargeTo))) {
+			// Someone else playing the game may still queue it.
+			if (this.refreshQueuedAt.get(appId) === now) this.refreshQueuedAt.delete(appId);
+			return;
+		}
 		this.worker.addJob(REFRESH_GAME_ICON_TASK, {source: SOURCE, app_id: String(appId)}).catch((error: unknown) => {
 			this.refreshQueuedAt.delete(appId);
 			this.logger.warn({source: SOURCE, app_id: appId, error}, 'Could not queue a game icon refresh');

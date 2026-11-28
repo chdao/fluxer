@@ -132,8 +132,11 @@ processes:
   fetch (a game nobody on the instance has played yet) may use at most two thirds of each window
   (20 a minute, 2,000 a day), so new games cannot starve the refreshes of icons people already
   see. An empty budget leaves the game without an icon and retries it 10 minutes later.
-- **Per user:** at most 20 games the instance has never seen start a fetch in any sliding hour.
-  More new games get no icon until the hour has passed.
+- **Per user:** at most 20 games start a fetch in any sliding hour: games the instance has never
+  seen, and re-checks (queued when the player's validation finds the row due) of games that had
+  no icon or a failed fetch. More get no icon, or wait, until the hour has passed. Those re-checks
+  are also charged to the first-fetch share, so an account cycling its own old games can neither
+  pass its hour nor touch the third kept for refreshing stored icons.
 - **Lifetimes:** a stored icon is checked again every 30 days, a game with no icon every 7 days, a
   failed fetch after 1 hour, doubling to 24 hours. The daily sweep refreshes due `ok` rows (at most
   half the daily budget), deletes `none`/`failed` rows nobody played for 90 days, and deletes

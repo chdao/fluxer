@@ -467,6 +467,56 @@ describe('GameIconService', () => {
 			expect(k.unfurler.requests.map(requestedAppId).at(-1)).toBe(999);
 		});
 
+		it('own_old_none_rows_cannot_queue_more_than_the_user_budget', async () => {
+			// An account cycling games it played long ago (every row due for its 7-day re-check) would otherwise
+			// queue one refresh per id without ever touching its own budget.
+			const k = await kit();
+			const rows = 2 * GAME_ICON_USER_FETCHES_PER_HOUR + 10;
+			for (let app = 1; app <= rows; app++) {
+				await k.repository.upsert(
+					iconRow(BigInt(app), {state: 'none', hash: null, next_check_at: new Date(START - MINUTE_MS)}),
+				);
+			}
+			for (let app = 1; app <= rows; app++) expect(await k.service.resolveForValidation(ALICE, app)).toBeNull();
+			const jobs = k.worker.byTask('refreshGameIcon');
+			expect(jobs).toHaveLength(GAME_ICON_USER_FETCHES_PER_HOUR);
+			// The job names the app only, never the user.
+			expect(jobs.every((job) => Object.keys(job.payload).sort().join() === 'app_id,source')).toBe(true);
+			// Her budget is spent for new games too, and a refused re-check did not count.
+			expect(await k.budget.peekUserFetch(ALICE)).toBe(false);
+			// Someone else playing one of those games still has their own budget.
+			expect(await k.service.resolveForValidation(BOB, rows)).toBeNull();
+			expect(k.worker.byTask('refreshGameIcon')).toHaveLength(GAME_ICON_USER_FETCHES_PER_HOUR + 1);
+			// A due `ok` row is refreshed whatever the budget: it costs the player nothing new.
+			await k.repository.upsert(iconRow(BigInt(rows + 1), {next_check_at: new Date(START - MINUTE_MS)}));
+			expect(await k.service.resolveForValidation(ALICE, rows + 1)).not.toBeNull();
+			expect(k.worker.byTask('refreshGameIcon')).toHaveLength(GAME_ICON_USER_FETCHES_PER_HOUR + 2);
+			expect(k.steamRequests()).toBe(0);
+		});
+
+		it('refreshes_of_non_ok_rows_use_the_first_fetch_share', async () => {
+			// However many re-checks of `none` and `failed` rows are queued, they leave the third of each window
+			// that is kept for refreshing the icons people already see.
+			const k = await kit();
+			k.unfurler.answerWith((request) => steamAnswersIconFor(request, {visible: false}));
+			const rows = GAME_ICON_STEAM_REQUESTS_PER_MINUTE;
+			for (let app = 1; app <= rows; app++) {
+				const state = app % 2 === 0 ? 'none' : 'failed';
+				await k.repository.upsert(
+					iconRow(BigInt(app), {state, hash: null, failures: state === 'failed' ? 1 : 0, next_check_at: new Date(START)}),
+				);
+				await k.service.refresh(app);
+			}
+			expect(k.unfurler.requests).toHaveLength(FIRST_FETCHES_PER_MINUTE);
+			// The refresh third is untouched: an `ok` row still gets its re-check.
+			await k.repository.upsert(iconRow(100n, {next_check_at: new Date(START)}));
+			expect(await k.service.refresh(100)).toMatchObject({state: 'none'});
+			expect(k.unfurler.requests).toHaveLength(FIRST_FETCHES_PER_MINUTE + 1);
+			let refreshRoom = 0;
+			while (await k.budget.takeSteamRequest('refresh')) refreshRoom++;
+			expect(refreshRoom).toBe(GAME_ICON_STEAM_REQUESTS_PER_MINUTE - FIRST_FETCHES_PER_MINUTE - 1);
+		});
+
 		it('instance_budget_31st_request_in_a_minute_is_refused', async () => {
 			const k = await kit();
 			// `none` answers make one Steam request per app. First fetches may use two thirds of the minute.
@@ -483,9 +533,10 @@ describe('GameIconService', () => {
 				next_check_at: new Date(START + GAME_ICON_BUDGET_EMPTY_RETRY_MS),
 			});
 
-			// Refreshes may use the rest of the minute, up to the 30th request.
+			// Refreshes of `ok` rows may use the rest of the minute, up to the 30th request. (Steam now says the
+			// game is invisible, so each costs the lookup only.)
 			for (let app = 50; app < 50 + GAME_ICON_STEAM_REQUESTS_PER_MINUTE - FIRST_FETCHES_PER_MINUTE; app++) {
-				await k.repository.upsert(iconRow(BigInt(app), {state: 'none', hash: null, next_check_at: new Date(START)}));
+				await k.repository.upsert(iconRow(BigInt(app), {next_check_at: new Date(START)}));
 				expect(await k.service.refresh(app)).toMatchObject({state: 'none'});
 			}
 			expect(k.unfurler.requests).toHaveLength(GAME_ICON_STEAM_REQUESTS_PER_MINUTE);
