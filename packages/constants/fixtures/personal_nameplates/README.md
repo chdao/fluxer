@@ -18,7 +18,8 @@ The ids are made up; `storage_key.txt` and `member_with_personal.json` name the 
   by the API vitest `PersonalNameplateResolve.test.ts` (`guild_response_carries_nameplate_flags`), and by the
   client (`guild_nameplate_flags_parse_leniently`).
 - `my_nameplates.json`: a `PersonalNameplateListResponse` (`GET /users/@me/nameplates`). Read by the API vitest
-  `fluxer_api/src/api/cosmetics/tests/PersonalNameplateRoutes.test.ts` and by the client
+  `fluxer_api/src/api/cosmetics/tests/PersonalFixtures.test.ts` (`my_nameplates_matches_the_list_route`: the
+  route's answer has the fixture's keys and types) and by the client
   (`personal_lists_parse_and_skip_bad_entries`).
 - `my_guild_cosmetics.json`: a `MyGuildCosmeticsResponse` (`GET /guilds/{g}/members/@me/cosmetics`). Read by the
   API vitest `fluxer_api/src/api/cosmetics/tests/PersonalWearing.test.ts` and by the client (`my_guild_cosmetics_parses`).
@@ -27,4 +28,5 @@ The ids are made up; `storage_key.txt` and `member_with_personal.json` name the 
 - `storage_key.txt`: the storage key of a personal banner's picture, `nameplates/<banner id>/<8 hex digest>`: the
   same shape as a community banner's. Read by the media proxy's `fluxer_media_proxy/src/server/asset_path.rs` tests
   (`personal_banner_key_parses_as_nameplate`: the key it reads for `/nameplates/<id>/<hash>.webp`) and by the API
-  vitest `fluxer_api/src/api/cosmetics/tests/PersonalFixtures.test.ts` (the key the personal upload writes).
+  vitest `fluxer_api/src/api/cosmetics/tests/PersonalFixtures.test.ts` (`storage_key_matches_the_key_the_api_writes`:
+  `personalStorageKey` and the key a real upload stores).
