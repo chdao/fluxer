@@ -47,7 +47,11 @@ export interface PreparedNameplate {
 
 const ERROR_PATH = 'image';
 const STORAGE_PREFIX = 'nameplates';
-const STATIC_WEBP_QUALITY = 85;
+/**
+ * The WebP quality of every stored banner, still or animated: 95, so the smooth gradients of dark skies keep no
+ * visible blocking (85 showed it). Banners only; nothing else uses this constant.
+ */
+export const NAMEPLATE_WEBP_QUALITY = 95;
 /** What sharp itself must recognise in the bytes; APNG decodes as `png`. AVIF (`heif`), SVG and the rest are refused. */
 const DECODABLE_FORMATS: ReadonlySet<string> = new Set(['png', 'jpeg', 'webp', 'gif']);
 /** Browsers play frame delays at or under 10 ms as 100 ms; the duration limit counts what viewers see. */
@@ -247,8 +251,8 @@ export class NameplateImageService {
 					position: 'centre',
 				});
 				return await (animated
-					? pipeline.webp({quality: STATIC_WEBP_QUALITY, delay: delays, loop: 0})
-					: pipeline.webp({quality: STATIC_WEBP_QUALITY})
+					? pipeline.webp({quality: NAMEPLATE_WEBP_QUALITY, delay: delays, loop: 0})
+					: pipeline.webp({quality: NAMEPLATE_WEBP_QUALITY})
 				).toBuffer();
 			} catch {
 				throw invalidFormat();

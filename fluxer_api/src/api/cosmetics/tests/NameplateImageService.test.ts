@@ -3,7 +3,11 @@
 import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 import {Config} from '@app/api/Config';
-import {NameplateImageService, type PreparedNameplate} from '@app/api/cosmetics/NameplateImageService';
+import {
+	NAMEPLATE_WEBP_QUALITY,
+	NameplateImageService,
+	type PreparedNameplate,
+} from '@app/api/cosmetics/NameplateImageService';
 import type {
 	IMediaService,
 	MediaProxyMetadataRequest,
@@ -221,6 +225,40 @@ describe('NameplateImageService.prepare', () => {
 		expect(prepared.hash).toBe(crypto.createHash('md5').update(prepared.bytes).digest('hex').slice(0, 8));
 		expect(prepared.sizeBytes).toBe(prepared.bytes.length);
 		expect(media.getMetadata).toHaveBeenCalledWith(expect.objectContaining({type: 'base64', nsfw: 'block'}));
+	});
+
+	test('banners_are_encoded_at_quality_95', async () => {
+		expect(NAMEPLATE_WEBP_QUALITY).toBe(95);
+		const {service} = createHarness();
+		// A dark, smooth gradient: where a lower quality shows blocking.
+		const raw = Buffer.alloc(640 * 128 * 3);
+		for (let x = 0; x < 640; x++) {
+			for (let y = 0; y < 128; y++) {
+				const i = (y * 640 + x) * 3;
+				raw[i] = 5 + Math.floor(x / 40);
+				raw[i + 1] = 8 + Math.floor(y / 16);
+				raw[i + 2] = 20 + Math.floor((x + y) / 30);
+			}
+		}
+		const png = await sharp(raw, {raw: {width: 640, height: 128, channels: 3}})
+			.png()
+			.toBuffer();
+		const prepared = await service.prepare(dataUri(png, 'image/png'), NAMEPLATE_UPLOAD_MAX_SIZE);
+		const at = (quality: number) =>
+			sharp(png)
+				.resize(NAMEPLATE_WIDTH, NAMEPLATE_HEIGHT, {fit: 'cover', position: 'centre'})
+				.webp({quality})
+				.toBuffer();
+		expect(prepared.bytes.equals(await at(95))).toBe(true);
+		expect(prepared.bytes.equals(await at(85))).toBe(false);
+
+		const gif = await animatedGif(640, 128, 3, 100);
+		const animated = await service.prepare(dataUri(gif, 'image/gif'), NAMEPLATE_UPLOAD_MAX_SIZE);
+		const expected = await sharp(gif, {animated: true})
+			.resize(NAMEPLATE_WIDTH, NAMEPLATE_HEIGHT, {fit: 'cover', position: 'centre'})
+			.webp({quality: 95, delay: [100, 100, 100], loop: 0})
+			.toBuffer();
+		expect(animated.bytes.equals(expected)).toBe(true);
 	});
 
 	test('animated_gif_stays_animated_webp', async () => {

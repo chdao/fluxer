@@ -108,8 +108,15 @@ pub(in crate::server) async fn serve_asset_image(
     let serve_content_type = original_image_content_type(&object.content_type, Some(source_format));
     let out_ext =
         effective_animated_image_output_format(Some(source_format), selected.format, animated);
+    // A banner is stored at WebP quality 95 by the API; a still made from it here (the first frame
+    // of an animated one, or a smaller `size`) is encoded losslessly so it adds no second loss.
+    let static_quality = if asset.kind == AssetKind::Nameplate {
+        ImageQuality::Lossless
+    } else {
+        ImageQuality::High
+    };
     let quality = requested_quality
-        .unwrap_or_else(|| default_transform_quality(out_ext, animated, ImageQuality::High));
+        .unwrap_or_else(|| default_transform_quality(out_ext, animated, static_quality));
     if same_format_loaded_image_request_can_use_original_with_sniff(
         sniffed,
         OriginalImageRequest {

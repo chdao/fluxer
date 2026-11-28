@@ -1084,6 +1084,45 @@ mod tests {
         );
     }
 
+    const ANIMATED_NAMEPLATE: &[u8] = include_bytes!("testdata/nameplate_animated.webp");
+
+    fn is_lossless_webp(body: &[u8]) -> bool {
+        body.len() > 16
+            && &body[0..4] == b"RIFF"
+            && &body[8..12] == b"WEBP"
+            && &body[12..16] == b"VP8L"
+    }
+
+    /// The still of an animated banner (its first frame) and a smaller size of any banner are
+    /// made here from the API's quality 95 WebP: losslessly, so no second loss is added.
+    #[tokio::test]
+    async fn nameplate_stills_made_by_the_proxy_are_lossless() {
+        let tmp = tempfile::tempdir().expect("storage root");
+        let root = tmp.path().canonicalize().expect("canonical storage root");
+        let nameplate_id = "1420000000000000001";
+        write_object(
+            &root,
+            "cdn",
+            &format!("nameplates/{nameplate_id}/1f2e3d4c"),
+            ANIMATED_NAMEPLATE,
+        );
+        let app = dispatch_app("mp", &root, &[]);
+        for uri in [
+            format!("/nameplates/{nameplate_id}/1f2e3d4c.webp"),
+            format!("/nameplates/{nameplate_id}/1f2e3d4c.webp?size=320"),
+        ] {
+            let response = dispatch_uri(&app, Method::GET, &uri, &[], None).await;
+            assert_eq!(StatusCode::OK, response.status(), "{uri}");
+            let body = body_of(response).await;
+            assert!(!crate::mime::sniff(&body).animated, "{uri}: a still");
+            assert!(is_lossless_webp(&body), "{uri}: lossless");
+        }
+        // An explicit quality is still honoured.
+        let uri = format!("/nameplates/{nameplate_id}/1f2e3d4c.webp?quality=low");
+        let body = body_of(dispatch_uri(&app, Method::GET, &uri, &[], None).await).await;
+        assert!(!is_lossless_webp(&body), "{uri}");
+    }
+
     #[tokio::test]
     async fn serves_nameplates_still_and_animated_at_their_stored_size() {
         let tmp = tempfile::tempdir().expect("storage root");
