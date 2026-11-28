@@ -4445,7 +4445,7 @@
 						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
 					}
 				},
-				"description": "Lists the game icon table, one page at a time: one row per Steam app the instance has looked up, by app id, with its state (ok, none, failed or blocked), its stored icon and when Steam is asked again. Rows hold no user. state filters to one state. limit is the page size (1-5000, default 1000); a page with fewer rows is the last. For the next page pass after: the app_id of the last row. Requires ASSET_PURGE permission.",
+				"description": "Lists the game icon table, one page at a time: one row per Steam app the instance has looked up, by app id, with its state (ok, none, failed or blocked), its stored icon, its stored cover picture (null when it has none) and when Steam is asked again. Rows hold no user. state filters to one state. limit is the page size (1-5000, default 1000); a page with fewer rows is the last. For the next page pass after: the app_id of the last row. Requires ASSET_PURGE permission.",
 				"security": [{"adminApiKey": []}, {"sessionToken": []}],
 				"parameters": [
 					{
@@ -4544,7 +4544,7 @@
 						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
 					}
 				},
-				"description": "Blocks a Steam app's icon: its row becomes blocked (created if the app was never looked up), Steam is never asked about it again, and activities validated from now on carry no icon for it. A fetch of the app that is running when the block arrives finishes first and the block then wins; when that fetch never lets go within 35 s, the answer is 503 SERVICE_UNAVAILABLE with Retry-After 5. The stored image and its CDN copy are queued for deletion (kept while another app's row uses the same image). Icon URLs are served with a one-year cache lifetime and never change, so a viewer or a shared cache that already holds the image keeps it until it expires there; activities already published keep their icon until they change. Answers the blocked row. Creates audit log entry, whose previous_hash is the icon that was blocked (null when there was none). Requires ASSET_PURGE permission.",
+				"description": "Blocks a Steam app's icon and cover: its row becomes blocked (created if the app was never looked up), Steam is never asked about it again, and activities validated from now on carry no icon (and so no cover) for it. A fetch of the app that is running when the block arrives finishes first and the block then wins; when that fetch never lets go within 35 s, the answer is 503 SERVICE_UNAVAILABLE with Retry-After 5. The stored icon and cover and their CDN copies are queued for deletion (each kept while another app's row uses the same image). Icon and cover URLs are served with a one-year cache lifetime and never change, so a viewer or a shared cache that already holds the image keeps it until it expires there; activities already published keep their icon until they change. Answers the blocked row. Creates audit log entry, whose previous_hash and previous_cover_hash are the icon and cover that were blocked (null when there was none). Requires ASSET_PURGE permission.",
 				"security": [{"adminApiKey": []}, {"sessionToken": []}],
 				"parameters": [
 					{
@@ -4606,7 +4606,7 @@
 						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
 					}
 				},
-				"description": "Lifts the block on a Steam app's icon: a blocked row is deleted, so the next activity that names the app looks its icon up on Steam again, as for a game never seen. Answers unblocked: false, and changes nothing, when the app's row is not blocked (or does not exist). Waits for a running fetch like the block; 503 SERVICE_UNAVAILABLE with Retry-After 5 when it never lets go. Creates audit log entry. Requires ASSET_PURGE permission.",
+				"description": "Lifts the block on a Steam app's icon and cover: a blocked row is deleted, so the next activity that names the app looks its icon and cover up on Steam again, as for a game never seen. Answers unblocked: false, and changes nothing, when the app's row is not blocked (or does not exist). Waits for a running fetch like the block; 503 SERVICE_UNAVAILABLE with Retry-After 5 when it never lets go. Creates audit log entry. Requires ASSET_PURGE permission.",
 				"security": [{"adminApiKey": []}, {"sessionToken": []}],
 				"parameters": [
 					{
@@ -20632,6 +20632,11 @@
 						"description": "ok, none, failed or blocked"
 					},
 					"hash": {"nullable": true, "description": "The stored icon, when the state is ok", "type": "string"},
+					"cover": {
+						"nullable": true,
+						"description": "The stored cover picture, when the state is ok and Steam has a usable cover; null otherwise",
+						"type": "string"
+					},
 					"checked_at": {
 						"nullable": true,
 						"description": "When Steam was last asked, as an ISO 8601 time",
@@ -20649,7 +20654,7 @@
 						"description": "Failed fetches in a row"
 					}
 				},
-				"required": ["source", "app_id", "state", "hash", "checked_at", "next_check_at", "failures"],
+				"required": ["source", "app_id", "state", "hash", "cover", "checked_at", "next_check_at", "failures"],
 				"additionalProperties": false,
 				"description": "A game icon row"
 			},

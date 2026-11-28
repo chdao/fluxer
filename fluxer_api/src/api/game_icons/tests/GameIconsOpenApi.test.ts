@@ -46,7 +46,7 @@ describe('game icons OpenAPI documents', () => {
 			'app_id',
 		]);
 		expect(Object.keys(publicDocument.components.schemas.OwnGameIconResponse?.properties ?? {})).toEqual(['icon']);
-		expect(Object.keys(publicDocument.components.schemas.GameIconRef?.properties ?? {})).toEqual(['source', 'hash']);
+		expect(Object.keys(publicDocument.components.schemas.GameIconRef?.properties ?? {})).toEqual(['source', 'hash', 'cover']);
 	});
 
 	// Activities travel over the gateway, not HTTP, so no OpenAPI document carries them: the published shape is

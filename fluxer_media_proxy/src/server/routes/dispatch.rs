@@ -1165,14 +1165,14 @@ mod tests {
         assert_eq!(StatusCode::OK, head.status());
     }
 
-    /// The 32 px fixture above cannot tell "served as is" from "resized to the 64 px cap", so
-    /// this one stores a 128×128 WebP (larger than the API ever writes): with no `size`, the
+    /// The 32 px fixture above cannot tell "served as is" from "resized to the 128 px cap", so
+    /// this one stores a 256×256 WebP (larger than the API ever writes): with no `size`, the
     /// proxy still serves the stored bytes untouched, and only an explicit `size` is clamped.
     #[tokio::test]
     async fn game_icon_without_size_serves_a_large_stored_file_as_is() {
         let tmp = tempfile::tempdir().expect("storage root");
         let root = tmp.path().canonicalize().expect("canonical storage root");
-        let stored = crate::test_fixtures::synthetic_image(128, 128, ".webp");
+        let stored = crate::test_fixtures::synthetic_image(256, 256, ".webp");
         write_object(
             &root,
             "cdn",
@@ -1184,17 +1184,50 @@ mod tests {
         assert_eq!(StatusCode::OK, response.status());
         let body = body_of(response).await;
         let sniffed = crate::mime::sniff(&body);
-        assert_eq!((128, 128), (sniffed.width, sniffed.height));
+        assert_eq!((256, 256), (sniffed.width, sniffed.height));
         assert_eq!(stored.as_slice(), body.as_ref(), "the stored file as it is");
         assert_eq!(
-            (64, 64),
+            (128, 128),
             game_icon_dimensions(&app, &format!("{GAME_ICON_PATH}?size=512")).await,
-            "an explicit size is still cut to 64"
+            "an explicit size is still cut to 128"
         );
     }
 
+    /// A 128×128 cover, as the API stores it beside the icon: 128 answers it whole, smaller
+    /// sizes scale it down, 16 is the floor and nothing above 128 is ever made.
     #[tokio::test]
-    async fn game_icon_size_is_clamped_to_16_64() {
+    async fn game_cover_size_is_clamped_to_16_128() {
+        let tmp = tempfile::tempdir().expect("storage root");
+        let root = tmp.path().canonicalize().expect("canonical storage root");
+        let stored = crate::test_fixtures::synthetic_image(128, 128, ".webp");
+        write_object(
+            &root,
+            "cdn",
+            &format!("game-icons/steam/{GAME_ICON_HASH}"),
+            &stored,
+        );
+        let app = dispatch_app("mp", &root, &[]);
+        for (query, edge) in [
+            ("size=128", 128),
+            ("size=96", 96),
+            ("size=64", 64),
+            ("size=16", 16),
+            ("size=8", 16),
+            ("size=129", 128),
+            ("size=512", 128),
+            ("size=4096", 128),
+        ] {
+            let uri = format!("{GAME_ICON_PATH}?{query}");
+            assert_eq!(
+                (edge, edge),
+                game_icon_dimensions(&app, &uri).await,
+                "{uri}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn game_icon_size_is_clamped_to_16_128() {
         let (_tmp, app, _stored) = game_icon_app();
         assert_eq!(
             (16, 16),
@@ -1208,7 +1241,12 @@ mod tests {
         assert_eq!(
             (32, 32),
             game_icon_dimensions(&app, &format!("{GAME_ICON_PATH}?size=512")).await,
-            "size=512 is cut to 64, which a 32 px icon does not reach"
+            "size=512 is cut to 128, which a 32 px icon does not reach"
+        );
+        assert_eq!(
+            (32, 32),
+            game_icon_dimensions(&app, &format!("{GAME_ICON_PATH}?size=128")).await,
+            "a 32 px icon still answers 32 at the new cap"
         );
     }
 
