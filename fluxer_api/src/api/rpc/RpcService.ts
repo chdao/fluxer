@@ -32,6 +32,7 @@ import {memberCosmeticsAvailable} from '@app/api/cosmetics/MemberCosmeticsView';
 import {getChannelThreadsConfig, isTainted, type ThreadViewer} from '@app/api/experiment/ChannelThreadsGate';
 import {mapFavoriteMemeToResponse} from '@app/api/favorite_meme/FavoriteMemeModel';
 import type {FavoriteMemeRepository} from '@app/api/favorite_meme/FavoriteMemeRepository';
+import {gameIconsAvailable, userMayUseGameIcons} from '@app/api/game_icons/GameIconAvailability';
 import {
 	mapGuildEmojiToResponse,
 	mapGuildMemberToResponse,
@@ -57,7 +58,7 @@ import type {LimitConfigService} from '@app/api/limits/LimitConfigService';
 import {resolveLimitSafe} from '@app/api/limits/LimitConfigUtils';
 import {createLimitMatchContext} from '@app/api/limits/LimitMatchContextBuilder';
 import type {RequestCache} from '@app/api/middleware/RequestCacheMiddleware';
-import {getOperatorPassEntitlementService} from '@app/api/middleware/ServiceSingletons';
+import {getGameIconService, getOperatorPassEntitlementService} from '@app/api/middleware/ServiceSingletons';
 import type {AuthSession as AuthSessionModel} from '@app/api/models/AuthSession';
 import type {Channel} from '@app/api/models/Channel';
 import type {FavoriteMeme} from '@app/api/models/FavoriteMeme';
@@ -212,6 +213,18 @@ function serializeCoordinate(value: number | null | undefined): string | undefin
 
 const THREAD_MEMBERS_RPC_DEFAULT_LIMIT = 1000;
 
+/**
+ * The session data's `disabled_gateway_features`: the gateway features the limits turn off, which the gateway
+ * removes from READY's `gateway_features`. Absent when none is off. The answer is per session, so `game_icons`
+ * is off also when only this user's `feature_game_icons` is 0: their client then stops sending app ids.
+ */
+function disabledGatewayFeatures(user: User): {disabled_gateway_features?: Array<string>} {
+	const disabled: Array<string> = [];
+	if (!memberCosmeticsAvailable()) disabled.push('member_cosmetics');
+	if (!gameIconsAvailable() || !userMayUseGameIcons(user)) disabled.push('game_icons');
+	return disabled.length > 0 ? {disabled_gateway_features: disabled} : {};
+}
+
 export class RpcService {
 	private readonly customStatusValidator: CustomStatusValidator;
 	private readonly presenceActivitiesValidator: PresenceActivitiesValidator;
@@ -246,7 +259,7 @@ export class RpcService {
 			this.guildRepository,
 			this.limitConfigService,
 		);
-		this.presenceActivitiesValidator = new PresenceActivitiesValidator(this.userRepository);
+		this.presenceActivitiesValidator = new PresenceActivitiesValidator(this.userRepository, getGameIconService());
 		this.sessionStartService = new RpcSessionStartService({
 			userRepository: this.userRepository,
 			guildRepository: this.guildRepository,
@@ -1205,7 +1218,7 @@ export class RpcService {
 			account_tier: getAccountTier(user),
 			ip_key: ip ? (getSameIpDecisionKey(ip) ?? ip) : null,
 			// The gateway drops these from READY's gateway_features (and drops this key).
-			...(memberCosmeticsAvailable() ? {} : {disabled_gateway_features: ['member_cosmetics']}),
+			...disabledGatewayFeatures(user),
 		};
 		timings.record('build_session_response_payload', responseBuildStartedAtNs, responseBuildSteps);
 		if ((user.flags & UserFlags.STAFF) === 0n) {

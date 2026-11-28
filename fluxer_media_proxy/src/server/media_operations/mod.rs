@@ -50,7 +50,13 @@ pub(in crate::server) async fn resolve_metadata(
     include_data: bool,
 ) -> Result<MetadataOutput, MediaFailure> {
     let served = match &input {
-        MediaInput::External { url, .. } if !include_data => self_origin::served_variant(app, url),
+        // A served variant is fetched with redirects followed, so a request that refuses them
+        // never takes that path.
+        MediaInput::External {
+            url,
+            follow_redirects: true,
+            ..
+        } if !include_data => self_origin::served_variant(app, url),
         _ => None,
     };
     let mut input = load_media_input(app, input, MediaInputLimit::INTERNAL_REQUEST).await?;

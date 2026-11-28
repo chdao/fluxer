@@ -15,6 +15,7 @@ start(_StartType, _StartArgs) ->
 
 -spec init_subsystems() -> ok.
 init_subsystems() ->
+    ok = presence_crash_report_filter:install(),
     _ = fluxer_gateway_env:load(),
     ok = gateway_guild_pin_keeper:apply_boot_pins(),
     gateway_compress:init(),

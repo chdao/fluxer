@@ -1,0 +1,62 @@
+---
+# SPDX-License-Identifier: AGPL-3.0-or-later
+title: Game icons
+description: The icon of the Steam game a user is playing, how it reaches a presence activity, and the route to read your own.
+---
+
+import RouteHeader from '@/components/RouteHeader.astro';
+
+A "Playing" [activity](/gateway/events/#activity-object) can show the game's icon. The client of the player adds the game's Steam app id to the activity it sends ([`steam_app_id`](/gateway/commands/#activity-object)). The instance looks the icon up on Steam once per game, converts it and stores it, and the published activity carries only the stored icon (`icon: {source: "steam", hash}`). Viewers load it from the instance's own media host, never from Steam, and never learn the app id.
+
+Check `features.game_icons` in [instance discovery](/http-api/instance/#instance-features-object), and `game_icons` in the READY [`gateway_features`](/gateway/events/#ready-object), before you send `steam_app_id`. Both say no when the instance's `feature_game_icons` limit is 0 for everyone; the instance then never contacts Steam. READY also leaves `game_icons` out when the limit is 0 for you alone, so read READY for each connection.
+
+## How an icon is found
+
+- The first time any user plays a game, the instance asks Steam for its icon while it validates the activity. It waits at most 1.5 seconds: a slower answer publishes the activity without an icon, and the icon is used from the next activity update on. A failed or missing icon never stops the activity from being published.
+- After that the stored icon is used for everyone, without asking Steam. The instance checks a stored icon with Steam again every 30 days, a game without an icon every 7 days, and a failed fetch after 1 hour, doubling up to 24 hours.
+- Each user can make the instance look up at most 20 games in an hour: games it has never seen, and re-checks of games that had no icon or a failed fetch. Later ones wait until the hour has passed. Re-checks of stored icons are not counted. The instance as a whole asks Steam at most 30 times a minute and 3,000 times a day.
+- An instance admin can [block](/admin-api/game-icons/#block-game-icon) any game's icon. A blocked game gets no icon.
+- A user whose `feature_game_icons` is 0 publishes activities without an icon.
+
+## Game icon object
+
+Defined with the [activity object](/gateway/events/#game-icon-object).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| source | string | Where the icon comes from, always `steam` |
+| hash | string | The stored icon, 16 lowercase hexadecimal characters |
+
+The picture is a square lossless WebP of at most 64x64 pixels at `{media}/game-icons/{source}/{hash}.webp`, with `{media}` from the [instance endpoints](/http-api/instance/#instance-endpoints-object). Add `?size=` (16-64) for a smaller one. See [Get game icon](/media-proxy/routes/#get-game-icon). The URL of a given picture never changes, and a new picture of the same game gets a new hash.
+
+## Get own game icon
+
+<RouteHeader method="POST" path="/v1/game-icons/steam/lookup" />
+
+Returns the icon the instance has stored for a Steam app. A user never receives their own presence, so this is how a client learns which icon the server put on the activity it sent. It answers from what is stored and never asks Steam.
+
+The app id goes in the JSON body, not in the URL, so it never shows up in access logs next to your address. Bots can't call it.
+
+### Request body
+
+| Field | Type | Description |
+| --- | --- | --- |
+| app_id | integer | The Steam app id, 1-4294967295, as a JSON integer (a string such as `"1145360"` or a float is refused) |
+
+```json
+{"app_id": 1145360}
+```
+
+### Response
+
+| Status | Body | Condition |
+| --- | --- | --- |
+| 200 | `{icon: ?game icon object}` | `icon` is the stored [game icon](#game-icon-object), or null when none is stored for any reason: not fetched yet, none on Steam, a failed fetch, or blocked |
+| 400 | [error response](/http-api/errors/) | `INVALID_FORM_BODY` for a missing or malformed `app_id` (not an integer, or out of range) |
+| 404 | [error response](/http-api/errors/) | `NOT_FOUND`, the same answer as an unknown route, when `feature_game_icons` is 0 for the caller; the body is not read then |
+
+After a null for an activity you just sent, ask once more about 10 seconds later: the first fetch of a new game may still be running.
+
+The rate limit is 30 requests per minute, on the `user:game_icon_lookup` bucket.
+
+Any signed-in user can call this route with any app id, so it tells whoever asks whether the instance stores an icon for that game (that is, roughly, whether someone on the instance has played it). It never says who.

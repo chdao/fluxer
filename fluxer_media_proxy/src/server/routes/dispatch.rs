@@ -1124,4 +1124,176 @@ mod tests {
             assert_eq!(StatusCode::NOT_FOUND, response.status(), "{uri}");
         }
     }
+
+    const GAME_ICON_HASH: &str = "3f9c0a7d12e4b8a6";
+    const GAME_ICON_PATH: &str = "/game-icons/steam/3f9c0a7d12e4b8a6.webp";
+
+    /// A storage root holding one 32×32 WebP at `game-icons/steam/<hash>` (no extension, as
+    /// the API writes it), and the app reading it.
+    fn game_icon_app() -> (tempfile::TempDir, Arc<AppState>, Vec<u8>) {
+        let tmp = tempfile::tempdir().expect("storage root");
+        let root = tmp.path().canonicalize().expect("canonical storage root");
+        let stored = crate::test_fixtures::synthetic_image(32, 32, ".webp");
+        write_object(
+            &root,
+            "cdn",
+            &format!("game-icons/steam/{GAME_ICON_HASH}"),
+            &stored,
+        );
+        let app = dispatch_app("mp", &root, &[]);
+        (tmp, app, stored)
+    }
+
+    async fn game_icon_dimensions(app: &Arc<AppState>, uri: &str) -> (u32, u32) {
+        let response = dispatch_uri(app, Method::GET, uri, &[], None).await;
+        assert_eq!(StatusCode::OK, response.status(), "{uri}");
+        let sniffed = crate::mime::sniff(&body_of(response).await);
+        (sniffed.width, sniffed.height)
+    }
+
+    #[tokio::test]
+    async fn game_icon_without_size_serves_stored_bytes() {
+        let (_tmp, app, stored) = game_icon_app();
+        let response = dispatch_uri(&app, Method::GET, GAME_ICON_PATH, &[], None).await;
+        assert_eq!(StatusCode::OK, response.status());
+        assert_eq!(
+            Some("image/webp".to_owned()),
+            header_value(&response, header::CONTENT_TYPE)
+        );
+        assert_eq!(stored.as_slice(), body_of(response).await.as_ref());
+        let head = dispatch_uri(&app, Method::HEAD, GAME_ICON_PATH, &[], None).await;
+        assert_eq!(StatusCode::OK, head.status());
+    }
+
+    /// The 32 px fixture above cannot tell "served as is" from "resized to the 64 px cap", so
+    /// this one stores a 128×128 WebP (larger than the API ever writes): with no `size`, the
+    /// proxy still serves the stored bytes untouched, and only an explicit `size` is clamped.
+    #[tokio::test]
+    async fn game_icon_without_size_serves_a_large_stored_file_as_is() {
+        let tmp = tempfile::tempdir().expect("storage root");
+        let root = tmp.path().canonicalize().expect("canonical storage root");
+        let stored = crate::test_fixtures::synthetic_image(128, 128, ".webp");
+        write_object(
+            &root,
+            "cdn",
+            &format!("game-icons/steam/{GAME_ICON_HASH}"),
+            &stored,
+        );
+        let app = dispatch_app("mp", &root, &[]);
+        let response = dispatch_uri(&app, Method::GET, GAME_ICON_PATH, &[], None).await;
+        assert_eq!(StatusCode::OK, response.status());
+        let body = body_of(response).await;
+        let sniffed = crate::mime::sniff(&body);
+        assert_eq!((128, 128), (sniffed.width, sniffed.height));
+        assert_eq!(stored.as_slice(), body.as_ref(), "the stored file as it is");
+        assert_eq!(
+            (64, 64),
+            game_icon_dimensions(&app, &format!("{GAME_ICON_PATH}?size=512")).await,
+            "an explicit size is still cut to 64"
+        );
+    }
+
+    #[tokio::test]
+    async fn game_icon_size_is_clamped_to_16_64() {
+        let (_tmp, app, _stored) = game_icon_app();
+        assert_eq!(
+            (16, 16),
+            game_icon_dimensions(&app, &format!("{GAME_ICON_PATH}?size=8")).await,
+            "size=8 is raised to the 16 px floor"
+        );
+        assert_eq!(
+            (16, 16),
+            game_icon_dimensions(&app, &format!("{GAME_ICON_PATH}?size=16")).await
+        );
+        assert_eq!(
+            (32, 32),
+            game_icon_dimensions(&app, &format!("{GAME_ICON_PATH}?size=512")).await,
+            "size=512 is cut to 64, which a 32 px icon does not reach"
+        );
+    }
+
+    #[tokio::test]
+    async fn game_icon_is_never_enlarged() {
+        let (_tmp, app, stored) = game_icon_app();
+        let response = dispatch_uri(
+            &app,
+            Method::GET,
+            &format!("{GAME_ICON_PATH}?size=64"),
+            &[],
+            None,
+        )
+        .await;
+        assert_eq!(StatusCode::OK, response.status());
+        let body = body_of(response).await;
+        let sniffed = crate::mime::sniff(&body);
+        assert_eq!((32, 32), (sniffed.width, sniffed.height));
+        assert_eq!(stored.as_slice(), body.as_ref(), "the stored icon as it is");
+        for query in ["size=64&format=png", "size=48&quality=lossless", "size=40"] {
+            let uri = format!("{GAME_ICON_PATH}?{query}");
+            assert_eq!((32, 32), game_icon_dimensions(&app, &uri).await, "{uri}");
+        }
+    }
+
+    #[tokio::test]
+    async fn unknown_game_icon_is_404() {
+        let (_tmp, app, _stored) = game_icon_app();
+        for uri in [
+            "/game-icons/steam/0000000000000000.webp".to_owned(),
+            "/game-icons/steam/0000000000000000.webp?size=32".to_owned(),
+            format!("/game-icons/epic/{GAME_ICON_HASH}.webp"),
+            format!("/game-icons/Steam/{GAME_ICON_HASH}.webp"),
+            format!("/game-icons/steam/{}.webp", GAME_ICON_HASH.to_uppercase()),
+            format!("/game-icons/steam/a_{GAME_ICON_HASH}.webp"),
+            format!("/game-icons/steam/{GAME_ICON_HASH}.png"),
+        ] {
+            let response = dispatch_uri(&app, Method::GET, &uri, &[], None).await;
+            assert_eq!(StatusCode::NOT_FOUND, response.status(), "{uri}");
+            assert_eq!(
+                Some("no-store".to_owned()),
+                header_value(&response, header::CACHE_CONTROL),
+                "{uri}: a refusal is never cached"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn game_icon_cache_control_matches_hashed_assets() {
+        let (tmp, app, _stored) = game_icon_app();
+        let root = tmp.path().canonicalize().expect("canonical storage root");
+        let nameplate_id = "1420000000000000001";
+        write_object(
+            &root,
+            "cdn",
+            &format!("nameplates/{nameplate_id}/1f2e3d4c"),
+            &crate::test_fixtures::synthetic_image(640, 128, ".webp"),
+        );
+        let nameplate = dispatch_uri(
+            &app,
+            Method::GET,
+            &format!("/nameplates/{nameplate_id}/1f2e3d4c.webp"),
+            &[],
+            None,
+        )
+        .await;
+        assert_eq!(StatusCode::OK, nameplate.status());
+        for uri in [
+            GAME_ICON_PATH.to_owned(),
+            format!("{GAME_ICON_PATH}?size=16"),
+        ] {
+            let response = dispatch_uri(&app, Method::GET, &uri, &[], None).await;
+            assert_eq!(StatusCode::OK, response.status(), "{uri}");
+            for name in [header::CACHE_CONTROL.as_str(), "cdn-cache-control"] {
+                assert_eq!(
+                    header_value(&nameplate, name),
+                    header_value(&response, name),
+                    "{uri} {name}: as other hashed assets"
+                );
+            }
+            assert_eq!(
+                Some("public, max-age=31536000".to_owned()),
+                header_value(&response, header::CACHE_CONTROL),
+                "{uri}"
+            );
+        }
+    }
 }

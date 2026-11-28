@@ -64,8 +64,19 @@ impl AppState {
     #[cfg(test)]
     pub(in crate::server) fn for_tests(cfg: Config) -> Self {
         let metrics = Arc::new(metrics::Metrics::new());
-        let store = Store::new(cfg.clone(), metrics.storage(), metrics.http_client());
         let external_client = http_client::build_default(metrics.http_client());
+        Self::for_tests_with_external_client(cfg, metrics, external_client)
+    }
+
+    /// A test app whose external fetches go through `external_client`, e.g. one that sends
+    /// every request to a local fake origin through an explicit HTTP proxy.
+    #[cfg(test)]
+    pub(in crate::server) fn for_tests_with_external_client(
+        cfg: Config,
+        metrics: Arc<metrics::Metrics>,
+        external_client: http_client::HttpClient,
+    ) -> Self {
+        let store = Store::new(cfg.clone(), metrics.storage(), metrics.http_client());
         let media = MediaRuntime::new(&cfg, &metrics, NSFWClient::disabled(), external_client)
             .expect("test media runtime limits are valid");
         Self {

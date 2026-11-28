@@ -1,0 +1,67 @@
+---
+# SPDX-License-Identifier: AGPL-3.0-or-later
+title: Admin game icons
+description: Admin API routes to list the game icons the instance has looked up, and to block and unblock a game's icon.
+---
+
+import RouteHeader from '@/components/RouteHeader.astro';
+
+[Game icons](/http-api/game-icons/) are the Steam icons shown on "Playing" activities. The instance keeps one row per Steam app it has looked up, and no user: the rows say which games someone played, never who. Instance admins can list the rows and block or unblock a game's icon.
+
+These routes take an Admin API key, or the session token of an account with `admin:authenticate`, and need `asset:purge`. The list is recorded in the [Admin audit log](/admin-api/#admin-audit-entry-object) as a read (`list_game_icons`), and the block and the unblock as writes (`block_game_icon`, `unblock_game_icon`, target type `game_icon`, target ID the app id). A block's entry has `previous_hash`: the stored icon it blocked, or `null` when the app served none.
+
+To turn game icons off altogether, set the `feature_game_icons` [limit](/http-api/instance/#limit-keys) to 0 for everyone: discovery and READY then stop offering the feature and the instance never contacts Steam.
+
+## Admin game icon object
+
+### Structure
+
+| Field | Type | Description |
+| --- | --- | --- |
+| source | string | Where the icon comes from, always `steam` |
+| app_id | string | The Steam app id, as a string |
+| state | string | `ok` (an icon is stored), `none` (Steam has no icon for the app), `failed` (the last fetch failed) or `blocked` |
+| hash | ?string | The stored icon when `state` is `ok`, else null |
+| checked_at | ?ISO8601 timestamp | When Steam was last asked |
+| next_check_at | ?ISO8601 timestamp | When Steam is asked again, null when blocked |
+| failures | integer | Failed fetches in a row |
+
+## List game icons
+
+<RouteHeader method="GET" path="/v1/admin/game-icons" />
+
+Returns one page of rows as an array of [admin game icon objects](#admin-game-icon-object), by app id.
+
+### Query parameters
+
+| Field | Type | Description |
+| --- | --- | --- |
+| source? | string | Only `steam`, the default |
+| state? | string | Only the rows in this state |
+| limit? | integer | Rows per page, 1-5000 (default 1000) |
+| after? | string | Only rows with an app id above this one (decimal, 1-4294967295): the `app_id` of the last row of the previous page |
+
+A page with fewer than `limit` rows is the last. To read the whole table, repeat with `after` set to the last row's `app_id` until a short page comes back.
+
+The rate limit is 200 requests per minute, on the `admin:lookup` bucket.
+
+## Block game icon
+
+<RouteHeader method="DELETE" path="/v1/admin/game-icons/steam/{app_id}" />
+
+Blocks a Steam app's icon and returns its row, now [`blocked`](#admin-game-icon-object). An app never looked up gets a blocked row, so its icon is never fetched. Steam is not asked about the app again, and activities validated from now on carry no icon for it. The stored picture and its CDN copy are queued for deletion, unless another app's row uses the same picture.
+
+- A fetch of the app that is running when the block arrives finishes first, then the block wins. If that fetch does not let go within 35 seconds, the answer is 503 `SERVICE_UNAVAILABLE` with `Retry-After: 5`, and nothing changed.
+- Icon URLs are served with a one-year cache lifetime and never change, so a viewer or a shared cache that already has the picture keeps it until it expires there. Activities already published keep their icon until the player's activity changes.
+
+`app_id` is the Steam app id in decimal (1-4294967295), without leading zeros, sign or spaces; anything else is 400 `INVALID_FORM_BODY`.
+
+The rate limit is 100 requests per minute, on the `admin:user:modify` bucket.
+
+## Unblock game icon
+
+<RouteHeader method="POST" path="/v1/admin/game-icons/steam/{app_id}/unblock" />
+
+Lifts a block: the app's blocked row is deleted, so the next activity that names the app looks its icon up on Steam again, as for a game never seen. Returns `{unblocked: true}`, or `{unblocked: false}` and changes nothing when the app's row is not blocked or does not exist. Both are recorded. It waits for a running fetch like the block, with the same 503 answer. `app_id` follows the same rules as for the block.
+
+The rate limit is 100 requests per minute, on the `admin:user:modify` bucket.

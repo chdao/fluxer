@@ -176,6 +176,94 @@ which vendors the OpenAPI document) rather than upstream's:
 
 Deploying it: `.forgejo/DEPLOY-member-cosmetics.md`.
 
+## Fork protocol: game icons (re-check on every upstream sync)
+
+Game icons (charles/fluxer-native#1502, spec `2026-11-28-fluxer-native-game-icons-design.md` in
+charles/fluxer-native): a "Playing" activity carries the Steam game's icon, looked up once per
+game and served from the instance's media host. On every upstream merge, check that upstream has
+not taken any of these values, and that the upstream files below still have the fork's hunks:
+
+- **Limit key** `feature_game_icons` (scope `user`, category `features`, toggle; default 1 in
+  both `DEFAULT_STOCK_LIMITS` and `DEFAULT_RESTRICTED_LIMITS`) in `LIMIT_KEYS`,
+  `LimitConfigMetadata.ts` and `LimitDefaults.ts`. Off for everyone (0 in every rule naming
+  it) means no Steam request, `features.game_icons: false` and `game_icons` dropped from READY.
+- **Rate-limit bucket** `user:game_icon_lookup` (`UserRateLimitConfigs.GAME_ICON_LOOKUP`, 30 a
+  minute) for `POST /game-icons/steam/lookup`.
+- **Routes** `POST /game-icons/steam/lookup` (body `{"app_id": <integer>}`; the id is kept out of
+  the URL so edge access logs never pair a user with a game), `GET /admin/game-icons`,
+  `DELETE /admin/game-icons/steam/{app_id}` (block), `POST /admin/game-icons/steam/{app_id}/unblock`,
+  all admin ones behind `asset:purge`. Admin audit actions `list_game_icons` (read,
+  `AdminAuditReadActions.LIST_GAME_ICONS`), `block_game_icon` and `unblock_game_icon` (writes),
+  target type `game_icon`.
+- **Schemas** (`@fluxer/schema`): `GameIconSchemas.ts` (`GameIconRef`, `OwnGameIconLookupRequest`,
+  `OwnGameIconResponse`, `SteamAppIdType`/`SteamAppIdParam` (admin paths), `AdminGameIconQuery`, `AdminGameIconRow`,
+  `AdminGameIconListResponse`, `AdminGameIconUnblockResponse`); `steam_app_id` on
+  `PresenceActivityPayload` and `icon` on `PresenceActivityResponse`; `game_icons` in the
+  instance features of `InstanceSchemas.ts`.
+- **Logical table** `game_icons`, key `((source), app_id)` (`Tables.ts`,
+  `tools/dev/cassandra_target_schema.json`; rows only on the Postgres KV backend). KV keys
+  `game_icon:steam:<id>` (30 s lock), `game_icon_budget:*`, `game_icon:blob_candidates:steam`.
+- **Worker** tasks `refreshGameIcon`, `refreshDueGameIcons` and `sweepGameIcons`
+  (`WorkerTaskRegistry.ts`, `WorkerLaneConfig.ts`, all on `batch`), the cron `sweepGameIcons` at
+  `0 30 4 * * *` (cleanup only) and the hourly cron `refreshDueGameIcons` at `0 40 * * * *`
+  (`WorkerMain.ts`), which queues at most `REFRESH_PASS_CAP` (10) refreshes to run at once. Never
+  queue game icon jobs with `runAt`: the fork's worker delays by NAK, and a delayed message counts
+  against the lane's `maxAckPending`.
+  `ProcessAssetDeletionQueue.ts` has a `game-icons/` branch: a queued `game-icons/…` key is
+  deleted only if `isGameIconStorageKeyReferenced` says no row uses it when the queue runs.
+- **Gateway**: `presence_activities:parse_input` keeps a valid `steam_app_id` and drops any
+  client `icon`; the new `parse_validated` (used by `visible/3` and by
+  `presence_activities_validation.erl` on the API's answer) keeps a well-formed `icon` and drops
+  `steam_app_id`. `format_status/1` in `presence.erl` and `session.erl` redacts activities and
+  any `steam_app_id` from crash reports and `sys:get_status` (`presence_activities:redact_status/1`).
+  `maybe_handle_activities/3` in `presence_update.erl` takes the validation fun (a test seam).
+  READY `gateway_features` gains `game_icons` (`session_ready_dispatch.erl`), removed through
+  the session data's `disabled_gateway_features` (`game_icons` there when the feature is off for
+  everyone or for the session's user); discovery `features.game_icons`.
+- **Media proxy**: `game-icons/<source>/<16 hex>.webp` as `AssetKind::GameIcon`
+  (`asset_path.rs`, `constants.rs` 16..64 px, never enlarged; `stored/mod.rs` no `size` serves
+  the stored file; `cache_key.rs` `game_icon`). `/_metadata` takes a new external option
+  `follow_redirects` (absent means follow; `false` fails on the first 3xx with
+  `metadata_external_redirect_refused`): `internal.rs`, `media_operations/{input,mod,failure}.rs`,
+  `external/{fetch,mod}.rs`, `self_origin.rs`, `state.rs` (a test constructor). The API's
+  `IMediaService` / `MediaService` gained `follow_redirects` and a per-call `timeoutMs`.
+- **Shared feature checks**: `fluxer_api/src/api/limits/FeatureAvailability.ts`
+  (`featureAvailableToSomeone`, `userHasFeature`, `featureMayBeOff`, `currentLimitSnapshot`) now
+  holds the logic `MemberCosmeticsView.ts` had; the cosmetics functions call it.
+
+Every upstream file the branch changes (new files are fork-only and not listed):
+
+- API: `Tables.ts`, `admin/AdminAuditActions.ts`, `admin/controllers/index.ts`,
+  `admin/tests/audit_coverage/AdminAuditRouteCoverage.test.ts`, `app/ControllerRegistry.ts`,
+  `cosmetics/MemberCosmeticsView.ts`, `infrastructure/IMediaService.ts`,
+  `infrastructure/MediaService.ts`, `instance/InstanceController.ts`,
+  `middleware/ServiceSingletons.ts`, `rate_limit_configs/UserRateLimitConfig.ts`,
+  `rpc/RpcService.ts` (`disabled_gateway_features`, the validator's icon service),
+  `user/services/PresenceActivitiesValidator.ts`, `worker/WorkerLaneConfig.ts`,
+  `worker/WorkerMain.ts`, `worker/WorkerTaskRegistry.ts`,
+  `worker/tasks/ProcessAssetDeletionQueue.ts`, `worker/tests/ProcessAssetDeletionQueue.test.ts`
+  (all under `fluxer_api/src/api/`), and the generated `openapi/openapi.json`.
+- Packages: `constants/src/LimitConfigMetadata.ts`, `limits/src/LimitDefaults.ts`,
+  `schema/src/domains/instance/InstanceSchemas.ts`,
+  `schema/src/domains/user/PresenceActivitySchemas.ts` and its `.test.ts`.
+- Gateway: `src/presence/presence.erl`, `src/presence/presence_activities.erl`,
+  `src/presence/presence_update.erl`, `src/session/session.erl`,
+  `src/session/session_ready_dispatch.erl`, `src/utils/presence_activities_validation.erl`,
+  `test/member_cosmetics_features_tests.erl`, `test/presence_activities_tests.erl`.
+- Media proxy: `src/constants.rs`, `src/server/asset_path.rs`, `src/server/external/fetch.rs`,
+  `src/server/external/mod.rs`, `src/server/media_operations/{failure,input,mod}.rs`,
+  `src/server/routes/{dispatch,internal}.rs`, `src/server/self_origin.rs`,
+  `src/server/state.rs`, `src/server/stored/mod.rs`, `src/server/transform/cache_key.rs`.
+- Admin: the generated `fluxer_admin/openapi-admin.json` (the admin panel's API client is
+  generated from it at build time; no admin page uses the game icon routes yet).
+- Docs: `fluxer_docs/astro.config.ts`, `gateway/commands.md`, `gateway/events.md`,
+  `http-api/instance.mdx`, `media-proxy/routes.mdx`; `tools/dev/cassandra_target_schema.json`.
+
+Regenerate both OpenAPI documents after the merge; `GameIconsOpenApi.test.ts` checks every game
+icon route is still there.
+
+Deploying it: `.forgejo/DEPLOY-game-icons.md`.
+
 ## Rollback
 
 1. Before applying: dump Postgres (`backups/`, as in the README) — it holds every

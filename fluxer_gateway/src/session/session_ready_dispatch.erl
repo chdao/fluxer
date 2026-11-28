@@ -165,10 +165,11 @@ build_final_ready_data(
 %% Protocol features this gateway supports, so a client learns of an upgrade on reconnect.
 -spec gateway_features() -> [binary()].
 gateway_features() ->
-    [<<"presence_activities">>, <<"member_cosmetics">>].
+    [<<"presence_activities">>, <<"member_cosmetics">>, <<"game_icons">>].
 
 %% READY's list: the features above, less those the API's session data turns off for this instance
-%% (`disabled_gateway_features`: member cosmetics when the limits disable them for everyone).
+%% (`disabled_gateway_features`: `member_cosmetics` and `game_icons`, each when the limits
+%% disable it for everyone).
 -spec gateway_features(map()) -> [binary()].
 gateway_features(Ready) ->
     Disabled =

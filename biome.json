@@ -7,7 +7,11 @@
 		"lineWidth": 120,
 		"lineEnding": "lf",
 		"bracketSpacing": false,
-		"includes": ["**", "!**/fluxer_app/src/features/theme/variables/ThemeVariableManifest.ts"]
+		"includes": [
+			"**",
+			"!**/fluxer_app/src/features/theme/variables/ThemeVariableManifest.ts",
+			"!**/fluxer_api/src/api/game_icons/tests/fixtures/steam_getitems_*.json"
+		]
 	},
 	"javascript": {
 		"formatter": {

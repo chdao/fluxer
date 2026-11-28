@@ -8,11 +8,11 @@
 -define(GUILD_ID, 1564399299419176960).
 -define(USER_ID, 1564399299419176961).
 
-%% READY advertises the capability, after presence_activities.
+%% READY advertises the capability, after presence_activities (game_icons follows it).
 
 ready_gateway_features_lists_member_cosmetics_test() ->
     ?assertEqual(
-        [<<"presence_activities">>, <<"member_cosmetics">>],
+        [<<"presence_activities">>, <<"member_cosmetics">>, <<"game_icons">>],
         session_ready_dispatch:gateway_features()
     ).
 
@@ -21,17 +21,17 @@ ready_gateway_features_lists_member_cosmetics_test() ->
 
 ready_leaves_out_features_the_api_disables_test() ->
     ?assertEqual(
-        [<<"presence_activities">>],
+        [<<"presence_activities">>, <<"game_icons">>],
         session_ready_dispatch:gateway_features(
             #{<<"disabled_gateway_features">> => [<<"member_cosmetics">>]}
         )
     ),
     ?assertEqual(
-        [<<"presence_activities">>, <<"member_cosmetics">>],
+        [<<"presence_activities">>, <<"member_cosmetics">>, <<"game_icons">>],
         session_ready_dispatch:gateway_features(#{})
     ),
     ?assertEqual(
-        [<<"presence_activities">>, <<"member_cosmetics">>],
+        [<<"presence_activities">>, <<"member_cosmetics">>, <<"game_icons">>],
         session_ready_dispatch:gateway_features(#{<<"disabled_gateway_features">> => null})
     ).
 
@@ -47,7 +47,9 @@ final_ready_drops_the_disabled_features_key_test() ->
     },
     Ready = session_ready_dispatch:build_final_ready_data(State, [], []),
     ?assertNot(maps:is_key(<<"disabled_gateway_features">>, Ready)),
-    ?assertEqual([<<"presence_activities">>], maps:get(<<"gateway_features">>, Ready)).
+    ?assertEqual(
+        [<<"presence_activities">>, <<"game_icons">>], maps:get(<<"gateway_features">>, Ready)
+    ).
 
 %% The API publishes GUILD_NAMEPLATES_UPDATE by name; the gateway knows the atom.
 

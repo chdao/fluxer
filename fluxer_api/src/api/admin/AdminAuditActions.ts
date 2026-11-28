@@ -48,6 +48,7 @@ export const AdminAuditReadActions = {
 	LIST_DISCOVERY_CATEGORY_LISTINGS: 'list_discovery_category_listings',
 	LIST_DISCOVERY_LISTINGS: 'list_discovery_listings',
 	LIST_ENFORCEMENT_DECISIONS: 'list_enforcement_decisions',
+	LIST_GAME_ICONS: 'list_game_icons',
 	LIST_GUILD_APPLICATIONS: 'list_guild_applications',
 	LIST_GUILD_AUDIT_LOGS: 'list_guild_audit_logs',
 	LIST_GUILD_EMOJIS: 'list_guild_emojis',

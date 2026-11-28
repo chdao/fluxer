@@ -2,6 +2,8 @@
 
 import {createGuildID, createRoleID} from '@app/api/BrandedTypes';
 import {Config} from '@app/api/Config';
+import type {GameIconRow} from '@app/api/database/types/GameIconTypes';
+import {GameIconRepository} from '@app/api/game_icons/GameIconRepository';
 import {GuildRepository} from '@app/api/guild/repositories/GuildRepository';
 import {AssetDeletionQueue} from '@app/api/infrastructure/AssetDeletionQueue';
 import {NoopPurgeQueue} from '@app/api/infrastructure/CachePurgeQueue';
@@ -11,7 +13,7 @@ import {UserRepository} from '@app/api/user/repositories/UserRepository';
 import processAssetDeletionQueue from '@app/api/worker/tasks/ProcessAssetDeletionQueue';
 import {clearWorkerDependencies, setWorkerDependenciesForTest} from '@app/api/worker/WorkerContext';
 import {MockKVProvider} from '@pkgs/kv_client/src/testing/MockKVProvider';
-import {afterEach, describe, expect, it} from 'vitest';
+import {afterEach, describe, expect, it, vi} from 'vitest';
 
 function createHarness(storageService: MockStorageService) {
 	const kvClient = new MockKVProvider();
@@ -152,6 +154,116 @@ describe('processAssetDeletionQueue', () => {
 
 			expect(storageService.hasObject(Config.s3.buckets.cdn, roleIconKey('aaaaaaaa'))).toBe(true);
 			expect(await assetDeletionQueue.getQueueSize()).toBe(0);
+		});
+	});
+
+	describe('game icons', () => {
+		const repository = new GameIconRepository();
+
+		function gameIconRow(appId: bigint, overrides: Partial<GameIconRow>): GameIconRow {
+			return {
+				source: 'steam',
+				app_id: appId,
+				state: 'ok',
+				hash: null,
+				steam_icon: null,
+				checked_at: new Date(),
+				next_check_at: new Date(Date.now() + 86_400_000),
+				failures: 0,
+				retired_hash: null,
+				retired_at: null,
+				...overrides,
+			};
+		}
+
+		async function storeAndQueueGameIcon(
+			storageService: MockStorageService,
+			assetDeletionQueue: AssetDeletionQueue,
+			key: string,
+		): Promise<void> {
+			await storageService.uploadObject({bucket: Config.s3.buckets.cdn, key, body: new Uint8Array([1])});
+			await assetDeletionQueue.queueDeletion({s3Key: key, cdnUrl: null, reason: 'game_icon_retired'});
+		}
+
+		it('keeps a game icon blob a row serves, checked when the queue runs', async () => {
+			const storageService = new MockStorageService();
+			const {assetDeletionQueue} = createHarness(storageService);
+			const key = 'game-icons/steam/0123456789abcdef';
+			// Queued while nothing used it; another process wrote a row using it before the queue ran.
+			await storeAndQueueGameIcon(storageService, assetDeletionQueue, key);
+			await repository.upsert(gameIconRow(1n, {hash: '0123456789abcdef'}));
+
+			await processAssetDeletionQueue({}, createTestWorkerHelpers());
+
+			expect(storageService.hasObject(Config.s3.buckets.cdn, key)).toBe(true);
+			expect(await assetDeletionQueue.getQueueSize()).toBe(0);
+		});
+
+		it('keeps a game icon blob still retired and not yet due on another row', async () => {
+			const storageService = new MockStorageService();
+			const {assetDeletionQueue} = createHarness(storageService);
+			const key = 'game-icons/steam/0123456789abcdef';
+			await storeAndQueueGameIcon(storageService, assetDeletionQueue, key);
+			await repository.upsert(
+				gameIconRow(2n, {hash: 'ffffffffffffffff', retired_hash: '0123456789abcdef', retired_at: new Date()}),
+			);
+
+			await processAssetDeletionQueue({}, createTestWorkerHelpers());
+
+			expect(storageService.hasObject(Config.s3.buckets.cdn, key)).toBe(true);
+		});
+
+		it('deletes a game icon blob no row uses', async () => {
+			const storageService = new MockStorageService();
+			const {assetDeletionQueue} = createHarness(storageService);
+			const key = 'game-icons/steam/0123456789abcdef';
+			await storeAndQueueGameIcon(storageService, assetDeletionQueue, key);
+			await repository.upsert(
+				gameIconRow(3n, {
+					hash: 'ffffffffffffffff',
+					retired_hash: '0123456789abcdef',
+					retired_at: new Date(Date.now() - 8 * 86_400_000),
+				}),
+			);
+			await repository.upsert(gameIconRow(4n, {state: 'blocked', hash: null}));
+
+			await processAssetDeletionQueue({}, createTestWorkerHelpers());
+
+			expect(storageService.hasObject(Config.s3.buckets.cdn, key)).toBe(false);
+		});
+
+		it('reads the game icon partition once per run, however many game icon keys are queued', async () => {
+			const storageService = new MockStorageService();
+			const {assetDeletionQueue} = createHarness(storageService);
+			const served = '0123456789abcdef';
+			await repository.upsert(gameIconRow(5n, {hash: served}));
+			const keys = [served, ...Array.from({length: 119}, (_, index) => index.toString(16).padStart(16, 'a'))].map(
+				(hash) => `game-icons/steam/${hash}`,
+			);
+			for (const key of keys) await storeAndQueueGameIcon(storageService, assetDeletionQueue, key);
+			const list = vi.spyOn(GameIconRepository.prototype, 'list');
+
+			await processAssetDeletionQueue({}, createTestWorkerHelpers());
+
+			expect(list).toHaveBeenCalledTimes(1);
+			list.mockRestore();
+			expect(storageService.hasObject(Config.s3.buckets.cdn, keys[0]!)).toBe(true);
+			expect(keys.slice(1).filter((key) => storageService.hasObject(Config.s3.buckets.cdn, key))).toEqual([]);
+			expect(await assetDeletionQueue.getQueueSize()).toBe(0);
+		});
+
+		it('keeps a game icon key it cannot read', async () => {
+			const storageService = new MockStorageService();
+			const {assetDeletionQueue} = createHarness(storageService);
+			for (const key of ['game-icons/steam/NOTHEX0123456789', 'game-icons/epic/0123456789abcdef', 'game-icons/steam']) {
+				await storeAndQueueGameIcon(storageService, assetDeletionQueue, key);
+			}
+
+			await processAssetDeletionQueue({}, createTestWorkerHelpers());
+
+			expect(storageService.hasObject(Config.s3.buckets.cdn, 'game-icons/steam/NOTHEX0123456789')).toBe(true);
+			expect(storageService.hasObject(Config.s3.buckets.cdn, 'game-icons/epic/0123456789abcdef')).toBe(true);
+			expect(storageService.hasObject(Config.s3.buckets.cdn, 'game-icons/steam')).toBe(true);
 		});
 	});
 });

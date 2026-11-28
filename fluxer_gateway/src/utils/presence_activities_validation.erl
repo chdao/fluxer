@@ -2,6 +2,8 @@
 
 %% Asks the API to validate a session's activities: the name gets the same normalisation
 %% and moderation as a custom status text, started_at must lie in the accepted window.
+%% The request carries the client's `steam_app_id`; the answer may carry the stored `icon`
+%% and is read with `presence_activities:parse_validated/1`, which drops any app id.
 
 -module(presence_activities_validation).
 -typing([eqwalizer]).
@@ -28,7 +30,7 @@ build_request(UserId, Activities) ->
 
 -spec parse_response(term()) -> {ok, presence_activities:activities()} | {error, term()}.
 parse_response(#{<<"activities">> := Activities}) ->
-    case presence_activities:parse_input(Activities) of
+    case presence_activities:parse_validated(Activities) of
         {ok, Parsed} -> {ok, Parsed};
         invalid -> {error, invalid_response}
     end;

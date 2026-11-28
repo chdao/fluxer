@@ -8090,6 +8090,63 @@
 				"security": [{"sessionToken": []}, {"botToken": []}]
 			}
 		},
+		"/game-icons/steam/lookup": {
+			"post": {
+				"operationId": "lookup_own_game_icon",
+				"summary": "Get a Steam game icon",
+				"tags": ["Users"],
+				"responses": {
+					"200": {
+						"description": "Success",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/OwnGameIconResponse"}}}
+					},
+					"400": {
+						"description": "Bad Request - The request was malformed or contained invalid data",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"401": {
+						"description": "Unauthorized - Authentication is required or the token is invalid",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"403": {
+						"description": "Forbidden - You do not have permission to perform this action",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"429": {
+						"description": "Too Many Requests - You are being rate limited",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/ThrottledError"}}},
+						"headers": {
+							"Retry-After": {
+								"description": "Number of seconds to wait before retrying (only on 429)",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Limit": {
+								"description": "The number of requests that can be made in the current window",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Remaining": {
+								"description": "The number of remaining requests that can be made",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Reset": {
+								"description": "Unix timestamp when the rate limit resets",
+								"schema": {"type": "integer"}
+							}
+						}
+					},
+					"500": {
+						"description": "Internal Server Error - An unexpected error occurred",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					}
+				},
+				"description": "The stored icon of a Steam app, for the caller's own activity: a user never receives their own presence, so this is how a client learns the icon the server put on its activity. It answers from what is stored and never asks Steam; null means no icon is stored for any reason (not yet fetched, no icon on Steam, a failed fetch, or blocked by the admin), so ask again once about 10 s after a null if the activity was just sent. The id goes in the JSON body as an integer (1-4294967295; a string or a float is 400), never in the URL, so it stays out of access logs. 404 NOT_FOUND, as for an unknown route, when game icons are off for the caller (read features.game_icons in /.well-known/fluxer). The icon is at {media}/game-icons/steam/{hash}.webp.",
+				"security": [{"sessionToken": []}],
+				"requestBody": {
+					"required": true,
+					"content": {"application/json": {"schema": {"$ref": "#/components/schemas/OwnGameIconLookupRequest"}}}
+				}
+			}
+		},
 		"/gateway/bot": {
 			"get": {
 				"operationId": "get_gateway_bot",
@@ -38038,6 +38095,31 @@
 				"required": ["url", "shards", "session_start_limit"],
 				"additionalProperties": false
 			},
+			"OwnGameIconLookupRequest": {
+				"type": "object",
+				"properties": {
+					"app_id": {
+						"type": "integer",
+						"minimum": 1,
+						"maximum": 4294967295,
+						"description": "The Steam app id (1-4294967295), as a JSON integer"
+					}
+				},
+				"required": ["app_id"],
+				"description": "The Steam app to look up"
+			},
+			"OwnGameIconResponse": {
+				"type": "object",
+				"properties": {
+					"icon": {
+						"anyOf": [{"$ref": "#/components/schemas/GameIconRef"}, {"type": "null"}],
+						"description": "The stored icon of this app, or null when there is none (yet)"
+					}
+				},
+				"required": ["icon"],
+				"additionalProperties": false,
+				"description": "The stored icon of a Steam app"
+			},
 			"ExperimentAssignmentsResponse": {
 				"type": "object",
 				"properties": {
@@ -41612,6 +41694,10 @@
 						"description": "Whether the instance supports member cosmetics (name banners and name fonts in the member list). Missing means false",
 						"type": "boolean"
 					},
+					"game_icons": {
+						"description": "Whether the instance looks up game icons: a client may send steam_app_id in an activity, and presences may carry an icon. Missing means false",
+						"type": "boolean"
+					},
 					"soundboard": {
 						"description": "Whether the instance has the soundboard. Missing means the instance does not say",
 						"type": "boolean"
@@ -44455,6 +44541,24 @@
 				"properties": {"enabled": {"type": "boolean"}},
 				"required": ["enabled"],
 				"additionalProperties": false
+			},
+			"GameIconRef": {
+				"type": "object",
+				"properties": {
+					"source": {
+						"type": "string",
+						"const": "steam",
+						"description": "Where the icon comes from: the media path segment after game-icons/"
+					},
+					"hash": {
+						"type": "string",
+						"pattern": "^[0-9a-f]{16}$",
+						"description": "The stored icon: 16 lowercase hex characters, the first 64 bits of the SHA-256 of the WebP"
+					}
+				},
+				"required": ["source", "hash"],
+				"additionalProperties": false,
+				"description": "The icon of the game being played"
 			},
 			"GiftCodeDurationTypeSchema": {
 				"description": "Gift code duration unit",

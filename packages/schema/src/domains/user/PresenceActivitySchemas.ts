@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import {STEAM_APP_ID_MAX, STEAM_APP_ID_MIN} from '@fluxer/constants/src/GameIconConstants';
+import {GameIconRef} from '@fluxer/schema/src/domains/user/GameIconSchemas';
 import {createStringType, NonNegativeSafeIntegerType} from '@fluxer/schema/src/primitives/SchemaPrimitives';
 import {z} from 'zod';
 
@@ -35,6 +37,14 @@ export function normalizePresenceActivityStartedAt(startedAt: number, now: numbe
 	return Math.min(startedAt, now);
 }
 
+/** A parsed activity: `steam_app_id` is present only when it was well-formed. */
+interface ValidatedPresenceActivityInput {
+	type: typeof PresenceActivityTypes.PLAYING;
+	name: string;
+	started_at?: number | undefined;
+	steam_app_id?: number;
+}
+
 /** One activity as a client sends it and as the API validates it for the gateway. */
 export const PresenceActivityPayload = z
 	.object({
@@ -58,7 +68,22 @@ export const PresenceActivityPayload = z
 			.describe(
 				'When the activity started, as Unix time in milliseconds. Optional; a start in the future is clamped to now',
 			),
+		// A malformed id drops only this key (spec 5.1), never the activity: `catch` here, the key removed below.
+		steam_app_id: z
+			.number()
+			.int()
+			.min(STEAM_APP_ID_MIN)
+			.max(STEAM_APP_ID_MAX)
+			.optional()
+			.catch(undefined)
+			.describe(
+				'The Steam app id of the game, when the client detected it through Steam. Optional; used to look up the icon, never republished. A malformed id is ignored',
+			),
 	})
+	.transform(
+		({steam_app_id, ...activity}): ValidatedPresenceActivityInput =>
+			steam_app_id === undefined ? activity : {...activity, steam_app_id},
+	)
 	.describe('A presence activity');
 
 export type PresenceActivityPayload = z.infer<typeof PresenceActivityPayload>;
@@ -80,6 +105,7 @@ export const PresenceActivityResponse = z
 			.int()
 			.optional()
 			.describe('When the activity started, as Unix time in milliseconds; absent when the sender shares no time'),
+		icon: GameIconRef.optional().describe('The icon of the game; absent when the server has none'),
 	})
 	.describe('A presence activity');
 

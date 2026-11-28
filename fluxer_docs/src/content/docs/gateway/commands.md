@@ -176,6 +176,7 @@ What a session is doing, shown as "Playing <name>". Only instances whose [discov
 | type<sup>1</sup> | integer | `0`, playing |
 | name<sup>2</sup> | string | What is being played (1-128 characters) |
 | started_at?<sup>3</sup> | ?integer | When it started, as Unix time in milliseconds |
+| steam_app_id?<sup>4</sup> | integer | The Steam app id of the game (1-4294967295), when the client found the game through Steam |
 
 <sup>1</sup> An entry with another non-negative integer type is dropped, so an array of only such entries clears
 
@@ -183,7 +184,9 @@ What a session is doing, shown as "Playing <name>". Only instances whose [discov
 
 <sup>3</sup> Omit it to publish no time. A time up to 24 hours ahead of the server's clock is set to the server's current time; a time further ahead, more than 365 days ago, negative or not an integer is refused
 
-Other keys in an entry are ignored. Activities belong to the session that sent them, not to the account: another session of the same account does not replace them, and they disappear when the session ends. They are never saved.
+<sup>4</sup> Send it only when the [discovery document](/http-api/instance/#instance-features-object) has `features.game_icons` and Ready lists `game_icons` in `gateway_features`. The server uses it to find the game's [icon](/http-api/game-icons/) and never republishes it: other users see an `icon` in the [published activity](/gateway/events/#activity-object), never the app id. A value that is not an integer in range drops only this key; the activity is still published. A session whose user has `feature_game_icons` at 0 publishes the activity without an icon
+
+Other keys in an entry are ignored, `icon` among them: only the server sets an activity's icon. Activities belong to the session that sent them, not to the account: another session of the same account does not replace them, and they disappear when the session ends. They are never saved.
 
 ## Resume
 

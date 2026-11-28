@@ -304,4 +304,8 @@ export const UserRateLimitConfigs = {
 		bucket: 'user:email_verification:confirm',
 		config: {limit: 10, windowMs: ms('1 minute')},
 	} as RouteRateLimitConfig,
+	GAME_ICON_LOOKUP: {
+		bucket: 'user:game_icon_lookup',
+		config: {limit: 30, windowMs: ms('1 minute')},
+	} as RouteRateLimitConfig,
 } as const;

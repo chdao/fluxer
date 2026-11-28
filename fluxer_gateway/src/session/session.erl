@@ -6,6 +6,7 @@
 
 -export([start_link/1]).
 -export([init/1, handle_call/3, handle_cast/2, handle_info/2, terminate/2, code_change/3]).
+-export([format_status/1]).
 
 -export_type([
     session_state/0, session_id/0, user_id/0, guild_id/0, channel_id/0, seq/0, status/0
@@ -405,6 +406,12 @@ do_handle_info_misc(_Info, State) ->
 handle_presence_rejoin_check(State) ->
     RepairedState = session_connection_presence:repair_presence_connection(State),
     {noreply, session_dispatch_presence:sync_presence_targets(RepairedState)}.
+
+%% Crash reports and sys:get_status show the state and the last message next to the user
+%% id; what the user plays (the Steam app id above all) is left out of them.
+-spec format_status(gen_server:format_status()) -> gen_server:format_status().
+format_status(Status) ->
+    presence_activities:redact_status(Status).
 
 -spec terminate(term(), session_state()) -> ok.
 terminate(Reason, State) ->

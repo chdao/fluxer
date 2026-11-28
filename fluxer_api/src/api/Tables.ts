@@ -158,6 +158,7 @@ import {
 	type EnforcementDecisionRow,
 	type EnforcementReviewQueueRow,
 } from '@app/api/database/types/EnforcementTypes';
+import {GAME_ICON_COLUMNS, type GameIconRow} from '@app/api/database/types/GameIconTypes';
 import {
 	GUILD_DISCOVERY_BY_STATUS_COLUMNS,
 	GUILD_DISCOVERY_COLUMNS,
@@ -647,6 +648,12 @@ export const CosmeticFonts = defineTable<CosmeticFontRow, 'scope' | 'font_id', '
 	columns: COSMETIC_FONT_COLUMNS,
 	primaryKey: ['scope', 'font_id'],
 	partitionKey: ['scope'],
+});
+export const GameIcons = defineTable<GameIconRow, 'source' | 'app_id', 'source'>({
+	name: 'game_icons',
+	columns: GAME_ICON_COLUMNS,
+	primaryKey: ['source', 'app_id'],
+	partitionKey: ['source'],
 });
 export const Channels = defineTable<ChannelRow, 'channel_id' | 'soft_deleted'>({
 	name: 'channels',
