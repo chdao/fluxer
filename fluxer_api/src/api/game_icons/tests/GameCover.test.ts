@@ -359,7 +359,7 @@ describe('GameIconService covers', () => {
 		await k.service.whenIdle();
 		const row = await k.repository.get('steam', HADES);
 		expect(row).toMatchObject({state: 'ok', cover_hash: null, steam_cover: null});
-		expect(row?.next_check_at!.getTime()).toBeLessThanOrEqual(Date.now() + GAME_ICON_FAILED_MAX_MS);
+		expect(row?.next_check_at?.getTime()).toBeLessThanOrEqual(Date.now() + GAME_ICON_FAILED_MAX_MS);
 	});
 
 	it('a_missing_cover_blob_is_never_named_while_it_is_fetched_again', async () => {
@@ -382,7 +382,7 @@ describe('GameIconService covers', () => {
 		const row = await k.service.refresh(HADES_APP_ID);
 		expect(row).toMatchObject({cover_hash: null, steam_cover: null});
 		expect(await k.service.lookupStored(HADES_APP_ID)).toEqual({source: 'steam', hash: '3f9c0a7d12e4b8a6'});
-		expect(row?.next_check_at!.getTime()).toBe(Date.now() + GAME_ICON_FAILED_MAX_MS);
+		expect(row?.next_check_at?.getTime()).toBe(Date.now() + GAME_ICON_FAILED_MAX_MS);
 	});
 
 	it('no_library_capsule_is_ok_without_cover_and_no_cover_request', async () => {
