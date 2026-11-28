@@ -763,6 +763,12 @@ describe('Personal banner routes', () => {
 		const banner = await upload(await still(RED))
 			.expect(HTTP_STATUS.OK)
 			.execute();
+		const guild = await createGuild(harness, user.token, 'Wearing Guild');
+		const wear = (personalNameplateId: string | null) =>
+			createBuilder(harness, user.token)
+				.put(`/guilds/${guild.id}/members/@me/cosmetics`)
+				.body({personal_nameplate_id: personalNameplateId});
+		await wear(banner.id).expect(HTTP_STATUS.OK).execute();
 		await setTraits(user, [UserTraits.NO_PERSONAL_NAMEPLATES]);
 		await upload(await still(BLUE))
 			.expect(HTTP_STATUS.FORBIDDEN, APIErrorCodes.MISSING_PERMISSIONS)
@@ -770,6 +776,9 @@ describe('Personal banner routes', () => {
 		await replace(banner.slot, await still(BLUE))
 			.expect(HTTP_STATUS.FORBIDDEN, APIErrorCodes.MISSING_PERMISSIONS)
 			.execute();
+		// The wear half: a save is refused, taking it off is not.
+		await wear(banner.id).expect(HTTP_STATUS.FORBIDDEN, APIErrorCodes.MISSING_PERMISSIONS).execute();
+		await wear(null).expect(HTTP_STATUS.OK).execute();
 		await remove(banner.slot).expect(HTTP_STATUS.NO_CONTENT).execute();
 	});
 

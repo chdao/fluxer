@@ -16,6 +16,7 @@ import {
 	GuildIdNameplateIdParam,
 	MemberCosmeticsResetRequest,
 	MemberCosmeticsUpdateRequest,
+	MyGuildCosmeticsResponse,
 	NameplateBlocklistRequest,
 	NameplateBlocklistResponse,
 	NameplateCreateRequest,
@@ -170,7 +171,7 @@ export function CosmeticsController(app: HonoApp) {
 			operationId: 'update_my_guild_member_cosmetics',
 			summary: 'Update my name banner and font in a guild',
 			description:
-				'Choose the name banner (an instance banner, or a banner of a community you are a member of) and the instance name font you wear in this guild. An omitted field is unchanged; null removes it.',
+				'Choose the name banner (an instance banner, or a banner of a community you are a member of), your personal banner and the instance name font you wear in this guild. Where the guild displays personal banners, the personal banner is shown and the name banner is the fallback; where it does not, the name banner is shown (the personal choice is still saved). An omitted field is unchanged; null removes it.',
 			requestSchema: MemberCosmeticsUpdateRequest,
 			responseSchema: GuildMemberResponse,
 			statusCode: 200,
@@ -184,8 +185,30 @@ export function CosmeticsController(app: HonoApp) {
 			const member = await service.updateMyCosmetics(guildId, cosmeticsCaller(ctx), {
 				nameplateId: body.nameplate_id,
 				nameFontId: body.name_font_id,
+				personalNameplateId: body.personal_nameplate_id,
 			});
 			return ctx.json(member);
+		},
+	);
+	app.get(
+		'/guilds/:guild_id/members/@me/cosmetics',
+		RateLimitMiddleware(RateLimitConfigs.MY_GUILD_COSMETICS_GET),
+		LoginRequired,
+		Validator('param', GuildIdParam),
+		OpenAPI({
+			operationId: 'get_my_guild_member_cosmetics',
+			summary: 'Get my name banner and font choices in a guild',
+			description:
+				'Your own choices in this guild, including those the member object does not show: the name banner (the fallback where personal banners are not displayed), the personal banner, the name font, and whether a personal banner is displayed here. Requires guild membership.',
+			responseSchema: MyGuildCosmeticsResponse,
+			statusCode: 200,
+			security: ['botToken', 'bearerToken', 'sessionToken'],
+			tags: ['Guilds'],
+		}),
+		async (ctx) => {
+			const guildId = createGuildID(ctx.req.valid('param').guild_id);
+			const service: CosmeticsService = ctx.get('cosmeticsService');
+			return ctx.json(await service.getMyGuildCosmetics(guildId, ctx.get('user').id));
 		},
 	);
 	app.delete(
@@ -198,7 +221,7 @@ export function CosmeticsController(app: HonoApp) {
 			operationId: 'reset_guild_member_cosmetics',
 			summary: 'Reset a member name banner and font',
 			description:
-				'Remove the name banner and/or name font a member wears in this guild. Requires manage_nicknames permission and a role above the member. An empty body removes both.',
+				'Remove the name banners and/or name font a member wears in this guild. nameplate removes both the name banner and the personal banner; personal_nameplate removes only the personal banner. Requires manage_nicknames permission and a role above the member. An empty body removes everything.',
 			requestSchema: MemberCosmeticsResetRequest,
 			responseSchema: null,
 			statusCode: 204,
@@ -208,13 +231,18 @@ export function CosmeticsController(app: HonoApp) {
 		async (ctx) => {
 			const {guild_id, user_id} = ctx.req.valid('param');
 			const body = ctx.req.valid('json');
-			const both = body.nameplate === undefined && body.name_font === undefined;
+			// An empty body takes off everything: both banner slots and the font.
+			const all = body.nameplate === undefined && body.name_font === undefined && body.personal_nameplate === undefined;
 			const service: CosmeticsService = ctx.get('cosmeticsService');
 			await service.resetCosmetics(
 				createGuildID(guild_id),
 				createUserID(user_id),
 				ctx.get('user').id,
-				{nameplate: both || body.nameplate === true, nameFont: both || body.name_font === true},
+				{
+					nameplate: all || body.nameplate === true,
+					nameFont: all || body.name_font === true,
+					personalNameplate: all || body.personal_nameplate === true,
+				},
 				ctx.get('auditLogReason') ?? null,
 			);
 			return ctx.body(null, 204);
@@ -229,7 +257,7 @@ export function CosmeticsController(app: HonoApp) {
 			operationId: 'update_my_cosmetics_everywhere',
 			summary: 'Use my name banner and font in all my guilds',
 			description:
-				'Apply a name banner and/or name font to every guild you are currently a member of; guilds you join later are not affected. Guilds that block the banner are skipped. An omitted field is unchanged; null removes it everywhere. The changes are applied shortly after the response.',
+				'Apply a name banner, personal banner and/or name font to every guild you are currently a member of; guilds you join later are not affected. Guilds that block a chosen banner are skipped; guilds that do not display personal banners are written but show the name banner (hidden_count). An omitted field is unchanged; null removes it everywhere. The changes are applied shortly after the response.',
 			requestSchema: MemberCosmeticsUpdateRequest,
 			responseSchema: CosmeticsEverywhereResponse,
 			statusCode: 202,
@@ -242,6 +270,7 @@ export function CosmeticsController(app: HonoApp) {
 			const counts = await service.setCosmeticsEverywhere(cosmeticsCaller(ctx), {
 				nameplateId: body.nameplate_id,
 				nameFontId: body.name_font_id,
+				personalNameplateId: body.personal_nameplate_id,
 			});
 			return ctx.json(counts, 202);
 		},

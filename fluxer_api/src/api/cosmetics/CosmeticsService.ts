@@ -6,10 +6,14 @@ import {type ClearOutcome, enqueueClear, type WornMatch} from '@app/api/cosmetic
 import {
 	type ApplyEverywhereJob,
 	type ApplyEverywhereResult,
+	type ChosenFields,
 	EVERYWHERE_CONCURRENCY,
+	type EverywhereChoice,
 	type EverywhereState,
 	type EverywhereWriteOutcome,
 	enqueueApplyEverywhere,
+	everywhereChoiceChanges,
+	fieldsOfChoice,
 	liveEverywhereChoice,
 	recordEverywhereRequest,
 	supersedeEverywhereInGuild,
@@ -19,8 +23,10 @@ import {
 	mapNameplateToResponse,
 	serializeNameplateForAudit,
 } from '@app/api/cosmetics/CosmeticsMappers';
+import {resolveMemberCosmetics} from '@app/api/cosmetics/MemberCosmeticsView';
 import type {NameplateImageService, PreparedNameplate} from '@app/api/cosmetics/NameplateImageService';
 import type {NameplateRepository} from '@app/api/cosmetics/NameplateRepository';
+import type {PersonalNameplateRepository} from '@app/api/cosmetics/PersonalNameplateRepository';
 import {type CosmeticsChoice, WearCheck, type WearError, type WearOutcome} from '@app/api/cosmetics/WearCheck';
 import type {NameplateRow} from '@app/api/database/types/CosmeticsTypes';
 import type {GuildMemberRow} from '@app/api/database/types/GuildTypes';
@@ -54,6 +60,7 @@ import {
 	MAX_GUILD_NAMEPLATES,
 	MEMBER_COSMETICS_EVERYWHERE_PER_MINUTE,
 	MEMBER_COSMETICS_SAVES_PER_MINUTE,
+	NAMEPLATE_FLAGS,
 	NAMEPLATE_UPLOAD_MAX_SIZE,
 } from '@fluxer/constants/src/CosmeticsConstants';
 import {MissingPermissionsError} from '@fluxer/errors/src/domains/core/MissingPermissionsError';
@@ -68,6 +75,7 @@ import {UnknownGuildMemberError} from '@fluxer/errors/src/domains/guild/UnknownG
 import type {
 	CosmeticsCatalogueResponse,
 	CosmeticsEverywhereResponse,
+	MyGuildCosmeticsResponse,
 	NameplateBlocklistResponse,
 	NameplateResponse,
 } from '@fluxer/schema/src/domains/cosmetics/CosmeticsSchemas';
@@ -132,12 +140,21 @@ export interface MemberCosmeticsDeps {
 	everywhere: EverywhereState;
 	/** The community-wide upload limit (`GUILD_NAMEPLATE_UPLOADS`) and the per-user wear limits. */
 	rateLimit: Pick<IRateLimitService, 'checkLimit'>;
+	/**
+	 * Personal banners: the slot a "set everywhere" job resolves, and `guild_personal_nameplate_wearers`, kept in
+	 * step with the member's `personal_nameplate_id`.
+	 */
+	personal: Pick<PersonalNameplateRepository, 'getSlot' | 'addGuildWearer' | 'removeGuildWearer'>;
 }
 
-/** Which parts a moderator takes off. */
+/**
+ * Which parts a moderator takes off. `nameplate` takes off **both** banner slots (personal banners spec 5.3), so an
+ * old client's "Reset banner" takes off what it saw; `personalNameplate` takes off only the personal one.
+ */
 export interface CosmeticsResetParts {
 	nameplate: boolean;
 	nameFont: boolean;
+	personalNameplate: boolean;
 }
 
 export interface NameplateCreateBody {
@@ -476,6 +493,33 @@ export class CosmeticsService {
 		return row;
 	}
 
+	/**
+	 * `GET /guilds/{g}/members/@me/cosmetics` (personal banners spec 5.3): the caller's own choices here, which the
+	 * member object cannot show (it shows only what is displayed). `personal_displayed` is whether a personal banner
+	 * is displayed here: the community's `HIDE_PERSONAL_NAMEPLATES` is clear and, when one is chosen, it passes the
+	 * checks viewers' payloads apply (owner, limit, blocklist, availability). Members only.
+	 */
+	async getMyGuildCosmetics(guildId: GuildID, userId: UserID): Promise<MyGuildCosmeticsResponse> {
+		await this.gatewayService.getGuildData({userId, guildId});
+		const [member, guild] = await Promise.all([
+			this.members.guildRepository.getMember(guildId, userId),
+			this.members.guildRepository.findUnique(guildId),
+		]);
+		if (!guild) throw new UnknownGuildError();
+		if (!member) throw new UnknownGuildMemberError();
+		let displayed = (guild.nameplateFlags & NAMEPLATE_FLAGS.HIDE_PERSONAL_NAMEPLATES) === 0;
+		if (displayed && member.personalNameplateId != null) {
+			const cosmetics = await resolveMemberCosmetics(member, createRequestCache(), guild);
+			displayed = cosmetics?.nameplate?.personal === true;
+		}
+		return {
+			nameplate_id: member.nameplateId?.toString() ?? null,
+			personal_nameplate_id: member.personalNameplateId?.toString() ?? null,
+			name_font_id: member.nameFontId?.toString() ?? null,
+			personal_displayed: displayed,
+		};
+	}
+
 	/** The wear check (spec 5.4 steps 1-5) for one target community. */
 	async checkWear(userId: bigint, targetGuildId: bigint, choice: CosmeticsChoice): Promise<WearOutcome> {
 		return this.wearCheck.checkWear(userId, targetGuildId, choice);
@@ -520,7 +564,7 @@ export class CosmeticsService {
 			createGuildID(guildId),
 			createUserID(userId),
 			chosenColumns(choice, outcome),
-			{nameplate: choice.nameplateId !== undefined, nameFont: choice.nameFontId !== undefined},
+			fieldsOfChoice(choice),
 			async () => {
 				const again = await this.wearCheck.checkWear(userId, guildId, choice);
 				if (!again.ok) refusal = again.error;
@@ -597,14 +641,21 @@ export class CosmeticsService {
 		const guildIds = await this.members.userRepository.getUserGuildIds(userId);
 		const checked = await this.wearCheck.checkWearEverywhere(userId, guildIds, choice);
 		if (!checked.ok) throw wearError(checked.error);
-		const changes = choice.nameplateId !== undefined || choice.nameFontId !== undefined;
-		if (changes && checked.guildIds.length > 0) {
+		// The job names the personal banner by its slot, never its id: it also carries the user id (lesson b).
+		const jobChoice: EverywhereChoice = {};
+		if (choice.nameplateId !== undefined) jobChoice.nameplateId = choice.nameplateId;
+		if (choice.nameFontId !== undefined) jobChoice.nameFontId = choice.nameFontId;
+		if (choice.personalNameplateId !== undefined) jobChoice.personalSlot = checked.outcome.personal?.slot ?? null;
+		if (everywhereChoiceChanges(jobChoice) && checked.guildIds.length > 0) {
 			const requestId = await this.snowflakeService.generate();
-			await recordEverywhereRequest(this.members.everywhere, userId, requestId, choice);
-			await enqueueApplyEverywhere({requestId, userId, guildIds: checked.guildIds, choice});
+			await recordEverywhereRequest(this.members.everywhere, userId, requestId, jobChoice);
+			await enqueueApplyEverywhere({requestId, userId, guildIds: checked.guildIds, choice: jobChoice});
 		}
-		// hidden_count counts the communities hiding a personal banner choice; there is none to hide yet.
-		return {guild_count: checked.guildIds.length, skipped_count: checked.skippedGuildIds.length, hidden_count: 0};
+		return {
+			guild_count: checked.guildIds.length,
+			skipped_count: checked.skippedGuildIds.length,
+			hidden_count: checked.hiddenGuildIds.length,
+		};
 	}
 
 	/**
@@ -616,8 +667,11 @@ export class CosmeticsService {
 	 */
 	async applyCosmeticsEverywhere(job: ApplyEverywhereJob): Promise<ApplyEverywhereResult> {
 		const requestCache = createRequestCache();
+		// The personal slot is read once: a slot emptied or being deleted since the 202 is refused everywhere.
+		const slot = job.choice.personalSlot;
+		const personalId = slot == null ? null : await this.activePersonalId(job.userId, slot);
 		const outcomes = await mapWithConcurrency(job.guildIds, EVERYWHERE_CONCURRENCY, (guildId) =>
-			this.applyRechecked(job, guildId, requestCache),
+			this.applyRechecked(job, guildId, requestCache, personalId),
 		);
 		return {
 			applied: outcomes.filter((outcome) => outcome === 'applied').length,
@@ -628,10 +682,17 @@ export class CosmeticsService {
 		};
 	}
 
+	/** The id of the user's personal banner in `slot` when the slot is active, else null. */
+	private async activePersonalId(userId: bigint, slot: number): Promise<bigint | null> {
+		const row = await this.members.personal.getSlot(createUserID(userId), slot);
+		return row?.state === 'active' && row.hash != null ? row.nameplate_id : null;
+	}
+
 	private async applyRechecked(
 		job: ApplyEverywhereJob,
 		guildId: bigint,
 		requestCache: RequestCache,
+		personalId: bigint | null,
 	): Promise<EverywhereWriteOutcome> {
 		const userId = job.userId;
 		const guild = createGuildID(guildId);
@@ -639,10 +700,10 @@ export class CosmeticsService {
 		const result = await withGuildMemberRoleWriteLock(this.members.locks, guild, user, async () => {
 			const current = await this.members.guildRepository.getMember(guild, user);
 			if (!current) return {outcome: 'not_member' as const, member: null};
-			const choice = await liveEverywhereChoice(this.members.everywhere, job, guildId);
-			if (choice.nameplateId === undefined && choice.nameFontId === undefined) {
-				return {outcome: 'superseded' as const, member: null};
-			}
+			const live = await liveEverywhereChoice(this.members.everywhere, job, guildId);
+			if (!everywhereChoiceChanges(live)) return {outcome: 'superseded' as const, member: null};
+			const choice = wornChoice(live, personalId);
+			if (!choice) return {outcome: 'refused' as const, member: null};
 			const outcome = await this.wearCheck.checkWear(userId, guildId, choice);
 			if (!outcome.ok) return {outcome: 'refused' as const, member: null};
 			// Checked again once the wearer index lists this membership: a deletion or block whose clearing job
@@ -663,8 +724,9 @@ export class CosmeticsService {
 
 	/**
 	 * `DELETE /guilds/{g}/members/{u}/cosmetics`: a moderator with `MANAGE_NICKNAMES` (and above the member)
-	 * takes off the member's banner and/or font in this community. Recorded as `MEMBER_UPDATE` with changes on
-	 * `nameplate_id` and `name_font_id`.
+	 * takes off the member's banner(s) and/or font in this community: `nameplate` both banner slots,
+	 * `personalNameplate` the personal one only. Recorded as `MEMBER_UPDATE` with changes on `nameplate_id`,
+	 * `personal_nameplate_id` and `name_font_id`.
 	 */
 	async resetCosmetics(
 		guildId: GuildID,
@@ -685,11 +747,17 @@ export class CosmeticsService {
 			next.nameplate_hash = null;
 			next.nameplate_source_guild_id = null;
 		}
+		const clearsPersonal = parts.nameplate || parts.personalNameplate;
+		if (clearsPersonal) next.personal_nameplate_id = null;
 		if (parts.nameFont) {
 			next.name_font_id = null;
 			next.name_font_hash = null;
 		}
-		const {previous, member, changed} = await this.writeMemberCosmetics(guildId, userId, next, parts);
+		const {previous, member, changed} = await this.writeMemberCosmetics(guildId, userId, next, {
+			nameplate: parts.nameplate,
+			nameFont: parts.nameFont,
+			personal: clearsPersonal,
+		});
 		if (!changed) return;
 		await this.contentHelpers.guildAuditLogService.record({
 			guildId,
@@ -712,7 +780,7 @@ export class CosmeticsService {
 		guildId: GuildID,
 		userId: UserID,
 		next: Partial<GuildMemberRow>,
-		fields: {nameplate: boolean; nameFont: boolean},
+		fields: ChosenFields,
 		confirm?: () => Promise<boolean>,
 	): Promise<LockedWrite> {
 		const result = await withGuildMemberRoleWriteLock(this.members.locks, guildId, userId, async () => {
@@ -742,6 +810,11 @@ export class CosmeticsService {
 	 * before the member row is written and removed after, so a clearing job that walks the indexes never misses
 	 * a wearer. `confirm`, when given, runs after a new wearer row is added and before the member row is written:
 	 * if it answers false, the rows just added are removed and nothing is written (`refused`).
+	 *
+	 * A personal banner (personal banners spec 5.3) is indexed twice: in `nameplate_wearers(id, g, u)`, like any
+	 * banner, and in the community's `guild_personal_nameplate_wearers(g, u)`. That row is keyed by member, so a new
+	 * choice overwrites it and it is deleted only when no personal banner is left; a refused or vanished write puts
+	 * back what it named before.
 	 */
 	private async writeLocked(
 		guildId: GuildID,
@@ -754,27 +827,47 @@ export class CosmeticsService {
 		const nextRow: GuildMemberRow = {...previousRow, ...next};
 		const nameplateChanged = nextRow.nameplate_id !== previousRow.nameplate_id;
 		const fontChanged = nextRow.name_font_id !== previousRow.name_font_id;
+		const previousPersonal = previousRow.personal_nameplate_id ?? null;
+		const nextPersonal = nextRow.personal_nameplate_id ?? null;
+		const personalChanged = nextPersonal !== previousPersonal;
 		const changed =
 			nameplateChanged ||
 			fontChanged ||
+			personalChanged ||
 			(nextRow.nameplate_hash ?? null) !== (previousRow.nameplate_hash ?? null) ||
 			(nextRow.nameplate_source_guild_id ?? null) !== (previousRow.nameplate_source_guild_id ?? null) ||
 			(nextRow.name_font_hash ?? null) !== (previousRow.name_font_hash ?? null);
 		if (!changed) return {previous: current, member: current, changed: false};
 		const addedNameplate = nameplateChanged ? (nextRow.nameplate_id ?? null) : null;
 		const addedFont = fontChanged ? (nextRow.name_font_id ?? null) : null;
+		const addedPersonal = personalChanged ? nextPersonal : null;
 		if (addedNameplate != null) await this.nameplates.addWearer(addedNameplate, guildId, userId);
 		if (addedFont != null) await this.members.fonts.addWearer(addedFont, guildId, userId);
-		if (confirm && (addedNameplate != null || addedFont != null) && !(await confirm())) {
+		if (addedPersonal != null) {
+			await this.nameplates.addWearer(addedPersonal, guildId, userId);
+			await this.members.personal.addGuildWearer(guildId, userId, addedPersonal);
+		}
+		/** Takes the rows just added off again; the community's personal row then names what it named before. */
+		const undoAdded = async (memberGone: boolean) => {
 			if (addedNameplate != null) await this.nameplates.removeWearer(addedNameplate, guildId, userId);
 			if (addedFont != null) await this.members.fonts.removeWearer(addedFont, guildId, userId);
+			if (addedPersonal != null) {
+				await this.nameplates.removeWearer(addedPersonal, guildId, userId);
+				if (previousPersonal != null && !memberGone) {
+					await this.members.personal.addGuildWearer(guildId, userId, previousPersonal);
+				} else {
+					await this.members.personal.removeGuildWearer(guildId, userId);
+				}
+			}
+		};
+		if (confirm && (addedNameplate != null || addedFont != null || addedPersonal != null) && !(await confirm())) {
+			await undoAdded(false);
 			return {previous: current, member: current, changed: false, refused: true};
 		}
 		// Update-only: a membership removed since `current` was read stays removed (no partial row, no guild index).
 		const member = await this.members.guildRepository.patchMemberIfPresent(previousRow, next);
 		if (!member) {
-			if (addedNameplate != null) await this.nameplates.removeWearer(addedNameplate, guildId, userId);
-			if (addedFont != null) await this.members.fonts.removeWearer(addedFont, guildId, userId);
+			await undoAdded(true);
 			return {previous: current, member: current, changed: false, gone: true};
 		}
 		if (nameplateChanged && previousRow.nameplate_id != null) {
@@ -783,6 +876,12 @@ export class CosmeticsService {
 		if (nameplateChanged) {
 			this.forgetWornBy(previousRow.nameplate_id);
 			this.forgetWornBy(nextRow.nameplate_id);
+		}
+		if (personalChanged) {
+			if (previousPersonal != null) await this.nameplates.removeWearer(previousPersonal, guildId, userId);
+			if (nextPersonal == null) await this.members.personal.removeGuildWearer(guildId, userId);
+			this.forgetWornBy(previousPersonal);
+			this.forgetWornBy(nextPersonal);
 		}
 		if (fontChanged && previousRow.name_font_id != null) {
 			await this.members.fonts.removeWearer(previousRow.name_font_id, guildId, userId);
@@ -809,16 +908,16 @@ export class CosmeticsService {
 			const current = await this.members.guildRepository.getMember(guild, user);
 			const patch = current ? clearPatch(current, match) : null;
 			if (!current || !patch) {
-				await this.removeStaleWearerRow(guild, user, match);
+				await this.removeStaleWearerRow(guild, user, match, !current);
 				return {outcome: current ? ('not_worn' as const) : ('not_member' as const), member: null};
 			}
 			const written = await this.writeLocked(guild, user, current, patch);
 			if (written.gone) {
-				await this.removeStaleWearerRow(guild, user, match);
+				await this.removeStaleWearerRow(guild, user, match, true);
 				return {outcome: 'not_member' as const, member: null};
 			}
 			// The write moved the indexes off what was worn; a stale row for `match` (another id) goes too.
-			await this.removeStaleWearerRow(guild, user, match);
+			await this.removeStaleWearerRow(guild, user, match, false);
 			return {outcome: written.changed ? ('cleared' as const) : ('not_worn' as const), member: written.member};
 		});
 		if (result.outcome === 'cleared' && result.member) {
@@ -827,8 +926,20 @@ export class CosmeticsService {
 		return result.outcome;
 	}
 
-	private async removeStaleWearerRow(guildId: GuildID, userId: UserID, match: WornMatch): Promise<void> {
-		if ('nameplateId' in match) await this.nameplates.removeWearer(match.nameplateId, guildId, userId);
+	/**
+	 * With the member gone, its `guild_personal_nameplate_wearers` row is stale too, whatever it names; while the
+	 * member is here that row describes what it wears now and is left alone.
+	 */
+	private async removeStaleWearerRow(
+		guildId: GuildID,
+		userId: UserID,
+		match: WornMatch,
+		memberGone: boolean,
+	): Promise<void> {
+		if ('nameplateId' in match) {
+			await this.nameplates.removeWearer(match.nameplateId, guildId, userId);
+			if (memberGone) await this.members.personal.removeGuildWearer(guildId, userId);
+		}
 		if ('fontId' in match) await this.members.fonts.removeWearer(match.fontId, guildId, userId);
 	}
 
@@ -914,7 +1025,26 @@ function chosenColumns(choice: CosmeticsChoice, outcome: WearOutcome & {ok: true
 		next.name_font_id = row?.font_id ?? null;
 		next.name_font_hash = row?.hash ?? null;
 	}
+	// The personal slot holds the id only: its hash is read from the by-id row when payloads are built.
+	if (choice.personalNameplateId !== undefined) next.personal_nameplate_id = outcome.personal?.nameplate_id ?? null;
 	return next;
+}
+
+/**
+ * A "set everywhere" job's live choice as the wear check takes it: the personal slot becomes the id it held when
+ * the job started (`personalId`), or the whole write is refused (null) when a personal banner is to be worn and
+ * the slot is no longer active. A null slot takes the personal banner off.
+ */
+function wornChoice(live: EverywhereChoice, personalId: bigint | null): CosmeticsChoice | null {
+	const choice: CosmeticsChoice = {};
+	if (live.nameplateId !== undefined) choice.nameplateId = live.nameplateId;
+	if (live.nameFontId !== undefined) choice.nameFontId = live.nameFontId;
+	if (live.personalSlot === null) choice.personalNameplateId = null;
+	if (live.personalSlot != null) {
+		if (personalId == null) return null;
+		choice.personalNameplateId = personalId;
+	}
+	return choice;
 }
 
 /** Ids as decimal strings, in ascending numeric order. */
@@ -931,6 +1061,7 @@ function compareIds(a: bigint, b: bigint): number {
 function serializeCosmeticsForAudit(member: GuildMember): Record<string, unknown> {
 	return {
 		nameplate_id: member.nameplateId?.toString() ?? null,
+		personal_nameplate_id: member.personalNameplateId?.toString() ?? null,
 		name_font_id: member.nameFontId?.toString() ?? null,
 	};
 }
@@ -938,7 +1069,14 @@ function serializeCosmeticsForAudit(member: GuildMember): Record<string, unknown
 /** The columns a clearing job writes when the member still wears what `match` names, else null. */
 function clearPatch(member: GuildMember, match: WornMatch): Partial<GuildMemberRow> | null {
 	const clearNameplate = {nameplate_id: null, nameplate_hash: null, nameplate_source_guild_id: null};
-	if ('nameplateId' in match) return member.nameplateId === match.nameplateId ? clearNameplate : null;
+	if ('nameplateId' in match) {
+		// An id worn in either slot comes off there (a personal id is only ever in the personal one).
+		const patch: Partial<GuildMemberRow> = {};
+		if (member.nameplateId === match.nameplateId) Object.assign(patch, clearNameplate);
+		if (member.personalNameplateId === match.nameplateId) patch.personal_nameplate_id = null;
+		return Object.keys(patch).length > 0 ? patch : null;
+	}
+	// `source_left` never matches a personal banner: its source is PERSONAL_SCOPE, never a community.
 	if ('fontId' in match) return member.nameFontId === match.fontId ? {name_font_id: null, name_font_hash: null} : null;
 	return member.nameplateId != null && member.nameplateSourceGuildId === match.sourceGuildId ? clearNameplate : null;
 }

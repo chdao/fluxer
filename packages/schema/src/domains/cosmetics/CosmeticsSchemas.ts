@@ -309,7 +309,9 @@ export const MyGuildCosmeticsResponse = z.object({
 	name_font_id: SnowflakeStringType.nullable().describe('The name font you chose here, or null'),
 	personal_displayed: z
 		.boolean()
-		.describe('Whether this community displays personal banners (its HIDE_PERSONAL_NAMEPLATES flag is clear)'),
+		.describe(
+			'Whether a personal banner is displayed here: the community displays them (HIDE_PERSONAL_NAMEPLATES clear) and, when you chose one, it passes the display checks (not blocked here, within your limit, available)',
+		),
 });
 
 export type MyGuildCosmeticsResponse = z.infer<typeof MyGuildCosmeticsResponse>;
