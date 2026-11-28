@@ -84,8 +84,9 @@ export function mapGuildToGuildResponse(
 		disabled_operations: guild.disabledOperations,
 		message_history_cutoff: guild.messageHistoryCutoff ? guild.messageHistoryCutoff.toISOString() : null,
 		permissions: options?.permissions != null ? options.permissions.toString() : undefined,
-		// Omitted when 0; every stored bit is sent, the ones this server does not use included.
-		...(guild.nameplateFlags > 0 ? {nameplate_flags: guild.nameplateFlags} : {}),
+		// Always sent, 0 included: the gateway (and a client) merges a GUILD_UPDATE into the guild it holds, so a key
+		// left out at 0 would keep a cleared flag set there. Every stored bit is sent, the unused ones included.
+		nameplate_flags: guild.nameplateFlags,
 	};
 }
 

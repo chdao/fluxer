@@ -327,7 +327,9 @@ upstream files below still have the fork's hunks:
   `guild_data_normalize.erl` keeps `nameplate_flags` as an integer guild field. Discovery
   `features.personal_nameplates` (`InstanceController.ts`, `InstanceSchemas.ts`).
 - **Wire**: `cosmetics.nameplate.personal: true` (`GuildMemberSchemas.ts`); guild
-  `nameplate_flags`, omitted when 0 (`GuildResponseSchemas.ts`, `GuildRequestSchemas.ts`); the
+  `nameplate_flags`, always sent, 0 included (`GuildModel.ts`, `GuildResponseSchemas.ts`,
+  `GuildRequestSchemas.ts`: the gateway merges GUILD_UPDATE into its stored guild, so a key left
+  out at 0 would keep a cleared flag set there); the
   moderation surface `personal_nameplate` (`ContentModerationService.ts`); the enforcement notice
   label `enforcement.profile_field.personal_nameplate` (`ContentI18nMessages.ts` and its 43
   `weblate` locale files plus `messages.json`); the audit key `nameplate_flags` in

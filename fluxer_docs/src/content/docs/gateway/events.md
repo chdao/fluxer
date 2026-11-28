@@ -387,7 +387,7 @@ The guild's full state again, sent after a [Lazy Request](/gateway/commands/#laz
 
 A guild's settings changed. The payload is the [guild object](/http-api/guilds/#guild-object) with `guild_id` added. An unavailable guild sends no other event.
 
-The guild object carries [`nameplate_flags`](/http-api/guilds/#name-banner-flags) when it is not 0, so a GUILD_UPDATE without the key means 0. Keep the bits you don't know.
+The guild object always carries [`nameplate_flags`](/http-api/guilds/#name-banner-flags), 0 included, so apply it from every GUILD_UPDATE (an instance without name banner flags never sends the key, which means 0). Keep the bits you don't know.
 
 ### <span id="guild-delete"></span>GUILD_DELETE
 

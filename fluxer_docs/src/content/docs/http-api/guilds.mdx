@@ -46,7 +46,7 @@ A guild is a community with its own channels, roles, members and settings. Membe
 | default_message_notifications | integer | [Default message notification level](#default-message-notification-levels) |
 | disabled_operations | integer | [Disabled guild operations](#disabled-guild-operations) |
 | message_history_cutoff<sup>3</sup> | ?ISO8601 timestamp | Earliest message a member without `READ_MESSAGE_HISTORY` can see |
-| nameplate_flags? | integer | [Name banner flags](#name-banner-flags). Omitted when 0 |
+| nameplate_flags? | integer | [Name banner flags](#name-banner-flags). Sent as 0 when none is set; absent only on an instance without name banner flags, which means 0 |
 | permissions?<sup>4</sup> | decimal string | Your permissions in the guild |
 | roles?<sup>5</sup> | array[[guild role](/http-api/permissions/#guild-role-object) object] | Guild roles |
 | emojis?<sup>5</sup> | array[[guild emoji](/http-api/guild-emojis/#guild-emoji-object) object] | Guild emojis |
@@ -304,7 +304,7 @@ A channel set to inherit uses the guild level, as described in [channel content 
 
 ## Name banner flags
 
-How the guild's member list shows [name banners](/http-api/member-cosmetics/). The guild object carries the field as `nameplate_flags`, left out when it is 0. Change it with [Modify guild](#modify-guild).
+How the guild's member list shows [name banners](/http-api/member-cosmetics/). The guild object carries the field as `nameplate_flags`, 0 included. Change it with [Modify guild](#modify-guild).
 
 | Value | Name | Description |
 | --- | --- | --- |

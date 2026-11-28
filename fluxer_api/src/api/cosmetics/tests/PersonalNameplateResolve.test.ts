@@ -427,9 +427,11 @@ describe('Personal banners: what viewers receive', () => {
 				.get(`/guilds/${world.guild.id}`)
 				.expect(HTTP_STATUS.OK)
 				.execute();
-		expect('nameplate_flags' in (await read())).toBe(false);
+		// Always present, 0 included: a GUILD_UPDATE is merged into the guild a gateway or client holds, so a missing
+		// key would leave a cleared flag set there.
+		expect((await read()).nameplate_flags).toBe(0);
 		const rpcGuild = async () => (await rpcCollection<{guild: GuildResponse}>('guild')).guild;
-		expect('nameplate_flags' in (await rpcGuild())).toBe(false);
+		expect((await rpcGuild()).nameplate_flags).toBe(0);
 		const expected = fixture<GuildResponse>('guild_with_nameplate_flags.json');
 		await setGuild({nameplate_flags: expected.nameplate_flags});
 		for (const guild of [await read(), await rpcGuild()]) {

@@ -95,6 +95,24 @@ nameplate_flags_round_trips_through_the_gateway_test() ->
     Without = normalize_guild(maps:remove(<<"nameplate_flags">>, Guild)),
     ?assertNot(maps:is_key(<<"nameplate_flags">>, Without)).
 
+%% A GUILD_UPDATE is merged into the stored guild, so the API sends `nameplate_flags` as 0 when a
+%% community clears it (never leaves it out): the stored guild, and every READY and GUILD_CREATE
+%% built from it later, must then say 0.
+guild_update_clearing_nameplate_flags_leaves_0_test() ->
+    Stored = normalize_guild(fixture("guild_with_nameplate_flags.json")),
+    ?assertEqual(19, maps:get(<<"nameplate_flags">>, Stored)),
+    Update = normalize_guild(#{
+        <<"id">> => maps:get(<<"id">>, Stored),
+        <<"owner_id">> => maps:get(<<"owner_id">>, Stored),
+        <<"name">> => <<"Renamed">>,
+        <<"nameplate_flags">> => 0
+    }),
+    ?assertEqual(0, maps:get(<<"nameplate_flags">>, Update)),
+    #{<<"guild">> := Merged} =
+        guild_state_channels:handle_guild_update(Update, #{<<"guild">> => Stored}),
+    ?assertEqual(0, maps:get(<<"nameplate_flags">>, Merged)),
+    ?assertEqual(<<"Renamed">>, maps:get(<<"name">>, Merged)).
+
 member_cosmetics_personal_key_passes_through_test() ->
     Member = fixture("member_with_personal.json"),
     Normalized = guild_data_normalize:member(Member),
