@@ -12,6 +12,7 @@ import type {GuildMemberRoleWriteLocks} from '@app/api/guild/services/member/Gui
 import {stripAnimationPrefix} from '@app/api/infrastructure/AssetEntitlementUtils';
 import type {IPurgeQueue} from '@app/api/infrastructure/CachePurgeQueue';
 import type {IStorageService} from '@app/api/infrastructure/IStorageService';
+import {Logger} from '@app/api/Logger';
 import {getKVClient} from '@app/api/middleware/ServiceRegistry';
 import {
 	getCacheService,
@@ -81,40 +82,75 @@ export async function settlePersonalNameplates(
 	const deps: PersonalSettleDeps = {...defaultDeps(), ...overrides};
 	const now = deps.clock();
 	const retirement = new PersonalRetirement(deps.kv, deps.clock);
-	const settled = await retirement.drainSettled(now, PERSONAL_CRON_BATCH, (nameplateId) =>
-		deps.queueJob({kind: 'personal_replaced', nameplateId}),
+	// Each pass on its own: one that fails (a queue or KV error) is logged and does not cost the others their run.
+	// What a failed pass did not reach stays due for the next minute.
+	const settled = await pass('settle', 0, () =>
+		retirement.drainSettled(now, PERSONAL_CRON_BATCH, (nameplateId) =>
+			deps.queueJob({kind: 'personal_replaced', nameplateId}),
+		),
 	);
-	const retired = await retirement.drainRetired(now, PERSONAL_CRON_BATCH, (picture) =>
-		deleteUnlessNamed(deps, picture),
+	const retired = await pass('retired', {deleted: 0, kept: 0}, () =>
+		retirement.drainRetired(now, PERSONAL_CRON_BATCH, (picture, remove) => deleteUnlessNamed(deps, picture, remove)),
 	);
-	const requeued = await retirement.requeueOverdue(now, PERSONAL_CRON_BATCH, (job) => deps.queueJob(job));
+	const requeued = await pass('ledger', 0, () =>
+		retirement.requeueOverdue(now, PERSONAL_CRON_BATCH, (job) => deps.queueJob(job)),
+	);
 	return {settled, retiredDeleted: retired.deleted, retiredKept: retired.kept, requeued};
+}
+
+async function pass<T>(name: string, fallback: T, run: () => Promise<T>): Promise<T> {
+	try {
+		return await run();
+	} catch (error) {
+		Logger.error({error, pass: name}, 'A personal banner cron pass failed; what it did not reach runs next minute');
+		return fallback;
+	}
 }
 
 /**
  * Deletes a retired picture unless a row names it now. Content-hashed keys make this check necessary: the same
- * picture uploaded again into the same slot has the same key. The check and the deletion hold the owner's slot
- * lock, which every upload holds while it stores its picture and writes the rows, so an upload of the same picture
- * cannot land between them. "Named" is the banner's by-id row while available, or its slot while not empty; an
- * unavailable by-id row (a deleted banner, a deleted account) keeps its last hash and names nothing.
+ * picture uploaded again into the same slot has the same key. The check, the deletion and the picture's removal
+ * from the retired set (`remove`) hold the owner's slot lock, which every upload holds while it stores its picture
+ * and writes the rows, and every retire holds too: an upload of the same picture cannot land between the check and
+ * the deletion, and a retire of the same key cannot land between the check and the removal (which would erase it).
+ * "Named" is the banner's by-id row while available, or its slot while not empty; an unavailable by-id row (a
+ * deleted banner, a deleted account) keeps its last hash and names nothing.
+ *
+ * An id with no by-id row at all is deleted unchecked, with no lock: an upload writes the by-id row before any slot
+ * row names the id (`PersonalNameplateService.store`), and a slot with no row takes a new id, so no slot names it now
+ * or ever will.
  */
-async function deleteUnlessNamed(deps: PersonalSettleDeps, picture: RetiredPicture): Promise<RetiredOutcome> {
+async function deleteUnlessNamed(
+	deps: PersonalSettleDeps,
+	picture: RetiredPicture,
+	remove: () => Promise<void>,
+): Promise<RetiredOutcome> {
 	const first = await deps.nameplates.getById(picture.nameplateId);
 	// Not a personal banner's row: this set never deletes anything else.
-	if (first && (first.guild_id !== PERSONAL_SCOPE || first.owner_id == null)) return 'kept';
+	if (first && (first.guild_id !== PERSONAL_SCOPE || first.owner_id == null)) {
+		await remove();
+		return 'kept';
+	}
 	const ownerId = first?.owner_id ?? null;
 	const check = async (): Promise<RetiredOutcome> => {
 		if (ownerId != null) {
 			const byId = await deps.nameplates.getById(picture.nameplateId);
-			if (byId?.available && stripAnimationPrefix(byId.hash) === picture.digest) return 'kept';
 			const slot = (await deps.slots.listSlots(createUserID(ownerId))).find(
 				(row) => row.nameplate_id === picture.nameplateId,
 			);
-			if (slot && slot.state !== 'empty' && slot.hash != null && stripAnimationPrefix(slot.hash) === picture.digest) {
+			const named =
+				(byId?.available === true && stripAnimationPrefix(byId.hash) === picture.digest) ||
+				(slot != null &&
+					slot.state !== 'empty' &&
+					slot.hash != null &&
+					stripAnimationPrefix(slot.hash) === picture.digest);
+			if (named) {
+				await remove();
 				return 'kept';
 			}
 		}
 		await deps.storage.deleteObject(Config.s3.buckets.cdn, picture.key);
+		await remove();
 		return 'deleted';
 	};
 	const outcome =

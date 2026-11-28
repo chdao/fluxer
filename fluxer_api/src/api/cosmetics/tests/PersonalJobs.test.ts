@@ -9,7 +9,12 @@ import {NameplateImageService} from '@app/api/cosmetics/NameplateImageService';
 import {NameplateRepository} from '@app/api/cosmetics/NameplateRepository';
 import {clearPersonalNameplateCacheForTesting, primePersonalById} from '@app/api/cosmetics/PersonalNameplateCache';
 import {PersonalNameplateRepository} from '@app/api/cosmetics/PersonalNameplateRepository';
-import {PERSONAL_JOBS_KEY, PERSONAL_RETIRED_KEY, PERSONAL_SETTLE_KEY} from '@app/api/cosmetics/PersonalRetirement';
+import {
+	PERSONAL_JOBS_KEY,
+	PERSONAL_RETIRED_KEY,
+	PERSONAL_SETTLE_KEY,
+	PersonalRetirement,
+} from '@app/api/cosmetics/PersonalRetirement';
 import {PersonalLogAudit} from '@app/api/cosmetics/tests/PersonalLogAudit';
 import {GuildRepository} from '@app/api/guild/repositories/GuildRepository';
 import {GuildMemberEventService} from '@app/api/guild/services/member/GuildMemberEventService';
@@ -18,7 +23,7 @@ import type {IPurgeQueue} from '@app/api/infrastructure/CachePurgeQueue';
 import {ensureSessionStarted} from '@app/api/message/tests/MessageTestUtils';
 import {createRequestCache} from '@app/api/middleware/RequestCacheMiddleware';
 import {getGatewayService, setInjectedWorkerService} from '@app/api/middleware/ServiceRegistry';
-import {getUserCacheService} from '@app/api/middleware/ServiceSingletons';
+import {getCacheService, getUserCacheService} from '@app/api/middleware/ServiceSingletons';
 import {type ApiTestHarness, createApiTestHarness} from '@app/api/test/ApiTestHarness';
 import {NoopWorkerService} from '@app/api/test/NoopWorkerService';
 import {
@@ -407,6 +412,86 @@ describe('Personal banners: jobs, the ledger, the cron, the checked deletion, ac
 		expect(await sortedSet(PERSONAL_RETIRED_KEY)).toEqual([]);
 	});
 
+	test('a_failed_first_upload_leaves_no_slot_without_its_by_id_row', async () => {
+		const fresh = await account();
+		const freshId = createUserID(BigInt(fresh.userId));
+		// The by-id row cannot be written: no slot may name the new id, or the cron (finding no owner) would delete
+		// its picture unchecked and the delete job (finding no slot) would leave the slot `deleting` for good.
+		vi.spyOn(NameplateRepository.prototype, 'createPersonalById').mockRejectedValueOnce(new Error('db down'));
+		await createBuilder(harness, fresh.token)
+			.post('/users/@me/nameplates')
+			.body({image: await still(BLUE)})
+			.expect(HTTP_STATUS.INTERNAL_SERVER_ERROR)
+			.execute();
+		expect((await personal.listSlots(freshId)).filter((row) => row.state !== 'empty')).toEqual([]);
+		const [orphan] = await sortedSet(PERSONAL_RETIRED_KEY);
+		expect(orphan).toMatch(/^nameplates\/\d+\/[0-9a-f]{8}$/);
+		expect(stored(orphan!)).toBe(true);
+		expect(await cron(PERSONAL_NAMEPLATE_RETIRE_GRACE_MS + 1_000)).toMatchObject({retiredDeleted: 1});
+		expect(stored(orphan!)).toBe(false);
+
+		// The slot row cannot be written: the by-id row is there, unavailable, so the cron's check finds the owner.
+		vi.spyOn(PersonalNameplateRepository.prototype, 'upsertSlot').mockRejectedValueOnce(new Error('db down'));
+		await createBuilder(harness, fresh.token)
+			.post('/users/@me/nameplates')
+			.body({image: await still(BLUE)})
+			.expect(HTTP_STATUS.INTERNAL_SERVER_ERROR)
+			.execute();
+		const [second] = await sortedSet(PERSONAL_RETIRED_KEY);
+		const secondId = BigInt(second!.split('/')[1]!);
+		expect(await nameplates.getById(secondId)).toMatchObject({owner_id: BigInt(fresh.userId), available: false});
+		expect(await personal.listSlots(freshId)).toEqual([]);
+		expect(await cron(PERSONAL_NAMEPLATE_RETIRE_GRACE_MS + 1_000)).toMatchObject({retiredDeleted: 1});
+		expect(stored(second!)).toBe(false);
+
+		// The next upload works, is shown, and can be deleted all the way to an empty slot.
+		const banner = await upload(await still(BLUE), fresh);
+		expect(banner.slot).toBe(0);
+		expect(stored(keyOf(banner))).toBe(true);
+		expect(await nameplates.getById(BigInt(banner.id))).toMatchObject({available: true, hash: banner.asset});
+		await remove(0, fresh);
+		await drain();
+		expect(await personal.getSlot(freshId, 0)).toMatchObject({state: 'empty', hash: null});
+		expect(await sortedSet(PERSONAL_JOBS_KEY)).toEqual([]);
+	});
+
+	test('a_retire_just_after_the_cron_check_is_not_erased', async () => {
+		// Red is current, and was retired a while ago (a replace away, then back): the cron keeps it.
+		await harness.kvProvider.zadd(PERSONAL_RETIRED_KEY, Date.now() - 1_000, keyOf(world.banner));
+		const cache = getCacheService();
+		const lockKey = `cosmetics:personal:${world.wearer.userId}`;
+		let retiredAgainAt = 0;
+		// A replace waiting on the slot lock takes it as soon as the cron lets go, and retires red again.
+		const locks = {
+			acquireLock: cache.acquireLock.bind(cache),
+			async releaseLock(key: string, token: string): Promise<boolean> {
+				const released = await cache.releaseLock(key, token);
+				if (key === lockKey && retiredAgainAt === 0) {
+					retiredAgainAt = Date.now();
+					await new PersonalRetirement(harness.kvProvider).retirePicture(bannerId(), world.banner.asset);
+				}
+				return released;
+			},
+		};
+		inCron = true;
+		try {
+			expect(
+				await settlePersonalNameplates({clock: Date.now, purgeQueue: new RecordingPurgeQueue(), locks}),
+			).toMatchObject({retiredKept: 1, retiredDeleted: 0});
+		} finally {
+			inCron = false;
+		}
+		expect(retiredAgainAt).toBeGreaterThan(0);
+		// That retire stands: red is due again after the grace, so it is deleted once nothing names it.
+		expect(
+			await harness.kvProvider.zrangebyscore(
+				PERSONAL_RETIRED_KEY,
+				retiredAgainAt + PERSONAL_NAMEPLATE_RETIRE_GRACE_MS - 1_000,
+				'+inf',
+			),
+		).toEqual([keyOf(world.banner)]);
+	});
+
 	test('delete_job_clears_every_wearer_then_empties_the_slot_and_keeps_the_id', async () => {
 		await wearEverywhere();
 		await block(world.guilds[1]!, [world.banner.id]);
@@ -515,11 +600,12 @@ describe('Personal banners: jobs, the ledger, the cron, the checked deletion, ac
 			{kind: 'personal_display_changed', guildId: world.guilds[0]!.id},
 		];
 		for (const payload of payloads) {
-			// The old worker refuses (and so terminates) each new kind; the new one takes it.
+			// The old worker's parse refuses each new kind (its handler throws, so the job is retried and then
+			// dead-lettered); a new worker takes it.
 			expect(OldClearJobPayload.safeParse(payload).success, payload.kind).toBe(false);
 			expect(parseClearJob(payload).kind).toBe(payload.kind);
 		}
-		// An old worker terminated the delete: the slot stays `deleting`, and the ledger queues the job again.
+		// An old worker dropped the delete: the slot stays `deleting`, and the ledger queues the job again.
 		await remove();
 		worker.clear();
 		expect(await personal.getSlot(userId(), 0)).toMatchObject({state: 'deleting'});
@@ -562,8 +648,22 @@ describe('Personal banners: jobs, the ledger, the cron, the checked deletion, ac
 		for (let index = 0; index < 1_000; index++) {
 			const id = 1_445_000_000_000_100_000n + BigInt(index);
 			settle.push(due, id.toString());
-			retired.push(due, `nameplates/${id}/0123abcd`);
+			// Earliest first: the run takes the first PERSONAL_CRON_BATCH of these.
+			retired.push(due - 1_000 + index, `nameplates/${id}/0123abcd`);
 			ledger.push(due, `deleted:${id}`);
+			// Real banners for the ones this run takes, deleted (unavailable, slot gone), so each goes through the
+			// owner's lock and the checked path rather than the no-row shortcut.
+			if (index < PERSONAL_CRON_BATCH) {
+				await nameplates.createPersonalById({
+					nameplate_id: id,
+					guild_id: PERSONAL_SCOPE,
+					owner_id: BigInt(world.wearer.userId),
+					slot: index + 1,
+					hash: '0123abcd',
+					animated: false,
+					available: false,
+				});
+			}
 		}
 		await harness.kvProvider.zadd(PERSONAL_SETTLE_KEY, ...settle);
 		await harness.kvProvider.zadd(PERSONAL_RETIRED_KEY, ...retired);
@@ -584,6 +684,9 @@ describe('Personal banners: jobs, the ledger, the cron, the checked deletion, ac
 		}
 		expect(await harness.kvProvider.zcard(PERSONAL_SETTLE_KEY)).toBe(1_000 - PERSONAL_CRON_BATCH);
 		expect(await harness.kvProvider.zcard(PERSONAL_RETIRED_KEY)).toBe(1_000 - PERSONAL_CRON_BATCH);
+		expect((await sortedSet(PERSONAL_RETIRED_KEY))[0]).toBe(
+			`nameplates/${1_445_000_000_000_100_000n + BigInt(PERSONAL_CRON_BATCH)}/0123abcd`,
+		);
 		// Requeued entries stay on the ledger, due again later; the settle pass ledgers each job it queues.
 		expect(await harness.kvProvider.zrangebyscore(PERSONAL_JOBS_KEY, '-inf', Date.now())).toHaveLength(
 			1_000 - PERSONAL_CRON_BATCH,
@@ -649,16 +752,20 @@ describe('Personal banners: jobs, the ledger, the cron, the checked deletion, ac
 	});
 
 	test('no_personal_picture_is_deleted_directly', async () => {
+		const start = deletions.length;
 		await wearEverywhere();
 		await replace(await still(BLUE));
 		await remove();
 		await drain();
 		await cron(PERSONAL_NAMEPLATE_RETIRE_GRACE_MS + 1_000);
-		const personalDeletions = deletions.filter(
-			(entry) => entry.key.startsWith('nameplates/') || entry.key.startsWith('deleteMedia:'),
-		);
-		expect(personalDeletions.length).toBeGreaterThan(0);
-		expect(personalDeletions.filter((entry) => !entry.fromCron)).toEqual([]);
+		const isPersonal = (entry: {key: string}) =>
+			entry.key.startsWith('nameplates/') || entry.key.startsWith('deleteMedia:');
+		// This test's own actions: a replace, a delete, its job and the cron, which deletes both pictures.
+		const own = deletions.slice(start).filter(isPersonal);
+		expect(own).toHaveLength(2);
+		expect(own.filter((entry) => !entry.fromCron)).toEqual([]);
+		// And everything the tests before it did, when the whole file runs.
+		expect(deletions.filter(isPersonal).filter((entry) => !entry.fromCron)).toEqual([]);
 	});
 
 	test('logs_never_pair_user_and_personal_banner', async () => {

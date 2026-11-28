@@ -263,16 +263,22 @@ export class CosmeticsCleanup {
 				break;
 			}
 			case 'personal_deleted': {
-				result = {batches: 0, cleared: 0};
-				// A late copy of a delete whose slot was emptied (and maybe used again) since: nothing to clear.
-				if (await personal.members.personalDeletionPending(job.nameplateId)) {
-					result = await this.walk(
-						(after) => this.deps.nameplates.listWearers(job.nameplateId, after, CLEAR_BATCH_SIZE),
-						{nameplateId: job.nameplateId},
-					);
-					// Only once nobody wears it: the picture retired (the cron deletes it, checked), the slot emptied.
-					await personal.members.finishPersonalNameplateDeletion(job.nameplateId);
-				}
+				// A late copy of a delete whose slot was emptied (and maybe used again) since: nothing to clear. Checked
+				// before every page, not only at the start: a copy running alongside the one that emptied the slot stops
+				// once the slot is reused, rather than walk on and take the new banner off its wearers.
+				let stopped = false;
+				result = await this.walk(
+					async (after) => {
+						if (!(await personal.members.personalDeletionPending(job.nameplateId))) {
+							stopped = true;
+							return [];
+						}
+						return this.deps.nameplates.listWearers(job.nameplateId, after, CLEAR_BATCH_SIZE);
+					},
+					{nameplateId: job.nameplateId},
+				);
+				// Only once nobody wears it: the picture retired (the cron deletes it, checked), the slot emptied.
+				if (!stopped) await personal.members.finishPersonalNameplateDeletion(job.nameplateId);
 				await personal.ledger.ledgerDone(PersonalLedger.deleted(job.nameplateId));
 				break;
 			}

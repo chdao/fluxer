@@ -995,21 +995,23 @@ export class CosmeticsService implements PersonalCosmeticsClearer {
 	): Promise<ResendOutcome> {
 		const guild = createGuildID(guildId);
 		const user = createUserID(userId);
-		const member = await withGuildMemberRoleWriteLock(this.members.locks, guild, user, async () => {
-			const current = await this.members.guildRepository.getMember(guild, user);
-			if (current?.personalNameplateId === nameplateId) return current;
-			await this.removeStaleWearerRow(guild, user, {nameplateId}, !current);
-			return current ? ('not_worn' as const) : ('not_member' as const);
+		// All under the lock, dispatch included: this re-sends a row it did not write, so a write that changes the
+		// member meanwhile (taking the banner off) dispatches after it, never before a stale copy of the old row.
+		return withGuildMemberRoleWriteLock(this.members.locks, guild, user, async (): Promise<ResendOutcome> => {
+			const member = await this.members.guildRepository.getMember(guild, user);
+			if (member?.personalNameplateId !== nameplateId) {
+				await this.removeStaleWearerRow(guild, user, {nameplateId}, !member);
+				return member ? 'not_worn' : 'not_member';
+			}
+			const community = await this.members.guildRepository.findUnique(guild);
+			if (!community) return 'not_member';
+			const cosmetics = await resolveMemberCosmetics(member, requestCache, community);
+			if (cosmetics?.nameplate?.personal !== true || cosmetics.nameplate.id !== nameplateId.toString()) {
+				return 'not_displayed';
+			}
+			await this.memberEvents.dispatchGuildMemberUpdate({guildId: guild, member, requestCache});
+			return 'sent';
 		});
-		if (typeof member === 'string') return member;
-		const community = await this.members.guildRepository.findUnique(guild);
-		if (!community) return 'not_member';
-		const cosmetics = await resolveMemberCosmetics(member, requestCache, community);
-		if (cosmetics?.nameplate?.personal !== true || cosmetics.nameplate.id !== nameplateId.toString()) {
-			return 'not_displayed';
-		}
-		await this.memberEvents.dispatchGuildMemberUpdate({guildId: guild, member, requestCache});
-		return 'sent';
 	}
 
 	/** Whether the personal banner's slot is still `deleting`, so a `personal_deleted` job has work to do. */

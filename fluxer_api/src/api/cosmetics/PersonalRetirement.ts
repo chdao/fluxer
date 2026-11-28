@@ -137,13 +137,15 @@ export class PersonalRetirement {
 	/**
 	 * The cron's checked deletion: at most `limit` retired pictures due by `now`, each handed to `settle`, which
 	 * deletes it unless a row names it again at that moment (lesson a). Either way it leaves the set: a kept picture
-	 * is current, and whatever stops it being current retires it again. A picture whose `settle` fails stays in the
-	 * set, due again after the grace, so it never holds up the others.
+	 * is current, and whatever stops it being current retires it again. `settle` takes it out of the set itself,
+	 * with `remove`, while it still holds the owner's slot lock: every retire runs under that lock, so a retire of the
+	 * same key just after the check (a replace away from a kept picture) lands after the removal and is not erased by
+	 * it. A picture whose `settle` fails stays in the set, due again after the grace, so it never holds up the others.
 	 */
 	async drainRetired(
 		now: number,
 		limit: number,
-		settle: (picture: RetiredPicture) => Promise<RetiredOutcome>,
+		settle: (picture: RetiredPicture, remove: () => Promise<void>) => Promise<RetiredOutcome>,
 	): Promise<{deleted: number; kept: number}> {
 		const counts = {deleted: 0, kept: 0};
 		for (const key of await this.due(PERSONAL_RETIRED_KEY, now, limit)) {
@@ -154,8 +156,9 @@ export class PersonalRetirement {
 				continue;
 			}
 			try {
-				const outcome = await settle(picture);
-				await this.kv.zrem(PERSONAL_RETIRED_KEY, key);
+				const outcome = await settle(picture, async () => {
+					await this.kv.zrem(PERSONAL_RETIRED_KEY, key);
+				});
 				counts[outcome]++;
 			} catch (error) {
 				// The banner id only: never with its owner (lesson b).

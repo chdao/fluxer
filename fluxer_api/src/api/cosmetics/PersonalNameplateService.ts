@@ -113,7 +113,7 @@ export class PersonalNameplateService {
 				state: 'active',
 				version: target.kind === 'reuse' ? target.row.version + 1 : 1,
 			};
-			await this.store(row, prepared, null);
+			await this.store(row, prepared, null, true);
 			// An emptied slot had its wearers cleared before it was emptied: nobody wears the reused id yet.
 			return toResponse(row, 0);
 		});
@@ -220,8 +220,18 @@ export class PersonalNameplateService {
 	 * (`previousHash`) is retired once the rows name the new one. If the storage upload or a row write fails, the new
 	 * picture is retired instead (and the previous one too once the slot row no longer names it), and the error
 	 * propagates. Over-retiring is safe: the cron deletes nothing a row still names.
+	 *
+	 * An upload (`register`) first writes the by-id row, unavailable, so no slot row ever names an id that has no
+	 * by-id row: the cron finds a picture's owner (and so its slot and lock) through that row, and the delete job finds
+	 * the slot through it. An id with no by-id row is then one no slot names, and is never used again (a new slot
+	 * takes a new id), which is what lets the cron delete its pictures unchecked.
 	 */
-	private async store(row: UserNameplateRow, prepared: PreparedNameplate, previousHash: string | null): Promise<void> {
+	private async store(
+		row: UserNameplateRow,
+		prepared: PreparedNameplate,
+		previousHash: string | null,
+		register = false,
+	): Promise<void> {
 		const byId: NameplateByIdRow = {
 			nameplate_id: row.nameplate_id,
 			guild_id: PERSONAL_SCOPE,
@@ -235,14 +245,10 @@ export class PersonalNameplateService {
 		try {
 			// Inside the try: a PUT that stored the object and then failed (a timeout) still has its key retired.
 			await this.deps.images.upload(row.nameplate_id, prepared);
+			if (register) await this.writeById({...byId, available: false});
 			await this.deps.slots.upsertSlot(row);
 			slotWritten = true;
-			const updated = await this.deps.nameplates.setPersonalById(row.nameplate_id, {
-				hash: byId.hash,
-				animated: byId.animated,
-				available: true,
-			});
-			if (!updated) await this.deps.nameplates.createPersonalById(byId);
+			await this.writeById(byId);
 		} catch (error) {
 			// The banner id only: a log line never pairs a user with their banner (lesson b).
 			Logger.error(
@@ -263,6 +269,16 @@ export class PersonalNameplateService {
 		if (previousHash != null && previousHash !== prepared.hash) {
 			await this.deps.retirement.retirePicture(row.nameplate_id, previousHash);
 		}
+	}
+
+	/** Writes a personal by-id row: its picture and availability if it exists, else the whole row. */
+	private async writeById(byId: NameplateByIdRow): Promise<void> {
+		const updated = await this.deps.nameplates.setPersonalById(byId.nameplate_id, {
+			hash: byId.hash,
+			animated: byId.animated,
+			available: byId.available,
+		});
+		if (!updated) await this.deps.nameplates.createPersonalById(byId);
 	}
 
 	/** Writes the ledger entry, then queues the job; the cron queues it again if it is lost. */
