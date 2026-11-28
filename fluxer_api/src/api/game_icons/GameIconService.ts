@@ -890,7 +890,8 @@ export class GameIconService {
 	 *
 	 * - No usable `library_capsule` (none, or not `STEAM_LIBRARY_CAPSULE_PATTERN`): no cover, nothing to fetch.
 	 * - The same file name as before and its blob stored, or refused before: kept as it is, nothing to fetch.
-	 * - The same file name but its blob gone: written as it was, then fetched.
+	 * - The same file name but its blob gone: written without a cover (never a hash whose blob is known missing),
+	 *   then fetched.
 	 * - Another file name: the old cover stays until the new one is stored, then fetched.
 	 */
 	private async planCover(
@@ -905,7 +906,7 @@ export class GameIconService {
 			if (await this.blobPresent(before.cover_hash)) {
 				return {now: {...none, coverHash: before.cover_hash, steamCover: libraryCapsule}, fetch: false};
 			}
-			return {now: {...none, coverHash: before.cover_hash, steamCover: before.steam_cover}, fetch: true};
+			return {now: none, fetch: true};
 		}
 		return {
 			now: {...none, coverHash: before?.cover_hash ?? null, steamCover: before?.steam_cover ?? null},

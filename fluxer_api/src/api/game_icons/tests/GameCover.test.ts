@@ -362,6 +362,29 @@ describe('GameIconService covers', () => {
 		expect(row?.next_check_at!.getTime()).toBeLessThanOrEqual(Date.now() + GAME_ICON_FAILED_MAX_MS);
 	});
 
+	it('a_missing_cover_blob_is_never_named_while_it_is_fetched_again', async () => {
+		const k = await kit();
+		const GONE = '00000000deadbeef';
+		await k.repository.upsert(
+			iconRow(HADES, {
+				next_check_at: new Date(START - MINUTE_MS),
+				cover_hash: GONE,
+				steam_cover: HADES_LIBRARY_CAPSULE,
+			}),
+		);
+		await k.storage.uploadObject({
+			bucket: Config.s3.buckets.cdn,
+			key: gameIconStorageKey('3f9c0a7d12e4b8a6'),
+			body: new Uint8Array([1]),
+		});
+		// The cover blob is gone, and fetching it again fails for a passing reason.
+		await coverAnswers(k, () => null);
+		const row = await k.service.refresh(HADES_APP_ID);
+		expect(row).toMatchObject({cover_hash: null, steam_cover: null});
+		expect(await k.service.lookupStored(HADES_APP_ID)).toEqual({source: 'steam', hash: '3f9c0a7d12e4b8a6'});
+		expect(row?.next_check_at!.getTime()).toBe(Date.now() + GAME_ICON_FAILED_MAX_MS);
+	});
+
 	it('no_library_capsule_is_ok_without_cover_and_no_cover_request', async () => {
 		const k = await kit();
 		k.unfurler.answerWith((request) => steamAnswersIconFor(request, withLibraryCapsule(undefined)));
