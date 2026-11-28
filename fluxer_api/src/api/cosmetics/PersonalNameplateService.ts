@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import type {UserID} from '@app/api/BrandedTypes';
-import {CLEAR_NAMEPLATE_WEARERS_TASK} from '@app/api/cosmetics/CosmeticsCleanup';
+import {
+	CLEAR_NAMEPLATE_WEARERS_TASK,
+	clearJobToPayload,
+	type PersonalClearJob,
+} from '@app/api/cosmetics/CosmeticsCleanup';
 import {withCosmeticsLock} from '@app/api/cosmetics/CosmeticsService';
 import {userMayWearCosmetics} from '@app/api/cosmetics/MemberCosmeticsView';
 import type {NameplateImageService, PreparedNameplate} from '@app/api/cosmetics/NameplateImageService';
@@ -29,10 +33,8 @@ import type {
 	PersonalNameplateResponse,
 } from '@fluxer/schema/src/domains/cosmetics/CosmeticsSchemas';
 
-/** The personal banner jobs this service queues; the worker runs them as clearing jobs (Task 9). */
-export type PersonalNameplateJob =
-	| {kind: 'personal_replaced'; nameplateId: bigint}
-	| {kind: 'personal_deleted'; nameplateId: bigint};
+/** The personal banner jobs; the worker runs them as clearing jobs (`CosmeticsCleanup`). */
+export type PersonalNameplateJob = PersonalClearJob;
 
 /** How long an upload into a slot still being deleted is asked to wait, as the encoder's own 503 does. */
 const DELETING_RETRY_AFTER_SECONDS = 5;
@@ -55,10 +57,7 @@ export interface PersonalNameplateServiceDeps {
 /** Queues a personal job on the clearing task, with no delay and no job key (every job is idempotent). */
 export async function enqueuePersonalJob(job: PersonalNameplateJob): Promise<void> {
 	const {getWorkerService} = await import('@app/api/middleware/ServiceRegistry');
-	await getWorkerService().addJob(CLEAR_NAMEPLATE_WEARERS_TASK, {
-		kind: job.kind,
-		nameplateId: job.nameplateId.toString(),
-	});
+	await getWorkerService().addJob(CLEAR_NAMEPLATE_WEARERS_TASK, clearJobToPayload(job));
 }
 
 /** Where an upload goes: a slot reused with its id, or a new slot with a new id. */
@@ -114,7 +113,7 @@ export class PersonalNameplateService {
 				state: 'active',
 				version: target.kind === 'reuse' ? target.row.version + 1 : 1,
 			};
-			await this.store(row, prepared, null);
+			await this.store(row, prepared, null, true);
 			// An emptied slot had its wearers cleared before it was emptied: nobody wears the reused id yet.
 			return toResponse(row, 0);
 		});
@@ -134,6 +133,8 @@ export class PersonalNameplateService {
 		const prepared = await this.prepare(user, image);
 		const row = await this.withSlotLock(user.id, async () => {
 			const current = requireActive(await this.deps.slots.getSlot(user.id, slot));
+			// A by-id row left naming another picture than the slot (a by-id write that failed) is retired with it.
+			const byIdHash = (await this.deps.nameplates.getById(current.nameplate_id))?.hash ?? null;
 			const next: UserNameplateRow = {
 				...current,
 				hash: prepared.hash,
@@ -146,6 +147,9 @@ export class PersonalNameplateService {
 			// viewers off it (an extra job after a failed write is harmless, every job is idempotent).
 			await this.deps.retirement.ledgerAdd(PersonalLedger.replaced(next.nameplate_id));
 			await this.store(next, prepared, current.hash);
+			if (byIdHash != null && byIdHash !== current.hash && byIdHash !== prepared.hash) {
+				await this.deps.retirement.retirePicture(next.nameplate_id, byIdHash);
+			}
 			return next;
 		});
 		await this.deps.retirement.markSettle(row.nameplate_id);
@@ -216,8 +220,18 @@ export class PersonalNameplateService {
 	 * (`previousHash`) is retired once the rows name the new one. If the storage upload or a row write fails, the new
 	 * picture is retired instead (and the previous one too once the slot row no longer names it), and the error
 	 * propagates. Over-retiring is safe: the cron deletes nothing a row still names.
+	 *
+	 * An upload (`register`) first writes the by-id row, unavailable, so no slot row ever names an id that has no
+	 * by-id row: the cron finds a picture's owner (and so its slot and lock) through that row, and the delete job finds
+	 * the slot through it. An id with no by-id row is then one no slot names, and is never used again (a new slot
+	 * takes a new id), which is what lets the cron delete its pictures unchecked.
 	 */
-	private async store(row: UserNameplateRow, prepared: PreparedNameplate, previousHash: string | null): Promise<void> {
+	private async store(
+		row: UserNameplateRow,
+		prepared: PreparedNameplate,
+		previousHash: string | null,
+		register = false,
+	): Promise<void> {
 		const byId: NameplateByIdRow = {
 			nameplate_id: row.nameplate_id,
 			guild_id: PERSONAL_SCOPE,
@@ -231,14 +245,10 @@ export class PersonalNameplateService {
 		try {
 			// Inside the try: a PUT that stored the object and then failed (a timeout) still has its key retired.
 			await this.deps.images.upload(row.nameplate_id, prepared);
+			if (register) await this.writeById({...byId, available: false});
 			await this.deps.slots.upsertSlot(row);
 			slotWritten = true;
-			const updated = await this.deps.nameplates.setPersonalById(row.nameplate_id, {
-				hash: byId.hash,
-				animated: byId.animated,
-				available: true,
-			});
-			if (!updated) await this.deps.nameplates.createPersonalById(byId);
+			await this.writeById(byId);
 		} catch (error) {
 			// The banner id only: a log line never pairs a user with their banner (lesson b).
 			Logger.error(
@@ -259,6 +269,16 @@ export class PersonalNameplateService {
 		if (previousHash != null && previousHash !== prepared.hash) {
 			await this.deps.retirement.retirePicture(row.nameplate_id, previousHash);
 		}
+	}
+
+	/** Writes a personal by-id row: its picture and availability if it exists, else the whole row. */
+	private async writeById(byId: NameplateByIdRow): Promise<void> {
+		const updated = await this.deps.nameplates.setPersonalById(byId.nameplate_id, {
+			hash: byId.hash,
+			animated: byId.animated,
+			available: byId.available,
+		});
+		if (!updated) await this.deps.nameplates.createPersonalById(byId);
 	}
 
 	/** Writes the ledger entry, then queues the job; the cron queues it again if it is lost. */

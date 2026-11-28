@@ -490,6 +490,7 @@ export const getCosmeticsService = singleton(
 				everywhere: getCacheService(),
 				rateLimit: getRateLimitService(),
 				personal: getPersonalNameplateRepository(),
+				personalRetirement: () => new PersonalRetirement(getKVClient()),
 			},
 		),
 );
@@ -518,6 +519,12 @@ export const getCosmeticsCleanup = singleton(
 			guildRepository: getGuildRepository(),
 			userGuildIds: (userId) => getUserRepository().getUserGuildIds(userId),
 			members: getCosmeticsService(),
+			personal: {
+				members: getCosmeticsService(),
+				ledger: {ledgerDone: (entry) => new PersonalRetirement(getKVClient()).ledgerDone(entry)},
+				// The display switch's walk is Task 10's; until then nothing queues `personal_display_changed`.
+				display: {walk: async () => ({batches: 0, cleared: 0})},
+			},
 			prefetchUsers: async (userIds, requestCache) => {
 				await getUserCacheService().getUserPartialResponses(userIds, requestCache);
 			},

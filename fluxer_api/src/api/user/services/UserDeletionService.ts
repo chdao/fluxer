@@ -30,7 +30,11 @@ import {Logger} from '@app/api/Logger';
 import type {OperatorPassServices} from '@app/api/middleware/OperatorPassServiceFactory';
 import {createRequestCache} from '@app/api/middleware/RequestCacheMiddleware';
 import {getBillingRepository} from '@app/api/middleware/ServiceRegistry';
-import {getEnforcementDecisionRepository, getInstanceConfigRepository} from '@app/api/middleware/ServiceSingletons';
+import {
+	getEnforcementDecisionRepository,
+	getInstanceConfigRepository,
+	getPersonalNameplateService,
+} from '@app/api/middleware/ServiceSingletons';
 import type {User} from '@app/api/models/User';
 import type {ApplicationRepository} from '@app/api/oauth/repositories/ApplicationRepository';
 import type {OAuth2TokenRepository} from '@app/api/oauth/repositories/OAuth2TokenRepository';
@@ -488,6 +492,13 @@ export async function processUserDeletion(
 		}
 	}
 	await entranceSoundRepository.deleteAllForUser(userId);
+	// Personal name banners: every slot's banner unavailable, its picture retired (the checked cron deletes it), the
+	// slot rows deleted. Never fails the deletion; the line names the user only, never a banner.
+	try {
+		await getPersonalNameplateService().deleteAllForAccount(userId);
+	} catch (error) {
+		Logger.error({error, userId}, 'Failed to delete personal name banners');
+	}
 	Logger.debug({userId}, 'Deleting OAuth tokens');
 	await Promise.all([
 		oauth2TokenRepository.deleteAllAccessTokensForUser(userId),
