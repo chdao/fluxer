@@ -19,6 +19,7 @@ import {
 	createChannelInvite,
 	createGuild,
 	createRole,
+	leaveGuild,
 } from '@app/api/guild/tests/GuildTestUtils';
 import {ensureSessionStarted} from '@app/api/message/tests/MessageTestUtils';
 import {getGatewayService, setInjectedWorkerService} from '@app/api/middleware/ServiceRegistry';
@@ -53,6 +54,7 @@ import {
 	CosmeticsEverywhereResponse as CosmeticsEverywhereResponseSchema,
 	type MyGuildCosmeticsResponse,
 	MyGuildCosmeticsResponse as MyGuildCosmeticsResponseSchema,
+	type PersonalNameplateListResponse,
 	type PersonalNameplateResponse,
 } from '@fluxer/schema/src/domains/cosmetics/CosmeticsSchemas';
 import type {GuildAuditLogListResponse} from '@fluxer/schema/src/domains/guild/GuildAuditLogSchemas';
@@ -413,6 +415,8 @@ describe('Personal banners: wearing, the fallback, the reset, your own choices',
 		try {
 			const both = {nameplate_id: INSTANCE_NAMEPLATE_ID.toString(), personal_nameplate_id: world.banner.id};
 			await wear(both).header(ENABLE_RATE_LIMITS, 'true').expect(HTTP_STATUS.OK).execute();
+			// The save that counted once applied the personal field too.
+			expect((await stored())?.personalNameplateId).toBe(bannerId());
 			await wear({nameplate_id: null, personal_nameplate_id: null})
 				.header(ENABLE_RATE_LIMITS, 'true')
 				.expect(HTTP_STATUS.OK)
@@ -679,6 +683,35 @@ describe('Personal banners: wearing, the fallback, the reset, your own choices',
 		} finally {
 			await two();
 		}
+	});
+
+	test('leaving_removes_the_personal_index_rows', async () => {
+		await wear({personal_nameplate_id: world.banner.id}).expect(HTTP_STATUS.OK).execute();
+		expect(await wearers(bannerId())).toEqual([here()]);
+		expect(await guildWearers()).toEqual([`${world.wearer.userId}:${world.banner.id}`]);
+
+		await leaveGuild(harness, world.wearer.token, world.guild.id);
+		await drain();
+		expect(await wearers(bannerId())).toEqual([]);
+		expect(await guildWearers()).toEqual([]);
+		const list = await createBuilder<PersonalNameplateListResponse>(harness, world.wearer.token)
+			.get('/users/@me/nameplates')
+			.expect(HTTP_STATUS.OK)
+			.execute();
+		expect(list.nameplates.find((entry) => entry.id === world.banner.id)?.worn_in_count).toBe(0);
+	});
+
+	test('clearing_job_for_a_gone_member_removes_both_personal_rows', async () => {
+		// Index rows left by a member who is no longer here (written before the leave clean-up covered them).
+		const gone = await account();
+		const guildId = createGuildID(BigInt(world.guild.id));
+		const userId = createUserID(BigInt(gone.userId));
+		await nameplates.addWearer(bannerId(), guildId, userId);
+		await personal.addGuildWearer(guildId, userId, bannerId());
+		const outcome = await getCosmeticsService().clearWornCosmetics(guildId, userId, {nameplateId: bannerId()});
+		expect(outcome).toBe('not_member');
+		expect(await wearers(bannerId())).toEqual([]);
+		expect(await guildWearers()).toEqual([]);
 	});
 
 	test('refused_recheck_restores_the_index_rows', async () => {

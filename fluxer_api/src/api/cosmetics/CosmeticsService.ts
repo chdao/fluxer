@@ -908,16 +908,16 @@ export class CosmeticsService {
 			const current = await this.members.guildRepository.getMember(guild, user);
 			const patch = current ? clearPatch(current, match) : null;
 			if (!current || !patch) {
-				await this.removeStaleWearerRow(guild, user, match);
+				await this.removeStaleWearerRow(guild, user, match, !current);
 				return {outcome: current ? ('not_worn' as const) : ('not_member' as const), member: null};
 			}
 			const written = await this.writeLocked(guild, user, current, patch);
 			if (written.gone) {
-				await this.removeStaleWearerRow(guild, user, match);
+				await this.removeStaleWearerRow(guild, user, match, true);
 				return {outcome: 'not_member' as const, member: null};
 			}
 			// The write moved the indexes off what was worn; a stale row for `match` (another id) goes too.
-			await this.removeStaleWearerRow(guild, user, match);
+			await this.removeStaleWearerRow(guild, user, match, false);
 			return {outcome: written.changed ? ('cleared' as const) : ('not_worn' as const), member: written.member};
 		});
 		if (result.outcome === 'cleared' && result.member) {
@@ -926,8 +926,20 @@ export class CosmeticsService {
 		return result.outcome;
 	}
 
-	private async removeStaleWearerRow(guildId: GuildID, userId: UserID, match: WornMatch): Promise<void> {
-		if ('nameplateId' in match) await this.nameplates.removeWearer(match.nameplateId, guildId, userId);
+	/**
+	 * With the member gone, its `guild_personal_nameplate_wearers` row is stale too, whatever it names; while the
+	 * member is here that row describes what it wears now and is left alone.
+	 */
+	private async removeStaleWearerRow(
+		guildId: GuildID,
+		userId: UserID,
+		match: WornMatch,
+		memberGone: boolean,
+	): Promise<void> {
+		if ('nameplateId' in match) {
+			await this.nameplates.removeWearer(match.nameplateId, guildId, userId);
+			if (memberGone) await this.members.personal.removeGuildWearer(guildId, userId);
+		}
 		if ('fontId' in match) await this.members.fonts.removeWearer(match.fontId, guildId, userId);
 	}
 

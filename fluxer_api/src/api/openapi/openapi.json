@@ -37695,7 +37695,7 @@
 					},
 					"personal_displayed": {
 						"type": "boolean",
-						"description": "Whether this community displays personal banners (its HIDE_PERSONAL_NAMEPLATES flag is clear)"
+						"description": "Whether a personal banner is displayed here: the community displays them (HIDE_PERSONAL_NAMEPLATES clear) and, when you chose one, it passes the display checks (not blocked here, within your limit, available)"
 					}
 				},
 				"required": ["nameplate_id", "personal_nameplate_id", "name_font_id", "personal_displayed"],
