@@ -131,7 +131,10 @@ describe('GameIconService', () => {
 		it('miss_fetches_stores_and_answers_icon', async () => {
 			const k = await kit();
 			const hash = await expectedHash();
-			expect(await k.service.resolveForValidation(ALICE, HADES_APP_ID)).toEqual({
+			// The icon answers at once; its cover is fetched after the icon row is written.
+			expect(await k.service.resolveForValidation(ALICE, HADES_APP_ID)).toEqual({source: 'steam', hash});
+			await k.service.whenIdle();
+			expect(await k.service.lookupStored(HADES_APP_ID)).toEqual({
 				source: 'steam',
 				hash,
 				cover: await expectedCoverHash(),
@@ -168,8 +171,9 @@ describe('GameIconService', () => {
 				k.service.resolveForValidation(ALICE, HADES_APP_ID),
 				k.service.resolveForValidation(BOB, HADES_APP_ID),
 			]);
-			expect(alice).toEqual({source: 'steam', hash, cover: await expectedCoverHash()});
-			expect(bob).toEqual({source: 'steam', hash, cover: await expectedCoverHash()});
+			expect(alice).toEqual({source: 'steam', hash});
+			expect(bob).toEqual({source: 'steam', hash});
+			await k.service.whenIdle();
 			expect(k.unfurler.requests).toHaveLength(1);
 			expect(iconRequests(k)).toHaveLength(1);
 		});
@@ -187,11 +191,13 @@ describe('GameIconService', () => {
 				first.service.resolveForValidation(ALICE, HADES_APP_ID),
 				second.service.resolveForValidation(BOB, HADES_APP_ID),
 			]);
+			expect(a).toEqual({source: 'steam', hash});
+			// The second process polls for the row: it may find it with its cover already.
+			expect(b).toMatchObject({source: 'steam', hash});
+			await first.service.whenIdle();
 			// The lookup, the icon and the cover.
 			expect(first.steamRequests() + second.steamRequests()).toBe(3);
 			expect(second.steamRequests()).toBe(0);
-			expect(a).toEqual({source: 'steam', hash, cover: await expectedCoverHash()});
-			expect(b).toEqual({source: 'steam', hash, cover: await expectedCoverHash()});
 			// A third process that read the miss before the row existed finds it under the lock and fetches nothing.
 			const third = await createServiceKit({logger, kv: first.kv});
 			third.lru.set('steam', HADES, null);
@@ -309,6 +315,7 @@ describe('GameIconService', () => {
 		it('ok_past_30_days_queues_refresh_and_answers_current', async () => {
 			const k = await kit();
 			await k.service.resolveForValidation(ALICE, HADES_APP_ID);
+			await k.service.whenIdle();
 			const hash = await expectedHash();
 			const requests = k.steamRequests();
 			later(GAME_ICON_OK_RECHECK_MS - MINUTE_MS);

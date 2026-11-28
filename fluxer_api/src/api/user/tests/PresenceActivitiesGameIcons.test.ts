@@ -194,7 +194,9 @@ describe('validate_activities RPC with game icons', () => {
 		const activities = await validate(account.userId, [
 			{type: 0, name: 'Hades', started_at: startedAt, steam_app_id: HADES_APP_ID},
 		]);
-		expect(activities).toEqual([{type: 0, name: 'Hades', started_at: startedAt, icon: {source: 'steam', hash, cover}}]);
+		// The icon at once; its cover is fetched after the icon row is written, and shows from the next validation.
+		expect(activities).toEqual([{type: 0, name: 'Hades', started_at: startedAt, icon: {source: 'steam', hash}}]);
+		await service.whenIdle();
 		expect(unfurler.requests).toHaveLength(1);
 		// The icon and the cover.
 		expect(media.externalRequests).toHaveLength(2);
@@ -243,7 +245,7 @@ describe('validate_activities RPC with game icons', () => {
 		]);
 		expect(
 			await validate(account.userId, [{type: 0, name: 'Hades', icon: forged, steam_app_id: HADES_APP_ID}]),
-		).toEqual([{type: 0, name: 'Hades', icon: {source: 'steam', hash, cover}}]);
+		).toEqual([{type: 0, name: 'Hades', icon: {source: 'steam', hash}}]);
 	});
 
 	it('rpc_without_steam_app_id_is_byte_identical_to_today', async () => {
@@ -379,8 +381,9 @@ describe('validate_activities RPC with game icons', () => {
 				{type: 0, name: 'Hades', icon: {source: 'steam', hash}},
 			]);
 			expect(await validate(on.userId, [{type: 0, name: 'Hades II', steam_app_id: 1145350}])).toEqual([
-				{type: 0, name: 'Hades II', icon: {source: 'steam', hash, cover}},
+				{type: 0, name: 'Hades II', icon: {source: 'steam', hash}},
 			]);
+			await service.whenIdle();
 			expect(unfurler.requests).toHaveLength(1);
 		});
 	});

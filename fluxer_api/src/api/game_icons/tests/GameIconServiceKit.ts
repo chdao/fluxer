@@ -30,6 +30,7 @@ import {RecordingWorkerService} from '@app/api/test/RecordingWorkerService';
 import type {LoggerInterface} from '@fluxer/logger/src/LoggerInterface';
 import type {IKVProvider} from '@pkgs/kv_client/src/IKVProvider';
 import {MockKVProvider} from '@pkgs/kv_client/src/testing/MockKVProvider';
+import {onTestFinished} from 'vitest';
 
 export interface LogEntry {
 	level: string;
@@ -198,6 +199,10 @@ export async function createServiceKit(options: KitOptions): Promise<ServiceKit>
 		fetchingAllowed: options.fetchingAllowed,
 		encode: options.encode,
 		encodeCover: options.encodeCover,
+	});
+	// A cover fetch goes on after a validation answered: let it end before the next test reuses the shared table.
+	onTestFinished(async () => {
+		await Promise.race([service.whenIdle(), new Promise((resolve) => setTimeout(resolve, 2_000))]);
 	});
 	return {
 		service,

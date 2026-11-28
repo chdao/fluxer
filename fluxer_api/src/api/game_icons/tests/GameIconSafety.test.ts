@@ -13,7 +13,6 @@ import {gameIconStorageKey} from '@app/api/game_icons/GameIconService';
 import {HADES_APP_ID, metadataFor, testImage} from '@app/api/game_icons/tests/FakeSteam';
 import {
 	createServiceKit,
-	expectedCoverHash,
 	iconRequests,
 	iconRow,
 	RecordingLogger,
@@ -102,13 +101,11 @@ describe('GameIconService safety', () => {
 			expect(k.deletions.queued).toEqual([]);
 			vi.setSystemTime(START + GAME_ICON_RETIRED_KEEP_MS + 5_000);
 			await k.service.sweep();
-			// The discarded fetch uploaded the icon and the cover: both are collected.
-			expect(k.deletions.queued.map((item) => item.s3Key).sort()).toEqual(
-				[gameIconStorageKey(hash), gameIconStorageKey(await expectedCoverHash())].sort(),
-			);
+			// The discarded fetch uploaded the icon (its cover is never fetched once the icon is discarded): collected.
+			expect(k.deletions.queued.map((item) => item.s3Key)).toEqual([gameIconStorageKey(hash)]);
 			// Collected once.
 			await k.service.sweep();
-			expect(k.deletions.queued).toHaveLength(2);
+			expect(k.deletions.queued).toHaveLength(1);
 		});
 
 		it('unchanged_icon_refresh_reuploads_a_missing_blob', async () => {
@@ -285,6 +282,7 @@ describe('GameIconService safety', () => {
 		const k = await kit();
 		const a = await expectedHash();
 		await k.service.resolveForValidation(ALICE, HADES_APP_ID);
+		await k.service.whenIdle();
 		// The icon changes to B ...
 		k.unfurler.answerWith((request) =>
 			steamAnswersIconFor(request, withCommunityIcon('2222222222222222222222222222222222222222')),

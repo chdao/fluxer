@@ -253,6 +253,14 @@ interface FetchOutcome {
 	uploadedHashes: Array<string>;
 	/** Retired blobs pushed out of `retired_*` or `retired_cover_*` by this outcome, with when they were retired. */
 	displaced: Array<{hash: string; retiredAt: number}>;
+	/** A cover still to fetch once this outcome is written (the answer never waits for it). */
+	pendingCover?: {libraryCapsule: string};
+}
+
+/** What the first write of a fetch answered, and the row once its cover (if any) has been fetched too. */
+interface WrittenFetch {
+	first: GameIconRow | null;
+	final: Promise<GameIconRow | null>;
 }
 
 /** The cover columns a fetch decided, and what it uploaded. */
@@ -281,6 +289,8 @@ export class GameIconService {
 	/** Validation misses running in this process, by app id: a second validation joins the first. */
 	private readonly flights = new Map<number, Promise<GameIconRow | null>>();
 	private readonly refreshQueuedAt = new Map<number, number>();
+	/** Cover fetches still running after the icon was written and answered. */
+	private readonly coverTasks = new Set<Promise<unknown>>();
 
 	constructor(deps: GameIconServiceDeps) {
 		this.repository = deps.repository;
@@ -344,9 +354,8 @@ export class GameIconService {
 			// Only the icons people already see may use the refresh third of the Steam budget. A re-check of a
 			// `none` or `failed` row is a player asking about a game again, so it is paid like a first fetch.
 			const purpose: SteamRequestPurpose = row?.state === 'ok' ? 'refresh' : 'first_fetch';
-			return (
-				(await this.fetchAndWrite(appId, row, lease, purpose)) ?? (await this.repository.get(SOURCE, BigInt(appId)))
-			);
+			const {first, final} = await this.fetchAndWrite(appId, row, lease, purpose);
+			return (await final) ?? first ?? (await this.repository.get(SOURCE, BigInt(appId)));
 		} finally {
 			await lease.release();
 		}
@@ -566,7 +575,17 @@ export class GameIconService {
 
 	/** Settles when every validation miss this process started has finished. For tests and shutdown. */
 	async whenIdle(): Promise<void> {
-		while (this.flights.size > 0) await Promise.allSettled([...this.flights.values()]);
+		while (this.flights.size > 0 || this.coverTasks.size > 0) {
+			await Promise.allSettled([...this.flights.values(), ...this.coverTasks]);
+		}
+	}
+
+	/** A cover fetch that outlives the validation that started it: never rejects, and `whenIdle` waits for it. */
+	private trackCover(task: Promise<unknown>): void {
+		const tracked = task
+			.catch((error: unknown) => this.logger.warn({source: SOURCE, error}, 'Game cover fetch failed'))
+			.finally(() => this.coverTasks.delete(tracked));
+		this.coverTasks.add(tracked);
 	}
 
 	private async withAppLock<T>(appId: number, body: (lease: LockLease) => Promise<T>): Promise<T> {
@@ -636,6 +655,7 @@ export class GameIconService {
 		try {
 			const lease = await LockLease.acquire(this.kv, lockKey(appId));
 			if (!lease) return await this.waitForRow(appId);
+			let release = true;
 			try {
 				// Another process may have written the row since this one read the miss.
 				const existing = await this.repository.get(SOURCE, BigInt(appId));
@@ -645,9 +665,13 @@ export class GameIconService {
 				}
 				// The user's budget is taken only for a fetch that will really start, so cached ids never count.
 				if (!(await this.budget.takeUserFetch(userId))) return null;
-				return await this.fetchAndWrite(appId, null, lease, 'first_fetch');
+				const {first, final} = await this.fetchAndWrite(appId, null, lease, 'first_fetch');
+				// The icon answers now; the cover goes on under the same lease, which is released when it ends.
+				release = false;
+				this.trackCover(final.finally(() => lease.release()));
+				return first;
 			} finally {
-				await lease.release();
+				if (release) await lease.release();
 			}
 		} catch (error) {
 			this.logger.warn({source: SOURCE, app_id: appId, error}, 'Game icon fetch failed');
@@ -728,21 +752,53 @@ export class GameIconService {
 		previous: GameIconRow | null,
 		lease: LockLease,
 		purpose: SteamRequestPurpose,
-	): Promise<GameIconRow | null> {
+	): Promise<WrittenFetch> {
 		const started = this.clock();
 		const outcome = await this.fetch(appId, previous, purpose);
-		const written = await this.write(appId, outcome, lease);
+		const first = await this.write(appId, outcome, lease);
 		this.logger.info(
 			{
 				source: SOURCE,
 				app_id: appId,
-				state: written?.state ?? 'discarded',
-				cover: !!written?.cover_hash,
+				state: first?.state ?? 'discarded',
+				cover: !!first?.cover_hash,
 				duration_ms: this.clock() - started,
 			},
 			'Fetched game icon',
 		);
-		return written;
+		const pending = outcome.pendingCover;
+		// Only an outcome really written (not discarded for a lost lock, not refused by a block) goes on to its cover.
+		if (!pending || first !== outcome.row) {
+			return {first, final: Promise.resolve(first)};
+		}
+		return {first, final: this.coverPhase(appId, first, pending.libraryCapsule, purpose, lease)};
+	}
+
+	/**
+	 * The second write of a fetch: the cover, fetched after the icon row is written (so a validation never waits
+	 * for it), under the same lease, and written over that row like any outcome (a lost lock or a block discards it).
+	 */
+	private async coverPhase(
+		appId: number,
+		written: GameIconRow,
+		libraryCapsule: string,
+		purpose: SteamRequestPurpose,
+		lease: LockLease,
+	): Promise<GameIconRow | null> {
+		const cover = await this.fetchCoverSource(appId, written, libraryCapsule, purpose);
+		const nextCheck = written.next_check_at?.getTime() ?? this.clock() + GAME_ICON_OK_RECHECK_MS;
+		const next: GameIconRow = {
+			...written,
+			cover_hash: cover.coverHash,
+			steam_cover: cover.steamCover,
+			next_check_at: new Date(
+				cover.retryInMs === null ? nextCheck : Math.min(nextCheck, this.clock() + cover.retryInMs),
+			),
+		};
+		const outcome = this.withRetirement(written, next, cover.uploadedHash ? [cover.uploadedHash] : []);
+		const final = await this.write(appId, outcome, lease);
+		this.logger.info({source: SOURCE, app_id: appId, cover: !!final?.cover_hash}, 'Fetched game cover');
+		return final;
 	}
 
 	private async fetch(
@@ -783,9 +839,13 @@ export class GameIconService {
 			uploadedIcon = previous?.hash === stored ? null : stored;
 		}
 
-		const cover = await this.fetchCover(appId, previous, libraryCapsule, purpose);
-		const uploaded = [uploadedIcon, cover.uploadedHash].filter((hash): hash is string => hash !== null);
-		return this.withRetirement(previous, this.okRow(appId, previous, iconHash, communityIcon, cover), uploaded);
+		const plan = await this.planCover(previous, libraryCapsule);
+		const outcome = this.withRetirement(
+			previous,
+			this.okRow(appId, previous, iconHash, communityIcon, plan.now),
+			uploadedIcon ? [uploadedIcon] : [],
+		);
+		return plan.fetch && libraryCapsule !== null ? {...outcome, pendingCover: {libraryCapsule}} : outcome;
 	}
 
 	/** The icon image, re-encoded and stored: its hash, or `null` for a failed fetch (logged here). */
@@ -825,36 +885,53 @@ export class GameIconService {
 	}
 
 	/**
-	 * The cover columns for a lookup that found an icon. Never fails the icon: whatever happens here, the row is
-	 * `ok` with or without a cover.
+	 * The cover columns written with the icon, without any cover request, and whether a cover request follows (after
+	 * that write: `coverPhase`). Never fails the icon: whatever happens, the row is `ok` with or without a cover.
 	 *
-	 * - No usable `library_capsule` (none, or not `STEAM_LIBRARY_CAPSULE_PATTERN`): no cover.
-	 * - The same file name as before, and its blob stored (or refused before): kept, no request.
-	 * - Otherwise one cover request, charged like an icon request to `purpose`. A refused source (not a JPEG of an
-	 *   accepted size, too large, NSFW) or one that cannot be re-encoded is final for that file name: no cover until
-	 *   Steam names another. An empty budget, a transport error (a refused redirect and a 404 included) or a
-	 *   storage error keeps what the row had and asks again soon (`retryInMs`).
+	 * - No usable `library_capsule` (none, or not `STEAM_LIBRARY_CAPSULE_PATTERN`): no cover, nothing to fetch.
+	 * - The same file name as before and its blob stored, or refused before: kept as it is, nothing to fetch.
+	 * - The same file name but its blob gone: written as it was, then fetched.
+	 * - Another file name: the old cover stays until the new one is stored, then fetched.
 	 */
-	private async fetchCover(
-		appId: number,
+	private async planCover(
 		previous: GameIconRow | null,
 		libraryCapsule: string | null,
+	): Promise<{now: CoverOutcome; fetch: boolean}> {
+		const none: CoverOutcome = {coverHash: null, steamCover: null, uploadedHash: null, retryInMs: null};
+		if (libraryCapsule === null) return {now: none, fetch: false};
+		const before = previous?.state === 'ok' ? previous : null;
+		if (before?.steam_cover === libraryCapsule) {
+			if (!before.cover_hash) return {now: {...none, steamCover: libraryCapsule}, fetch: false};
+			if (await this.blobPresent(before.cover_hash)) {
+				return {now: {...none, coverHash: before.cover_hash, steamCover: libraryCapsule}, fetch: false};
+			}
+			return {now: {...none, coverHash: before.cover_hash, steamCover: before.steam_cover}, fetch: true};
+		}
+		return {
+			now: {...none, coverHash: before?.cover_hash ?? null, steamCover: before?.steam_cover ?? null},
+			fetch: true,
+		};
+	}
+
+	/**
+	 * One cover request for `libraryCapsule`, charged like an icon request to `purpose`, over the row `written` with
+	 * the icon. A refused source (not a JPEG of an accepted size, too large, NSFW) or one that cannot be re-encoded
+	 * is final for that file name: no cover until Steam names another. An empty budget, a transport error (a refused
+	 * redirect and a 404 included) or a storage error keeps what `written` has and asks again soon (`retryInMs`).
+	 */
+	private async fetchCoverSource(
+		appId: number,
+		written: GameIconRow,
+		libraryCapsule: string,
 		purpose: SteamRequestPurpose,
 	): Promise<CoverOutcome> {
-		const none: CoverOutcome = {coverHash: null, steamCover: null, uploadedHash: null, retryInMs: null};
-		if (libraryCapsule === null) return none;
-		const before = previous?.state === 'ok' ? previous : null;
 		const kept = (retryInMs: number | null): CoverOutcome => ({
-			coverHash: before?.cover_hash ?? null,
-			steamCover: before?.steam_cover ?? null,
+			coverHash: written.cover_hash,
+			steamCover: written.steam_cover,
 			uploadedHash: null,
 			retryInMs,
 		});
 		const refused: CoverOutcome = {coverHash: null, steamCover: libraryCapsule, uploadedHash: null, retryInMs: null};
-		if (before?.steam_cover === libraryCapsule) {
-			if (!before.cover_hash) return refused;
-			if (await this.blobPresent(before.cover_hash)) return kept(null);
-		}
 		if (!(await this.budget.takeSteamRequest(purpose))) return kept(GAME_ICON_BUDGET_EMPTY_RETRY_MS);
 
 		let source: SteamCover;
@@ -879,7 +956,7 @@ export class GameIconService {
 		return {
 			coverHash: encoded.hash,
 			steamCover: libraryCapsule,
-			uploadedHash: before?.cover_hash === encoded.hash ? null : encoded.hash,
+			uploadedHash: written.cover_hash === encoded.hash ? null : encoded.hash,
 			retryInMs: null,
 		};
 	}

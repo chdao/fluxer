@@ -14,6 +14,7 @@ import {
 	buildCoverUrl,
 	GameIconUrlRefused,
 	STEAM_COVER_HOSTS,
+	STEAM_IMAGE_REQUEST_TIMEOUT_MS,
 	SteamIconFetcher,
 	type SteamRequestKind,
 } from '@app/api/game_icons/SteamIconFetcher';
@@ -51,6 +52,7 @@ import {
 	GAME_ICON_OK_RECHECK_MS,
 	GAME_ICON_RETIRED_KEEP_MS,
 	GAME_ICON_STEAM_REQUESTS_PER_MINUTE,
+	GAME_ICON_VALIDATION_BUDGET_MS,
 	STEAM_ALLOWED_HOSTS,
 	STEAM_IMAGE_HOST,
 } from '@fluxer/constants/src/GameIconConstants';
@@ -72,6 +74,17 @@ function withLibraryCapsule(capsule: unknown): Record<string, unknown> {
 	const assets = {...(stored.assets as Record<string, unknown>), library_capsule: capsule};
 	if (capsule === undefined) delete assets.library_capsule;
 	return {assets};
+}
+
+/**
+ * A first validation: it answers the icon at once, never its cover (fetched after the icon row is written); then
+ * the stored answer once that cover fetch has ended.
+ */
+async function validateThenSettle(k: ServiceKit) {
+	const answered = await k.service.resolveForValidation(ALICE, HADES_APP_ID);
+	expect(answered).not.toHaveProperty('cover');
+	await k.service.whenIdle();
+	return k.service.lookupStored(HADES_APP_ID);
 }
 
 async function kit(): Promise<ServiceKit> {
@@ -291,7 +304,7 @@ describe('GameIconService covers', () => {
 	it('cover_present_is_stored_answered_and_kept_on_the_row', async () => {
 		const k = await kit();
 		const cover = await expectedCoverHash();
-		const ref = await k.service.resolveForValidation(ALICE, HADES_APP_ID);
+		const ref = await validateThenSettle(k);
 		expect(ref).toMatchObject({source: 'steam', cover});
 		expect(await k.service.lookupStored(HADES_APP_ID)).toEqual(ref);
 		expect(coverRequests(k).map((request) => request.url)).toEqual([
@@ -308,10 +321,51 @@ describe('GameIconService covers', () => {
 		expect(k.steamRequests()).toBe(3);
 	});
 
+	it('a_slow_cover_never_delays_the_icon_answer', async () => {
+		const k = await kit();
+		const cover = await metadataFor(steamCoverBytes());
+		// The cover answers after 3 s, twice the validation budget.
+		await coverAnswers(k, () => new Promise((resolve) => setTimeout(() => resolve(cover), 3_000)));
+		// No fake time passes until the answer is in: a validation that waited for the cover would never answer
+		// (its 3 s never come) and would at best be cut off by the 1.5 s budget, answering no icon.
+		const answer = await k.service.resolveForValidation(ALICE, HADES_APP_ID);
+		expect(Date.now() - START).toBeLessThan(GAME_ICON_VALIDATION_BUDGET_MS);
+		// The icon, within the budget, without waiting for the cover.
+		expect(answer).toMatchObject({source: 'steam', hash: expect.stringMatching(/^[0-9a-f]{16}$/)});
+		expect(answer).not.toHaveProperty('cover');
+		expect(await k.repository.get('steam', HADES)).toMatchObject({state: 'ok', cover_hash: null});
+		await vi.advanceTimersByTimeAsync(3_000);
+		await k.service.whenIdle();
+		expect(await k.repository.get('steam', HADES)).toMatchObject({
+			cover_hash: await expectedCoverHash(),
+			steam_cover: HADES_LIBRARY_CAPSULE,
+		});
+		expect(await k.service.lookupStored(HADES_APP_ID)).toMatchObject({cover: await expectedCoverHash()});
+	});
+
+	it('a_cover_that_hangs_to_its_timeout_still_gives_the_icon_within_the_budget', async () => {
+		const k = await kit();
+		// What the media service answers once its 5 s timeout fires: nothing.
+		await coverAnswers(
+			k,
+			() => new Promise((resolve) => setTimeout(() => resolve(null), STEAM_IMAGE_REQUEST_TIMEOUT_MS)),
+		);
+		const answer = await k.service.resolveForValidation(ALICE, HADES_APP_ID);
+		expect(Date.now() - START).toBeLessThan(GAME_ICON_VALIDATION_BUDGET_MS);
+		expect(answer).toMatchObject({source: 'steam'});
+		// A second player meanwhile gets the icon from the row at once.
+		expect(await k.service.lookupStored(HADES_APP_ID)).toMatchObject({source: 'steam'});
+		await vi.advanceTimersByTimeAsync(STEAM_IMAGE_REQUEST_TIMEOUT_MS);
+		await k.service.whenIdle();
+		const row = await k.repository.get('steam', HADES);
+		expect(row).toMatchObject({state: 'ok', cover_hash: null, steam_cover: null});
+		expect(row?.next_check_at!.getTime()).toBeLessThanOrEqual(Date.now() + GAME_ICON_FAILED_MAX_MS);
+	});
+
 	it('no_library_capsule_is_ok_without_cover_and_no_cover_request', async () => {
 		const k = await kit();
 		k.unfurler.answerWith((request) => steamAnswersIconFor(request, withLibraryCapsule(undefined)));
-		const ref = await k.service.resolveForValidation(ALICE, HADES_APP_ID);
+		const ref = await validateThenSettle(k);
 		expect(ref).not.toBeNull();
 		expect(ref).not.toHaveProperty('cover');
 		expect(coverRequests(k)).toHaveLength(0);
@@ -323,7 +377,7 @@ describe('GameIconService covers', () => {
 		k.unfurler.answerWith((request) =>
 			steamAnswersIconFor(request, withLibraryCapsule('https://evil.example/library_600x900.jpg')),
 		);
-		const ref = await k.service.resolveForValidation(ALICE, HADES_APP_ID);
+		const ref = await validateThenSettle(k);
 		expect(ref).not.toBeNull();
 		expect(ref).not.toHaveProperty('cover');
 		expect(coverRequests(k)).toHaveLength(0);
@@ -340,7 +394,7 @@ describe('GameIconService covers', () => {
 			const k = await kit();
 			await k.repository.delete('steam', HADES);
 			await coverAnswers(k, () => meta);
-			const ref = await k.service.resolveForValidation(ALICE, HADES_APP_ID);
+			const ref = await validateThenSettle(k);
 			expect(ref).not.toBeNull();
 			expect(ref).not.toHaveProperty('cover');
 			const row = await k.repository.get('steam', HADES);
@@ -363,7 +417,7 @@ describe('GameIconService covers', () => {
 		const k = await kit();
 		// What the proxy answers for a refused redirect (`follow_redirects: false`): no metadata at all.
 		await coverAnswers(k, () => null);
-		const ref = await k.service.resolveForValidation(ALICE, HADES_APP_ID);
+		const ref = await validateThenSettle(k);
 		expect(ref).not.toBeNull();
 		expect(ref).not.toHaveProperty('cover');
 		expect(coverRequests(k)[0]).toMatchObject({follow_redirects: false});
@@ -384,7 +438,7 @@ describe('GameIconService covers', () => {
 		// A first fetch may use 20 of the minute's 30: leave exactly the lookup and the two icon requests.
 		const firstFetchShare = Math.floor((GAME_ICON_STEAM_REQUESTS_PER_MINUTE * 2) / 3);
 		for (let i = 0; i < firstFetchShare - 3; i++) expect(await k.budget.takeSteamRequest('first_fetch')).toBe(true);
-		const ref = await k.service.resolveForValidation(ALICE, HADES_APP_ID);
+		const ref = await validateThenSettle(k);
 		expect(ref).toMatchObject({source: 'steam'});
 		expect(ref).not.toHaveProperty('cover');
 		expect(coverRequests(k)).toHaveLength(0);
@@ -505,7 +559,7 @@ describe('GameIconService covers', () => {
 	it('block_withholds_icon_and_cover_and_unblock_restores_both', async () => {
 		const k = await kit();
 		const cover = await expectedCoverHash();
-		const ref = await k.service.resolveForValidation(ALICE, HADES_APP_ID);
+		const ref = await validateThenSettle(k);
 		expect(ref).toMatchObject({cover});
 		const {row, previousCoverHash} = await k.service.block(HADES_APP_ID);
 		expect(previousCoverHash).toBe(cover);
@@ -527,7 +581,7 @@ describe('GameIconService covers', () => {
 		expect(k.steamRequests()).toBe(requests);
 
 		expect(await k.service.unblock(HADES_APP_ID)).toBe(true);
-		expect(await k.service.resolveForValidation(ALICE, HADES_APP_ID)).toEqual({...ref});
+		expect(await validateThenSettle(k)).toEqual({...ref});
 	});
 
 	it('the_sweep_clears_a_cover_an_older_api_left_on_a_blocked_row', async () => {
@@ -543,7 +597,7 @@ describe('GameIconService covers', () => {
 	it('an_icon_change_with_an_unchanged_cover_fetches_no_cover', async () => {
 		const k = await kit();
 		const cover = await expectedCoverHash();
-		await k.service.resolveForValidation(ALICE, HADES_APP_ID);
+		await validateThenSettle(k);
 		vi.setSystemTime(START + GAME_ICON_OK_RECHECK_MS);
 		k.unfurler.answerWith((request) => steamAnswersIconFor(request, withCommunityIcon('b'.repeat(40))));
 		const covers = coverRequests(k).length;
