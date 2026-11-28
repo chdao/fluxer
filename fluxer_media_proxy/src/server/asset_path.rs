@@ -453,6 +453,41 @@ mod tests {
         }
     }
 
+    /// The key the API writes for a personal name banner's picture, shared with the API's vitest
+    /// (`PersonalFixtures.test.ts`) through this text file. A personal banner is stored and served
+    /// exactly as a community banner is, so the media proxy needs no change for it.
+    const SHARED_PERSONAL_NAMEPLATE_STORAGE_KEY: &str =
+        include_str!("../../../packages/constants/fixtures/personal_nameplates/storage_key.txt");
+
+    #[test]
+    fn personal_banner_key_parses_as_nameplate() {
+        let key = SHARED_PERSONAL_NAMEPLATE_STORAGE_KEY.trim_end();
+        let (owner_path, digest) = key.rsplit_once('/').expect("key has a digest");
+
+        let still = parse_standard_asset_path(&format!("/{key}.webp")).expect("still banner");
+        assert_eq!(AssetKind::Nameplate, still.kind);
+        assert_eq!(key, still.storage_key);
+        assert_eq!(AssetExtension::Webp, still.original_ext);
+        assert!(!crate::server::params::asset_wants_animated(
+            &std::collections::HashMap::new(),
+            &still.hash
+        ));
+
+        let animated = parse_standard_asset_path(&format!("/{owner_path}/a_{digest}.webp"))
+            .expect("animated banner");
+        assert_eq!(AssetKind::Nameplate, animated.kind);
+        assert_eq!(
+            key, animated.storage_key,
+            "the still and the animated URL read the one stored object"
+        );
+        let params: std::collections::HashMap<String, String> =
+            [("animated".to_owned(), "true".to_owned())].into();
+        assert!(crate::server::params::asset_wants_animated(
+            &params,
+            &animated.hash
+        ));
+    }
+
     const GAME_ICON_HASH: &str = "3f9c0a7d12e4b8a6";
 
     #[test]
