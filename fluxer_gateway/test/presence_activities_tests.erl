@@ -6,6 +6,7 @@
 -include_lib("eunit/include/eunit.hrl").
 
 -define(STARTED_AT, 1763700000000).
+-define(HASH, <<"3f9c0a7d12e4b8a6">>).
 
 %% parse_input: what an op 3 or Identify may carry
 
@@ -58,6 +59,100 @@ name_byte_bound_test() ->
     ?assertEqual(
         invalid, presence_activities:parse_input([playing(<<Max/binary, "a">>)])
     ).
+
+%% steam_app_id: kept on client input when valid, otherwise only the key is dropped
+
+parse_input_keeps_valid_steam_app_id_test() ->
+    lists:foreach(
+        fun(AppId) ->
+            Entry = (playing(<<"Hades">>))#{<<"steam_app_id">> => AppId},
+            ?assertEqual({ok, [Entry]}, presence_activities:parse_input([Entry]))
+        end,
+        [1, 1145360, 4294967295]
+    ).
+
+bad_steam_app_id_drops_only_the_key_test() ->
+    lists:foreach(
+        fun(Bad) ->
+            Entry = (playing(<<"Hades">>))#{<<"steam_app_id">> => Bad},
+            ?assertEqual({ok, [playing(<<"Hades">>)]}, presence_activities:parse_input([Entry]))
+        end,
+        [0, -1, 4294967296, <<"1145360">>, 1.5, null]
+    ).
+
+client_icon_is_always_dropped_test() ->
+    Entry = (playing(<<"Hades">>))#{<<"icon">> => icon(?HASH)},
+    ?assertEqual({ok, [playing(<<"Hades">>)]}, presence_activities:parse_input([Entry])),
+    WithAppId = Entry#{<<"steam_app_id">> => 1145360},
+    ?assertEqual(
+        {ok, [(playing(<<"Hades">>))#{<<"steam_app_id">> => 1145360}]},
+        presence_activities:parse_input([WithAppId])
+    ).
+
+%% parse_validated: the API's answer and what goes into a presence object
+
+parse_validated_keeps_well_formed_icon_test() ->
+    Entry = (playing(<<"Hades">>))#{<<"icon">> => icon(?HASH)},
+    ?assertEqual({ok, [Entry]}, presence_activities:parse_validated([Entry])),
+    ?assertEqual({ok, []}, presence_activities:parse_validated([])),
+    ?assertEqual({ok, []}, presence_activities:parse_validated(null)).
+
+parse_validated_drops_bad_icon_only_test() ->
+    Bad = [
+        #{<<"source">> => <<"epic">>, <<"hash">> => ?HASH},
+        #{<<"source">> => <<"Steam">>, <<"hash">> => ?HASH},
+        icon(binary:part(?HASH, 0, 15)),
+        icon(<<?HASH/binary, "0">>),
+        icon(<<"3F9C0A7D12E4B8A6">>),
+        icon(<<"3f9c0a7d12e4b8ag">>),
+        icon(binary_to_list(?HASH)),
+        #{<<"source">> => <<"steam">>},
+        #{<<"hash">> => ?HASH},
+        (icon(?HASH))#{<<"url">> => <<"https://example.invalid/x.png">>},
+        <<"steam">>,
+        [icon(?HASH)],
+        null
+    ],
+    lists:foreach(
+        fun(Icon) ->
+            Entry = (playing(<<"Hades">>))#{<<"icon">> => Icon},
+            ?assertEqual(
+                {ok, [playing(<<"Hades">>)]}, presence_activities:parse_validated([Entry])
+            )
+        end,
+        Bad
+    ).
+
+parse_validated_refuses_what_parse_input_refuses_test() ->
+    ?assertEqual(invalid, presence_activities:parse_validated(<<"Hades">>)),
+    ?assertEqual(
+        invalid, presence_activities:parse_validated([playing(<<"A">>), playing(<<"B">>)])
+    ),
+    ?assertEqual(
+        invalid,
+        presence_activities:parse_validated([#{<<"type">> => 0, <<"name">> => <<>>}])
+    ).
+
+presence_object_never_carries_steam_app_id_test() ->
+    Both = (playing(<<"Hades">>))#{<<"steam_app_id">> => 1145360, <<"icon">> => icon(?HASH)},
+    Shown = (playing(<<"Hades">>))#{<<"icon">> => icon(?HASH)},
+    ?assertEqual({ok, [Shown]}, presence_activities:parse_validated([Both])),
+    ?assertEqual([Shown], presence_activities:visible(<<"online">>, false, [Both])),
+    Sessions = #{<<"s1">> => session(online, [Both], 1)},
+    Payload = presence_payload:build(
+        user(false), online, false, false, null, presence_activities:merge(Sessions)
+    ),
+    ?assertEqual([Shown], maps:get(<<"activities">>, Payload)),
+    [Activity] = maps:get(<<"activities">>, Payload),
+    ?assertNot(maps:is_key(<<"steam_app_id">>, Activity)).
+
+visible_still_hides_everything_test() ->
+    Shown = [(playing(<<"Hades">>))#{<<"icon">> => icon(?HASH)}],
+    ?assertEqual([], presence_activities:visible(<<"offline">>, false, Shown)),
+    ?assertEqual([], presence_activities:visible(<<"invisible">>, false, Shown)),
+    ?assertEqual([], presence_activities:visible(<<"online">>, true, Shown)),
+    Restricted = presence_payload:build(user(true), online, false, false, null, Shown),
+    ?assertEqual([], maps:get(<<"activities">>, Restricted)).
 
 %% merge: per session, the most recently set activity of a visible session wins
 
@@ -167,6 +262,24 @@ unchanged_input_is_a_no_op_test() ->
         )
     ).
 
+changed_app_id_is_a_changed_input_test() ->
+    {ok, Hades} = presence_activities:parse_input([
+        (playing(<<"Hades">>))#{<<"steam_app_id">> => 1145360}
+    ]),
+    {ok, Other} = presence_activities:parse_input([
+        (playing(<<"Hades">>))#{<<"steam_app_id">> => 1145361}
+    ]),
+    ?assertNot(Hades =:= Other),
+    {ok, NoAppId} = presence_activities:parse_input([playing(<<"Hades">>)]),
+    ?assertNot(Hades =:= NoAppId),
+    State = state(#{<<"s1">> => (session(online, [], 1))#{activities_input => Hades}}),
+    ?assertEqual(
+        State,
+        presence_update:maybe_handle_activities(
+            #{session_id => <<"s1">>, <<"activities">> => Hades}, State
+        )
+    ).
+
 update_without_activities_key_keeps_them_test() ->
     State = state(#{<<"s1">> => session(online, [playing(<<"Hades">>)], 1)}),
     ?assertEqual(
@@ -205,6 +318,13 @@ rpc_response_parsing_test() ->
         {error, invalid_response}, presence_activities_validation:parse_response(#{})
     ).
 
+rpc_response_keeps_icon_and_drops_steam_app_id_test() ->
+    Answer = (playing(<<"Hades">>))#{<<"steam_app_id">> => 1145360, <<"icon">> => icon(?HASH)},
+    ?assertEqual(
+        {ok, [(playing(<<"Hades">>))#{<<"icon">> => icon(?HASH)}]},
+        presence_activities_validation:parse_response(#{<<"activities">> => [Answer]})
+    ).
+
 empty_list_needs_no_rpc_test() ->
     ?assertEqual({ok, []}, presence_activities_validation:validate(42, [])).
 
@@ -218,6 +338,9 @@ member_list_resyncs_on_activity_change_test() ->
 
 playing(Name) ->
     #{<<"type">> => 0, <<"name">> => Name, <<"started_at">> => ?STARTED_AT}.
+
+icon(Hash) ->
+    #{<<"source">> => <<"steam">>, <<"hash">> => Hash}.
 
 session(Status, Activities, Seq) ->
     #{status => Status, afk => false, mobile => false, activities => Activities, activities_seq => Seq}.
