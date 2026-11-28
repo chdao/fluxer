@@ -1,0 +1,5 @@
+{
+	"type": "validate_activities",
+	"user_id": "42",
+	"activities": [{"type": 0, "name": "Hades", "steam_app_id": 1145360}]
+}

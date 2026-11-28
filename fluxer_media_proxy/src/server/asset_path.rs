@@ -469,6 +469,19 @@ mod tests {
         assert_eq!(None, icon.forced_output_format);
     }
 
+    /// The key the API writes (`gameIconStorageKey` in `GameIconBlobs.ts`), shared with the API's vitest
+    /// through this text file so neither side can drift from the other.
+    const SHARED_GAME_ICON_STORAGE_KEY: &str =
+        include_str!("../../../packages/constants/fixtures/game_icons/storage_key.txt");
+
+    #[test]
+    fn game_icon_storage_key_is_the_one_the_api_writes() {
+        let key = SHARED_GAME_ICON_STORAGE_KEY.trim_end();
+        let icon = parse_standard_asset_path(&format!("/{key}.webp")).expect("game icon");
+        assert_eq!(AssetKind::GameIcon, icon.kind);
+        assert_eq!(key, icon.storage_key);
+    }
+
     #[test]
     fn game_icon_owner_must_be_a_listed_source() {
         for owner in [

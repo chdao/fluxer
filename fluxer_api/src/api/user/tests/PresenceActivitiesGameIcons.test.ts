@@ -5,6 +5,9 @@
  * and never answers `steam_app_id`. Steam is `FakeSteam` throughout; nothing here opens a socket.
  */
 
+import fs from 'node:fs';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
 import {createTestAccount, setUserACLs, type TestAccount} from '@app/api/auth/tests/AuthTestUtils';
 import {createUserID} from '@app/api/BrandedTypes';
 import {encodeGameIcon} from '@app/api/game_icons/GameIconEncoder';
@@ -53,6 +56,13 @@ interface ValidatedActivity {
 interface RpcValidateActivitiesResponse {
 	type: 'validate_activities';
 	data: {activities: Array<ValidatedActivity>};
+}
+
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../..');
+
+/** A file of `packages/constants/fixtures/game_icons/`, shared with the gateway's eunit tests. */
+function readSharedFixture(name: string): unknown {
+	return JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'packages/constants/fixtures/game_icons', name), 'utf8'));
 }
 
 /** Every RPC answer of this file, serialised: none may carry `steam_app_id`. */
@@ -187,6 +197,33 @@ describe('validate_activities RPC with game icons', () => {
 			{type: 0, name: 'Hades', icon: {source: 'steam', hash}},
 		]);
 		expect(steamRequests()).toBe(2);
+	});
+
+	it('rpc_matches_the_fixture_pair_the_gateway_tests_read', async () => {
+		// `packages/constants/fixtures/game_icons/` (README there): the gateway eunit builds this request and
+		// reads this answer, so the two sides cannot drift apart.
+		const request = readSharedFixture('validate_activities_request.json') as {
+			type: string;
+			user_id: string;
+			activities: Array<{steam_app_id: number}>;
+		};
+		const expected = readSharedFixture('validate_activities_response.json') as RpcValidateActivitiesResponse;
+		const storedHash = expected.data.activities[0]!.icon!.hash;
+		await getGameIconRepository().upsert(
+			iconRow(BigInt(request.activities[0]!.steam_app_id), {
+				hash: storedHash,
+				next_check_at: new Date(Date.now() + 60_000),
+			}),
+		);
+		const account = await createTestAccount(harness);
+		const {response, text} = await createBuilder(harness, '')
+			.post('/test/rpc-session-init')
+			.body({...request, user_id: account.userId})
+			.executeRaw();
+		answers.push(text);
+		expect(response.status).toBe(HTTP_STATUS.OK);
+		expect(JSON.parse(text)).toEqual(expected);
+		expect(steamRequests()).toBe(0);
 	});
 
 	it('a client icon never reaches the answer', async () => {
