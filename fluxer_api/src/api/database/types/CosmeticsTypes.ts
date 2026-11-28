@@ -34,13 +34,15 @@ export const NAMEPLATE_COLUMNS = [
 
 /**
  * `guild_nameplates_by_id`, `PRIMARY KEY ((nameplate_id))`: wear checks and deletes. A personal banner's row has
- * `guild_id = PERSONAL_SCOPE` and `owner_id` its user (personal banners spec section 5.1); every other row has no
- * owner (`null`, or absent on rows written before personal banners).
+ * `guild_id = PERSONAL_SCOPE`, `owner_id` its user and `slot` its slot in `user_nameplates` (personal banners spec
+ * section 5.1; the slot is copied here so resolve can apply the owner's limit from this row alone, section 5.5);
+ * every other row has neither (`null`, or absent on rows written before personal banners).
  */
 export interface NameplateByIdRow {
 	nameplate_id: bigint;
 	guild_id: bigint;
 	owner_id?: bigint | null;
+	slot?: number | null;
 	hash: string;
 	animated: boolean;
 	available: boolean;
@@ -53,6 +55,7 @@ export const NAMEPLATE_BY_ID_COLUMNS = [
 	'animated',
 	'available',
 	'owner_id',
+	'slot',
 ] as const satisfies ReadonlyArray<keyof NameplateByIdRow>;
 
 /**

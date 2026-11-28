@@ -80,12 +80,13 @@ export class NameplateRepository {
 	}
 
 	/**
-	 * Writes a personal banner's by-id row (personal banners spec section 5.1): `guild_id = PERSONAL_SCOPE` and its
-	 * owner, and no `guild_nameplates` row (personal banners are listed per user, from `user_nameplates`).
+	 * Writes a personal banner's by-id row (personal banners spec section 5.1): `guild_id = PERSONAL_SCOPE`, its
+	 * owner and its slot, and no `guild_nameplates` row (personal banners are listed per user, from
+	 * `user_nameplates`). A slot's id is stable, so the slot never changes after this write.
 	 */
 	async createPersonalById(row: NameplateByIdRow): Promise<void> {
-		if (row.guild_id !== PERSONAL_SCOPE || row.owner_id == null) {
-			throw new Error('A personal by-id row needs guild_id PERSONAL_SCOPE and an owner');
+		if (row.guild_id !== PERSONAL_SCOPE || row.owner_id == null || row.slot == null) {
+			throw new Error('A personal by-id row needs guild_id PERSONAL_SCOPE, an owner and a slot');
 		}
 		await upsertOne(GuildNameplatesById.upsertAll(row));
 	}
@@ -221,12 +222,13 @@ function isPersonal(row: NameplateByIdRow | null): row is NameplateByIdRow {
 	return row != null && row.guild_id === PERSONAL_SCOPE && row.owner_id != null && row.hash != null;
 }
 
-/** A community or instance banner's by-id row: it has no owner. */
+/** A community or instance banner's by-id row: it has no owner and no slot. */
 function byIdRow(row: NameplateRow): NameplateByIdRow {
 	return {
 		nameplate_id: row.nameplate_id,
 		guild_id: row.guild_id,
 		owner_id: null,
+		slot: null,
 		hash: row.hash,
 		animated: row.animated,
 		available: row.available,

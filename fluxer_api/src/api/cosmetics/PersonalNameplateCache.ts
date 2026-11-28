@@ -16,6 +16,9 @@ import {
  * answers with. Another process may serve a row for up to the TTL after it changed, which is why a replace's member
  * updates are sent again once `PERSONAL_NAMEPLATE_SETTLE_MS` has passed.
  *
+ * Rows are held as frozen copies: a caller that changes the object it primed, or the one it was served, changes
+ * nothing that another caller sees.
+ *
  * Lookups not in the cache are read together: every id asked for in one turn of the event loop (the members of a
  * READY or a member list, mapped concurrently) goes into one `getManyById` read.
  */
@@ -69,9 +72,15 @@ function cached(key: string): Entry | undefined {
 	return entry;
 }
 
+/** A frozen copy of the row (the row itself when it is one already): what the cache holds and serves. */
+function frozenCopy(row: NameplateByIdRow | null): NameplateByIdRow | null {
+	if (!row || Object.isFrozen(row)) return row;
+	return Object.freeze({...row});
+}
+
 function store(key: string, row: NameplateByIdRow | null): void {
 	entries.delete(key);
-	entries.set(key, {row, expiresAt: clock() + PERSONAL_NAMEPLATE_CACHE_TTL_MS});
+	entries.set(key, {row: frozenCopy(row), expiresAt: clock() + PERSONAL_NAMEPLATE_CACHE_TTL_MS});
 	while (entries.size > PERSONAL_NAMEPLATE_CACHE_MAX) {
 		const oldest = entries.keys().next();
 		if (oldest.done) break;
@@ -106,7 +115,7 @@ async function flush(batch: Map<string, Pending>): Promise<void> {
 		return;
 	}
 	for (const [key, pending] of batch) {
-		const row = personalOnly(byKey.get(key));
+		const row = frozenCopy(personalOnly(byKey.get(key)));
 		if (!pending.stale) store(key, row);
 		settle(key, pending);
 		for (const waiter of pending.waiters) waiter.resolve(row);
@@ -164,6 +173,9 @@ export function forgetPersonalById(id: bigint): void {
 
 export function clearPersonalNameplateCacheForTesting(): void {
 	entries.clear();
+	for (const {pending} of inFlight.values()) pending.stale = true;
+	if (collecting) for (const pending of collecting.values()) pending.stale = true;
+	collecting = null;
 	inFlight.clear();
 }
 

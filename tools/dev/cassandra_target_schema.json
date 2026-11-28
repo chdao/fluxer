@@ -6233,6 +6233,10 @@
 				{
 					"name": "owner_id",
 					"type": "bigint"
+				},
+				{
+					"name": "slot",
+					"type": "int"
 				}
 			],
 			"primary_key": "((nameplate_id))",

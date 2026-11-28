@@ -167,6 +167,7 @@ describe('personal name banners on the Postgres key-value backend', () => {
 			nameplate_id: PERSONAL_ID,
 			guild_id: PERSONAL_SCOPE,
 			owner_id: USER_ID,
+			slot: 0,
 			hash: '1f2e3d4c',
 			animated: false,
 			available: true,
