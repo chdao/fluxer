@@ -6,6 +6,9 @@ use std::fmt;
 pub enum ImageQuality {
     Low,
     High,
+    /// Lossy at the quality the API stores name banners at (`NAMEPLATE_WEBP_QUALITY`, 95). Never parsed from a
+    /// URL: only the proxy's own default for the banner stills it makes.
+    Banner,
     Lossless,
     Auto,
 }
@@ -24,6 +27,7 @@ impl ImageQuality {
         match self {
             Self::Low => "low",
             Self::High => "high",
+            Self::Banner => "banner",
             Self::Lossless => "lossless",
             Self::Auto => "auto",
         }
@@ -37,6 +41,7 @@ impl ImageQuality {
         match self {
             Self::Low => ResolvedImageQuality::Low,
             Self::High | Self::Auto => ResolvedImageQuality::High,
+            Self::Banner => ResolvedImageQuality::Banner,
             Self::Lossless => ResolvedImageQuality::Lossless,
         }
     }
@@ -48,10 +53,14 @@ impl fmt::Display for ImageQuality {
     }
 }
 
+/// The API's `NAMEPLATE_WEBP_QUALITY`: banner stills the proxy makes match what the API stored.
+pub const BANNER_ENCODER_QUALITY: u8 = 95;
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ResolvedImageQuality {
     Low,
     High,
+    Banner,
     Lossless,
 }
 
@@ -60,6 +69,7 @@ impl ResolvedImageQuality {
         match self {
             Self::Low => 65,
             Self::High => 85,
+            Self::Banner => BANNER_ENCODER_QUALITY,
             Self::Lossless => 100,
         }
     }
@@ -82,6 +92,7 @@ impl fmt::Display for ResolvedImageQuality {
         let value = match self {
             Self::Low => "low",
             Self::High => "high",
+            Self::Banner => "banner",
             Self::Lossless => "lossless",
         };
         formatter.write_str(value)
@@ -93,6 +104,7 @@ impl From<ResolvedImageQuality> for ImageQuality {
         match value {
             ResolvedImageQuality::Low => Self::Low,
             ResolvedImageQuality::High => Self::High,
+            ResolvedImageQuality::Banner => Self::Banner,
             ResolvedImageQuality::Lossless => Self::Lossless,
         }
     }

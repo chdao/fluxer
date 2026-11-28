@@ -1093,10 +1093,18 @@ mod tests {
             && &body[12..16] == b"VP8L"
     }
 
+    fn is_lossy_webp(body: &[u8]) -> bool {
+        body.len() > 16
+            && &body[0..4] == b"RIFF"
+            && &body[8..12] == b"WEBP"
+            && &body[12..16] == b"VP8 "
+    }
+
     /// The still of an animated banner (its first frame) and a smaller size of any banner are
-    /// made here from the API's quality 95 WebP: losslessly, so no second loss is added.
+    /// made here from the API's quality 95 WebP: lossy at that same quality (95), never lossless
+    /// by default, which made them several times larger.
     #[tokio::test]
-    async fn nameplate_stills_made_by_the_proxy_are_lossless() {
+    async fn nameplate_stills_made_by_the_proxy_are_lossy_at_the_banner_quality() {
         let tmp = tempfile::tempdir().expect("storage root");
         let root = tmp.path().canonicalize().expect("canonical storage root");
         let nameplate_id = "1420000000000000001";
@@ -1106,21 +1114,50 @@ mod tests {
             &format!("nameplates/{nameplate_id}/1f2e3d4c"),
             ANIMATED_NAMEPLATE,
         );
+        write_object(
+            &root,
+            "cdn",
+            &format!("nameplates/{nameplate_id}/9a8b7c6d"),
+            &crate::test_fixtures::detailed_image(640, 128, ".webp"),
+        );
         let app = dispatch_app("mp", &root, &[]);
         for uri in [
             format!("/nameplates/{nameplate_id}/1f2e3d4c.webp"),
             format!("/nameplates/{nameplate_id}/1f2e3d4c.webp?size=320"),
+            format!("/nameplates/{nameplate_id}/9a8b7c6d.webp?size=320"),
         ] {
             let response = dispatch_uri(&app, Method::GET, &uri, &[], None).await;
             assert_eq!(StatusCode::OK, response.status(), "{uri}");
             let body = body_of(response).await;
             assert!(!crate::mime::sniff(&body).animated, "{uri}: a still");
-            assert!(is_lossless_webp(&body), "{uri}: lossless");
+            assert!(is_lossy_webp(&body), "{uri}: lossy");
         }
-        // An explicit quality is still honoured.
-        let uri = format!("/nameplates/{nameplate_id}/1f2e3d4c.webp?quality=low");
-        let body = body_of(dispatch_uri(&app, Method::GET, &uri, &[], None).await).await;
-        assert!(!is_lossless_webp(&body), "{uri}");
+        // A detailed frame stays in the lossy range: well under the lossless size of the same still.
+        let get = |uri: String| {
+            let app = app.clone();
+            async move { body_of(dispatch_uri(&app, Method::GET, &uri, &[], None).await).await }
+        };
+        let lossy = get(format!("/nameplates/{nameplate_id}/9a8b7c6d.webp?size=320")).await;
+        let lossless = get(format!(
+            "/nameplates/{nameplate_id}/9a8b7c6d.webp?size=320&quality=lossless"
+        ))
+        .await;
+        assert!(
+            is_lossless_webp(&lossless),
+            "an explicit quality is still honoured"
+        );
+        assert!(
+            lossy.len() * 2 < lossless.len(),
+            "lossy {} bytes against lossless {}",
+            lossy.len(),
+            lossless.len()
+        );
+        // And at the banner quality, not the 85 of other assets.
+        let high = get(format!(
+            "/nameplates/{nameplate_id}/9a8b7c6d.webp?size=320&quality=high"
+        ))
+        .await;
+        assert!(lossy.len() > high.len(), "95 is larger than 85");
     }
 
     /// An animated banner stored with its still (`nameplate-stills/{id}/{digest}`): the still URL

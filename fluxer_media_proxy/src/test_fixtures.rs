@@ -91,6 +91,28 @@ pub fn synthetic_image(width: u32, height: u32, suffix: &str) -> Vec<u8> {
     )
 }
 
+/// A picture with fine detail everywhere (a hashed texture over a gradient), where lossless
+/// encoding costs far more than lossy: for checking which one an encoder used.
+pub fn detailed_image(width: u32, height: u32, suffix: &str) -> Vec<u8> {
+    let mut pixels = synthetic_rgba(width, height);
+    for y in 0..height {
+        for x in 0..width {
+            let i = (y as usize * width as usize + x as usize) * 4;
+            let h = (x.wrapping_mul(2_654_435_761) ^ y.wrapping_mul(40_503)).rotate_left(7);
+            pixels[i] = pixels[i].wrapping_add((h & 0x3f) as u8);
+            pixels[i + 1] = pixels[i + 1].wrapping_add(((h >> 8) & 0x3f) as u8);
+            pixels[i + 2] = pixels[i + 2].wrapping_add(((h >> 16) & 0x3f) as u8);
+        }
+    }
+    encode_rgba(
+        &pixels,
+        width,
+        height,
+        unsafe { native::fluxer_vips_format_uchar },
+        suffix,
+    )
+}
+
 fn synthetic_rgba(width: u32, height: u32) -> Vec<u8> {
     let mut pixels = vec![0u8; width as usize * height as usize * 4];
     for y in 0..height {
