@@ -489,6 +489,7 @@ export const getCosmeticsService = singleton(
 				locks: getCacheService(),
 				everywhere: getCacheService(),
 				rateLimit: getRateLimitService(),
+				personal: getPersonalNameplateRepository(),
 			},
 		),
 );

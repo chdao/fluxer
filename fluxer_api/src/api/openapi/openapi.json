@@ -10469,7 +10469,7 @@
 						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
 					}
 				},
-				"description": "Choose the name banner (an instance banner, or a banner of a community you are a member of) and the instance name font you wear in this guild. An omitted field is unchanged; null removes it.",
+				"description": "Choose the name banner (an instance banner, or a banner of a community you are a member of), your personal banner and the instance name font you wear in this guild. Where the guild displays personal banners, the personal banner is shown and the name banner is the fallback; where it does not, the name banner is shown (the personal choice is still saved). An omitted field is unchanged; null removes it.",
 				"security": [{"botToken": []}, {"sessionToken": []}],
 				"parameters": [
 					{
@@ -10484,6 +10484,66 @@
 					"required": false,
 					"content": {"application/json": {"schema": {"$ref": "#/components/schemas/MemberCosmeticsUpdateRequest"}}}
 				}
+			},
+			"get": {
+				"operationId": "get_my_guild_member_cosmetics",
+				"summary": "Get my name banner and font choices in a guild",
+				"tags": ["Guilds"],
+				"responses": {
+					"200": {
+						"description": "Success",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/MyGuildCosmeticsResponse"}}}
+					},
+					"400": {
+						"description": "Bad Request - The request was malformed or contained invalid data",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"401": {
+						"description": "Unauthorized - Authentication is required or the token is invalid",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"403": {
+						"description": "Forbidden - You do not have permission to perform this action",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"429": {
+						"description": "Too Many Requests - You are being rate limited",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/ThrottledError"}}},
+						"headers": {
+							"Retry-After": {
+								"description": "Number of seconds to wait before retrying (only on 429)",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Limit": {
+								"description": "The number of requests that can be made in the current window",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Remaining": {
+								"description": "The number of remaining requests that can be made",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Reset": {
+								"description": "Unix timestamp when the rate limit resets",
+								"schema": {"type": "integer"}
+							}
+						}
+					},
+					"500": {
+						"description": "Internal Server Error - An unexpected error occurred",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					}
+				},
+				"description": "Your own choices in this guild, including those the member object does not show: the name banner (the fallback where personal banners are not displayed), the personal banner, the name font, and whether a personal banner is displayed here. Requires guild membership.",
+				"security": [{"botToken": []}, {"sessionToken": []}],
+				"parameters": [
+					{
+						"name": "guild_id",
+						"in": "path",
+						"required": true,
+						"schema": {"description": "The ID of the guild", "$ref": "#/components/schemas/SnowflakeType"},
+						"description": "The ID of the guild"
+					}
+				]
 			}
 		},
 		"/guilds/{guild_id}/members/{user_id}": {
@@ -10736,7 +10796,7 @@
 						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
 					}
 				},
-				"description": "Remove the name banner and/or name font a member wears in this guild. Requires manage_nicknames permission and a role above the member. An empty body removes both.",
+				"description": "Remove the name banners and/or name font a member wears in this guild. nameplate removes both the name banner and the personal banner; personal_nameplate removes only the personal banner. Requires manage_nicknames permission and a role above the member. An empty body removes everything.",
 				"security": [{"botToken": []}, {"sessionToken": []}],
 				"parameters": [
 					{
@@ -20455,7 +20515,7 @@
 						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
 					}
 				},
-				"description": "Apply a name banner and/or name font to every guild you are currently a member of; guilds you join later are not affected. Guilds that block the banner are skipped. An omitted field is unchanged; null removes it everywhere. The changes are applied shortly after the response.",
+				"description": "Apply a name banner, personal banner and/or name font to every guild you are currently a member of; guilds you join later are not affected. Guilds that block a chosen banner are skipped; guilds that do not display personal banners are written but show the name banner (hidden_count). An omitted field is unchanged; null removes it everywhere. The changes are applied shortly after the response.",
 				"security": [{"botToken": []}, {"sessionToken": []}],
 				"requestBody": {
 					"required": false,
@@ -37616,6 +37676,29 @@
 					}
 				},
 				"required": ["user", "roles", "joined_at", "mute", "deaf"],
+				"additionalProperties": false
+			},
+			"MyGuildCosmeticsResponse": {
+				"type": "object",
+				"properties": {
+					"nameplate_id": {
+						"anyOf": [{"$ref": "#/components/schemas/SnowflakeStringType"}, {"type": "null"}],
+						"description": "The community or instance banner you chose here (shown where personal banners are not), or null"
+					},
+					"personal_nameplate_id": {
+						"anyOf": [{"$ref": "#/components/schemas/SnowflakeStringType"}, {"type": "null"}],
+						"description": "The personal banner you chose here, or null"
+					},
+					"name_font_id": {
+						"anyOf": [{"$ref": "#/components/schemas/SnowflakeStringType"}, {"type": "null"}],
+						"description": "The name font you chose here, or null"
+					},
+					"personal_displayed": {
+						"type": "boolean",
+						"description": "Whether this community displays personal banners (its HIDE_PERSONAL_NAMEPLATES flag is clear)"
+					}
+				},
+				"required": ["nameplate_id", "personal_nameplate_id", "name_font_id", "personal_displayed"],
 				"additionalProperties": false
 			},
 			"MyGuildMemberUpdateRequest": {
