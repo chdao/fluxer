@@ -10,6 +10,7 @@ Member cosmetics let a member dress up their row in a guild's member list:
 
 - A **name banner** is a 640x128 picture drawn behind the row. The instance offers banners anyone can wear, and each guild can upload its own. A member can wear a banner of any guild they are a member of, in any guild they are in.
 - A **name font** is a font the instance offers for the member's name in member lists. Fonts are instance-only; guilds can't upload them.
+- A **personal name banner** is a banner a user uploads for themselves, on instances that support [personal name banners](#personal-name-banners). Only its owner can wear it, and each guild decides whether its member list shows them.
 
 A member chooses both per guild, or in every guild at once with [Use cosmetics everywhere](#use-cosmetics-everywhere). The choice reaches other clients through the optional [`cosmetics`](/http-api/guild-members/#member-cosmetics-object) key of the [guild member object](/http-api/guild-members/#guild-member-object), so it shows in READY, member lists and member events without extra requests.
 
@@ -91,10 +92,13 @@ The file is at `{media}/cosmetic-fonts/{id}/{asset}.{format}`, served verbatim. 
 
 | Field | Type | Description |
 | --- | --- | --- |
-| nameplate_id? | ?snowflake | The banner to wear: an instance banner, or a banner of a guild you are a member of. Null removes it |
+| nameplate_id? | ?snowflake | The banner to wear: an instance banner, or a banner of a guild you are a member of. Null removes it. Where you also wear a personal banner, this is the fallback, shown where the guild doesn't show personal banners |
+| personal_nameplate_id?<sup>1</sup> | ?snowflake | One of your own [personal name banners](#personal-name-banners). Null removes it |
 | name_font_id? | ?snowflake | The instance font for your name. Null removes it |
 
 An omitted field is left as it is.
+
+<sup>1</sup> Send it only when the instance supports [personal name banners](#personal-name-banners). A personal banner's ID in `nameplate_id` is refused with `UNKNOWN_NAMEPLATE`
 
 ## Name banner rules
 
@@ -105,13 +109,13 @@ A banner upload is a data URL or base64 string of a PNG, JPEG, WebP, GIF or stil
 - An animation can have at most 150 frames and last at most 8 seconds, or it's refused with `NAMEPLATE_ANIMATION_TOO_LONG`. It is never cut short.
 - The stored WebP can be at most 1.5 MiB, or the upload is refused with `NAMEPLATE_TOO_LARGE_AFTER_CONVERSION`.
 - Explicit images and banned image hashes are refused.
-- A banner's image never changes after the upload. Only its name can.
+- A guild or instance banner's image never changes after the upload. Only its name can. A [personal banner](#personal-name-banners)'s picture can be replaced, which changes its `asset`.
 
 ## Rate limits
 
 Each route below names its rate limit bucket. Like every Fluxer bucket, it is counted per user (and per token type: a session and each OAuth2 bearer token have their own), so a bucket ending in `::guild_id` is per user per community. On top of that:
 
-- Saving your cosmetics in a guild and using them everywhere are limited by [instance limit keys](/http-api/instance/#limit-keys) that the instance admin sets: `member_cosmetics_saves_per_minute` and `member_cosmetics_everywhere_per_minute`, counted per user (and per token type) over a minute. Over one, the answer is the same `429` as a route limit's: `RATE_LIMITED` with `retry_after`, `Retry-After` and `X-RateLimit-*` headers. A request refused this way doesn't count. When a key is 0 for you, the request is refused with `403` `MISSING_PERMISSIONS`.
+- Saving your cosmetics in a guild and using them everywhere are limited by [instance limit keys](/http-api/instance/#limit-keys) that the instance admin sets: `member_cosmetics_saves_per_minute` and `member_cosmetics_everywhere_per_minute`, counted per user (and per token type) over a minute. Over one, the answer is the same `429` as a route limit's: `RATE_LIMITED` with `retry_after`, `Retry-After` and `X-RateLimit-*` headers. A request refused this way doesn't count. When a key is 0 for you, the request is refused with `403` `MISSING_PERMISSIONS`. A save that sets `personal_nameplate_id`, alone or with other fields, counts once like any other.
 - Banner uploads have a community-wide limit: a community accepts 10 uploads per 10 minutes from all its members together. Only uploads from members who may upload there, into a community that isn't full, count toward it. Over the limit, the answer is `429` with `Retry-After`.
 - A banner's `worn_by` count can be up to 30 seconds old.
 - The server converts at most 2 banners at a time per API process. When too many are waiting, an upload is answered `503` with `Retry-After`.
@@ -217,14 +221,17 @@ Sets the banner and font you wear in this guild and returns your [guild member o
 3. This guild doesn't block the banner ([name banner blocklist](#get-name-banner-blocklist)).
 4. Your `feature_member_cosmetics` [limit key](/http-api/instance/#limit-keys) is 1.
 5. The font exists and is enabled.
+6. For `personal_nameplate_id`: the banner is one of your own personal banners and isn't being deleted (else `UNKNOWN_NAMEPLATE`, the same answer for another user's banner, a guild banner and an ID that doesn't exist); you don't have the `no_personal_nameplates` trait and its slot is below your `max_personal_nameplates` limit (else `MISSING_PERMISSIONS`); and this guild doesn't block it (else `NAMEPLATE_BLOCKED_IN_GUILD`).
+
+A guild that doesn't [show personal banners](/http-api/guilds/#name-banner-flags) still saves your personal choice: the member object you get back, and the one other members see, shows your `nameplate_id` choice there instead, and shows the personal banner again if the guild turns them back on.
 
 ### Response
 
 | Status | Body | Condition |
 | --- | --- | --- |
 | 200 | [guild member](/http-api/guild-members/#guild-member-object) object | The choice was saved |
-| 403 | [error response](/http-api/#error-response) | `NAMEPLATE_BLOCKED_IN_GUILD`, or `MISSING_PERMISSIONS` when `feature_member_cosmetics` or `member_cosmetics_saves_per_minute` is 0 |
-| 404 | [error response](/http-api/#error-response) | `UNKNOWN_NAMEPLATE` for a missing banner or a guild banner you can't wear, or `UNKNOWN_COSMETIC_FONT` |
+| 403 | [error response](/http-api/#error-response) | `NAMEPLATE_BLOCKED_IN_GUILD`, or `MISSING_PERMISSIONS` when `feature_member_cosmetics` or `member_cosmetics_saves_per_minute` is 0, or for a personal banner as in step 6 |
+| 404 | [error response](/http-api/#error-response) | `UNKNOWN_NAMEPLATE` for a missing banner or a banner you can't wear, or `UNKNOWN_COSMETIC_FONT` |
 
 A banner of a guild you aren't a member of gets `UNKNOWN_NAMEPLATE`, so the answer doesn't tell you whether it exists. When something changed, Fluxer sends a [Guild Member Update](/gateway/events/#guild-member-update) event in this guild.
 
@@ -234,7 +241,7 @@ Saves are limited by the instance limit `member_cosmetics_saves_per_minute` (def
 
 <RouteHeader method="PUT" path="/v1/users/@me/cosmetics/everywhere" bot />
 
-Applies a [member cosmetics update object](#member-cosmetics-update-object) to every guild you are a member of now. Guilds you join later keep their own choice. Guilds that block the banner are skipped. A null value removes the item everywhere.
+Applies a [member cosmetics update object](#member-cosmetics-update-object) to every guild you are a member of now. Guilds you join later keep their own choice. Guilds that block a chosen banner are skipped. Guilds that don't show personal banners are written, and show your `nameplate_id` choice there. A null value removes the item everywhere.
 
 Fluxer runs the checks of [Update my guild cosmetics](#update-my-guild-cosmetics) and answers at once; a background job then writes each membership, checking each guild again first, and sends a [Guild Member Update](/gateway/events/#guild-member-update) in each guild where something changed.
 
@@ -242,7 +249,7 @@ Fluxer runs the checks of [Update my guild cosmetics](#update-my-guild-cosmetics
 
 | Status | Body | Condition |
 | --- | --- | --- |
-| 202 | `{guild_count: integer, skipped_count: integer}` | The change was queued for `guild_count` guilds; `skipped_count` guilds block the banner |
+| 202 | `{guild_count: integer, skipped_count: integer, hidden_count: integer}` | The change was queued for `guild_count` guilds; `skipped_count` guilds block a chosen banner; `hidden_count` of the `guild_count` guilds don't show personal banners (0 unless you chose a personal banner) |
 | 403 | [error response](/http-api/#error-response) | `MISSING_PERMISSIONS` when `feature_member_cosmetics` or `member_cosmetics_everywhere_per_minute` is 0 |
 | 404 | [error response](/http-api/#error-response) | `UNKNOWN_NAMEPLATE` or `UNKNOWN_COSMETIC_FONT` |
 
@@ -258,10 +265,11 @@ Takes a member's banner and/or font off in this guild. You need [MANAGE_NICKNAME
 
 | Field | Type | Description |
 | --- | --- | --- |
-| nameplate? | `true` | Remove the banner |
+| nameplate? | `true` | Remove the banner, both the guild or instance one and the personal one |
+| personal_nameplate? | `true` | Remove only the member's [personal banner](#personal-name-banners) |
 | name_font? | `true` | Remove the font |
 
-An empty body removes both.
+An empty body removes everything. `nameplate` removes the personal banner too, so a client that doesn't know personal banners takes off whatever it showed.
 
 ### Response
 
@@ -270,7 +278,7 @@ An empty body removes both.
 | 204 | none | The member's cosmetics were reset |
 | 403 | [error response](/http-api/#error-response) | `MISSING_PERMISSIONS` |
 
-When something changed, Fluxer sends a [Guild Member Update](/gateway/events/#guild-member-update) event and records a [`MEMBER_UPDATE`](/http-api/guild-audit-logs/#audit-actions) audit entry with changes on `nameplate_id` and `name_font_id`.
+When something changed, Fluxer sends a [Guild Member Update](/gateway/events/#guild-member-update) event and records a [`MEMBER_UPDATE`](/http-api/guild-audit-logs/#audit-actions) audit entry with changes on `nameplate_id`, `personal_nameplate_id` and `name_font_id`.
 
 The rate limit is 20 requests per 10 seconds, on the `guild:member:update::guild_id` bucket.
 
@@ -286,7 +294,7 @@ The rate limit is 30 requests per 10 seconds, on the `guild:nameplate_blocklist:
 
 <RouteHeader method="PUT" path="/v1/guilds/{guild_id}/nameplate-blocklist" bot auditReason />
 
-Replaces the list of banners this guild refuses with `{nameplate_ids: array[snowflake]}` (at most 200) and returns the new list. You need MANAGE_GUILD. Nobody can wear a blocked banner here. A background job takes each newly blocked banner off the members wearing it here. The IDs aren't checked, so the answer reveals nothing about other guilds' banners.
+Replaces the list of banners this guild refuses with `{nameplate_ids: array[snowflake]}` (at most 200) and returns the new list. You need MANAGE_GUILD. Nobody can wear a blocked banner here. A background job takes each newly blocked banner off the members wearing it here. The IDs aren't checked, so the answer reveals nothing about other guilds' banners. Personal banner IDs can be blocked like any other: a personal banner keeps its ID through every new picture, so a block holds through replacements and new uploads into the same slot.
 
 Fluxer records a [`GUILD_UPDATE`](/http-api/guild-audit-logs/#audit-actions) audit entry with changes on `nameplate_blocklist`.
 
@@ -302,5 +310,131 @@ The rate limit is 10 requests per 30 seconds, on the `guild:nameplate_blocklist:
 | A guild blocks a banner | It is taken off the members wearing it in that guild only |
 | An instance font is deleted | It is taken off everyone wearing it |
 | A member leaves a guild | Their choice there is gone; rejoining starts without cosmetics |
+| A user deletes their personal banner, or an instance admin removes it | It leaves every new member object at once, then is taken off everywhere it is worn |
+| A user's `max_personal_nameplates` drops below the banner's slot, or to 0 | It is no longer shown in new member objects; the choice and the picture are kept. No event is sent: clients that hold the member see it at its next update |
+| A guild stops showing personal banners | Each wearer there shows their `nameplate_id` choice; the personal choice is kept |
 
-Each change sends a [Guild Member Update](/gateway/events/#guild-member-update) in the guild where it happened.
+Except where the table says otherwise, each change sends a [Guild Member Update](/gateway/events/#guild-member-update) in the guild where it happened.
+
+## Personal name banners
+
+A personal name banner is a banner a user uploads for themselves, like a profile banner, and wears in the guilds they choose. Only its owner can wear it. Each user has a few **slots** (`max_personal_nameplates`, 1 by default and at most 10); a slot keeps the same banner ID for the life of the account, through every new picture, a delete and a new upload.
+
+Check `features.personal_nameplates` in [instance discovery](/http-api/instance/#instance-features-object) before showing anything, and send a personal banner request or field only after the current connection's READY listed `personal_nameplates` in [`gateway_features`](/gateway/events/#ready-object). An instance that doesn't list it doesn't have these routes.
+
+- **Uploading.** The same [name banner rules](#name-banner-rules) as a guild banner, with the user's `nameplate_upload_max_size`. Unlike a guild banner, the picture can be replaced: the banner keeps its ID, and its `asset` (and so its URL) changes.
+- **Wearing.** Send `personal_nameplate_id` in [Update my guild cosmetics](#update-my-guild-cosmetics) or [Use cosmetics everywhere](#use-cosmetics-everywhere). A membership has two banner choices: `personal_nameplate_id` and `nameplate_id`. Other members see the personal banner where the guild shows personal banners; otherwise they see the `nameplate_id` choice, the **fallback**, or nothing.
+- **What other members receive.** The member's [`cosmetics.nameplate`](/http-api/guild-members/#member-cosmetics-object) is the personal banner with `personal: true`, at the same `{media}/nameplates/{id}/{hash}.webp` URL as any banner. A client that doesn't know personal banners draws it as an ordinary banner, which is intended: the server has already applied every rule below. The URL names no user.
+- **When it is shown.** A personal banner is in a member object only when it is the member's own, isn't being deleted, its slot is below the member's current `max_personal_nameplates`, the guild doesn't block it, and the guild doesn't set [`HIDE_PERSONAL_NAMEPLATES`](/http-api/guilds/#name-banner-flags). Otherwise the member object shows the fallback.
+- **Guilds decide.** A guild member with MANAGE_GUILD can hide personal banners in the guild ([name banner flags](/http-api/guilds/#name-banner-flags)), block one by its ID ([blocklist](#update-name-banner-blocklist)), and a moderator can [reset](#reset-member-cosmetics) a member's choice.
+- **Limits.** `max_personal_nameplates` at 0 for a user means they can't upload one and theirs aren't shown, but they can still list and delete them. An instance admin can stop one user with the trait `no_personal_nameplates` (see [Admin users](/admin-api/users/#removing-personal-name-banners)).
+
+### Personal name banner object
+
+| Field | Type | Description |
+| --- | --- | --- |
+| id | snowflake | The ID of the banner, the same for its slot for the life of the account |
+| asset | string | The image hash, starting with `a_` when animated |
+| animated | boolean | Whether the banner is animated |
+| slot | integer | The slot it is in (0-9) |
+| worn_in_count | integer | In how many of your guilds you wear it now, shown or not. Can be up to 30 seconds old |
+
+```json
+{"id": "1501314428688998300", "asset": "5e6f7a8b", "animated": false, "slot": 0, "worn_in_count": 3}
+```
+
+### What "removed" means
+
+A banner's picture is served at a content-hashed URL with `Cache-Control: public, max-age=31536000`. After a replace, a delete or an admin removal:
+
+- **New member objects** stop naming the old picture at once on the API process that handled the request, and within about 10 seconds on every other one.
+- **Clients holding the member** get a [Guild Member Update](/gateway/events/#guild-member-update), usually within seconds, in every guild where the banner was shown (after a replace, a second one within about a minute). An up-to-date client then stops drawing it.
+- **The stored picture** is deleted from the media bucket at least 2 minutes after it stopped being current (after a delete, once its wearers have been cleared), by a job that runs every minute, and only if no banner names that picture again by then. After that the media host answers 404, apart from what its own short-lived cache still holds. A CDN purge is queued only if the instance has a CDN purge set up.
+- **Anyone who already fetched it** keeps the bytes: a browser, a client's disk cache, or an HTTP cache in between, for up to a year by the header. So can anyone who saved the URL, until the picture is deleted.
+
+So "removed" means no longer shown in up-to-date member lists, and no longer fetchable from the instance after a short grace. It does not mean unseen or recalled.
+
+## List my personal name banners
+
+<RouteHeader method="GET" path="/v1/users/@me/nameplates" bot />
+
+Returns your [personal name banner objects](#personal-name-banner-object) in slot order, leaving out empty slots and banners being deleted, and your limits.
+
+### Response
+
+| Status | Body | Condition |
+| --- | --- | --- |
+| 200 | `{nameplates: array[personal name banner object], limits: {max_personal_nameplates: integer, upload_max_bytes: integer}}` | The banners were returned. `max_personal_nameplates` is your limit now (0-10); `upload_max_bytes` your `nameplate_upload_max_size` |
+
+The rate limit is 30 requests per 10 seconds, on the `user:personal_nameplate:list` bucket.
+
+## Upload a personal name banner
+
+<RouteHeader method="POST" path="/v1/users/@me/nameplates" bot />
+
+Uploads a banner into your lowest free slot below your limit and returns its [personal name banner object](#personal-name-banner-object). A slot emptied earlier is reused with its ID. You need `feature_member_cosmetics` at 1, `max_personal_nameplates` at 1 or more, and not the `no_personal_nameplates` trait.
+
+### JSON body
+
+| Field | Type | Description |
+| --- | --- | --- |
+| image | base64 string | The image, following the [name banner rules](#name-banner-rules) |
+
+### Response
+
+| Status | Body | Condition |
+| --- | --- | --- |
+| 200 | [personal name banner](#personal-name-banner-object) object | The banner was uploaded |
+| 400 | [error response](/http-api/#error-response) | `MAX_PERSONAL_NAMEPLATES` when every slot your limit gives is in use, or `INVALID_FORM_BODY` with an image validation code as for [guild banners](#create-guild-name-banner) |
+| 403 | [error response](/http-api/#error-response) | `MISSING_PERMISSIONS` (see above), or `CONTENT_BLOCKED` / `EXPLICIT_CONTENT_CANNOT_BE_SENT` when the image is blocked |
+| 503 | [error response](/http-api/#error-response) | `SERVICE_UNAVAILABLE` with `Retry-After` when the server is busy converting banners, or when your free slot is still being deleted |
+
+The rate limit is 5 requests per 10 minutes, on the `user:personal_nameplate:upload` bucket, shared with [Replace](#replace-a-personal-name-banner).
+
+## Replace a personal name banner
+
+<RouteHeader method="PUT" path="/v1/users/@me/nameplates/{slot}" bot />
+
+Replaces the picture of the banner in your `slot` (0-9, in decimal) and returns its [personal name banner object](#personal-name-banner-object). The path names the slot, never the banner ID. The banner keeps its ID and gets a new `asset`; every guild where it is shown gets a [Guild Member Update](/gateway/events/#guild-member-update) for you shortly after. The body and the permissions are those of [Upload](#upload-a-personal-name-banner).
+
+### Response
+
+| Status | Body | Condition |
+| --- | --- | --- |
+| 200 | [personal name banner](#personal-name-banner-object) object | The picture was replaced |
+| 400 | [error response](/http-api/#error-response) | `INVALID_FORM_BODY`, for the image or a slot that isn't 0-9 |
+| 403 | [error response](/http-api/#error-response) | `MISSING_PERMISSIONS`, also when the slot is not below your limit now, or `CONTENT_BLOCKED` / `EXPLICIT_CONTENT_CANNOT_BE_SENT` |
+| 404 | [error response](/http-api/#error-response) | `UNKNOWN_NAMEPLATE` when the slot is empty, unused or being deleted |
+| 503 | [error response](/http-api/#error-response) | `SERVICE_UNAVAILABLE` with `Retry-After` when the server is busy converting banners |
+
+The rate limit is 5 requests per 10 minutes, on the `user:personal_nameplate:upload` bucket, shared with [Upload](#upload-a-personal-name-banner).
+
+## Delete my personal name banner
+
+<RouteHeader method="DELETE" path="/v1/users/@me/nameplates/{slot}" bot />
+
+Deletes the banner in your `slot`. It leaves every new member object at once; a background job then takes it off every guild you wear it in, sending a [Guild Member Update](/gateway/events/#guild-member-update) in each, and empties the slot, which keeps its ID for your next upload. Always allowed, whatever your limits and traits. See [what "removed" means](#what-removed-means).
+
+### Response
+
+| Status | Body | Condition |
+| --- | --- | --- |
+| 204 | none | The banner is being deleted (also when it already was) |
+| 400 | [error response](/http-api/#error-response) | `INVALID_FORM_BODY` for a slot that isn't 0-9 |
+| 404 | [error response](/http-api/#error-response) | `UNKNOWN_NAMEPLATE` when the slot is empty or unused |
+
+The rate limit is 10 requests per 10 minutes, on the `user:personal_nameplate:delete` bucket.
+
+## Get my guild cosmetics
+
+<RouteHeader method="GET" path="/v1/guilds/{guild_id}/members/@me/cosmetics" bot />
+
+Returns your own choices in this guild, including those your member object doesn't show (the fallback where your personal banner is shown, and a personal banner the guild hides). You need to be a member of the guild.
+
+### Response
+
+| Status | Body | Condition |
+| --- | --- | --- |
+| 200 | `{nameplate_id: ?snowflake, personal_nameplate_id: ?snowflake, name_font_id: ?snowflake, personal_displayed: boolean}` | Your choices. `personal_displayed` is false when the guild hides personal banners, or when the personal banner you chose isn't shown here (your limit, a block, a delete in progress) |
+
+The rate limit is 30 requests per 10 seconds, on the `guild:member_cosmetics:get` bucket.

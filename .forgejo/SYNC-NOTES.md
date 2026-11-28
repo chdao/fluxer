@@ -264,6 +264,115 @@ icon route is still there.
 
 Deploying it: `.forgejo/DEPLOY-game-icons.md`.
 
+## Fork protocol: personal name banners (re-check on every upstream sync)
+
+Personal name banners (charles/fluxer-native#1516, spec
+`2026-11-28-fluxer-native-personal-name-banners-design.md` in charles/fluxer-native, server plan
+`2026-11-28-personal-name-banners-server.md`): each user uploads up to `max_personal_nameplates`
+member-list name banners of their own and wears one per community; each community decides with
+`nameplate_flags` bit 0 whether its member list shows them. Built on member cosmetics (above). On
+every upstream merge, check that upstream has not taken any of these values, and that the
+upstream files below still have the fork's hunks:
+
+- **API error code** `MAX_PERSONAL_NAMEPLATES` (400, `MaxPersonalNameplatesError`) in
+  `ApiErrorCodes.ts`, `ErrorCodeMappings.ts`, `ErrorI18nMessages.ts` and the 43 `weblate` locale
+  files plus `messages.json` of `packages/errors/src/i18n/`. Reused codes: `UNKNOWN_NAMEPLATE`,
+  `NAMEPLATE_BLOCKED_IN_GUILD`, `MISSING_PERMISSIONS`, `SERVICE_UNAVAILABLE` (503, `Retry-After`).
+- **Limit key** `max_personal_nameplates` (scope `user`, category `expressions`, count 0-10,
+  default 1 in both `DEFAULT_STOCK_LIMITS` and `DEFAULT_RESTRICTED_LIMITS`) in `LIMIT_KEYS`,
+  `LIMIT_KEY_SCOPES`, `LimitConfigMetadata.ts` and `LimitDefaults.ts`;
+  `nameplate_upload_max_size` changed scope `guild` -> `both`. Off for everyone is 0 in every rule
+  naming the key (filtered rules only raise a value).
+- **User trait** `no_personal_nameplates` (`UserTraits.NO_PERSONAL_NAMEPLATES` in
+  `UserTraitConstants.ts`, admin-assigned, checked in code at upload, replace and save).
+- **Constants** in the fork-only `CosmeticsConstants.ts`: `PERSONAL_SCOPE = 1n` (a personal
+  banner's `guild_nameplates_by_id.guild_id`; never 0, which old code treats as an instance
+  banner), `NAMEPLATE_FLAGS`, `NAMEPLATE_FLAGS_SUPPORTED`, `NAMEPLATE_FLAG_FLIPS`, the cache, settle,
+  grace, retry and batch constants.
+- **Tables and columns** (`Tables.ts`, `CosmeticsTypes.ts`, `GuildTypes.ts`,
+  `tools/dev/cassandra_target_schema.json`; rows only on the Postgres KV backend, no DDL):
+  new `user_nameplates` `((user_id), nameplate_id)` and `guild_personal_nameplate_wearers`
+  `((guild_id), user_id)`; new columns `guild_nameplates_by_id.owner_id / slot`,
+  `guild_members.personal_nameplate_id` and `guilds.nameplate_flags`. **Merge the guild and
+  member row writers by hand**: an upstream write that rebuilds a row without these fields would
+  wipe them (`mapMemberFields`, `GuildRepository`, `GuildModel.ts`, `models/Guild.ts`,
+  `models/GuildMember.ts`).
+- **Routes**: new `GET`/`POST /users/@me/nameplates`, `PUT`/`DELETE /users/@me/nameplates/{slot}`
+  (the path names a slot 0-9, never a banner id: access logs pair a path with the caller's
+  address), `GET /guilds/{g}/members/@me/cosmetics`; changed `PUT /guilds/{g}/members/@me/cosmetics`
+  and `PUT /users/@me/cosmetics/everywhere` (`personal_nameplate_id`, answer `hidden_count`),
+  `DELETE /guilds/{g}/members/{u}/cosmetics` (`personal_nameplate`), `PATCH /guilds/{g}`
+  (`nameplate_flags`, bit 0 only, 4 flips per 10 minutes per guild, identifier
+  `nameplate_flags:{guildId}`), admin `DELETE /admin/users/{u}/profile-fields` (field
+  `personal_nameplate`) and the admin user response's `personal_nameplates`.
+- **Rate-limit buckets** in `GuildRateLimitConfig.ts`: `user:personal_nameplate:upload` (5 per
+  10 min, POST and PUT), `user:personal_nameplate:delete` (10 per 10 min),
+  `user:personal_nameplate:list` (30 per 10 s), `guild:member_cosmetics:get` (30 per 10 s).
+- **Worker**: clearing-job kinds `personal_replaced {nameplateId}`, `personal_deleted
+  {nameplateId}`, `personal_display_changed {guildId}` in the `ClearJobPayload` union
+  (`CosmeticsCleanup.ts`), `personalSlot` on the everywhere job (a slot, never an id); task
+  `settlePersonalNameplates` on the `batch` lane (`WorkerTaskRegistry.ts`, `WorkerLaneConfig.ts`)
+  and its cron `'20 * * * * *'` with `{ledger: false}` (`WorkerMain.ts`). No personal job uses
+  `runAt`. **Only `settlePersonalNameplates` deletes a personal picture**, after re-checking the
+  rows; never route a `nameplates/` key through `IAssetDeletionQueue`, whose old code deletes
+  unchecked.
+- **KV keys** (no user id in any): sorted sets `personal_nameplate:settle` (banner ids),
+  `personal_nameplate:retired` (storage keys `nameplates/{id}/{digest}`), `personal_nameplate:jobs`
+  (the ledger: `replaced:{id}`, `deleted:{id}`, `display:{guildId}`); the lock
+  `cosmetics:personal:{userId}` (10 s).
+- **Gateway opt-in key**: the RPC session data carries `enabled_gateway_features:
+  ["personal_nameplates"]` (`RpcService.ts`, `RpcSchemas.ts`), and `disabled_gateway_features`
+  adds `personal_nameplates` when it is off for everyone. `session_ready_dispatch.erl` lists an
+  opt-in feature in READY only when the API names it there, and drops both keys from READY;
+  `guild_data_normalize.erl` keeps `nameplate_flags` as an integer guild field. Discovery
+  `features.personal_nameplates` (`InstanceController.ts`, `InstanceSchemas.ts`).
+- **Wire**: `cosmetics.nameplate.personal: true` (`GuildMemberSchemas.ts`); guild
+  `nameplate_flags`, omitted when 0 (`GuildResponseSchemas.ts`, `GuildRequestSchemas.ts`); the
+  moderation surface `personal_nameplate` (`ContentModerationService.ts`); the enforcement notice
+  label `enforcement.profile_field.personal_nameplate` (`ContentI18nMessages.ts` and its 43
+  `weblate` locale files plus `messages.json`); the audit key `nameplate_flags` in
+  `GUILD_SETTINGS_AUDIT_KEYS` (`GuildOperationsService.ts`) and in the guild snapshot of
+  `AuditSerializationUtils.ts`.
+- **Shared fixtures** `packages/constants/fixtures/personal_nameplates/` are read by the API,
+  gateway and media-proxy tests and vendored byte for byte by the client: change them only with
+  the client.
+
+Every upstream file the branch changes (fork-only files, new or from member cosmetics, are not
+listed):
+
+- API (under `fluxer_api/src/api/`): `Tables.ts`, `admin/controllers/UserAdminController.ts`,
+  `admin/models/UserTypes.ts`, `admin/services/AdminUserProfileService.ts`,
+  `app/ControllerRegistry.ts`, `content_i18n/ContentI18nMessages.ts` (and its `weblate/`),
+  `database/types/GuildTypes.ts`, `guild/GuildModel.ts`, `guild/repositories/GuildRepository.ts`,
+  `guild/services/data/GuildOperationsService.ts`,
+  `guild/services/member/GuildMemberEventService.ts`,
+  `guild/services/member/GuildMemberOperationsService.ts`,
+  `infrastructure/ContentModerationService.ts`, `instance/InstanceController.ts`,
+  `middleware/RequestCacheMiddleware.ts`, `middleware/ServiceSingletons.ts`, `models/Guild.ts`,
+  `models/GuildMember.ts`, `rate_limit_configs/GuildRateLimitConfig.ts`, `rpc/RpcService.ts`,
+  `user/UserTraits.test.ts`, `user/services/UserDeletionService.ts`,
+  `utils/AuditSerializationUtils.ts`, `worker/WorkerLaneConfig.ts`, `worker/WorkerMain.ts`,
+  `worker/WorkerTaskRegistry.ts`, and the generated `openapi/openapi.json`.
+- Packages: `constants/src/ApiErrorCodes.ts`, `constants/src/LimitConfigMetadata.ts`,
+  `constants/src/UserTraitConstants.ts`, `errors/src/i18n/ErrorCodeMappings.ts`,
+  `errors/src/i18n/ErrorI18nMessages.ts` (and its `weblate/`), `limits/src/LimitDefaults.ts`,
+  `schema/src/domains/admin/AdminUserSchemas.ts`, `schema/src/domains/guild/GuildMemberSchemas.ts`,
+  `schema/src/domains/guild/GuildRequestSchemas.ts`,
+  `schema/src/domains/guild/GuildResponseSchemas.ts`,
+  `schema/src/domains/instance/InstanceSchemas.ts`, `schema/src/domains/rpc/RpcSchemas.ts`.
+- Gateway: `src/session/session_ready_dispatch.erl`, `src/guild/guild_data_normalize.erl`.
+- Media proxy: `src/server/asset_path.rs` (a contract test only, no behaviour change).
+- Admin: `src/api/types/common.rs`, `src/templates/pages/user_detail_tabs/account.rs`, and the
+  generated `openapi-admin.json`.
+- Docs: `admin-api/users.mdx`, `gateway/events.md`, `http-api/errors.md`,
+  `http-api/guild-members.mdx`, `http-api/guilds.mdx`, `http-api/instance.mdx`;
+  `tools/dev/cassandra_target_schema.json`.
+
+Regenerate both OpenAPI documents after the merge; `PersonalNameplatesOpenApi.test.ts` checks every
+personal banner route and field is still there and that no personal path holds a banner id.
+
+Deploying it: `.forgejo/DEPLOY-personal-name-banners.md`.
+
 ## Rollback
 
 1. Before applying: dump Postgres (`backups/`, as in the README) — it holds every
