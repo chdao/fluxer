@@ -3,6 +3,7 @@
 import {createGuildID, createUserID, type GuildID, type UserID} from '@app/api/BrandedTypes';
 import type {CosmeticFontRepository} from '@app/api/cosmetics/CosmeticFontRepository';
 import {NameplateRepository} from '@app/api/cosmetics/NameplateRepository';
+import type {PersonalNameplateRepository} from '@app/api/cosmetics/PersonalNameplateRepository';
 import {PersonalLedger, type PersonalRetirement} from '@app/api/cosmetics/PersonalRetirement';
 import {WEARER_PAGE_SIZE} from '@app/api/cosmetics/WearerPaging';
 import type {WearerKey} from '@app/api/database/types/CosmeticsTypes';
@@ -39,7 +40,7 @@ export type ClearJob =
 	| {kind: 'personal_replaced'; nameplateId: bigint}
 	/** A personal banner was deleted: every wearer, then its picture retired and its slot emptied (its id kept). */
 	| {kind: 'personal_deleted'; nameplateId: bigint}
-	/** A community changed whether it displays personal banners: its wearers' updates are sent again (Task 10). */
+	/** A community changed whether it displays personal banners: its wearers' updates are sent again (no member write). */
 	| {kind: 'personal_display_changed'; guildId: bigint};
 
 /**
@@ -68,6 +69,12 @@ export type ClearOutcome = 'cleared' | 'not_worn' | 'not_member';
  * unchanged; `not_worn` and `not_member` removed the stale wearer index row.
  */
 export type ResendOutcome = 'sent' | 'not_displayed' | 'not_worn' | 'not_member';
+
+/**
+ * What a display switch walk did for one community wearer index row: `sent` dispatched one `GUILD_MEMBER_UPDATE`
+ * (personal banner or fallback, as the community's flag is now); `not_worn` and `not_member` removed the stale row.
+ */
+export type DisplayOutcome = 'sent' | 'not_worn' | 'not_member';
 
 export interface ClearResult {
 	/** Batches of at most `CLEAR_BATCH_SIZE` memberships that had something to look at. */
@@ -101,6 +108,17 @@ export interface PersonalCosmeticsClearer {
 		nameplateId: bigint,
 		requestCache?: RequestCache,
 	): Promise<ResendOutcome>;
+	/**
+	 * The display switch's member update (`personal_display_changed`): re-sends one membership's member update, built
+	 * with the community's flag as it is at that moment, if it still wears a personal banner there. `nameplateId` is
+	 * what the community wearer index row names. Writes no member row.
+	 */
+	resendDisplay(
+		guildId: bigint,
+		userId: bigint,
+		nameplateId: bigint,
+		requestCache?: RequestCache,
+	): Promise<DisplayOutcome>;
 	/** Whether the banner's slot is still being deleted (a late copy of a finished delete job finds it is not). */
 	personalDeletionPending(nameplateId: bigint): Promise<boolean>;
 	/** The end of a personal deletion: the picture retired, the slot emptied, both rows kept. Idempotent. */
@@ -112,8 +130,8 @@ export interface PersonalCleanupDeps {
 	members: PersonalCosmeticsClearer;
 	/** The job ledger: a finished job's entry is removed, so the cron does not queue it again. */
 	ledger: Pick<PersonalRetirement, 'ledgerDone'>;
-	/** A community's display switch walk (`personal_display_changed`), Task 10's. */
-	display: {walk(guildId: bigint): Promise<ClearResult>};
+	/** The community wearer index the display switch walk pages (`personal_display_changed`). */
+	guildWearers: Pick<PersonalNameplateRepository, 'listGuildWearers'>;
 }
 
 export interface CosmeticsCleanupDeps {
@@ -283,7 +301,23 @@ export class CosmeticsCleanup {
 				break;
 			}
 			case 'personal_display_changed': {
-				result = await personal.display.walk(job.guildId);
+				// The community's wearer index, once, with a cursor; each wearer's update is built with the flag as it
+				// is when it is sent, so a flip back while this runs is harmless (its own job follows).
+				const guildId = createGuildID(job.guildId);
+				result = await this.walkRows(
+					(after) =>
+						personal.guildWearers.listGuildWearers(
+							guildId,
+							after ? createUserID(after.user_id) : undefined,
+							CLEAR_BATCH_SIZE,
+						),
+					async (rows, requestCache) => {
+						const outcomes = await mapWithConcurrency(rows, CLEAR_CONCURRENCY, (row) =>
+							personal.members.resendDisplay(row.guild_id, row.user_id, row.nameplate_id, requestCache),
+						);
+						return outcomes.filter((outcome) => outcome === 'sent').length;
+					},
+				);
 				await personal.ledger.ledgerDone(PersonalLedger.display(job.guildId));
 				break;
 			}
@@ -307,6 +341,19 @@ export class CosmeticsCleanup {
 		page: (after: WearerKey | undefined) => Promise<Array<WearerKey>>,
 		batch: (memberships: Array<Membership>, requestCache: RequestCache) => Promise<number>,
 	): Promise<ClearResult> {
+		return this.walkRows(page, (rows, requestCache) =>
+			batch(
+				rows.map((row) => ({guildId: row.guild_id, userId: row.user_id})),
+				requestCache,
+			),
+		);
+	}
+
+	/** `walkWith`, handing each page's rows as the index read them. */
+	private async walkRows<Row extends WearerKey>(
+		page: (after: WearerKey | undefined) => Promise<Array<Row>>,
+		batch: (rows: Array<Row>, requestCache: RequestCache) => Promise<number>,
+	): Promise<ClearResult> {
 		const result: ClearResult = {batches: 0, cleared: 0};
 		let after: WearerKey | undefined;
 		for (;;) {
@@ -314,7 +361,7 @@ export class CosmeticsCleanup {
 			if (rows.length === 0) break;
 			result.batches++;
 			const memberships = rows.map((row) => ({guildId: row.guild_id, userId: row.user_id}));
-			result.cleared += await batch(memberships, await this.batchCache(memberships));
+			result.cleared += await batch(rows, await this.batchCache(memberships));
 			if (rows.length < CLEAR_BATCH_SIZE) break;
 			const last = rows[rows.length - 1]!;
 			after = {guild_id: last.guild_id, user_id: last.user_id};

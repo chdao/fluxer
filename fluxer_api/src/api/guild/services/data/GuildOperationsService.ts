@@ -46,6 +46,7 @@ import {createLimitMatchContext} from '@app/api/limits/LimitMatchContextBuilder'
 import {
 	getCosmeticsService,
 	getKVThreadAutoArchiveQueue,
+	getPersonalDisplaySwitch,
 	getSoundboardService,
 } from '@app/api/middleware/ServiceSingletons';
 import {Guild} from '@app/api/models/Guild';
@@ -200,6 +201,7 @@ const GUILD_SETTINGS_AUDIT_KEYS: ReadonlySet<string> = new Set([
 	'afk_channel_id',
 	'afk_timeout',
 	'message_history_cutoff',
+	'nameplate_flags',
 ]);
 
 function setsEqual(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
@@ -673,6 +675,10 @@ export class GuildOperationsService {
 		if (endsInvitePause) {
 			patch.invites_paused_until = null;
 		}
+		const nameplateFlags = await getPersonalDisplaySwitch().prepare(currentGuild, data.nameplate_flags);
+		if (nameplateFlags !== undefined) {
+			patch.nameplate_flags = nameplateFlags !== 0 ? nameplateFlags : null;
+		}
 		const preparedAssets = await this.prepareGuildAssetUpdates(currentGuild, data, patch);
 		let updatedGuild: Guild;
 		if (Object.keys(patch).length === 0) {
@@ -691,6 +697,7 @@ export class GuildOperationsService {
 			Logger.error({error, guildId}, 'Failed to commit asset changes after successful guild update');
 		}
 		await this.helpers.dispatchGuildUpdate(updatedGuild);
+		await getPersonalDisplaySwitch().changed(guildId, currentGuild.nameplateFlags, updatedGuild.nameplateFlags);
 		if (featuresChanged) {
 			await emitGuildFeaturesChanged({
 				previous: currentGuild,
