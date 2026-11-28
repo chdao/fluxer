@@ -80,6 +80,7 @@
 	"enforcement.profile_field.banner": "banner",
 	"enforcement.profile_field.bio": "bio",
 	"enforcement.profile_field.global_name": "nama tampilan",
+	"enforcement.profile_field.personal_nameplate": "",
 	"enforcement.profile_field.pronouns": "kata ganti",
 	"enforcement.redress.out_of_court": "Jika kamu berada di UE, kamu juga bisa membawa keputusan ini ke badan penyelesaian sengketa di luar pengadilan yang tersertifikasi. Komisi Eropa menyediakan [daftar badan-badan ini]({url}).",
 	"enforcement.redress.regulator_and_court": "Kamu juga bisa mengajukan pengaduan ke Koordinator Layanan Digital di negara UE-mu, atau menempuh jalur pengadilan.",

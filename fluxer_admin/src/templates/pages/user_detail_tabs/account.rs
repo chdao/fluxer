@@ -16,6 +16,7 @@ use crate::{
         form::{Checkbox, csrf_input, form_actions, submit_button},
         page_container::card_with_header,
     },
+    templates::pages::cosmetics::personal_banner_preview,
     utils::timestamps::format_admin_timestamp,
 };
 use maud::{Markup, html};
@@ -62,6 +63,7 @@ pub fn account_tab(
                 send_reset_email: !options.reset_link_available,
                 can_revoke_recovery_kit,
             }))
+            (personal_banners_card(config, user))
             (clear_fields_card(base, user, csrf_token))
             (user_status_card(base, user, csrf_token))
             (security_actions_card(base, user, csrf_token))
@@ -314,8 +316,37 @@ fn quick_actions_card(
     }
 }
 
+/// The user's own name banners (personal banners spec 5.7 "Admin"), each previewed from the
+/// media host. Nothing when the user has none.
+fn personal_banners_card(config: &AdminConfig, user: &AdminUser) -> Markup {
+    if user.personal_nameplates.is_empty() {
+        return html! {};
+    }
+    html! {
+        (card_with_header("Personal name banners", html! {
+            p class="mb-4 text-sm text-neutral-600" {
+                "Banners this user uploaded for their own name in member lists. Clearing \"Personal name banner\" below deletes all of them: everyone stops showing them within seconds and the pictures are removed from storage a few minutes later. To stop the user from uploading another, give them the no_personal_nameplates trait."
+            }
+            div class="divide-y divide-neutral-100" data-section="personal-banners" {
+                @for nameplate in &user.personal_nameplates {
+                    div class="flex flex-col gap-2 py-3 first:pt-0 last:pb-0" data-personal-nameplate=(nameplate.id) {
+                        (personal_banner_preview(config, nameplate))
+                        span class="text-neutral-500 text-xs" {
+                            "Slot " (nameplate.slot + 1)
+                            @if nameplate.animated { " · animated" }
+                            " · " span class="font-mono" { (nameplate.id) }
+                        }
+                    }
+                }
+            }
+        }))
+    }
+}
+
 fn clear_fields_card(base: &str, user: &AdminUser, csrf_token: &str) -> Markup {
-    let has = user.avatar.is_some()
+    let has_personal_nameplate = !user.personal_nameplates.is_empty();
+    let has = has_personal_nameplate
+        || user.avatar.is_some()
         || user.banner.is_some()
         || user.bio.is_some()
         || user.pronouns.is_some()
@@ -367,6 +398,13 @@ fn clear_fields_card(base: &str, user: &AdminUser, csrf_token: &str) -> Markup {
                             name: "fields[]",
                             value: "global_name",
                             label: "Display name",
+                            checked: false,
+                            enabled: true,
+                        }.render()) }
+                        @if has_personal_nameplate { (Checkbox {
+                            name: "fields[]",
+                            value: "personal_nameplate",
+                            label: "Personal name banner",
                             checked: false,
                             enabled: true,
                         }.render()) }
@@ -560,5 +598,112 @@ fn status_toggle(base: &str, user: &AdminUser, status: UserStatus, csrf: &str) -
             input type="hidden" name=(kind) value=(status_val);
             button type="submit" class=(BTN_CLS) { (label) }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::templates::pages::cosmetics::tests::config;
+
+    fn user(personal_nameplates: serde_json::Value) -> AdminUser {
+        let mut value = serde_json::json!({
+            "id": "42", "username": "wearer", "discriminator": "0001",
+            "avatar": null, "banner": null, "email": null, "global_name": null, "bio": null,
+            "pronouns": null, "accent_color": null, "date_of_birth": null, "locale": null,
+            "premium_type": null, "premium_since": null, "premium_until": null,
+            "premium_grace_ends_at": null, "premium_lifetime_sequence": null,
+        });
+        // `Null` stands for an API that does not send the field (before personal banners).
+        if !personal_nameplates.is_null() {
+            value["personal_nameplates"] = personal_nameplates;
+        }
+        serde_json::from_value(value).unwrap()
+    }
+
+    fn render(user: &AdminUser) -> String {
+        account_tab(
+            &config(),
+            user,
+            &[],
+            &[],
+            "csrf-token",
+            &AccountTabOptions {
+                admin_acls: &[],
+                account_identity: AccountIdentityMode::Email,
+                username_from_sso: false,
+                reset_link_available: false,
+                password_reset_link: None,
+            },
+        )
+        .into_string()
+    }
+
+    fn with_banners() -> AdminUser {
+        user(serde_json::json!([
+            {"id": "1450000000000000001", "asset": "1f2e3d4c", "animated": false, "slot": 0},
+            {"id": "1450000000000000002", "asset": "a_9a8b7c6d", "animated": true, "slot": 1}
+        ]))
+    }
+
+    #[test]
+    fn user_page_shows_personal_banner_preview() {
+        let page = render(&with_banners());
+        assert!(page.contains("Personal name banners"));
+        assert!(page.contains(
+            r#"src="https://media.example.test/nameplates/1450000000000000001/1f2e3d4c.webp""#
+        ));
+        assert!(
+            page.contains(r#"width="320" height="64""#),
+            "a 320 by 64 preview"
+        );
+        assert!(
+            page.contains(
+                r#"data-animated="https://media.example.test/nameplates/1450000000000000002/a_9a8b7c6d.webp?animated=true""#
+            ),
+            "an animated banner plays on hover"
+        );
+        assert!(page.contains("Slot 1"));
+        assert!(page.contains("Slot 2"));
+    }
+
+    #[test]
+    fn clear_fields_card_offers_personal_name_banner() {
+        let page = render(&with_banners());
+        assert!(page.contains("Clear profile fields"));
+        assert!(page.contains(r#"value="personal_nameplate""#));
+        assert!(page.contains("Personal name banner"));
+    }
+
+    #[test]
+    fn the_personal_nameplate_field_passes_through_clear_fields() {
+        // `clear_user_fields` sends each ticked box through the generated request enum.
+        let field = crate::api::generated::types::AdminUserClearFieldsRequestFieldsItem::try_from(
+            "personal_nameplate",
+        )
+        .unwrap();
+        assert_eq!(
+            serde_json::to_value(field).unwrap(),
+            serde_json::json!("personal_nameplate")
+        );
+    }
+
+    #[test]
+    fn a_user_without_a_personal_banner_shows_neither() {
+        for user in [user(serde_json::json!([])), user(serde_json::Value::Null)] {
+            let page = render(&user);
+            assert!(!page.contains("Personal name banner"));
+            assert!(!page.contains("personal_nameplate"));
+            assert!(!page.contains("/nameplates/"));
+        }
+    }
+
+    #[test]
+    fn a_hostile_asset_gets_no_preview() {
+        let page = render(&user(serde_json::json!([
+            {"id": "1450000000000000001", "asset": "../../x\"", "animated": false, "slot": 0}
+        ])));
+        assert!(!page.contains("/nameplates/"));
+        assert!(page.contains("No preview"));
     }
 }
