@@ -282,9 +282,10 @@ export class SteamIconFetcher {
 	}
 
 	/**
-	 * The image for a hash `lookup` answered, through the media proxy (its `public_net_policy`, and its NSFW block if an NSFW endpoint is configured),
-	 * with redirects refused and a `STEAM_IMAGE_REQUEST_TIMEOUT_MS` timeout. The fallback host is asked only when
-	 * the proxy could not fetch the primary at all (a refused redirect included); a bad image is final.
+	 * The image for a hash `lookup` answered, through the media proxy (its `public_net_policy`, and its NSFW
+	 * block if an NSFW endpoint is configured), with redirects refused and a `STEAM_IMAGE_REQUEST_TIMEOUT_MS`
+	 * timeout. The fallback host is asked only when the proxy could not fetch the primary at all (a refused
+	 * redirect included); a bad image is final.
 	 */
 	async fetchImage(appId: number, communityIcon: string): Promise<SteamImage> {
 		const [primary, fallback] = buildImageUrls(appId, communityIcon);
