@@ -493,11 +493,15 @@ export async function processUserDeletion(
 	}
 	await entranceSoundRepository.deleteAllForUser(userId);
 	// Personal name banners: every slot's banner unavailable, its picture retired (the checked cron deletes it), the
-	// slot rows deleted. Never fails the deletion; the line names the user only, never a banner.
+	// slot rows deleted. A failure (the slot lock held by an upload in flight, a KV or database error) fails the
+	// deletion, as the steps beside it do, so the job is retried: nothing else would ever finish this step once the
+	// account is gone. The step is idempotent (each pass lists the slots that remain). The line names the user only,
+	// never a banner.
 	try {
 		await getPersonalNameplateService().deleteAllForAccount(userId);
 	} catch (error) {
 		Logger.error({error, userId}, 'Failed to delete personal name banners');
+		throw error;
 	}
 	Logger.debug({userId}, 'Deleting OAuth tokens');
 	await Promise.all([

@@ -717,16 +717,36 @@ describe('Personal banners: jobs, the ledger, the cron, the checked deletion, ac
 		expect(stored(keyOf(replaced))).toBe(false);
 	});
 
-	test('account_deletion_goes_on_when_the_banner_cleanup_fails', async () => {
-		vi.spyOn(PersonalNameplateRepository.prototype, 'deleteAllSlots').mockRejectedValueOnce(new Error('db down'));
+	test('account_deletion_is_retried_when_the_banner_cleanup_fails', async () => {
+		// A transient failure (a KV or database error, or the slot lock held past its wait) fails the deletion job, so
+		// the worker retries it; logging and going on would leave the banners available and their pictures stored.
+		await wear(world.guilds[0]!, world.banner.id).expect(HTTP_STATUS.OK).execute();
+		const replaced = await replace(await still(BLUE));
+		await drain();
 		await deleteAccount(harness, world.wearer.token, world.wearer.password);
 		await setPendingDeletionAt(harness, world.wearer.userId, new Date(Date.now() - 60_000));
+		const listSlots = vi
+			.spyOn(PersonalNameplateRepository.prototype, 'listSlots')
+			.mockRejectedValueOnce(new Error('db down'));
+		await createBuilderWithoutAuth(harness)
+			.post(`/test/worker/process-pending-deletion/${world.wearer.userId}`)
+			.expect(HTTP_STATUS.INTERNAL_SERVER_ERROR)
+			.execute();
+		const failure = logs.entries.find((entry) => entry.message === 'Failed to delete personal name banners');
+		expect(failure?.fields).toMatchObject({userId: BigInt(world.wearer.userId)});
+		// Nothing of the banners was removed yet: the slot is still there and its banner still available.
+		listSlots.mockRestore();
+		expect(await personal.listSlots(userId())).toHaveLength(1);
+		expect(await nameplates.getById(bannerId())).toMatchObject({available: true});
+
+		// The retry finishes the job.
 		await createBuilderWithoutAuth(harness)
 			.post(`/test/worker/process-pending-deletion/${world.wearer.userId}`)
 			.expect(HTTP_STATUS.OK)
 			.execute();
-		const failure = logs.entries.find((entry) => entry.message === 'Failed to delete personal name banners');
-		expect(failure?.fields).toMatchObject({userId: BigInt(world.wearer.userId)});
+		expect(await personal.listSlots(userId())).toEqual([]);
+		expect(await nameplates.getById(bannerId())).toMatchObject({available: false});
+		expect((await sortedSet(PERSONAL_RETIRED_KEY)).sort()).toEqual([keyOf(world.banner), keyOf(replaced)].sort());
 	});
 
 	test('a_failed_by_id_write_leaves_no_picture_the_next_replace_forgets', async () => {
