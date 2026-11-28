@@ -5,16 +5,27 @@
 %%
 %% Only the shape is checked here. The name's normalisation and moderation, and the
 %% started_at time window, are the API's (`validate_activities` RPC), as for custom status.
+%%
+%% Two parsers share the shape rules:
+%% - `parse_input/1` reads what a client sent. It keeps a valid `steam_app_id` (so the input
+%%   compare and the RPC see it) and never keeps an `icon`: only the API may set one.
+%% - `parse_validated/1` reads the API's answer and what goes into a presence object. It keeps
+%%   a well-formed `icon` (`{source: "steam", hash: <16 lowercase hex>}`) and never keeps
+%%   `steam_app_id`: the app id is not republished to viewers.
+%% A bad `steam_app_id` or `icon` drops that key only; the activity stands, as an icon is
+%% decoration.
 
 -module(presence_activities).
 -typing([eqwalizer]).
 
 -export([
     parse_input/1,
+    parse_validated/1,
     merge/1,
     visible/3,
     type_playing/0,
-    max_entries/0
+    max_entries/0,
+    redact_status/1
 ]).
 
 -export_type([activity/0, activities/0]).
@@ -25,9 +36,13 @@
 %% normalisation. 128 code units are at most 384 UTF-8 bytes, so this guard only refuses names
 %% the API would refuse too (or ones padded with characters the normalisation strips).
 -define(MAX_NAME_BYTES, 384).
+-define(STEAM_APP_ID_MAX, 4294967295).
+-define(ICON_HASH_BYTES, 16).
 
 -type activity() :: #{binary() => term()}.
 -type activities() :: [activity()].
+%% `input`: a client's activities; `validated`: the API's answer, as shown to others.
+-type mode() :: input | validated.
 
 -spec type_playing() -> non_neg_integer().
 type_playing() -> ?TYPE_PLAYING.
@@ -39,48 +54,96 @@ max_entries() -> ?MAX_ENTRIES.
 %% `null` and `[]` clear. Entries of a type other than playing (0) are dropped. Anything
 %% else that does not have the shape is `invalid`; callers treat that as a clear, so a
 %% refused activity never leaves an older one on display. `started_at` is optional.
-%% Unknown keys inside an entry are not kept.
+%% `steam_app_id` is kept when it is an integer in 1..4294967295. Other unknown keys inside
+%% an entry, `icon` among them, are not kept.
 -spec parse_input(term()) -> {ok, activities()} | invalid.
-parse_input(null) ->
+parse_input(Value) ->
+    parse(Value, input).
+
+%% The activities as the API validated them, or as stored for a presence object: the same
+%% shape rules as `parse_input/1`, but `icon` is kept when well formed and `steam_app_id`
+%% is always dropped.
+-spec parse_validated(term()) -> {ok, activities()} | invalid.
+parse_validated(Value) ->
+    parse(Value, validated).
+
+-spec parse(term(), mode()) -> {ok, activities()} | invalid.
+parse(null, _Mode) ->
     {ok, []};
-parse_input(List) when is_list(List), length(List) =< ?MAX_ENTRIES ->
-    parse_entries(List, []);
-parse_input(_) ->
+parse(List, Mode) when is_list(List), length(List) =< ?MAX_ENTRIES ->
+    parse_entries(List, Mode, []);
+parse(_, _Mode) ->
     invalid.
 
--spec parse_entries([term()], activities()) -> {ok, activities()} | invalid.
-parse_entries([], Acc) ->
+-spec parse_entries([term()], mode(), activities()) -> {ok, activities()} | invalid.
+parse_entries([], _Mode, Acc) ->
     {ok, lists:reverse(Acc)};
-parse_entries([Entry | Rest], Acc) ->
-    case parse_entry(Entry) of
-        {ok, Activity} -> parse_entries(Rest, [Activity | Acc]);
-        drop -> parse_entries(Rest, Acc);
+parse_entries([Entry | Rest], Mode, Acc) ->
+    case parse_entry(Entry, Mode) of
+        {ok, Activity} -> parse_entries(Rest, Mode, [Activity | Acc]);
+        drop -> parse_entries(Rest, Mode, Acc);
         invalid -> invalid
     end.
 
--spec parse_entry(term()) -> {ok, activity()} | drop | invalid.
-parse_entry(#{<<"type">> := ?TYPE_PLAYING} = Entry) ->
-    parse_playing(Entry);
-parse_entry(#{<<"type">> := Type}) when is_integer(Type), Type >= 0 ->
+-spec parse_entry(term(), mode()) -> {ok, activity()} | drop | invalid.
+parse_entry(#{<<"type">> := ?TYPE_PLAYING} = Entry, Mode) ->
+    parse_playing(Entry, Mode);
+parse_entry(#{<<"type">> := Type}, _Mode) when is_integer(Type), Type >= 0 ->
     drop;
-parse_entry(_) ->
+parse_entry(_, _Mode) ->
     invalid.
 
--spec parse_playing(map()) -> {ok, activity()} | invalid.
-parse_playing(#{<<"name">> := Name} = Entry) when
+-spec parse_playing(map(), mode()) -> {ok, activity()} | invalid.
+parse_playing(#{<<"name">> := Name} = Entry, Mode) when
     is_binary(Name), byte_size(Name) > 0, byte_size(Name) =< ?MAX_NAME_BYTES
 ->
     Base = #{<<"type">> => ?TYPE_PLAYING, <<"name">> => Name},
     case maps:get(<<"started_at">>, Entry, null) of
         null ->
-            {ok, Base};
+            {ok, with_extra(Entry, Mode, Base)};
         StartedAt when is_integer(StartedAt), StartedAt >= 0 ->
-            {ok, Base#{<<"started_at">> => StartedAt}};
+            {ok, with_extra(Entry, Mode, Base#{<<"started_at">> => StartedAt})};
         _ ->
             invalid
     end;
-parse_playing(_) ->
+parse_playing(_, _Mode) ->
     invalid.
+
+%% The one optional key each mode keeps: a client's `steam_app_id`, the API's `icon`.
+-spec with_extra(map(), mode(), activity()) -> activity().
+with_extra(#{<<"steam_app_id">> := AppId}, input, Activity) when
+    is_integer(AppId), AppId >= 1, AppId =< ?STEAM_APP_ID_MAX
+->
+    Activity#{<<"steam_app_id">> => AppId};
+with_extra(#{<<"icon">> := Icon}, validated, Activity) ->
+    case valid_icon(Icon) of
+        true -> Activity#{<<"icon">> => Icon};
+        false -> Activity
+    end;
+with_extra(_Entry, _Mode, Activity) ->
+    Activity.
+
+%% Exactly `source` and `hash`; the source is "steam", the hash 16 lowercase hex characters.
+-spec valid_icon(term()) -> boolean().
+valid_icon(#{<<"source">> := <<"steam">>, <<"hash">> := Hash} = Icon) when
+    %% Exactly two keys, on purpose: the kept map is republished as is, so an unknown member
+    %% from the API must not reach viewers. When the API adds a member to `icon`, check it
+    %% here and raise this count (or rebuild the map from the checked members).
+    map_size(Icon) =:= 2, is_binary(Hash), byte_size(Hash) =:= ?ICON_HASH_BYTES
+->
+    lowercase_hex(Hash);
+valid_icon(_) ->
+    false.
+
+-spec lowercase_hex(binary()) -> boolean().
+lowercase_hex(<<>>) ->
+    true;
+lowercase_hex(<<C, Rest/binary>>) when
+    (C >= $0 andalso C =< $9) orelse (C >= $a andalso C =< $f)
+->
+    lowercase_hex(Rest);
+lowercase_hex(_) ->
+    false.
 
 %% The activities others see for a user: those of the session that set its activities
 %% most recently, among the sessions that show as online, idle or dnd. A session that is
@@ -106,7 +169,8 @@ merge(_) ->
     [].
 
 %% What goes into a presence object: nothing while the user shows as offline or invisible,
-%% or when the account is profile-restricted.
+%% or when the account is profile-restricted. Read with `parse_validated/1`, so an `icon`
+%% the API set is shown and a `steam_app_id` never is.
 -spec visible(binary(), boolean(), term()) -> activities().
 visible(<<"offline">>, _ProfileRestricted, _Activities) ->
     [];
@@ -115,7 +179,7 @@ visible(<<"invisible">>, _ProfileRestricted, _Activities) ->
 visible(_StatusBin, true, _Activities) ->
     [];
 visible(_StatusBin, false, Activities) ->
-    case parse_input(Activities) of
+    case parse_validated(Activities) of
         {ok, Parsed} -> Parsed;
         invalid -> []
     end.
@@ -139,3 +203,40 @@ session_activities(Session) ->
         List when is_list(List) -> [A || A <- List, is_map(A)];
         _ -> []
     end.
+
+%% `format_status/1` of the presence and session processes: crash reports and
+%% `sys:get_status` name the user, so they must not also carry what the user plays (the
+%% Steam app id above all). Every `activities` / `activities_input` value, and the list of a
+%% `{session_activities, SessionId, Activities}` cast, becomes `{redacted, Count}`; any
+%% `steam_app_id` elsewhere (a crash reason, say) becomes `redacted`.
+-spec redact_status(map()) -> map().
+redact_status(Status) when is_map(Status) ->
+    maps:map(fun(_Key, Value) -> redact(Value) end, Status).
+
+-spec redact(term()) -> term().
+redact(Map) when is_map(Map) ->
+    maps:map(fun redact_pair/2, Map);
+redact({session_activities, SessionId, Activities}) ->
+    {session_activities, SessionId, redacted_list(Activities)};
+redact([Head | Tail]) ->
+    [redact(Head) | redact(Tail)];
+redact(Tuple) when is_tuple(Tuple) ->
+    list_to_tuple(redact(tuple_to_list(Tuple)));
+redact(Other) ->
+    Other.
+
+-spec redact_pair(term(), term()) -> term().
+redact_pair(Key, Value) when
+    Key =:= activities; Key =:= activities_input; Key =:= <<"activities">>
+->
+    redacted_list(Value);
+redact_pair(<<"steam_app_id">>, _Value) ->
+    redacted;
+redact_pair(_Key, Value) ->
+    redact(Value).
+
+-spec redacted_list(term()) -> {redacted, non_neg_integer()} | redacted.
+redacted_list(List) when is_list(List) ->
+    {redacted, length(List)};
+redacted_list(_) ->
+    redacted.

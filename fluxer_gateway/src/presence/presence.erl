@@ -6,6 +6,7 @@
 
 -export([start_link/1]).
 -export([init/1, handle_call/3, handle_cast/2, handle_info/2, terminate/2, code_change/3]).
+-export([format_status/1]).
 
 -define(HIBERNATE_AFTER_MS, 5000).
 
@@ -71,6 +72,12 @@ init(PresenceData) ->
     State = build_initial_state(PresenceData),
     StateWithSubs = presence_broadcast_subscriptions:ensure_initial_global_subscriptions(State),
     {ok, StateWithSubs}.
+
+%% Crash reports and sys:get_status show the state and the last message next to the user
+%% id; what the user plays (the Steam app id above all) is left out of them.
+-spec format_status(gen_server:format_status()) -> gen_server:format_status().
+format_status(Status) ->
+    presence_activities:redact_status(Status).
 
 -spec terminate(term(), state() | term()) -> ok.
 terminate(_Reason, State) when not is_map(State) ->
