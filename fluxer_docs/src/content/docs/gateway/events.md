@@ -148,7 +148,7 @@ The session's initial state, sent once after a successful [Identify](/gateway/co
 | presences<sup>3</sup> | array[[presence object](#presence-object)] | Visible presences at connection time |
 | users<sup>2</sup> | array[[partial user](/http-api/users/#partial-user-object) object] | Users referenced by the payload |
 | sessions | array[[session presence object](#session-presence-object)] | Every live session of the account, after a combined `all` entry |
-| gateway_features | array[string] | Protocol features this gateway supports: `presence_activities`, `member_cosmetics` and `game_icons`. A missing entry means the feature is unsupported; `member_cosmetics` and `game_icons` are also left out when the instance's limits turn the feature off for everyone |
+| gateway_features | array[string] | Protocol features this gateway supports: `presence_activities`, `member_cosmetics` and `game_icons`. A missing entry means the feature is unsupported; `member_cosmetics` and `game_icons` are also left out when the instance's limits turn the feature off for everyone, and `game_icons` also when they turn it off for this user |
 | read_states | array[[read state](/http-api/read-states/#read-state-object) object] | Per-channel read state |
 | user_settings | ?[user settings](/http-api/users/#user-settings-object) object | Account-wide settings |
 | user_guild_settings | array[[user guild settings](/http-api/users/settings/#user-guild-settings-object) object] | Per-guild notification settings |

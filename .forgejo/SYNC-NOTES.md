@@ -214,7 +214,8 @@ not taken any of these values, and that the upstream files below still have the 
   any `steam_app_id` from crash reports and `sys:get_status` (`presence_activities:redact_status/1`).
   `maybe_handle_activities/3` in `presence_update.erl` takes the validation fun (a test seam).
   READY `gateway_features` gains `game_icons` (`session_ready_dispatch.erl`), removed through
-  the session data's `disabled_gateway_features`; discovery `features.game_icons`.
+  the session data's `disabled_gateway_features` (`game_icons` there when the feature is off for
+  everyone or for the session's user); discovery `features.game_icons`.
 - **Media proxy**: `game-icons/<source>/<16 hex>.webp` as `AssetKind::GameIcon`
   (`asset_path.rs`, `constants.rs` 16..64 px, never enlarged; `stored/mod.rs` no `size` serves
   the stored file; `cache_key.rs` `game_icon`). `/_metadata` takes a new external option

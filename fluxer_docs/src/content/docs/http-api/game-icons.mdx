@@ -8,7 +8,7 @@ import RouteHeader from '@/components/RouteHeader.astro';
 
 A "Playing" [activity](/gateway/events/#activity-object) can show the game's icon. The client of the player adds the game's Steam app id to the activity it sends ([`steam_app_id`](/gateway/commands/#activity-object)). The instance looks the icon up on Steam once per game, converts it and stores it, and the published activity carries only the stored icon (`icon: {source: "steam", hash}`). Viewers load it from the instance's own media host, never from Steam, and never learn the app id.
 
-Check `features.game_icons` in [instance discovery](/http-api/instance/#instance-features-object), and `game_icons` in the READY [`gateway_features`](/gateway/events/#ready-object), before you send `steam_app_id`. Both say no when the instance's `feature_game_icons` limit is 0 for everyone; the instance then never contacts Steam.
+Check `features.game_icons` in [instance discovery](/http-api/instance/#instance-features-object), and `game_icons` in the READY [`gateway_features`](/gateway/events/#ready-object), before you send `steam_app_id`. Both say no when the instance's `feature_game_icons` limit is 0 for everyone; the instance then never contacts Steam. READY also leaves `game_icons` out when the limit is 0 for you alone, so read READY for each connection.
 
 ## How an icon is found
 

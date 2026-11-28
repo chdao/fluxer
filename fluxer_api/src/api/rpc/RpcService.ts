@@ -32,7 +32,7 @@ import {memberCosmeticsAvailable} from '@app/api/cosmetics/MemberCosmeticsView';
 import {getChannelThreadsConfig, isTainted, type ThreadViewer} from '@app/api/experiment/ChannelThreadsGate';
 import {mapFavoriteMemeToResponse} from '@app/api/favorite_meme/FavoriteMemeModel';
 import type {FavoriteMemeRepository} from '@app/api/favorite_meme/FavoriteMemeRepository';
-import {gameIconsAvailable} from '@app/api/game_icons/GameIconAvailability';
+import {gameIconsAvailable, userMayUseGameIcons} from '@app/api/game_icons/GameIconAvailability';
 import {
 	mapGuildEmojiToResponse,
 	mapGuildMemberToResponse,
@@ -214,13 +214,14 @@ function serializeCoordinate(value: number | null | undefined): string | undefin
 const THREAD_MEMBERS_RPC_DEFAULT_LIMIT = 1000;
 
 /**
- * The session data's `disabled_gateway_features`: the gateway features the limits turn off for everyone, which
- * the gateway removes from READY's `gateway_features`. Absent when none is off.
+ * The session data's `disabled_gateway_features`: the gateway features the limits turn off, which the gateway
+ * removes from READY's `gateway_features`. Absent when none is off. The answer is per session, so `game_icons`
+ * is off also when only this user's `feature_game_icons` is 0: their client then stops sending app ids.
  */
-function disabledGatewayFeatures(): {disabled_gateway_features?: Array<string>} {
+function disabledGatewayFeatures(user: User): {disabled_gateway_features?: Array<string>} {
 	const disabled: Array<string> = [];
 	if (!memberCosmeticsAvailable()) disabled.push('member_cosmetics');
-	if (!gameIconsAvailable()) disabled.push('game_icons');
+	if (!gameIconsAvailable() || !userMayUseGameIcons(user)) disabled.push('game_icons');
 	return disabled.length > 0 ? {disabled_gateway_features: disabled} : {};
 }
 
@@ -1217,7 +1218,7 @@ export class RpcService {
 			account_tier: getAccountTier(user),
 			ip_key: ip ? (getSameIpDecisionKey(ip) ?? ip) : null,
 			// The gateway drops these from READY's gateway_features (and drops this key).
-			...disabledGatewayFeatures(),
+			...disabledGatewayFeatures(user),
 		};
 		timings.record('build_session_response_payload', responseBuildStartedAtNs, responseBuildSteps);
 		if ((user.flags & UserFlags.STAFF) === 0n) {

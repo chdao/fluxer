@@ -216,7 +216,7 @@ rule (which carries every stock default, 1 here) matches. Check with the limits 
 - activities already published keep their `icon` until that session's activity changes; stored
   pictures stay in the bucket and are served to anyone who has the URL.
 
-0 for some users only (a rule with their trait) turns icons off for their activities alone.
+0 for some users only (a rule with their trait) turns icons off for their activities alone, and READY leaves `game_icons` out of their `gateway_features`, so their clients stop sending app ids at their next connection.
 
 ## 10. Rollback
 
