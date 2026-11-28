@@ -54,6 +54,8 @@ export class Guild {
 	readonly plannedJoinWavesUntil: Date | null;
 	/** External banners this community refuses (member cosmetics). */
 	readonly nameplateBlocklist: ReadonlySet<bigint>;
+	/** `NAMEPLATE_FLAGS` bits as stored, unknown bits included; 0 when the row has none. */
+	readonly nameplateFlags: number;
 	readonly version: number;
 
 	constructor(row: GuildRow) {
@@ -98,6 +100,7 @@ export class Guild {
 		this.invitesPausedUntil = row.invites_paused_until ?? null;
 		this.plannedJoinWavesUntil = row.planned_join_waves_until ?? null;
 		this.nameplateBlocklist = row.nameplate_blocklist ?? new Set();
+		this.nameplateFlags = row.nameplate_flags ?? 0;
 		this.version = row.version;
 	}
 
@@ -141,6 +144,7 @@ export class Guild {
 			invites_paused_until: this.invitesPausedUntil,
 			planned_join_waves_until: this.plannedJoinWavesUntil,
 			nameplate_blocklist: this.nameplateBlocklist.size > 0 ? new Set(this.nameplateBlocklist) : null,
+			nameplate_flags: this.nameplateFlags !== 0 ? this.nameplateFlags : null,
 			version: this.version,
 		};
 	}

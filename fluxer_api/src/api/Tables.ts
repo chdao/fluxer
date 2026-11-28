@@ -138,12 +138,16 @@ import {
 	type CosmeticFontRow,
 	FONT_WEARER_COLUMNS,
 	type FontWearerRow,
+	GUILD_PERSONAL_WEARER_COLUMNS,
+	type GuildPersonalWearerRow,
 	NAMEPLATE_BY_ID_COLUMNS,
 	NAMEPLATE_COLUMNS,
 	NAMEPLATE_WEARER_COLUMNS,
 	type NameplateByIdRow,
 	type NameplateRow,
 	type NameplateWearerRow,
+	USER_NAMEPLATE_COLUMNS,
+	type UserNameplateRow,
 } from '@app/api/database/types/CosmeticsTypes';
 import {CUSTOM_BADGE_COLUMNS, type CustomBadgeRow} from '@app/api/database/types/CustomBadgeTypes';
 import {
@@ -648,6 +652,18 @@ export const CosmeticFonts = defineTable<CosmeticFontRow, 'scope' | 'font_id', '
 	columns: COSMETIC_FONT_COLUMNS,
 	primaryKey: ['scope', 'font_id'],
 	partitionKey: ['scope'],
+});
+export const UserNameplates = defineTable<UserNameplateRow, 'user_id' | 'nameplate_id', 'user_id'>({
+	name: 'user_nameplates',
+	columns: USER_NAMEPLATE_COLUMNS,
+	primaryKey: ['user_id', 'nameplate_id'],
+	partitionKey: ['user_id'],
+});
+export const GuildPersonalNameplateWearers = defineTable<GuildPersonalWearerRow, 'guild_id' | 'user_id', 'guild_id'>({
+	name: 'guild_personal_nameplate_wearers',
+	columns: GUILD_PERSONAL_WEARER_COLUMNS,
+	primaryKey: ['guild_id', 'user_id'],
+	partitionKey: ['guild_id'],
 });
 export const GameIcons = defineTable<GameIconRow, 'source' | 'app_id', 'source'>({
 	name: 'game_icons',
