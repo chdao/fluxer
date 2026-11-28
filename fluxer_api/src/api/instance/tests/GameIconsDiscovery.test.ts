@@ -104,11 +104,16 @@ describe('game icons capability', () => {
 		await withFeaturesOff(['feature_game_icons'], async () => {
 			expect((await sessionReady()).disabled_gateway_features).toEqual(['game_icons']);
 		});
+		// Personal name banners need member cosmetics, so they go with them.
 		await withFeaturesOff(['feature_game_icons', 'feature_member_cosmetics'], async () => {
-			expect((await sessionReady()).disabled_gateway_features).toEqual(['member_cosmetics', 'game_icons']);
+			expect((await sessionReady()).disabled_gateway_features).toEqual([
+				'member_cosmetics',
+				'game_icons',
+				'personal_nameplates',
+			]);
 		});
 		await withFeaturesOff(['feature_member_cosmetics'], async () => {
-			expect((await sessionReady()).disabled_gateway_features).toEqual(['member_cosmetics']);
+			expect((await sessionReady()).disabled_gateway_features).toEqual(['member_cosmetics', 'personal_nameplates']);
 		});
 		expect((await sessionReady()).disabled_gateway_features).toBeUndefined();
 	});

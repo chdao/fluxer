@@ -387,6 +387,12 @@ export const RpcResponseSessionData = z.object({
 	adult_content_allowed: z.boolean().optional().describe('Whether the user may see adult channels while visiting'),
 	account_tier: AccountTierSchema.optional().describe('Account tier of the user'),
 	ip_key: z.string().nullish().describe('Address key of the identifying connection, used to evict visitors on IP bans'),
+	enabled_gateway_features: z
+		.array(z.string())
+		.optional()
+		.describe(
+			"Opt-in gateway features this API serves; the gateway lists them in READY's gateway_features unless disabled",
+		),
 	disabled_gateway_features: z
 		.array(z.string())
 		.optional()

@@ -41725,6 +41725,10 @@
 						"description": "Whether the instance looks up game icons: a client may send steam_app_id in an activity, and presences may carry an icon. Missing means false",
 						"type": "boolean"
 					},
+					"personal_nameplates": {
+						"description": "Whether the instance supports personal name banners: users may upload member-list name banners of their own (the /users/@me/nameplates routes). Missing means false",
+						"type": "boolean"
+					},
 					"soundboard": {
 						"description": "Whether the instance has the soundboard. Missing means the instance does not say",
 						"type": "boolean"

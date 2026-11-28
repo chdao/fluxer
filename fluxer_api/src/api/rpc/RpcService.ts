@@ -29,6 +29,7 @@ import {
 	resolveThreadGateRpcData,
 } from '@app/api/channel/services/thread/ThreadRpcData';
 import {memberCosmeticsAvailable} from '@app/api/cosmetics/MemberCosmeticsView';
+import {personalNameplatesAvailable} from '@app/api/cosmetics/PersonalNameplateAvailability';
 import {getChannelThreadsConfig, isTainted, type ThreadViewer} from '@app/api/experiment/ChannelThreadsGate';
 import {mapFavoriteMemeToResponse} from '@app/api/favorite_meme/FavoriteMemeModel';
 import type {FavoriteMemeRepository} from '@app/api/favorite_meme/FavoriteMemeRepository';
@@ -222,8 +223,17 @@ function disabledGatewayFeatures(user: User): {disabled_gateway_features?: Array
 	const disabled: Array<string> = [];
 	if (!memberCosmeticsAvailable()) disabled.push('member_cosmetics');
 	if (!gameIconsAvailable() || !userMayUseGameIcons(user)) disabled.push('game_icons');
+	// Per instance, not per user: a user at limit 0 still lists and deletes their banners.
+	if (!personalNameplatesAvailable()) disabled.push('personal_nameplates');
 	return disabled.length > 0 ? {disabled_gateway_features: disabled} : {};
 }
+
+/**
+ * The session data's `enabled_gateway_features`: the opt-in gateway features this API serves. The gateway lists
+ * an opt-in feature in READY only when this names it (and `disabled_gateway_features` does not), so a gateway
+ * newer than the API never advertises routes the API lacks (personal name banners, plan Decision 8).
+ */
+const ENABLED_GATEWAY_FEATURES: ReadonlyArray<string> = Object.freeze(['personal_nameplates']);
 
 export class RpcService {
 	private readonly customStatusValidator: CustomStatusValidator;
@@ -1217,7 +1227,8 @@ export class RpcService {
 			adult_content_allowed: canUserAccessNsfwContent(user),
 			account_tier: getAccountTier(user),
 			ip_key: ip ? (getSameIpDecisionKey(ip) ?? ip) : null,
-			// The gateway drops these from READY's gateway_features (and drops this key).
+			// The gateway adds the opt-in ones to READY's gateway_features, drops the disabled ones, and drops both keys.
+			enabled_gateway_features: [...ENABLED_GATEWAY_FEATURES],
 			...disabledGatewayFeatures(user),
 		};
 		timings.record('build_session_response_payload', responseBuildStartedAtNs, responseBuildSteps);

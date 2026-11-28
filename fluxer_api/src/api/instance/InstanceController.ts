@@ -4,6 +4,7 @@ import {createHash} from 'node:crypto';
 import {Config} from '@app/api/Config';
 import type {AgePolicyConfig} from '@app/api/config/APIConfig';
 import {memberCosmeticsAvailable} from '@app/api/cosmetics/MemberCosmeticsView';
+import {personalNameplatesAvailable} from '@app/api/cosmetics/PersonalNameplateAvailability';
 import {gameIconsAvailable} from '@app/api/game_icons/GameIconAvailability';
 import type {NatsGifProvider} from '@app/api/gif/NatsGifProvider';
 import {withAccountIdentitySetupLock} from '@app/api/instance/AccountIdentitySetupLock';
@@ -141,6 +142,7 @@ function buildDiscoveryStaticInput(
 			presence_activities: true,
 			member_cosmetics: memberCosmeticsAvailable(),
 			game_icons: gameIconsAvailable(),
+			personal_nameplates: personalNameplatesAvailable(),
 			soundboard: true,
 			account_identity: runtime.accountIdentity.mode,
 			tag_style: runtime.accountIdentity.tagStyle,
