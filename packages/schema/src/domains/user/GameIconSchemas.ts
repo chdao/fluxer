@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import {
+	GAME_ICON_HASH_PATTERN,
+	GAME_ICON_STATES,
+	STEAM_APP_ID_MAX,
+	STEAM_APP_ID_MIN,
+} from '@fluxer/constants/src/GameIconConstants';
+import {z} from 'zod';
+
+/**
+ * Game icons (the game icons design, spec 5.2, 6.6 and 6.7). A viewer only ever gets `{source, hash}`: the
+ * Steam app id a player sends is never republished.
+ */
+
+/** A stored game icon, served at `game-icons/<source>/<hash>.webp` on the media host. */
+export const GameIconRef = z
+	.object({
+		source: z.literal('steam').describe('Where the icon comes from: the media path segment after game-icons/'),
+		hash: z
+			.string()
+			.regex(GAME_ICON_HASH_PATTERN)
+			.describe('The stored icon: 16 lowercase hex characters, the first 64 bits of the SHA-256 of the WebP'),
+	})
+	.describe('The icon of the game being played');
+
+export type GameIconRef = z.infer<typeof GameIconRef>;
+
+/** `GET /game-icons/steam/{app_id}`: the caller's own lookup. */
+export const OwnGameIconResponse = z
+	.object({
+		icon: GameIconRef.nullable().describe('The stored icon of this app, or null when there is none (yet)'),
+	})
+	.describe('The stored icon of a Steam app');
+
+export type OwnGameIconResponse = z.infer<typeof OwnGameIconResponse>;
+
+export const SteamAppIdType = z.coerce
+	.number()
+	.int()
+	.min(STEAM_APP_ID_MIN)
+	.max(STEAM_APP_ID_MAX)
+	.describe(`The Steam app id (${STEAM_APP_ID_MIN}-${STEAM_APP_ID_MAX})`);
+
+export const SteamAppIdParam = z.object({
+	app_id: SteamAppIdType,
+});
+
+export type SteamAppIdParam = z.infer<typeof SteamAppIdParam>;
+
+const GameIconStateType = z.enum(GAME_ICON_STATES).describe('ok, none, failed or blocked');
+
+/** `GET /admin/game-icons?source=steam&state=` */
+export const AdminGameIconQuery = z.object({
+	source: z.literal('steam').default('steam').describe('Where the icons come from; only steam'),
+	state: GameIconStateType.optional().describe('Only the rows in this state'),
+});
+
+export type AdminGameIconQuery = z.infer<typeof AdminGameIconQuery>;
+
+/** One `game_icons` row, as the admin routes show it. It holds no user. */
+export const AdminGameIconRow = z
+	.object({
+		source: z.literal('steam').describe('Where the icon comes from'),
+		app_id: z.string().describe('The Steam app id, as a string'),
+		state: GameIconStateType,
+		hash: z.string().nullable().describe('The stored icon, when the state is ok'),
+		checked_at: z.string().nullable().describe('When Steam was last asked, as an ISO 8601 time'),
+		next_check_at: z.string().nullable().describe('When Steam is asked again, as an ISO 8601 time'),
+		failures: z.number().int().describe('Failed fetches in a row'),
+	})
+	.describe('A game icon row');
+
+export type AdminGameIconRow = z.infer<typeof AdminGameIconRow>;
+
+export const AdminGameIconListResponse = z.array(AdminGameIconRow).describe('The game icon rows');
+
+export type AdminGameIconListResponse = z.infer<typeof AdminGameIconListResponse>;

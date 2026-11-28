@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import {STEAM_APP_ID_MAX, STEAM_APP_ID_MIN} from '@fluxer/constants/src/GameIconConstants';
+import {GameIconRef} from '@fluxer/schema/src/domains/user/GameIconSchemas';
 import {createStringType, NonNegativeSafeIntegerType} from '@fluxer/schema/src/primitives/SchemaPrimitives';
 import {z} from 'zod';
 
@@ -58,6 +60,15 @@ export const PresenceActivityPayload = z
 			.describe(
 				'When the activity started, as Unix time in milliseconds. Optional; a start in the future is clamped to now',
 			),
+		steam_app_id: z
+			.number()
+			.int()
+			.min(STEAM_APP_ID_MIN)
+			.max(STEAM_APP_ID_MAX)
+			.optional()
+			.describe(
+				'The Steam app id of the game, when the client detected it through Steam. Optional; used to look up the icon, never republished',
+			),
 	})
 	.describe('A presence activity');
 
@@ -80,6 +91,7 @@ export const PresenceActivityResponse = z
 			.int()
 			.optional()
 			.describe('When the activity started, as Unix time in milliseconds; absent when the sender shares no time'),
+		icon: GameIconRef.optional().describe('The icon of the game; absent when the server has none'),
 	})
 	.describe('A presence activity');
 
