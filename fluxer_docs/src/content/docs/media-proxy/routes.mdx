@@ -222,6 +222,12 @@ Returns a sticker cropped to a square in the sticker size class. Output is alway
 
 Returns a [name banner](/http-api/member-cosmetics/#name-banner-object), stored as a 640x128 WebP. Without `size` it returns the stored picture; `size` is clamped to 320-640 pixels wide. An animated banner animates only with an `a_` hash or `animated=true`. The path never names the guild the banner comes from.
 
+## Get game icon
+
+<RouteHeader method="GET" path="/game-icons/{source}/{hash}.webp" unauthenticated />
+
+Returns a [game icon](/http-api/game-icons/), stored as a square lossless WebP of at most 64x64 pixels. `source` is `steam` and `hash` is 16 lowercase hexadecimal characters; any other spelling is 404. Without `size` it returns the stored file as it is; `size` is clamped to 16-64 pixels, and an icon is never enlarged past its stored size. The path names the stored image only, never the game or the player. Like other hashed assets it is served with a one-year cache lifetime.
+
 ## Get static object
 
 <RouteHeader method="GET" path="/{key}" unauthenticated />

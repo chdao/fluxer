@@ -148,7 +148,7 @@ The session's initial state, sent once after a successful [Identify](/gateway/co
 | presences<sup>3</sup> | array[[presence object](#presence-object)] | Visible presences at connection time |
 | users<sup>2</sup> | array[[partial user](/http-api/users/#partial-user-object) object] | Users referenced by the payload |
 | sessions | array[[session presence object](#session-presence-object)] | Every live session of the account, after a combined `all` entry |
-| gateway_features | array[string] | Protocol features this gateway supports: `presence_activities` and `member_cosmetics`. A missing entry means the feature is unsupported |
+| gateway_features | array[string] | Protocol features this gateway supports: `presence_activities`, `member_cosmetics` and `game_icons`. A missing entry means the feature is unsupported; `member_cosmetics` and `game_icons` are also left out when the instance's limits turn the feature off for everyone |
 | read_states | array[[read state](/http-api/read-states/#read-state-object) object] | Per-channel read state |
 | user_settings | ?[user settings](/http-api/users/#user-settings-object) object | Account-wide settings |
 | user_guild_settings | array[[user guild settings](/http-api/users/settings/#user-guild-settings-object) object] | Per-guild notification settings |
@@ -650,6 +650,18 @@ A visible presence changed. The payload is a [presence object](#presence-object)
 | type | integer | `0`, playing |
 | name | string | What is being played, as normalised by Fluxer |
 | started_at? | integer | When it started, as Unix time in milliseconds; absent when the sender shared no time |
+| icon?<sup>1</sup> | [game icon object](#game-icon-object) | The game's icon; absent when the server has none |
+
+<sup>1</sup> Only from gateways with the `game_icons` [gateway feature](#ready). The server sets it from the `steam_app_id` the playing session sent; the app id itself is never in a presence. It is absent while the server has not fetched the icon yet (it tries for at most 1.5 seconds before publishing), when Steam has none, after a failed fetch, when the admin blocked it, and when the player's `feature_game_icons` is 0
+
+#### Game icon object
+
+| Field | Type | Description |
+| --- | --- | --- |
+| source | string | Where the icon comes from, always `steam` |
+| hash | string | The stored icon, 16 lowercase hexadecimal characters |
+
+The picture is at `{media}/game-icons/{source}/{hash}.webp` (see [Get game icon](/media-proxy/routes/#get-game-icon)). Its URL never changes, so cache it. A client that doesn't know `source` shows no icon. See [Game icons](/http-api/game-icons/).
 
 #### Custom status object
 

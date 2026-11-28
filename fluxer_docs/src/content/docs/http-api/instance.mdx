@@ -157,6 +157,7 @@ Instance-wide switches to check before you offer a feature.
 | desktop_modules_enabled? | boolean | Whether the desktop app can load downloadable modules |
 | presence_activities? | boolean | Whether the gateway accepts and publishes [presence activities](/gateway/commands/#activity-object). Missing means false |
 | member_cosmetics? | boolean | Whether the instance supports member cosmetics: name banners and name fonts shown in the member list. Missing means false, and a client then sends no cosmetics request |
+| game_icons? | boolean | Whether the instance looks up [game icons](/http-api/game-icons/): a client may send `steam_app_id` in an [activity](/gateway/commands/#activity-object), and published activities may carry an `icon`. Missing means false, and a client then sends no `steam_app_id`. False when `feature_game_icons` is 0 for everyone |
 | soundboard? | boolean | Whether the instance has the soundboard. Missing means the instance does not say, so a client checks for it another way |
 | account_deletion_grace_period_hours? | integer | Hours between a deletion request and permanent deletion (1-8,760) |
 | identifier_first? | boolean | Whether sign-in starts with [identify an account](/http-api/authentication/#identify-an-account) |
@@ -350,6 +351,7 @@ A `feature_` key is `1` when the feature is available and `0` when it isn't. The
 | feature_custom_discriminator | Choosing a custom discriminator, ignored with the `none` tag style (user) |
 | feature_custom_notification_sounds | Custom notification sounds (user) |
 | feature_early_access | Beta features (user) |
+| feature_game_icons | Showing the icon of the Steam game being played: an activity with a `steam_app_id` gets an `icon` only for a user with this key on, and with it 0 for everyone the server never contacts Steam (user) |
 | feature_global_expressions | Using expressions in every guild (user) |
 | feature_guild_create | Creating communities while the instance restricts it (user) |
 | feature_member_cosmetics | Wearing [name banners and name fonts](/http-api/member-cosmetics/), and showing them on the member (user) |

@@ -102,9 +102,7 @@ describe('game icon admin routes', () => {
 	}
 
 	function unblock(account: TestAccount, appId: string | number) {
-		return createBuilder<{unblocked: boolean}>(harness, account.token).post(
-			`/admin/game-icons/steam/${appId}/unblock`,
-		);
+		return createBuilder<{unblocked: boolean}>(harness, account.token).post(`/admin/game-icons/steam/${appId}/unblock`);
 	}
 
 	async function validate(userId: string, appId: number) {
