@@ -33052,7 +33052,7 @@
 						]
 					},
 					"nameplate_flags": {
-						"description": "Name banner display flags: bit 0 (1) HIDE_PERSONAL_NAMEPLATES, members show their community or instance banner choice instead of a personal banner; bit 1 (2) is reserved. Omitted when 0. Keep the bits you do not know when you send it back",
+						"description": "Name banner display flags: bit 0 (1) HIDE_PERSONAL_NAMEPLATES, members show their community or instance banner choice instead of a personal banner; bit 1 (2) is reserved. Sent as 0 when no flag is set (absent only from servers without the field, which means 0). Keep the bits you do not know when you send it back",
 						"type": "integer",
 						"minimum": 0,
 						"maximum": 9007199254740991
