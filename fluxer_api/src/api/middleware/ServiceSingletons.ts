@@ -22,10 +22,11 @@ import {DonationRepository} from '@app/api/donation/DonationRepository';
 import {createEmailProvider} from '@app/api/email/EmailProviderFactory';
 import {EnforcementDecisionRepository} from '@app/api/enforcement/EnforcementDecisionRepository';
 import {FavoriteMemeRepository} from '@app/api/favorite_meme/FavoriteMemeRepository';
+import {gameIconsAvailable} from '@app/api/game_icons/GameIconAvailability';
 import {GameIconBudget} from '@app/api/game_icons/GameIconBudget';
 import {GameIconLru} from '@app/api/game_icons/GameIconLru';
 import {GameIconRepository} from '@app/api/game_icons/GameIconRepository';
-import {GameIconService} from '@app/api/game_icons/GameIconService';
+import {GameIconService, type GameIconServiceDeps} from '@app/api/game_icons/GameIconService';
 import {SteamIconFetcher} from '@app/api/game_icons/SteamIconFetcher';
 import {GatewayRequestService} from '@app/api/gateway/GatewayRequestService';
 import {createNatsGifProvider} from '@app/api/gif/NatsGifProvider';
@@ -127,6 +128,7 @@ import type {EmailConfig, UserBouncedEmailChecker} from '@pkgs/email/src/EmailPr
 import {EmailService} from '@pkgs/email/src/EmailService';
 import type {IEmailService} from '@pkgs/email/src/IEmailService';
 import {TestEmailService} from '@pkgs/email/src/TestEmailService';
+import type {IKVProvider} from '@pkgs/kv_client/src/IKVProvider';
 import {NatsConnectionManager} from '@pkgs/nats/src/NatsConnectionManager';
 import {RateLimitService} from '@pkgs/rate_limit/src/RateLimitService';
 import type {IVirusScanService} from '@pkgs/virus_scan/src/IVirusScanService';
@@ -510,23 +512,36 @@ export const getCosmeticsCleanup = singleton(
 );
 export const getGameIconRepository = singleton(() => new GameIconRepository());
 /**
- * Game icons (spec 6.3): one service, and so one LRU and one set of in-process flights, per process. Its KV
- * holds the single-flight locks and the budgets shared by every process. Not yet consulted by validation.
+ * A game icon service over the instance's KV, table, storage and Steam fetcher (spec 6.3). Steam is asked only
+ * while `feature_game_icons` is on for someone (plan Decision 7): off for everyone, no miss, refresh or sweep
+ * makes a Steam request. `overrides` replace parts of the wiring (tests put fakes for Steam there).
  */
-export const getGameIconService = keyedSingleton(
-	getKVClient,
-	(kv) =>
-		new GameIconService({
-			repository: getGameIconRepository(),
-			lru: new GameIconLru(),
-			fetcher: new SteamIconFetcher(getUnfurlerService(), getMediaService()),
-			storage: getStorageService(),
-			kv,
-			budget: new GameIconBudget(kv),
-			worker: getWorkerService(),
-			deletions: getAssetDeletionQueue(),
-		}),
-);
+export function createGameIconService(kv: IKVProvider, overrides: Partial<GameIconServiceDeps> = {}): GameIconService {
+	return new GameIconService({
+		repository: getGameIconRepository(),
+		lru: new GameIconLru(),
+		storage: getStorageService(),
+		kv,
+		budget: new GameIconBudget(kv),
+		worker: getWorkerService(),
+		deletions: getAssetDeletionQueue(),
+		fetchingAllowed: () => gameIconsAvailable(),
+		...overrides,
+		fetcher: overrides.fetcher ?? new SteamIconFetcher(getUnfurlerService(), getMediaService()),
+	});
+}
+let _injectedGameIconService: GameIconService | undefined;
+export function setInjectedGameIconService(service: GameIconService | undefined): void {
+	_injectedGameIconService = service;
+}
+/**
+ * One service, and so one LRU and one set of in-process flights, per process. Its KV holds the single-flight
+ * locks and the budgets shared by every process.
+ */
+const getDefaultGameIconService = keyedSingleton(getKVClient, (kv) => createGameIconService(kv));
+export function getGameIconService(): GameIconService {
+	return _injectedGameIconService ?? getDefaultGameIconService();
+}
 export const getGatewayRequestService = singleton(() => new GatewayRequestService(getBotAuthService()));
 export const getGuildDiscoveryService = singleton(
 	() =>

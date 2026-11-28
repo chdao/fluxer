@@ -124,10 +124,18 @@ describe('steam_app_id', () => {
 		}
 	});
 
-	it('steam_app_id_refuses_0_negative_too_large_float_string', () => {
-		for (const id of [0, -1, 4_294_967_296, 1.5, '1145360', null]) {
-			expect(PresenceActivitiesPayload.safeParse([{type: 0, name: 'Hades', steam_app_id: id}]).success).toBe(false);
+	it('bad_steam_app_id_drops_only_the_key', () => {
+		// Spec 5.1: a malformed id (from any gateway) must not fail the validation and clear the activity.
+		for (const id of [0, -1, 4_294_967_296, 1.5, '1145360', null, {}, Number.NaN]) {
+			const parsed = PresenceActivitiesPayload.parse([{type: 0, name: 'Hades', started_at: NOW, steam_app_id: id}]);
+			expect(parsed).toEqual([{type: 0, name: 'Hades', started_at: NOW}]);
+			expect(parsed[0]).not.toHaveProperty('steam_app_id');
 		}
+	});
+
+	it('a bad steam_app_id does not excuse a bad activity', () => {
+		expect(PresenceActivitiesPayload.safeParse([{type: 0, name: '   ', steam_app_id: 0}]).success).toBe(false);
+		expect(PresenceActivitiesPayload.safeParse([{type: 2, name: 'Hades', steam_app_id: 1145360}]).success).toBe(false);
 	});
 
 	it('payload_without_steam_app_id_parses_as_today', () => {
@@ -150,6 +158,18 @@ describe('steam_app_id', () => {
 			activities: [{type: 0, name: 'Hades', steam_app_id: 1145360}],
 		});
 		expect(parsed.success).toBe(true);
+		expect(parsed.data?.type === 'validate_activities' && parsed.data.activities).toEqual([
+			{type: 0, name: 'Hades', steam_app_id: 1145360},
+		]);
+	});
+
+	it('the validate_activities RPC request keeps an activity whose steam_app_id is bad', () => {
+		const parsed = RpcRequest.parse({
+			type: 'validate_activities',
+			user_id: '123456789012345678',
+			activities: [{type: 0, name: 'Hades', steam_app_id: 2 ** 32}],
+		});
+		expect(parsed.type === 'validate_activities' && parsed.activities).toEqual([{type: 0, name: 'Hades'}]);
 	});
 });
 
