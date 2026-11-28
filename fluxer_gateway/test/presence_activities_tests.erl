@@ -239,6 +239,18 @@ op3_invalid_activities_clear_only_that_field_test() ->
     ?assertEqual(true, maps:get(afk, Data)),
     ?assertEqual(null, maps:get(<<"custom_status">>, Data)).
 
+op3_drops_client_icon_keeps_app_id_test() ->
+    {ok, Data} = gateway_handler_dispatch:validate_presence_data(#{
+        <<"status">> => <<"online">>,
+        <<"activities">> => [
+            (playing(<<"Hades">>))#{<<"steam_app_id">> => 1145360, <<"icon">> => icon(?HASH)}
+        ]
+    }),
+    ?assertEqual(
+        [(playing(<<"Hades">>))#{<<"steam_app_id">> => 1145360}],
+        maps:get(<<"activities">>, Data)
+    ).
+
 %% presence process: clearing and unchanged input need no RPC
 
 clear_sets_session_activities_test() ->
@@ -296,6 +308,88 @@ unknown_session_is_ignored_test() ->
         )
     ).
 
+%% presence process: what reaches the validation (the RPC), with the fun passed in
+
+changed_app_id_reaches_validation_test() ->
+    Old = [(playing(<<"Hades">>))#{<<"steam_app_id">> => 1145360}],
+    New = [(playing(<<"Hades">>))#{<<"steam_app_id">> => 1145361}],
+    Answer = [(playing(<<"Hades">>))#{<<"icon">> => icon(?HASH)}],
+    State = (state(#{<<"s1">> => (session(online, [playing(<<"Hades">>)], 1))#{
+        activities_input => Old
+    }}))#{activities_seq => 1},
+    NewState = presence_update:maybe_handle_activities(
+        #{session_id => <<"s1">>, <<"activities">> => New}, State, recording({ok, Answer})
+    ),
+    ?assertEqual([{validate, 42, New}], drain_validations()),
+    Session = maps:get(<<"s1">>, maps:get(sessions, NewState)),
+    ?assertEqual(Answer, maps:get(activities, Session)),
+    ?assertEqual(New, maps:get(activities_input, Session)),
+    ?assertEqual(2, maps:get(activities_seq, Session)),
+    ?assertEqual(2, maps:get(activities_seq, NewState)).
+
+identical_input_calls_no_validation_test() ->
+    Input = [(playing(<<"Hades">>))#{<<"steam_app_id">> => 1145360}],
+    State = state(#{<<"s1">> => (session(online, [playing(<<"Hades">>)], 1))#{
+        activities_input => Input
+    }}),
+    ?assertEqual(
+        State,
+        presence_update:maybe_handle_activities(
+            #{session_id => <<"s1">>, <<"activities">> => Input}, State, recording({ok, []})
+        )
+    ),
+    ?assertEqual([], drain_validations()).
+
+validation_error_stores_no_activities_test() ->
+    Input = [(playing(<<"Hades">>))#{<<"steam_app_id">> => 1145360}],
+    State = state(#{<<"s1">> => session(online, [playing(<<"Hades">>)], 1)}),
+    NewState = presence_update:maybe_handle_activities(
+        #{session_id => <<"s1">>, <<"activities">> => Input}, State, recording({error, timeout})
+    ),
+    ?assertEqual([{validate, 42, Input}], drain_validations()),
+    Session = maps:get(<<"s1">>, maps:get(sessions, NewState)),
+    ?assertEqual([], maps:get(activities, Session)),
+    ?assertEqual(Input, maps:get(activities_input, Session)).
+
+%% format_status: crash reports and sys:get_status never pair the user with an app id
+
+format_status_redacts_activities_test() ->
+    Input = [(playing(<<"Hades">>))#{<<"steam_app_id">> => 1145360}],
+    Shown = [(playing(<<"Hades">>))#{<<"icon">> => icon(?HASH)}],
+    PresenceState = (state(#{<<"s1">> => (session(online, Shown, 1))#{
+        activities_input => Input
+    }}))#{activities_seq => 1},
+    SessionState = #{id => <<"s1">>, user_id => 42, activities => Input},
+    Message = {'$gen_cast', {session_activities, <<"s1">>, Input}},
+    Op3 = {presence_update, #{<<"status">> => <<"online">>, <<"activities">> => Input}},
+    Reason = {function_clause, [{m, f, [hd(Input)], []}]},
+    lists:foreach(
+        fun(Module) ->
+            Status = Module:format_status(#{
+                state => PresenceState,
+                message => Message,
+                log => [{in, Op3}],
+                reason => Reason
+            }),
+            Text = lists:flatten(io_lib:format("~p", [Status])),
+            ?assertEqual(nomatch, string:find(Text, "1145360")),
+            ?assertNotEqual(nomatch, string:find(Text, "42")),
+            %% Whole activity lists are left out; a bare entry (the crash reason) only
+            %% loses its app id.
+            Lists = lists:flatten(io_lib:format("~p", [maps:without([reason], Status)])),
+            ?assertEqual(nomatch, string:find(Lists, "Hades")),
+            SessionText = lists:flatten(
+                io_lib:format("~p", [Module:format_status(#{state => SessionState})])
+            ),
+            ?assertEqual(nomatch, string:find(SessionText, "1145360"))
+        end,
+        [presence, session]
+    ),
+    #{state := #{sessions := #{<<"s1">> := Redacted}}} =
+        presence:format_status(#{state => PresenceState}),
+    ?assertEqual({redacted, 1}, maps:get(activities, Redacted)),
+    ?assertEqual({redacted, 1}, maps:get(activities_input, Redacted)).
+
 %% RPC request and response
 
 rpc_request_shape_test() ->
@@ -338,6 +432,19 @@ member_list_resyncs_on_activity_change_test() ->
 
 playing(Name) ->
     #{<<"type">> => 0, <<"name">> => Name, <<"started_at">> => ?STARTED_AT}.
+
+recording(Answer) ->
+    Self = self(),
+    fun(UserId, Activities) ->
+        Self ! {validate, UserId, Activities},
+        Answer
+    end.
+
+drain_validations() ->
+    receive
+        {validate, _, _} = Call -> [Call | drain_validations()]
+    after 0 -> []
+    end.
 
 icon(Hash) ->
     #{<<"source">> => <<"steam">>, <<"hash">> => Hash}.

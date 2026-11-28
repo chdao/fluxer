@@ -6,6 +6,7 @@
 -export([
     maybe_handle_custom_status/2,
     maybe_handle_activities/2,
+    maybe_handle_activities/3,
     handle_user_settings_update/2,
     settings_invisible/1,
     handle_user_update_event/2,
@@ -16,10 +17,11 @@
     push_buffer_counters/0
 ]).
 
--export_type([state/0]).
+-export_type([state/0, validate_fun/0]).
 
 -type user_id() :: integer().
 -type state() :: map().
+-type validate_fun() :: fun((user_id(), [map()]) -> {ok, [map()]} | {error, term()}).
 -type push_buffer_entry() :: #{
     channel_id := integer(), message_id := integer(), params := map(), buffered_at => integer()
 }.
@@ -51,30 +53,41 @@ maybe_handle_custom_status(Request, State) ->
 %% (it is remembered, so sending it again costs no further RPC).
 -spec maybe_handle_activities(map(), state()) -> state().
 maybe_handle_activities(Request, State) ->
+    maybe_handle_activities(Request, State, fun presence_activities_validation:validate/2).
+
+%% As `maybe_handle_activities/2`, with the validation (the `validate_activities` RPC)
+%% passed in, so tests can see what reaches it.
+-spec maybe_handle_activities(map(), state(), validate_fun()) -> state().
+maybe_handle_activities(Request, State, Validate) ->
     case {maps:find(<<"activities">>, Request), maps:find(session_id, Request)} of
         {{ok, Input}, {ok, SessionId}} when is_list(Input), is_binary(SessionId) ->
-            apply_session_activities(SessionId, Input, State);
+            apply_session_activities(SessionId, Input, State, Validate);
         _ ->
             State
     end.
 
--spec apply_session_activities(binary(), [map()], state()) -> state().
-apply_session_activities(SessionId, Input, State) ->
+-spec apply_session_activities(binary(), [map()], state(), validate_fun()) -> state().
+apply_session_activities(SessionId, Input, State, Validate) ->
     Sessions = maps:get(sessions, State, #{}),
     case maps:find(SessionId, Sessions) of
         {ok, Session} when is_map(Session) ->
-            case maps:get(activities_input, Session, []) =:= Input of
-                true -> State;
-                false -> validate_session_activities(SessionId, Session, Input, State)
-            end;
+            apply_if_changed(SessionId, Session, Input, State, Validate);
         _ ->
             State
     end.
 
--spec validate_session_activities(binary(), map(), [map()], state()) -> state().
-validate_session_activities(SessionId, Session, Input, State) ->
+-spec apply_if_changed(binary(), map(), [map()], state(), validate_fun()) -> state().
+apply_if_changed(SessionId, Session, Input, State, Validate) ->
+    case maps:get(activities_input, Session, []) =:= Input of
+        true -> State;
+        false -> validate_session_activities(SessionId, Session, Input, State, Validate)
+    end.
+
+-spec validate_session_activities(binary(), map(), [map()], state(), validate_fun()) ->
+    state().
+validate_session_activities(SessionId, Session, Input, State, Validate) ->
     UserId = maps:get(user_id, State),
-    case presence_activities_validation:validate(UserId, Input) of
+    case Validate(UserId, Input) of
         {ok, Validated} ->
             store_session_activities(SessionId, Session, Input, Validated, State);
         {error, _Reason} ->

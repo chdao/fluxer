@@ -24,7 +24,8 @@
     merge/1,
     visible/3,
     type_playing/0,
-    max_entries/0
+    max_entries/0,
+    redact_status/1
 ]).
 
 -export_type([activity/0, activities/0]).
@@ -125,6 +126,9 @@ with_extra(_Entry, _Mode, Activity) ->
 %% Exactly `source` and `hash`; the source is "steam", the hash 16 lowercase hex characters.
 -spec valid_icon(term()) -> boolean().
 valid_icon(#{<<"source">> := <<"steam">>, <<"hash">> := Hash} = Icon) when
+    %% Exactly two keys, on purpose: the kept map is republished as is, so an unknown member
+    %% from the API must not reach viewers. When the API adds a member to `icon`, check it
+    %% here and raise this count (or rebuild the map from the checked members).
     map_size(Icon) =:= 2, is_binary(Hash), byte_size(Hash) =:= ?ICON_HASH_BYTES
 ->
     lowercase_hex(Hash);
@@ -199,3 +203,40 @@ session_activities(Session) ->
         List when is_list(List) -> [A || A <- List, is_map(A)];
         _ -> []
     end.
+
+%% `format_status/1` of the presence and session processes: crash reports and
+%% `sys:get_status` name the user, so they must not also carry what the user plays (the
+%% Steam app id above all). Every `activities` / `activities_input` value, and the list of a
+%% `{session_activities, SessionId, Activities}` cast, becomes `{redacted, Count}`; any
+%% `steam_app_id` elsewhere (a crash reason, say) becomes `redacted`.
+-spec redact_status(map()) -> map().
+redact_status(Status) when is_map(Status) ->
+    maps:map(fun(_Key, Value) -> redact(Value) end, Status).
+
+-spec redact(term()) -> term().
+redact(Map) when is_map(Map) ->
+    maps:map(fun redact_pair/2, Map);
+redact({session_activities, SessionId, Activities}) ->
+    {session_activities, SessionId, redacted_list(Activities)};
+redact([Head | Tail]) ->
+    [redact(Head) | redact(Tail)];
+redact(Tuple) when is_tuple(Tuple) ->
+    list_to_tuple(redact(tuple_to_list(Tuple)));
+redact(Other) ->
+    Other.
+
+-spec redact_pair(term(), term()) -> term().
+redact_pair(Key, Value) when
+    Key =:= activities; Key =:= activities_input; Key =:= <<"activities">>
+->
+    redacted_list(Value);
+redact_pair(<<"steam_app_id">>, _Value) ->
+    redacted;
+redact_pair(_Key, Value) ->
+    redact(Value).
+
+-spec redacted_list(term()) -> {redacted, non_neg_integer()} | redacted.
+redacted_list(List) when is_list(List) ->
+    {redacted, length(List)};
+redacted_list(_) ->
+    redacted.
