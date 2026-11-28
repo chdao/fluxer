@@ -327,6 +327,18 @@ describe('Personal banners: jobs, the ledger, the cron, the checked deletion, ac
 		for (const update of updates) expect(update.data.cosmetics?.nameplate?.asset).toBe(replaced.asset);
 	});
 
+	test('replace_job_reads_each_community_once_per_update', async () => {
+		await wearEverywhere();
+		await replace(await still(BLUE));
+		const findUnique = vi.spyOn(GuildRepository.prototype, 'findUnique');
+		const dispatchGuild = vi.spyOn(getGatewayService(), 'dispatchGuild');
+		await drain();
+		expect(memberUpdates(dispatchGuild)).toHaveLength(3);
+		// One fresh read per update, which both the display check and the member update use.
+		const reads = findUnique.mock.calls.map(([guildId]) => guildId.toString()).sort();
+		expect(reads).toEqual(world.guilds.map((guild) => guild.id).sort());
+	});
+
 	test('settle_pass_overwrites_an_update_built_from_a_stale_cache', async () => {
 		await wear(world.guilds[0]!, world.banner.id).expect(HTTP_STATUS.OK).execute();
 		const old = await nameplates.getById(bannerId());

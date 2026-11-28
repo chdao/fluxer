@@ -1010,7 +1010,8 @@ export class CosmeticsService implements PersonalCosmeticsClearer {
 			if (cosmetics?.nameplate?.personal !== true || cosmetics.nameplate.id !== nameplateId.toString()) {
 				return 'not_displayed';
 			}
-			await this.memberEvents.dispatchGuildMemberUpdate({guildId: guild, member, requestCache});
+			// The guild just read, so the update is built from what the check saw (and the guild is read once).
+			await this.memberEvents.dispatchGuildMemberUpdate({guildId: guild, member, requestCache, guild: community});
 			return 'sent';
 		});
 	}
