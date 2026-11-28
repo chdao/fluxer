@@ -270,6 +270,11 @@ export class MockKVProvider implements IKVProvider {
 		return this.zsetStore.get(key)?.size ?? 0;
 	}
 
+	async zscore(key: string, member: string): Promise<number | null> {
+		this.evictIfExpired(key);
+		return this.zsetStore.get(key)?.get(member) ?? null;
+	}
+
 	async zrangebyscore(
 		key: string,
 		min: string | number,
