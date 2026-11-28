@@ -5480,6 +5480,53 @@
 			"options": ""
 		},
 		{
+			"name": "game_icons",
+			"columns": [
+				{
+					"name": "source",
+					"type": "text"
+				},
+				{
+					"name": "app_id",
+					"type": "bigint"
+				},
+				{
+					"name": "state",
+					"type": "text"
+				},
+				{
+					"name": "hash",
+					"type": "text"
+				},
+				{
+					"name": "steam_icon",
+					"type": "text"
+				},
+				{
+					"name": "checked_at",
+					"type": "timestamp"
+				},
+				{
+					"name": "next_check_at",
+					"type": "timestamp"
+				},
+				{
+					"name": "failures",
+					"type": "int"
+				},
+				{
+					"name": "retired_hash",
+					"type": "text"
+				},
+				{
+					"name": "retired_at",
+					"type": "timestamp"
+				}
+			],
+			"primary_key": "((source), app_id)",
+			"options": ""
+		},
+		{
 			"name": "gift_codes",
 			"columns": [
 				{
