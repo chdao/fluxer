@@ -18,6 +18,7 @@ import {CosmeticsService} from '@app/api/cosmetics/CosmeticsService';
 import {forgetCachedCosmeticFont} from '@app/api/cosmetics/MemberCosmeticsView';
 import {NameplateImageService} from '@app/api/cosmetics/NameplateImageService';
 import {NameplateRepository} from '@app/api/cosmetics/NameplateRepository';
+import {PersonalDisplaySwitch} from '@app/api/cosmetics/PersonalDisplaySwitch';
 import {PersonalNameplateRepository} from '@app/api/cosmetics/PersonalNameplateRepository';
 import {enqueuePersonalJob, PersonalNameplateService} from '@app/api/cosmetics/PersonalNameplateService';
 import {PersonalRetirement} from '@app/api/cosmetics/PersonalRetirement';
@@ -511,6 +512,16 @@ export const getPersonalNameplateService = keyedSingleton(
 			queueJob: enqueuePersonalJob,
 		}),
 );
+/** A community's personal banner display switch (`nameplate_flags`), over the KV that holds the job ledger. */
+export const getPersonalDisplaySwitch = keyedSingleton(
+	getKVClient,
+	(kv) =>
+		new PersonalDisplaySwitch({
+			rateLimit: getRateLimitService(),
+			ledger: new PersonalRetirement(kv),
+			queueJob: enqueuePersonalJob,
+		}),
+);
 export const getCosmeticsCleanup = singleton(
 	() =>
 		new CosmeticsCleanup({
@@ -522,8 +533,7 @@ export const getCosmeticsCleanup = singleton(
 			personal: {
 				members: getCosmeticsService(),
 				ledger: {ledgerDone: (entry) => new PersonalRetirement(getKVClient()).ledgerDone(entry)},
-				// The display switch's walk is Task 10's; until then nothing queues `personal_display_changed`.
-				display: {walk: async () => ({batches: 0, cleared: 0})},
+				guildWearers: getPersonalNameplateRepository(),
 			},
 			prefetchUsers: async (userIds, requestCache) => {
 				await getUserCacheService().getUserPartialResponses(userIds, requestCache);

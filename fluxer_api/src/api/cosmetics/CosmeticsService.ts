@@ -4,6 +4,7 @@ import {createGuildID, createUserID, type GuildID, type UserID} from '@app/api/B
 import type {CosmeticFontRepository} from '@app/api/cosmetics/CosmeticFontRepository';
 import {
 	type ClearOutcome,
+	type DisplayOutcome,
 	enqueueClear,
 	type PersonalCosmeticsClearer,
 	type ResendOutcome,
@@ -1010,6 +1011,40 @@ export class CosmeticsService implements PersonalCosmeticsClearer {
 				return 'not_displayed';
 			}
 			await this.memberEvents.dispatchGuildMemberUpdate({guildId: guild, member, requestCache});
+			return 'sent';
+		});
+	}
+
+	/**
+	 * A `personal_display_changed` job's member update (personal banners spec 5.4): re-reads the member under the member
+	 * write lock and, while it wears a personal banner in the community, dispatches one `GUILD_MEMBER_UPDATE` built
+	 * with the community as it is read now, so it shows the personal banner or the fallback as the flag says at this
+	 * moment. Writes no member row. `nameplateId` is what the community's wearer index row names: a row whose member
+	 * is gone, or who wears no personal banner there any more, is removed; a row naming an older choice is pointed at
+	 * the current one. Either way the banner's own wearer row for an id the member no longer wears goes too.
+	 */
+	async resendDisplay(
+		guildId: bigint,
+		userId: bigint,
+		nameplateId: bigint,
+		requestCache: RequestCache = createRequestCache(),
+	): Promise<DisplayOutcome> {
+		const guild = createGuildID(guildId);
+		const user = createUserID(userId);
+		// All under the lock, dispatch included, as `resendPersonal`: a member write meanwhile dispatches after this.
+		return withGuildMemberRoleWriteLock(this.members.locks, guild, user, async (): Promise<DisplayOutcome> => {
+			const member = await this.members.guildRepository.getMember(guild, user);
+			const worn = member?.personalNameplateId ?? null;
+			const staleBannerRow = worn !== nameplateId && member?.nameplateId !== nameplateId;
+			if (staleBannerRow) await this.nameplates.removeWearer(nameplateId, guild, user);
+			if (!member || worn === null) {
+				await this.members.personal.removeGuildWearer(guild, user);
+				return member ? 'not_worn' : 'not_member';
+			}
+			if (worn !== nameplateId) await this.members.personal.addGuildWearer(guild, user, worn);
+			const community = await this.members.guildRepository.findUnique(guild);
+			if (!community) return 'not_member';
+			await this.memberEvents.dispatchGuildMemberUpdate({guildId: guild, member, requestCache, guild: community});
 			return 'sent';
 		});
 	}
