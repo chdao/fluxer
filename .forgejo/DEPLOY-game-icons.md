@@ -20,7 +20,7 @@ From `git diff origin/main...feat-game-icons --stat`:
 
 | Image | Changes | Needed? |
 | --- | --- | --- |
-| api (also runs the worker) | `game_icons` table, Steam fetcher and encoder, icon service, `icon` in validated activities, `feature_game_icons`, `features.game_icons` in discovery, `disabled_gateway_features`, `GET /game-icons/steam/{app_id}`, the admin list/block/unblock routes; worker tasks `refreshGameIcon` and `sweepGameIcons`, the daily cron `sweepGameIcons` (04:30 UTC), and the `game-icons/` branch of the asset deletion queue | yes |
+| api (also runs the worker) | `game_icons` table, Steam fetcher and encoder, icon service, `icon` in validated activities, `feature_game_icons`, `features.game_icons` in discovery, `disabled_gateway_features`, `POST /game-icons/steam/lookup`, the admin list/block/unblock routes; worker tasks `refreshGameIcon` and `sweepGameIcons`, the daily cron `sweepGameIcons` (04:30 UTC), and the `game-icons/` branch of the asset deletion queue | yes |
 | gateway | keeps a client's `steam_app_id` for the validation RPC, publishes the API's `icon`, never republishes the app id; `game_icons` in READY `gateway_features`; crash reports redact activities | yes |
 | media-proxy | serves `game-icons/steam/<16 hex>.webp` (16-64 px, never enlarged, one-year cache); `/_metadata` takes `follow_redirects: false`, which the API sets for every Steam image | yes |
 | admin | only the regenerated `fluxer_admin/openapi-admin.json`, from which the panel's API client is generated at build time. No page uses the new routes | no behaviour change |
@@ -212,7 +212,7 @@ rule (which carries every stock default, 1 here) matches. Check with the limits 
 - discovery says `features.game_icons: false` and READY leaves `game_icons` out of
   `gateway_features` (clients stop sending app ids at their next connection);
 - no Steam request is made at all: no lookup, no refresh, no sweep refresh;
-- `GET /game-icons/steam/{app_id}` answers 404 like an unknown route;
+- `POST /game-icons/steam/lookup` answers 404 like an unknown route;
 - activities already published keep their `icon` until that session's activity changes; stored
   pictures stay in the bucket and are served to anyone who has the URL.
 

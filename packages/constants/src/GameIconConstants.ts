@@ -72,5 +72,5 @@ export const GAME_ICON_USER_FETCHES_PER_HOUR = 20;
 /** Requests to Steam the whole instance may make, per minute and per UTC day. */
 export const GAME_ICON_STEAM_REQUESTS_PER_MINUTE = 30;
 export const GAME_ICON_STEAM_REQUESTS_PER_DAY = 3_000;
-/** `GET /game-icons/steam/{app_id}` calls per user, per minute. */
+/** `POST /game-icons/steam/lookup` calls per user, per minute. */
 export const GAME_ICON_LOOKUP_PER_MINUTE = 30;

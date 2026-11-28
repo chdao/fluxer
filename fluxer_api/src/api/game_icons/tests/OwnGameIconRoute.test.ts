@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 /**
- * `GET /game-icons/steam/{app_id}`, the caller's own lookup (spec 6.7, plan Decision 11): it answers what is
- * stored and never asks Steam. Steam is `FakeSteam` throughout; nothing here opens a socket.
+ * `POST /game-icons/steam/lookup`, the caller's own lookup (spec 6.7, plan Decision 11, amended 2026-11-28: the
+ * id travels in the body so it never reaches an access log): it answers what is stored and never asks Steam.
+ * Steam is `FakeSteam` throughout; nothing here opens a socket.
  */
 
 import {createTestAccount, setUserACLs, type TestAccount} from '@app/api/auth/tests/AuthTestUtils';
@@ -35,7 +36,7 @@ import {afterAll, afterEach, beforeAll, beforeEach, describe, expect, it} from '
 const ENABLE_RATE_LIMITS = 'x-fluxer-test-enable-rate-limits';
 const HASH = '3f9c0a7d12e4b8a6';
 
-describe('GET /game-icons/steam/{app_id}', () => {
+describe('POST /game-icons/steam/lookup', () => {
 	let harness: ApiTestHarness;
 	let unfurler: FakeSteamUnfurler;
 	let media: FakeSteamMedia;
@@ -70,8 +71,11 @@ describe('GET /game-icons/steam/{app_id}', () => {
 		return unfurler.requests.length + media.externalRequests.length;
 	}
 
-	function lookup(account: TestAccount, appId: string | number) {
-		return createBuilder<OwnGameIconResponse>(harness, account.token).get(`/game-icons/steam/${appId}`);
+	/** The lookup with `{app_id: appId}` as its body; `appId` is sent as given, strings and floats included. */
+	function lookup(account: TestAccount, appId: unknown) {
+		return createBuilder<OwnGameIconResponse>(harness, account.token)
+			.post('/game-icons/steam/lookup')
+			.body({app_id: appId});
 	}
 
 	async function storeRow(appId: number, state: GameIconState): Promise<void> {
@@ -133,7 +137,8 @@ describe('GET /game-icons/steam/{app_id}', () => {
 
 	async function unknownRoute(account: TestAccount): Promise<{status: number; text: string}> {
 		const {response, text} = await createBuilder(harness, account.token)
-			.get('/game-icons-no-such-route/steam/1')
+			.post('/game-icons-no-such-route/steam/lookup')
+			.body({app_id: 1})
 			.executeRaw();
 		return {status: response.status, text};
 	}
@@ -189,10 +194,10 @@ describe('GET /game-icons/steam/{app_id}', () => {
 			const unknown = await unknownRoute(account);
 			expect(unknown.status).toBe(HTTP_STATUS.NOT_FOUND);
 			expect(JSON.parse(unknown.text)).toMatchObject({code: APIErrorCodes.NOT_FOUND});
-			// A good id and a bad one alike: the route answers as if it did not exist.
-			for (const appId of [String(HADES_APP_ID), 'abc']) {
+			// A good id and a bad one alike: the route answers as if it did not exist, before the body is read.
+			for (const appId of [HADES_APP_ID, 'abc', String(HADES_APP_ID), 1.5, undefined]) {
 				const {response, text} = await lookup(account, appId).executeRaw();
-				expect({status: response.status, text}, appId).toEqual(unknown);
+				expect({status: response.status, text}, String(appId)).toEqual(unknown);
 			}
 			// The trait holder still gets the icon.
 			expect(await lookup(other, HADES_APP_ID).expect(HTTP_STATUS.OK).execute()).toEqual({
@@ -208,17 +213,53 @@ describe('GET /game-icons/steam/{app_id}', () => {
 
 	it('own_lookup_refuses_bad_ids', async () => {
 		const account = await createTestAccount(harness);
-		const bad = ['0', '4294967296', 'abc', '0x10', '1e3', '+5', '%2042%20', '42%20', '001145360', '-1', '1.5'];
+		// A strict integer: no strings (not even canonical digits), no floats, nothing out of range.
+		const bad: Array<unknown> = [
+			0,
+			-1,
+			4_294_967_296,
+			1.5,
+			String(HADES_APP_ID),
+			'abc',
+			'0x10',
+			'1e3',
+			null,
+			undefined,
+			true,
+			[HADES_APP_ID],
+			{id: HADES_APP_ID},
+			Number.MAX_SAFE_INTEGER + 2,
+		];
 		for (const appId of bad) {
-			await lookup(account, appId).expect(HTTP_STATUS.BAD_REQUEST, APIErrorCodes.INVALID_FORM_BODY).execute();
+			await lookup(account, appId)
+				.expect(HTTP_STATUS.BAD_REQUEST, APIErrorCodes.INVALID_FORM_BODY)
+				.execute()
+				.catch((error: unknown) => {
+					throw new Error(`${JSON.stringify(appId)}: ${String(error)}`);
+				});
 		}
 		expect(steamRequests()).toBe(0);
 		expect(await lookup(account, 4_294_967_295).expect(HTTP_STATUS.OK).execute()).toEqual({icon: null});
+		expect(await lookup(account, 1).expect(HTTP_STATUS.OK).execute()).toEqual({icon: null});
+	});
+
+	it('own_lookup_keeps_the_id_out_of_the_url', async () => {
+		// The old `GET /game-icons/steam/{app_id}` is gone: an id in a path would land in edge access logs.
+		const account = await createTestAccount(harness);
+		await storeRow(HADES_APP_ID, 'ok');
+		const {response} = await createBuilder(harness, account.token)
+			.get(`/game-icons/steam/${HADES_APP_ID}`)
+			.executeRaw();
+		expect(response.status).toBe(HTTP_STATUS.NOT_FOUND);
+		expect(await lookup(account, HADES_APP_ID).expect(HTTP_STATUS.OK).execute()).toEqual({
+			icon: {source: 'steam', hash: HASH},
+		});
 	});
 
 	it('own_lookup_needs_a_signed_in_user', async () => {
 		await createBuilder(harness, '')
-			.get(`/game-icons/steam/${HADES_APP_ID}`)
+			.post('/game-icons/steam/lookup')
+			.body({app_id: HADES_APP_ID})
 			.expect(HTTP_STATUS.UNAUTHORIZED)
 			.execute();
 	});

@@ -188,14 +188,15 @@ not taken any of these values, and that the upstream files below still have the 
   `LimitConfigMetadata.ts` and `LimitDefaults.ts`. Off for everyone (0 in every rule naming
   it) means no Steam request, `features.game_icons: false` and `game_icons` dropped from READY.
 - **Rate-limit bucket** `user:game_icon_lookup` (`UserRateLimitConfigs.GAME_ICON_LOOKUP`, 30 a
-  minute) for `GET /game-icons/steam/{app_id}`.
-- **Routes** `GET /game-icons/steam/{app_id}`, `GET /admin/game-icons`,
+  minute) for `POST /game-icons/steam/lookup`.
+- **Routes** `POST /game-icons/steam/lookup` (body `{"app_id": <integer>}`; the id is kept out of
+  the URL so edge access logs never pair a user with a game), `GET /admin/game-icons`,
   `DELETE /admin/game-icons/steam/{app_id}` (block), `POST /admin/game-icons/steam/{app_id}/unblock`,
   all admin ones behind `asset:purge`. Admin audit actions `list_game_icons` (read,
   `AdminAuditReadActions.LIST_GAME_ICONS`), `block_game_icon` and `unblock_game_icon` (writes),
   target type `game_icon`.
-- **Schemas** (`@fluxer/schema`): `GameIconSchemas.ts` (`GameIconRef`, `OwnGameIconResponse`,
-  `SteamAppIdType`/`SteamAppIdParam`, `AdminGameIconQuery`, `AdminGameIconRow`,
+- **Schemas** (`@fluxer/schema`): `GameIconSchemas.ts` (`GameIconRef`, `OwnGameIconLookupRequest`,
+  `OwnGameIconResponse`, `SteamAppIdType`/`SteamAppIdParam` (admin paths), `AdminGameIconQuery`, `AdminGameIconRow`,
   `AdminGameIconListResponse`, `AdminGameIconUnblockResponse`); `steam_app_id` on
   `PresenceActivityPayload` and `icon` on `PresenceActivityResponse`; `game_icons` in the
   instance features of `InstanceSchemas.ts`.

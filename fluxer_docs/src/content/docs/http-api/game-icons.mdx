@@ -31,20 +31,32 @@ The picture is a square lossless WebP of at most 64x64 pixels at `{media}/game-i
 
 ## Get own game icon
 
-<RouteHeader method="GET" path="/v1/game-icons/steam/{app_id}" />
+<RouteHeader method="POST" path="/v1/game-icons/steam/lookup" />
 
 Returns the icon the instance has stored for a Steam app. A user never receives their own presence, so this is how a client learns which icon the server put on the activity it sent. It answers from what is stored and never asks Steam.
 
-`app_id` is the Steam app id in decimal (1-4294967295), without leading zeros, sign or spaces. Bots can't call it.
+The app id goes in the JSON body, not in the URL, so it never shows up in access logs next to your address. Bots can't call it.
+
+### Request body
+
+| Field | Type | Description |
+| --- | --- | --- |
+| app_id | integer | The Steam app id, 1-4294967295, as a JSON integer (a string such as `"1145360"` or a float is refused) |
+
+```json
+{"app_id": 1145360}
+```
 
 ### Response
 
 | Status | Body | Condition |
 | --- | --- | --- |
 | 200 | `{icon: ?game icon object}` | `icon` is the stored [game icon](#game-icon-object), or null when none is stored for any reason: not fetched yet, none on Steam, a failed fetch, or blocked |
-| 400 | [error response](/http-api/errors/) | `INVALID_FORM_BODY` for a malformed `app_id` |
-| 404 | [error response](/http-api/errors/) | `NOT_FOUND`, the same answer as an unknown route, when `feature_game_icons` is 0 for the caller |
+| 400 | [error response](/http-api/errors/) | `INVALID_FORM_BODY` for a missing or malformed `app_id` (not an integer, or out of range) |
+| 404 | [error response](/http-api/errors/) | `NOT_FOUND`, the same answer as an unknown route, when `feature_game_icons` is 0 for the caller; the body is not read then |
 
 After a null for an activity you just sent, ask once more about 10 seconds later: the first fetch of a new game may still be running.
 
 The rate limit is 30 requests per minute, on the `user:game_icon_lookup` bucket.
+
+Any signed-in user can call this route with any app id, so it tells whoever asks whether the instance stores an icon for that game (that is, roughly, whether someone on the instance has played it). It never says who.

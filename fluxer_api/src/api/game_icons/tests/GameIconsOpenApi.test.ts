@@ -22,9 +22,10 @@ function load(relative: string): OpenApiDocument {
 const PUBLIC_DOCUMENT = 'fluxer_api/src/api/openapi/openapi.json';
 const ADMIN_DOCUMENT = 'fluxer_admin/openapi-admin.json';
 
-// The plan's three routes (spec 6.6, 6.7) and the unblock added in review, so a mistaken block can be undone.
+// The plan's three routes (spec 6.6, 6.7; the own lookup a POST since 2026-11-28) and the unblock added in
+// review, so a mistaken block can be undone.
 const GAME_ICON_ROUTES: ReadonlyArray<[method: string, route: string]> = [
-	['GET', '/game-icons/steam/{app_id}'],
+	['POST', '/game-icons/steam/lookup'],
 	['GET', '/admin/game-icons'],
 	['DELETE', '/admin/game-icons/steam/{app_id}'],
 	['POST', '/admin/game-icons/steam/{app_id}/unblock'],
@@ -40,6 +41,10 @@ describe('game icons OpenAPI documents', () => {
 			return !(method.toLowerCase() in (document.paths[route] ?? {}));
 		}).map(([method, route]) => `${method} ${route}`);
 		expect(missing).toEqual([]);
+		expect(publicDocument.paths['/game-icons/steam/{app_id}']).toBeUndefined();
+		expect(Object.keys(publicDocument.components.schemas.OwnGameIconLookupRequest?.properties ?? {})).toEqual([
+			'app_id',
+		]);
 		expect(Object.keys(publicDocument.components.schemas.OwnGameIconResponse?.properties ?? {})).toEqual(['icon']);
 		expect(Object.keys(publicDocument.components.schemas.GameIconRef?.properties ?? {})).toEqual(['source', 'hash']);
 	});

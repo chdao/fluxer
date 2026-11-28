@@ -26,7 +26,24 @@ export const GameIconRef = z
 
 export type GameIconRef = z.infer<typeof GameIconRef>;
 
-/** `GET /game-icons/steam/{app_id}`: the caller's own lookup. */
+/**
+ * `POST /game-icons/steam/lookup`: the caller's own lookup. The id is in the body, never in the URL, so edge
+ * access logs cannot pair a user with the game they play. A strict JSON integer: no string, no float.
+ */
+export const OwnGameIconLookupRequest = z
+	.object({
+		app_id: z
+			.number()
+			.int()
+			.min(STEAM_APP_ID_MIN)
+			.max(STEAM_APP_ID_MAX)
+			.describe(`The Steam app id (${STEAM_APP_ID_MIN}-${STEAM_APP_ID_MAX}), as a JSON integer`),
+	})
+	.describe('The Steam app to look up');
+
+export type OwnGameIconLookupRequest = z.infer<typeof OwnGameIconLookupRequest>;
+
+/** The answer of `POST /game-icons/steam/lookup`. */
 export const OwnGameIconResponse = z
 	.object({
 		icon: GameIconRef.nullable().describe('The stored icon of this app, or null when there is none (yet)'),
