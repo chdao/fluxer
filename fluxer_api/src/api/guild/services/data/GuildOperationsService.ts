@@ -675,11 +675,20 @@ export class GuildOperationsService {
 		if (endsInvitePause) {
 			patch.invites_paused_until = null;
 		}
-		const nameplateFlags = await getPersonalDisplaySwitch().prepare(currentGuild, data.nameplate_flags);
+		const displaySwitch = getPersonalDisplaySwitch();
+		const nameplateFlags = displaySwitch.prepare(currentGuild, data.nameplate_flags);
 		if (nameplateFlags !== undefined) {
 			patch.nameplate_flags = nameplateFlags !== 0 ? nameplateFlags : null;
 		}
 		const preparedAssets = await this.prepareGuildAssetUpdates(currentGuild, data, patch);
+		if (nameplateFlags !== undefined) {
+			try {
+				await displaySwitch.commit(guildId);
+			} catch (error) {
+				await Promise.all(preparedAssets.map((prepared) => this.entityAssetService.rollbackAssetUpload(prepared)));
+				throw error;
+			}
+		}
 		let updatedGuild: Guild;
 		if (Object.keys(patch).length === 0) {
 			updatedGuild = currentGuild;
@@ -696,8 +705,12 @@ export class GuildOperationsService {
 		} catch (error) {
 			Logger.error({error, guildId}, 'Failed to commit asset changes after successful guild update');
 		}
-		await this.helpers.dispatchGuildUpdate(updatedGuild);
-		await getPersonalDisplaySwitch().changed(guildId, currentGuild.nameplateFlags, updatedGuild.nameplateFlags);
+		try {
+			await this.helpers.dispatchGuildUpdate(updatedGuild);
+		} finally {
+			// The walk reads the flag from the database, so it does not wait on GUILD_UPDATE having gone out.
+			if (nameplateFlags !== undefined) await displaySwitch.changed(guildId);
+		}
 		if (featuresChanged) {
 			await emitGuildFeaturesChanged({
 				previous: currentGuild,

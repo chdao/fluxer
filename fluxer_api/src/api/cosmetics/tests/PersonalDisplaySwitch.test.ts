@@ -341,14 +341,59 @@ describe('Personal banners: the community display switch', () => {
 			await dispatchGuild(params);
 			if (params.event !== 'GUILD_MEMBER_UPDATE') return;
 			seen.push((params.data as GuildMemberResponse).cosmetics?.nameplate?.personal === true);
-			// The last update of the first page: the community shows personal banners again (as a second PATCH would).
-			if (++sent === 100) await setStored(0);
+			// Halfway through the first page: the community shows personal banners again (as a second PATCH would).
+			if (++sent === 50) await setStored(0);
 		});
 		await drain();
 		expect(seen).toHaveLength(250);
-		// Each update reflects the flag as it was at its own dispatch.
-		expect(seen.slice(0, 100).every((personalShown) => !personalShown)).toBe(true);
+		// Each update reflects the flag as it was at its own dispatch: the first 50 hid, and every update that started
+		// after the flip back (past the 10 in flight), on the same page as well as the later ones, shows.
+		expect(seen.slice(0, 50).every((personalShown) => !personalShown)).toBe(true);
+		expect(seen.slice(60, 100).every((personalShown) => personalShown)).toBe(true);
 		expect(seen.slice(100).every((personalShown) => personalShown)).toBe(true);
+	});
+
+	test('failed_guild_update_still_walks', async () => {
+		await seedWearers(3);
+		const gateway = getGatewayService();
+		const dispatchGuild = gateway.dispatchGuild.bind(gateway);
+		vi.spyOn(gateway, 'dispatchGuild').mockImplementation(async (params) => {
+			if (params.event === 'GUILD_UPDATE') throw new Error('gateway timeout');
+			await dispatchGuild(params);
+		});
+		await patch(HIDE).expect(HTTP_STATUS.INTERNAL_SERVER_ERROR).execute();
+		// The row is written, so a retried PATCH would change nothing: the walk was recorded before anything could
+		// fail, and queued anyway.
+		expect(await stored()).toBe(HIDE);
+		expect(await harness.kvProvider.zrangebyscore(PERSONAL_JOBS_KEY, '-inf', '+inf')).toEqual([
+			`display:${world.guild.id}`,
+		]);
+		expect(displayJobs().map((job) => job.payload)).toEqual([
+			{kind: 'personal_display_changed', guildId: world.guild.id},
+		]);
+	});
+
+	test('failed_guild_write_keeps_the_walk_recorded', async () => {
+		vi.spyOn(GuildRepository.prototype, 'upsertPartial').mockRejectedValueOnce(new Error('write failed'));
+		await patch(HIDE).expect(HTTP_STATUS.INTERNAL_SERVER_ERROR).execute();
+		// The write's commit status is unknown, so the walk stays on the ledger (a harmless one if nothing was written)
+		// and no job is queued for it here.
+		expect(await harness.kvProvider.zrangebyscore(PERSONAL_JOBS_KEY, '-inf', '+inf')).toEqual([
+			`display:${world.guild.id}`,
+		]);
+		expect(displayJobs()).toEqual([]);
+	});
+
+	test('bad_icon_costs_no_flip', async () => {
+		for (let index = 0; index < NAMEPLATE_FLAG_FLIPS.limit; index++) {
+			await createBuilder(harness, world.owner.token)
+				.patch(`/guilds/${world.guild.id}`)
+				.body({nameplate_flags: HIDE, icon: 'data:image/png;base64,bm90IGFuIGltYWdl'})
+				.expect(HTTP_STATUS.BAD_REQUEST)
+				.execute();
+		}
+		expect(await stored()).toBe(0);
+		await patch(HIDE).expect(HTTP_STATUS.OK).execute();
 	});
 
 	test('unchanged_bit_costs_nothing', async () => {
@@ -393,8 +438,15 @@ describe('Personal banners: the community display switch', () => {
 
 	test('hidden_choices_are_kept', async () => {
 		const worn = await seedWearers(5);
+		const fetchOwn = () =>
+			createBuilder<GuildMemberResponse>(harness, world.wearer.token)
+				.get(`/guilds/${world.guild.id}/members/${world.wearer.userId}`)
+				.expect(HTTP_STATUS.OK)
+				.execute();
 		await patch(HIDE).expect(HTTP_STATUS.OK).execute();
 		await drain();
+		// While the community hides personal banners, REST shows the fallback.
+		expect((await fetchOwn()).cosmetics?.nameplate).toEqual({id: FALLBACK_ID.toString(), asset: FALLBACK_HASH});
 		await patch(0).expect(HTTP_STATUS.OK).execute();
 		await drain();
 		for (const [userId, bannerId] of worn) {
@@ -402,10 +454,7 @@ describe('Personal banners: the community display switch', () => {
 			expect(member?.personalNameplateId?.toString()).toBe(bannerId);
 			expect(member?.nameplateId).toBe(FALLBACK_ID);
 		}
-		const own = await createBuilder<GuildMemberResponse>(harness, world.wearer.token)
-			.get(`/guilds/${world.guild.id}/members/${world.wearer.userId}`)
-			.expect(HTTP_STATUS.OK)
-			.execute();
+		const own = await fetchOwn();
 		expect(own.cosmetics?.nameplate).toMatchObject({id: world.banner.id, personal: true});
 	});
 });
