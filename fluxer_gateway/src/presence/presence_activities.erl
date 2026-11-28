@@ -25,7 +25,8 @@
     visible/3,
     type_playing/0,
     max_entries/0,
-    redact_status/1
+    redact_status/1,
+    redact/1
 ]).
 
 -export_type([activity/0, activities/0]).
@@ -213,6 +214,7 @@ session_activities(Session) ->
 redact_status(Status) when is_map(Status) ->
     maps:map(fun(_Key, Value) -> redact(Value) end, Status).
 
+%% The same redaction for any term, for `presence_crash_report_filter`.
 -spec redact(term()) -> term().
 redact(Map) when is_map(Map) ->
     maps:map(fun redact_pair/2, Map);
