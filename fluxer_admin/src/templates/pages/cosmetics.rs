@@ -6,7 +6,7 @@ use crate::{
     acl,
     api::types::{
         CosmeticFont, FONT_MAX_BYTES, FONT_REFUSALS, NAMEPLATE_IMAGE_TYPES, NAMEPLATE_NAME_MAX,
-        NAMEPLATE_UPLOAD_MAX_BYTES, Nameplate,
+        NAMEPLATE_UPLOAD_MAX_BYTES, Nameplate, PersonalNameplate,
     },
     config::AdminConfig,
     middleware::auth::AuthContext,
@@ -81,10 +81,27 @@ const ACTION_BUTTON_CLASS: &str = "cursor-pointer rounded-lg px-3 py-2 font-medi
 
 /// A banner preview: the still frame, swapped for the animation while the pointer is on it.
 pub(crate) fn banner_preview(config: &AdminConfig, nameplate: &Nameplate) -> Markup {
-    let Some(still) = nameplate.still_url(&config.media_endpoint) else {
+    preview_image(
+        nameplate.still_url(&config.media_endpoint),
+        nameplate.animated_url(&config.media_endpoint),
+    )
+}
+
+/// A user's own banner, previewed as an instance banner is (a 320 by 64 image from the media host).
+pub(crate) fn personal_banner_preview(
+    config: &AdminConfig,
+    nameplate: &PersonalNameplate,
+) -> Markup {
+    preview_image(
+        nameplate.still_url(&config.media_endpoint),
+        nameplate.animated_url(&config.media_endpoint),
+    )
+}
+
+fn preview_image(still: Option<String>, animated: Option<String>) -> Markup {
+    let Some(still) = still else {
         return html! { span class="text-neutral-500 text-xs" { "No preview" } };
     };
-    let animated = nameplate.animated_url(&config.media_endpoint);
     html! {
         img src=(still) alt="" loading="lazy" width="320" height="64"
             data-still=(still) data-animated=[animated.as_deref()]

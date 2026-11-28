@@ -2,6 +2,7 @@
 
 use serde::{Deserialize, Deserializer, Serialize};
 
+use super::PersonalNameplate;
 use crate::api::generated::types::AccountTierSchema;
 
 fn default_true() -> bool {
@@ -81,6 +82,9 @@ pub struct AdminUser {
     pub discriminator: String,
     pub avatar: Option<String>,
     pub banner: Option<String>,
+    /// The user's own name banners (absent from an API without personal banners).
+    #[serde(default)]
+    pub personal_nameplates: Vec<PersonalNameplate>,
     pub email: Option<String>,
     #[serde(default)]
     pub email_verified: bool,

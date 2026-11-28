@@ -49,29 +49,63 @@ fn is_path_safe(value: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
 }
 
+/// `{media}/nameplates/{id}/{hash without a_}.webp`, the still frame of any banner.
+fn nameplate_still_url(media_endpoint: &str, id: &str, asset: &str) -> Option<String> {
+    let hash = asset.strip_prefix("a_").unwrap_or(asset);
+    (is_path_safe(id) && is_path_safe(hash)).then(|| {
+        format!(
+            "{}/nameplates/{id}/{hash}.webp",
+            media_endpoint.trim_end_matches('/')
+        )
+    })
+}
+
+/// `{media}/nameplates/{id}/{a_hash}.webp?animated=true`, for an animated banner only.
+fn nameplate_animated_url(
+    media_endpoint: &str,
+    id: &str,
+    asset: &str,
+    animated: bool,
+) -> Option<String> {
+    (animated && is_path_safe(id) && is_path_safe(asset)).then(|| {
+        format!(
+            "{}/nameplates/{id}/{asset}.webp?animated=true",
+            media_endpoint.trim_end_matches('/')
+        )
+    })
+}
+
 impl Nameplate {
     /// `{media}/nameplates/{id}/{hash without a_}.webp`, the still frame.
     pub fn still_url(&self, media_endpoint: &str) -> Option<String> {
-        let hash = self.asset.strip_prefix("a_").unwrap_or(&self.asset);
-        (is_path_safe(&self.id) && is_path_safe(hash)).then(|| {
-            format!(
-                "{}/nameplates/{}/{hash}.webp",
-                media_endpoint.trim_end_matches('/'),
-                self.id
-            )
-        })
+        nameplate_still_url(media_endpoint, &self.id, &self.asset)
     }
 
     /// `{media}/nameplates/{id}/{a_hash}.webp?animated=true`, for an animated banner only.
     pub fn animated_url(&self, media_endpoint: &str) -> Option<String> {
-        (self.animated && is_path_safe(&self.id) && is_path_safe(&self.asset)).then(|| {
-            format!(
-                "{}/nameplates/{}/{}.webp?animated=true",
-                media_endpoint.trim_end_matches('/'),
-                self.id,
-                self.asset
-            )
-        })
+        nameplate_animated_url(media_endpoint, &self.id, &self.asset, self.animated)
+    }
+}
+
+/// One of a user's own personal name banners, as the admin user response lists it
+/// (personal banners spec 5.7 "Admin"). Its pictures are ordinary `nameplates/` paths.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct PersonalNameplate {
+    pub id: String,
+    pub asset: String,
+    pub animated: bool,
+    pub slot: u32,
+}
+
+impl PersonalNameplate {
+    /// `{media}/nameplates/{id}/{hash without a_}.webp`, the still frame.
+    pub fn still_url(&self, media_endpoint: &str) -> Option<String> {
+        nameplate_still_url(media_endpoint, &self.id, &self.asset)
+    }
+
+    /// `{media}/nameplates/{id}/{a_hash}.webp?animated=true`, for an animated banner only.
+    pub fn animated_url(&self, media_endpoint: &str) -> Option<String> {
+        nameplate_animated_url(media_endpoint, &self.id, &self.asset, self.animated)
     }
 }
 

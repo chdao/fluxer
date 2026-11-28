@@ -80,6 +80,7 @@
 	"enforcement.profile_field.banner": "banneri",
 	"enforcement.profile_field.bio": "kuvaus",
 	"enforcement.profile_field.global_name": "näyttönimi",
+	"enforcement.profile_field.personal_nameplate": "",
 	"enforcement.profile_field.pronouns": "pronominit",
 	"enforcement.redress.out_of_court": "Jos olet EU:ssa, voit myös saattaa tämän päätöksen sertifioidun tuomioistuinten ulkopuolisen riitojenratkaisuelimen käsiteltäväksi. Euroopan komissio ylläpitää [luetteloa näistä elimistä]({url}).",
 	"enforcement.redress.regulator_and_court": "Voit myös tehdä valituksen EU-maasi digitaalisten palvelujen koordinaattorille tai viedä asian tuomioistuimeen.",

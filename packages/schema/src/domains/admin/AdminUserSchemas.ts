@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {DeletionReasons} from '@fluxer/constants/src/Core';
+import {PERSONAL_NAMEPLATES_CEILING} from '@fluxer/constants/src/CosmeticsConstants';
 import {
 	PremiumFlags,
 	PremiumFlagsDescriptions,
@@ -16,6 +17,7 @@ import {
 	NetworkBlockRequest,
 	SkippedNetworkBlock,
 } from '@fluxer/schema/src/domains/admin/EnforcementSchemas';
+import {PersonalNameplateResponse} from '@fluxer/schema/src/domains/cosmetics/CosmeticsSchemas';
 import {AdminProfileBadgeResponse} from '@fluxer/schema/src/domains/user/ProfileBadgeSchemas';
 import {CalendarDateType} from '@fluxer/schema/src/primitives/DateValidators';
 import {NSFWLevelSchema} from '@fluxer/schema/src/primitives/GuildValidators';
@@ -39,6 +41,11 @@ const DeletionReasonCodeType = createInt32EnumType(
 	'DeletionReasonCode',
 );
 
+/** One of a user's own personal name banners, as the admin user response lists it. */
+export const AdminPersonalNameplateResponse = PersonalNameplateResponse.omit({worn_in_count: true});
+
+export type AdminPersonalNameplateResponse = z.infer<typeof AdminPersonalNameplateResponse>;
+
 export const UserAdminResponseSchema = z.object({
 	id: SnowflakeStringType,
 	username: z.string(),
@@ -55,6 +62,10 @@ export const UserAdminResponseSchema = z.object({
 	),
 	avatar: z.string().nullable(),
 	banner: z.string().nullable(),
+	personal_nameplates: z
+		.array(AdminPersonalNameplateResponse)
+		.max(PERSONAL_NAMEPLATES_CEILING)
+		.describe('The personal name banners the user has uploaded, in slot order; empty and deleting slots are left out'),
 	bio: z.string().nullable(),
 	pronouns: z.string().nullable(),
 	accent_color: Int32Type.nullable(),
@@ -315,6 +326,7 @@ const UserProfileFieldEnum = createNamedStringLiteralUnion(
 		['bio', 'bio', 'User biography text'],
 		['pronouns', 'pronouns', 'User pronouns'],
 		['global_name', 'global_name', 'User display name'],
+		['personal_nameplate', 'personal_nameplate', 'Personal name banners'],
 	],
 	'User profile field that can be cleared',
 );

@@ -12584,7 +12584,7 @@
 						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
 					}
 				},
-				"description": "Clears profile fields such as the bio, avatar or display name. An enforcement basis saves the old values as evidence, records a profile reset decision and sends its notice by system DM and email, leaving out the system DM when the instance has direct messages turned off. Creates audit log entry. Requires USER_UPDATE_PROFILE permission.",
+				"description": "Clears profile fields such as the bio, avatar or display name. personal_nameplate deletes every personal name banner the user has, as their own delete does: wearers are cleared by a job and the ids are kept. An enforcement basis saves the old values as evidence, records a profile reset decision and sends its notice by system DM and email, leaving out the system DM when the instance has direct messages turned off. Creates audit log entry. Requires USER_UPDATE_PROFILE permission.",
 				"security": [{"adminApiKey": []}],
 				"parameters": [
 					{
@@ -15771,15 +15771,16 @@
 						"type": "array",
 						"items": {
 							"description": "User profile field that can be cleared",
-							"x-enumNames": ["avatar", "banner", "bio", "pronouns", "global_name"],
+							"x-enumNames": ["avatar", "banner", "bio", "pronouns", "global_name", "personal_nameplate"],
 							"x-enumDescriptions": [
 								"User profile avatar image",
 								"User profile banner image",
 								"User biography text",
 								"User pronouns",
-								"User display name"
+								"User display name",
+								"Personal name banners"
 							],
-							"enum": ["avatar", "banner", "bio", "pronouns", "global_name"],
+							"enum": ["avatar", "banner", "bio", "pronouns", "global_name", "personal_nameplate"],
 							"type": "string"
 						},
 						"description": "List of profile fields to clear"
@@ -26781,6 +26782,12 @@
 					"premium_flags": {"allOf": [{"$ref": "#/components/schemas/PremiumFlags"}]},
 					"avatar": {"nullable": true, "type": "string"},
 					"banner": {"nullable": true, "type": "string"},
+					"personal_nameplates": {
+						"maxItems": 10,
+						"type": "array",
+						"items": {"$ref": "#/components/schemas/AdminPersonalNameplateResponse"},
+						"description": "The personal name banners the user has uploaded, in slot order; empty and deleting slots are left out"
+					},
 					"bio": {"nullable": true, "type": "string"},
 					"pronouns": {"nullable": true, "type": "string"},
 					"accent_color": {"nullable": true, "allOf": [{"$ref": "#/components/schemas/Int32Type"}]},
@@ -26856,6 +26863,7 @@
 					"premium_flags",
 					"avatar",
 					"banner",
+					"personal_nameplates",
 					"bio",
 					"pronouns",
 					"accent_color",
@@ -27031,6 +27039,28 @@
 					}
 				},
 				"required": ["key", "kind", "label", "asset", "asset_url", "aspect_ratio", "caption", "href", "suppressed"],
+				"additionalProperties": false
+			},
+			"AdminPersonalNameplateResponse": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"description": "The ID of the banner; it stays the same when the picture is replaced",
+						"allOf": [{"$ref": "#/components/schemas/SnowflakeStringType"}]
+					},
+					"asset": {
+						"type": "string",
+						"description": "The banner image hash; prefixed with a_ when animated. Still: {media}/nameplates/{id}/{hash without a_}.webp"
+					},
+					"animated": {"type": "boolean", "description": "Whether the banner is animated"},
+					"slot": {
+						"type": "integer",
+						"minimum": 0,
+						"maximum": 9007199254740991,
+						"description": "The slot the banner is in, used in the replace and delete paths"
+					}
+				},
+				"required": ["id", "asset", "animated", "slot"],
 				"additionalProperties": false
 			},
 			"PremiumFlags": {

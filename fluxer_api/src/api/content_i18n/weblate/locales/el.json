@@ -80,6 +80,7 @@
 	"enforcement.profile_field.banner": "πανό",
 	"enforcement.profile_field.bio": "βιογραφικό",
 	"enforcement.profile_field.global_name": "όνομα εμφάνισης",
+	"enforcement.profile_field.personal_nameplate": "",
 	"enforcement.profile_field.pronouns": "αντωνυμίες",
 	"enforcement.redress.out_of_court": "Αν βρίσκεσαι στην ΕΕ, μπορείς επίσης να παραπέμψεις αυτή την απόφαση σε πιστοποιημένο φορέα εξωδικαστικής επίλυσης διαφορών. Η Ευρωπαϊκή Επιτροπή τηρεί [κατάλογο αυτών των φορέων]({url}).",
 	"enforcement.redress.regulator_and_court": "Μπορείς επίσης να υποβάλεις καταγγελία στον συντονιστή ψηφιακών υπηρεσιών της χώρας σου στην ΕΕ ή να προσφύγεις στη δικαιοσύνη.",
