@@ -20,6 +20,11 @@ type MediaProxyMetadataExternalRequest = {
 	type: 'external';
 	url: string;
 	with_base64?: boolean;
+	/**
+	 * `false` makes the proxy fail the request on the origin's first 3xx instead of following it (up to 5 hops,
+	 * each checked against its public network policy). Absent means follow.
+	 */
+	follow_redirects?: boolean;
 } & MediaProxyMetadataPolicy;
 type MediaProxyMetadataUploadRequest = {
 	type: 'upload';
@@ -44,6 +49,8 @@ export type MediaProxyMetadataRequest =
 
 export interface MediaProxyMetadataOptions {
 	sizeBytes?: number;
+	/** How long to wait for the proxy's answer, in ms; replaces the size-based default when set. */
+	timeoutMs?: number;
 }
 
 export interface MediaProxyMetadataResponse {

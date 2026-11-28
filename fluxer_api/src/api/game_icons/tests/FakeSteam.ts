@@ -9,6 +9,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import zlib from 'node:zlib';
 import type {
 	MediaProxyMetadataOptions,
 	MediaProxyMetadataRequest,
@@ -81,6 +82,8 @@ type MediaScript = (url: string) => MediaAnswer | Promise<MediaAnswer>;
 /** `IMediaService` whose external `getMetadata` answers from a script; other request types are the test ones. */
 export class FakeSteamMedia extends TestMediaService {
 	readonly externalRequests: Array<MediaProxyMetadataRequest & {type: 'external'}> = [];
+	/** The options of each external request, in the same order. */
+	readonly externalOptions: Array<MediaProxyMetadataOptions | undefined> = [];
 
 	constructor(private script: MediaScript = () => null) {
 		super(new MockStorageService());
@@ -92,10 +95,11 @@ export class FakeSteamMedia extends TestMediaService {
 
 	override async getMetadata(
 		request: MediaProxyMetadataRequest,
-		_options?: MediaProxyMetadataOptions,
+		options?: MediaProxyMetadataOptions,
 	): Promise<MediaProxyMetadataResponse | null> {
 		if (request.type !== 'external') return super.getMetadata(request);
 		this.externalRequests.push(request);
+		this.externalOptions.push(options);
 		allRequestedSteamUrls.push(request.url);
 		return this.script(request.url);
 	}
@@ -163,4 +167,59 @@ export async function animatedImage(edge: number, format: 'webp' | 'gif'): Promi
 	return format === 'webp'
 		? animated.webp({loop: 0, delay: [100, 100]}).toBuffer()
 		: animated.gif({loop: 0, delay: [100, 100]}).toBuffer();
+}
+
+function pngChunk(type: string, data: Buffer): Buffer {
+	const length = Buffer.alloc(4);
+	length.writeUInt32BE(data.length);
+	const typeAndData = Buffer.concat([Buffer.from(type, 'latin1'), data]);
+	const crc = Buffer.alloc(4);
+	crc.writeUInt32BE(zlib.crc32(typeAndData));
+	return Buffer.concat([length, typeAndData, crc]);
+}
+
+function apngFrameControl(sequence: number, edge: number): Buffer {
+	const data = Buffer.alloc(26);
+	data.writeUInt32BE(sequence, 0);
+	data.writeUInt32BE(edge, 4);
+	data.writeUInt32BE(edge, 8);
+	// x and y offsets stay 0; a 1/10 s delay; no dispose, no blend.
+	data.writeUInt16BE(1, 20);
+	data.writeUInt16BE(10, 22);
+	return pngChunk('fcTL', data);
+}
+
+/**
+ * A hand-made two-frame APNG of `edge`×`edge`: a still PNG from sharp with `acTL` and the first `fcTL` put
+ * before its `IDAT`, and a second frame (`fcTL` and an `fdAT` of the same pixels) after it. Decoders without
+ * APNG support, sharp included, read it as a still PNG of the first frame.
+ */
+export async function handMadeApng(edge: number): Promise<Buffer> {
+	const still = await testImage(edge, edge, 'png');
+	const signature = still.subarray(0, 8);
+	const chunks: Array<{type: string; data: Buffer}> = [];
+	for (let offset = 8; offset < still.length; ) {
+		const length = still.readUInt32BE(offset);
+		chunks.push({
+			type: still.toString('latin1', offset + 4, offset + 8),
+			data: still.subarray(offset + 8, offset + 8 + length),
+		});
+		offset += 12 + length;
+	}
+	const idat = Buffer.concat(chunks.filter((c) => c.type === 'IDAT').map((c) => c.data));
+	const actl = Buffer.alloc(8);
+	actl.writeUInt32BE(2, 0);
+	actl.writeUInt32BE(0, 4);
+	const sequence = Buffer.alloc(4);
+	sequence.writeUInt32BE(2);
+	const out: Array<Buffer> = [signature];
+	for (const chunk of chunks) {
+		if (chunk.type === 'IDAT') continue;
+		if (chunk.type === 'IEND') {
+			out.push(pngChunk('acTL', actl), apngFrameControl(0, edge), pngChunk('IDAT', idat));
+			out.push(apngFrameControl(1, edge), pngChunk('fdAT', Buffer.concat([sequence, idat])));
+		}
+		out.push(pngChunk(chunk.type, chunk.data));
+	}
+	return Buffer.concat(out);
 }

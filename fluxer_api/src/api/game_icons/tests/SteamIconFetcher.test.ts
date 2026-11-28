@@ -5,7 +5,11 @@ import {
 	buildImageUrls,
 	buildLookupUrl,
 	GameIconUrlRefused,
+	STEAM_IMAGE_HOSTS,
+	STEAM_IMAGE_REQUEST_TIMEOUT_MS,
+	STEAM_LOOKUP_HOSTS,
 	SteamIconFetcher,
+	type SteamRequestKind,
 } from '@app/api/game_icons/SteamIconFetcher';
 import {
 	allRequestedSteamUrls,
@@ -14,6 +18,7 @@ import {
 	FakeSteamUnfurler,
 	HADES_APP_ID,
 	HADES_COMMUNITY_ICON,
+	handMadeApng,
 	jsonAnswer,
 	loadSteamFixture,
 	loadSteamFixtureText,
@@ -25,7 +30,7 @@ import {STEAM_ALLOWED_HOSTS, STEAM_APP_ID_MAX, STEAM_LOOKUP_MAX_BYTES} from '@fl
 import {BadGatewayError} from '@fluxer/errors/src/domains/core/BadGatewayError';
 import {GatewayTimeoutError} from '@fluxer/errors/src/domains/core/GatewayTimeoutError';
 import {ExplicitContentCannotBeSentError} from '@fluxer/errors/src/domains/moderation/ExplicitContentCannotBeSentError';
-import {describe, expect, it} from 'vitest';
+import {afterAll, afterEach, describe, expect, it} from 'vitest';
 
 const PRIMARY = `https://shared.fastly.steamstatic.com/community_assets/images/apps/${HADES_APP_ID}/${HADES_COMMUNITY_ICON}.jpg`;
 const FALLBACK = `https://cdn.akamai.steamstatic.com/steamcommunity/public/images/apps/${HADES_APP_ID}/${HADES_COMMUNITY_ICON}.jpg`;
@@ -38,11 +43,38 @@ function hadesItem(answer: SteamGetItemsAnswer): Record<string, unknown> {
 	return answer.response.store_items[0]!;
 }
 
-function setup(): {unfurler: FakeSteamUnfurler; media: FakeSteamMedia; fetcher: SteamIconFetcher} {
+function setup(): {
+	unfurler: FakeSteamUnfurler;
+	media: FakeSteamMedia;
+	fetcher: SteamIconFetcher;
+	reported: Array<SteamRequestKind>;
+} {
 	const unfurler = new FakeSteamUnfurler();
 	const media = new FakeSteamMedia();
-	return {unfurler, media, fetcher: new SteamIconFetcher(unfurler, media)};
+	const reported: Array<SteamRequestKind> = [];
+	return {
+		unfurler,
+		media,
+		reported,
+		fetcher: new SteamIconFetcher(unfurler, media, {onRequest: (kind) => reported.push(kind)}),
+	};
 }
+
+// Every URL a fake was asked for during one test is checked after it, whatever order the tests run in.
+let checkedUrlCount = 0;
+
+afterEach(() => {
+	for (const url of allRequestedSteamUrls) {
+		expect(() => assertAllowedSteamUrl(new URL(url)), url).not.toThrow();
+		expect(url).not.toContain('evil');
+	}
+	checkedUrlCount += allRequestedSteamUrls.length;
+	allRequestedSteamUrls.length = 0;
+});
+
+afterAll(() => {
+	expect(checkedUrlCount).toBeGreaterThan(50);
+});
 
 async function lookupOf(answer: unknown, status = 200) {
 	const {unfurler, fetcher} = setup();
@@ -86,11 +118,17 @@ describe('SteamIconFetcher.lookup', () => {
 		});
 	});
 
-	it('invisible_is_none', async () => {
-		for (const visible of [false, undefined, 'true', 1]) {
+	it('visible_false_is_none_invisible', async () => {
+		const answer = hades();
+		hadesItem(answer).visible = false;
+		expect(await lookupOf(answer)).toEqual({kind: 'none', reason: 'invisible'});
+	});
+
+	it('visible_not_a_boolean_is_failed_shape', async () => {
+		for (const visible of [undefined, null, 'true', 'false', 1, 0]) {
 			const answer = hades();
 			hadesItem(answer).visible = visible;
-			expect(await lookupOf(answer)).toEqual({kind: 'none', reason: 'invisible'});
+			expect(await lookupOf(answer), String(visible)).toEqual({kind: 'failed', reason: 'shape'});
 		}
 	});
 
@@ -104,9 +142,20 @@ describe('SteamIconFetcher.lookup', () => {
 		const empty = hades();
 		(hadesItem(empty).assets as Record<string, unknown>).community_icon = '';
 		expect(await lookupOf(empty)).toEqual({kind: 'none', reason: 'no_icon'});
+		const nullIcon = hades();
+		(hadesItem(nullIcon).assets as Record<string, unknown>).community_icon = null;
+		expect(await lookupOf(nullIcon)).toEqual({kind: 'none', reason: 'no_icon'});
 	});
 
-	it('non_hex_or_39_char_icon_is_none_bad_answer', async () => {
+	it('assets_not_an_object_is_failed_shape', async () => {
+		for (const assets of ['x', 42, [], null]) {
+			const answer = hades();
+			hadesItem(answer).assets = assets;
+			expect(await lookupOf(answer), JSON.stringify(assets)).toEqual({kind: 'failed', reason: 'shape'});
+		}
+	});
+
+	it('non_hex_or_39_char_icon_is_failed_bad_icon', async () => {
 		const hostile = [
 			HADES_COMMUNITY_ICON.slice(1),
 			`${HADES_COMMUNITY_ICON}0`,
@@ -124,37 +173,64 @@ describe('SteamIconFetcher.lookup', () => {
 		for (const icon of hostile) {
 			const answer = hades();
 			(hadesItem(answer).assets as Record<string, unknown>).community_icon = icon;
-			expect(await lookupOf(answer), JSON.stringify(icon)).toEqual({kind: 'none', reason: 'bad_answer'});
+			expect(await lookupOf(answer), JSON.stringify(icon)).toEqual({kind: 'failed', reason: 'bad_icon'});
 		}
 	});
 
-	it('other_appid_in_answer_is_none_bad_answer', async () => {
+	it('other_appid_in_answer_is_failed_app_mismatch', async () => {
 		for (const appid of [431960, String(HADES_APP_ID), undefined, null]) {
 			const answer = hades();
 			hadesItem(answer).appid = appid;
-			expect(await lookupOf(answer)).toEqual({kind: 'none', reason: 'bad_answer'});
+			expect(await lookupOf(answer), String(appid)).toEqual({kind: 'failed', reason: 'app_mismatch'});
 		}
-		expect(await lookupOf({response: {store_items: []}})).toEqual({kind: 'none', reason: 'bad_answer'});
-		expect(await lookupOf({response: {}})).toEqual({kind: 'none', reason: 'bad_answer'});
-		expect(await lookupOf({})).toEqual({kind: 'none', reason: 'bad_answer'});
-		const otherSuccess = hades();
-		hadesItem(otherSuccess).success = 2;
-		expect(await lookupOf(otherSuccess)).toEqual({kind: 'none', reason: 'bad_answer'});
+		// Also for an "unknown" answer about another id: only the asked id's success 15 is none.
+		expect(await lookupOf({response: {store_items: [{appid: 1, success: 15}]}})).toEqual({
+			kind: 'failed',
+			reason: 'app_mismatch',
+		});
 	});
 
-	it('non_json_is_none_bad_answer', async () => {
-		for (const body of ['<html>Steam is down</html>', '', '{"response":', 'null', '[1145360]', '"x"']) {
-			expect(await lookupOf(body), body).toEqual({kind: 'none', reason: 'bad_answer'});
+	it('unexpected_shape_is_failed_shape', async () => {
+		for (const answer of [
+			{response: {store_items: []}},
+			{response: {store_items: {}}},
+			{response: {store_items: ['x']}},
+			{response: {}},
+			{response: []},
+			{},
+			null,
+			[1145360],
+			'x',
+			42,
+		]) {
+			expect(await lookupOf(JSON.stringify(answer)), JSON.stringify(answer)).toEqual({
+				kind: 'failed',
+				reason: 'shape',
+			});
 		}
 	});
 
-	it('wrong_content_type_is_none_bad_answer', async () => {
+	it('any_other_success_code_is_failed_success_code', async () => {
+		for (const success of [0, 2, 16, 20, 84, '1', '15', null, undefined]) {
+			const answer = hades();
+			hadesItem(answer).success = success;
+			expect(await lookupOf(answer), String(success)).toEqual({kind: 'failed', reason: 'success_code'});
+		}
+	});
+
+	it('broken_json_is_failed_not_json', async () => {
+		for (const body of ['<html>Steam is down</html>', '', '{"response":', '{response: {}}']) {
+			expect(await lookupOf(body), body).toEqual({kind: 'failed', reason: 'not_json'});
+		}
+	});
+
+	it('wrong_content_type_is_failed_content_type', async () => {
 		for (const headers of [[['content-type', 'text/html']], [['content-type', 'image/jpeg']], []] as Array<
 			Array<[string, string]>
 		>) {
 			const {unfurler, fetcher} = setup();
 			unfurler.answerWith(() => ({status: 200, headers, body: loadSteamFixtureText('steam_getitems_1145360.json')}));
-			expect(await fetcher.lookup(HADES_APP_ID)).toEqual({kind: 'none', reason: 'bad_answer'});
+			expect(await fetcher.lookup(HADES_APP_ID)).toEqual({kind: 'failed', reason: 'content_type'});
 		}
 	});
 
@@ -168,21 +244,14 @@ describe('SteamIconFetcher.lookup', () => {
 		expect(await lookupOf(multibyte)).toEqual({kind: 'failed', reason: 'too_large'});
 	});
 
-	it('5xx_is_failed_status', async () => {
-		for (const status of [500, 502, 503, 504]) {
-			expect(await lookupOf(hades(), status)).toEqual({kind: 'failed', reason: 'status'});
-		}
-		expect(await lookupOf(hades(), 429)).toEqual({kind: 'failed', reason: 'status'});
-	});
-
-	it('other_4xx_is_none_bad_answer', async () => {
-		for (const status of [400, 403, 404]) {
-			expect(await lookupOf(hades(), status)).toEqual({kind: 'none', reason: 'bad_answer'});
+	it('every_non_200_non_3xx_status_is_failed_status', async () => {
+		for (const status of [100, 201, 202, 204, 206, 400, 401, 403, 404, 410, 418, 429, 500, 502, 503, 504, 599]) {
+			expect(await lookupOf(hades(), status), String(status)).toEqual({kind: 'failed', reason: 'status'});
 		}
 	});
 
 	it('3xx_is_failed_redirect', async () => {
-		for (const status of [301, 302, 303, 307, 308]) {
+		for (const status of [300, 301, 302, 303, 304, 307, 308]) {
 			const {unfurler, fetcher} = setup();
 			unfurler.answerWith(() => ({
 				status,
@@ -236,6 +305,30 @@ describe('SteamIconFetcher.lookup', () => {
 		expect(unfurler.requests).toEqual([]);
 		expect(media.externalRequests).toEqual([]);
 	});
+
+	it('on_request_reports_each_lookup_before_it_is_sent', async () => {
+		const {unfurler, fetcher, reported} = setup();
+		unfurler.answerWith(() => {
+			// Reported before the request goes out, not after it answers.
+			expect(reported).toEqual(['lookup']);
+			return jsonAnswer(hades());
+		});
+		await fetcher.lookup(HADES_APP_ID);
+		expect(reported).toEqual(['lookup']);
+		unfurler.answerWith(() => {
+			throw new Error('socket hang up');
+		});
+		expect(await fetcher.lookup(HADES_APP_ID)).toEqual({kind: 'failed', reason: 'transport'});
+		expect(reported).toEqual(['lookup', 'lookup']);
+		await expect(fetcher.lookup(0)).rejects.toThrow(GameIconUrlRefused);
+		expect(reported).toEqual(['lookup', 'lookup']);
+	});
+
+	it('a_fetcher_without_on_request_still_works', async () => {
+		const unfurler = new FakeSteamUnfurler();
+		const fetcher = new SteamIconFetcher(unfurler, new FakeSteamMedia());
+		expect(await fetcher.lookup(HADES_APP_ID)).toMatchObject({kind: 'icon'});
+	});
 });
 
 describe('SteamIconFetcher.fetchImage', () => {
@@ -276,7 +369,62 @@ describe('SteamIconFetcher.fetchImage', () => {
 			width: 32,
 			height: 32,
 		});
-		expect(media.externalRequests).toEqual([{type: 'external', url: PRIMARY, with_base64: true, nsfw: 'block'}]);
+		expect(media.externalRequests).toEqual([
+			{type: 'external', url: PRIMARY, with_base64: true, nsfw: 'block', follow_redirects: false},
+		]);
+	});
+
+	it('every_image_request_refuses_redirects_and_has_a_short_timeout', async () => {
+		const good = await metadataFor(await testImage(32, 32, 'jpeg'));
+		const {media, fetcher} = setup();
+		media.answerWith((url) => (url === PRIMARY ? null : good));
+		expect(await fetcher.fetchImage(HADES_APP_ID, HADES_COMMUNITY_ICON)).toMatchObject({kind: 'ok'});
+		expect(media.externalRequests.map((r) => r.url)).toEqual([PRIMARY, FALLBACK]);
+		for (const request of media.externalRequests) {
+			expect(request.follow_redirects).toBe(false);
+		}
+		expect(STEAM_IMAGE_REQUEST_TIMEOUT_MS).toBe(5_000);
+		expect(media.externalOptions).toEqual([
+			{sizeBytes: 65_536, timeoutMs: STEAM_IMAGE_REQUEST_TIMEOUT_MS},
+			{sizeBytes: 65_536, timeoutMs: STEAM_IMAGE_REQUEST_TIMEOUT_MS},
+		]);
+	});
+
+	it('a_redirect_the_proxy_refused_is_failed_and_tries_the_fallback_once', async () => {
+		// With follow_redirects false the proxy answers a 3xx with a 502, which the media service reads as null.
+		const {media, fetcher, reported} = setup();
+		media.answerWith(() => null);
+		expect(await fetcher.fetchImage(HADES_APP_ID, HADES_COMMUNITY_ICON)).toEqual({
+			kind: 'failed',
+			reason: 'transport',
+		});
+		expect(media.externalRequests.map((r) => r.url)).toEqual([PRIMARY, FALLBACK]);
+		expect(reported).toEqual(['image', 'image']);
+	});
+
+	it('on_request_reports_each_image_request', async () => {
+		const good = await metadataFor(await testImage(32, 32, 'jpeg'));
+		const one = setup();
+		one.media.answerWith(() => {
+			expect(one.reported).toEqual(['image']);
+			return good;
+		});
+		expect(await one.fetcher.fetchImage(HADES_APP_ID, HADES_COMMUNITY_ICON)).toMatchObject({kind: 'ok'});
+		expect(one.reported).toEqual(['image']);
+
+		const two = setup();
+		two.media.answerWith((url) => {
+			if (url === PRIMARY) throw new Error('connect ECONNREFUSED');
+			return good;
+		});
+		expect(await two.fetcher.fetchImage(HADES_APP_ID, HADES_COMMUNITY_ICON)).toMatchObject({kind: 'ok'});
+		expect(two.reported).toEqual(['image', 'image']);
+
+		const refused = setup();
+		await expect(refused.fetcher.fetchImage(HADES_APP_ID, 'https://evil.example/x.jpg')).rejects.toThrow(
+			GameIconUrlRefused,
+		);
+		expect(refused.reported).toEqual([]);
 	});
 
 	it('accepts_png_and_webp_at_both_edge_bounds', async () => {
@@ -325,6 +473,17 @@ describe('SteamIconFetcher.fetchImage', () => {
 		}
 		// A still GIF is not an accepted format.
 		expect(await imageOf(await testImage(32, 32, 'gif'))).toEqual({kind: 'failed', reason: 'format'});
+	});
+
+	it('apng_is_failed_animated', async () => {
+		const apng = await handMadeApng(32);
+		// sharp reads it as a still 32 px PNG, so only the `acTL` scan can refuse it.
+		const decoded = await metadataFor(apng);
+		expect(decoded).toMatchObject({format: 'png', width: 32, height: 32, animated: false});
+		expect(apng.includes(Buffer.from('acTL', 'latin1'))).toBe(true);
+		expect(await imageOf(apng)).toEqual({kind: 'failed', reason: 'animated'});
+		// The same PNG without its animation chunks is accepted.
+		expect(await imageOf(await testImage(32, 32, 'png'))).toMatchObject({kind: 'ok'});
 	});
 
 	it('avif_svg_are_failed_format', async () => {
@@ -443,7 +602,7 @@ describe('SteamIconFetcher hostile answers', () => {
 		assets.community_icon = evil;
 		const refused = setup();
 		refused.unfurler.answerWith(() => jsonAnswer(answer));
-		expect(await refused.fetcher.lookup(HADES_APP_ID)).toEqual({kind: 'none', reason: 'bad_answer'});
+		expect(await refused.fetcher.lookup(HADES_APP_ID)).toEqual({kind: 'failed', reason: 'bad_icon'});
 		expect(refused.media.externalRequests).toEqual([]);
 	});
 
@@ -471,12 +630,26 @@ describe('SteamIconFetcher hostile answers', () => {
 		}
 	});
 
-	// Last in the file: it reads what every test above made the fakes request.
-	it('no_host_outside_the_allow_list_is_ever_requested', () => {
-		expect(allRequestedSteamUrls.length).toBeGreaterThan(50);
-		for (const url of allRequestedSteamUrls) {
-			expect(() => assertAllowedSteamUrl(new URL(url)), url).not.toThrow();
-			expect(url).not.toContain('evil');
+	it('each_request_kind_has_its_own_hosts', () => {
+		expect([...STEAM_LOOKUP_HOSTS, ...STEAM_IMAGE_HOSTS].sort()).toEqual([...STEAM_ALLOWED_HOSTS].sort());
+		expect(() => assertAllowedSteamUrl(buildLookupUrl(HADES_APP_ID), STEAM_LOOKUP_HOSTS)).not.toThrow();
+		for (const url of buildImageUrls(HADES_APP_ID, HADES_COMMUNITY_ICON)) {
+			expect(() => assertAllowedSteamUrl(url, STEAM_IMAGE_HOSTS), url.href).not.toThrow();
+			expect(() => assertAllowedSteamUrl(url, STEAM_LOOKUP_HOSTS), url.href).toThrow(GameIconUrlRefused);
 		}
+		expect(() => assertAllowedSteamUrl(buildLookupUrl(HADES_APP_ID), STEAM_IMAGE_HOSTS)).toThrow(GameIconUrlRefused);
+		expect(() => assertAllowedSteamUrl(new URL('https://api.steampowered.com/x.jpg'), STEAM_IMAGE_HOSTS)).toThrow(
+			GameIconUrlRefused,
+		);
+	});
+
+	it('an_image_request_to_the_lookup_host_is_refused_before_it_is_sent', async () => {
+		const {media, fetcher, reported} = setup();
+		const lookupHostImage = new URL(
+			`https://api.steampowered.com/community_assets/images/apps/${HADES_APP_ID}/${HADES_COMMUNITY_ICON}.jpg`,
+		);
+		await expect(fetcher['fetchOne'](lookupHostImage)).rejects.toThrow(GameIconUrlRefused);
+		expect(media.externalRequests).toEqual([]);
+		expect(reported).toEqual([]);
 	});
 });

@@ -7,7 +7,7 @@ use crate::{
     mime,
     public_net_policy::external_url_for_log,
     server::{
-        external::fetch_external,
+        external::{ExternalRedirects, fetch_external},
         params::url_filename,
         self_origin::{self, SelfOrigin},
         state::AppState,
@@ -40,6 +40,8 @@ pub(in crate::server) enum MediaInput {
     External {
         url: String,
         filename: Option<String>,
+        /// `false` fails the fetch on the origin's first 3xx instead of following it.
+        follow_redirects: bool,
     },
 }
 
@@ -130,7 +132,11 @@ pub(in crate::server) async fn load_media_input(
                 filename: filename.unwrap_or(key),
             })
         }
-        MediaInput::External { url, filename } => match self_origin::resolve(app, &url) {
+        MediaInput::External {
+            url,
+            filename,
+            follow_redirects,
+        } => match self_origin::resolve(app, &url) {
             Some(SelfOrigin::Stored {
                 bucket,
                 key,
@@ -149,9 +155,9 @@ pub(in crate::server) async fn load_media_input(
                 })
             }
             Some(SelfOrigin::External { url: target }) => {
-                load_external_url(app, &target, filename).await
+                load_external_url(app, &target, filename, follow_redirects).await
             }
-            None => load_external_url(app, &url, filename).await,
+            None => load_external_url(app, &url, filename, follow_redirects).await,
         },
     }
 }
@@ -160,8 +166,14 @@ async fn load_external_url(
     app: &AppState,
     url: &str,
     filename: Option<String>,
+    follow_redirects: bool,
 ) -> Result<LoadedMediaInput, MediaFailure> {
-    let (fetched_url, data) = fetch_external(app, url).await.map_err(|err| {
+    let redirects = if follow_redirects {
+        ExternalRedirects::Follow
+    } else {
+        ExternalRedirects::Refuse
+    };
+    let (fetched_url, data) = fetch_external(app, url, redirects).await.map_err(|err| {
         let failure = MediaFailure::from(err);
         warn!(reason = failure.code(), url = %external_url_for_log(url), ?err);
         failure
