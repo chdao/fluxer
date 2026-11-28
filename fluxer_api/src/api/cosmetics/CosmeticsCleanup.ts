@@ -3,6 +3,7 @@
 import {createGuildID, createUserID, type GuildID, type UserID} from '@app/api/BrandedTypes';
 import type {CosmeticFontRepository} from '@app/api/cosmetics/CosmeticFontRepository';
 import {NameplateRepository} from '@app/api/cosmetics/NameplateRepository';
+import {PersonalLedger, type PersonalRetirement} from '@app/api/cosmetics/PersonalRetirement';
 import {WEARER_PAGE_SIZE} from '@app/api/cosmetics/WearerPaging';
 import type {WearerKey} from '@app/api/database/types/CosmeticsTypes';
 import type {GuildRepository} from '@app/api/guild/repositories/GuildRepository';
@@ -30,13 +31,43 @@ export type ClearJob =
 	/** A community blocked the banner: its wearers in that community only. */
 	| {kind: 'blocked'; guildId: bigint; nameplateId: bigint}
 	/** An instance font was deleted: every wearer. */
-	| {kind: 'font_deleted'; fontId: bigint};
+	| {kind: 'font_deleted'; fontId: bigint}
+	/**
+	 * A personal banner's picture was replaced (personal banners spec 5.6): its member updates are sent again from
+	 * the by-id row as it is now, wherever it is displayed. Queued by the replace and again by the settle cron.
+	 */
+	| {kind: 'personal_replaced'; nameplateId: bigint}
+	/** A personal banner was deleted: every wearer, then its picture retired and its slot emptied (its id kept). */
+	| {kind: 'personal_deleted'; nameplateId: bigint}
+	/** A community changed whether it displays personal banners: its wearers' updates are sent again (Task 10). */
+	| {kind: 'personal_display_changed'; guildId: bigint};
+
+/**
+ * The personal banner jobs. Their payloads carry a banner id or a community id, never a user (personal banners plan,
+ * lesson b), and each is on the ledger (`personal_nameplate:jobs`) until it finishes.
+ */
+export type PersonalClearJob = Extract<
+	ClearJob,
+	{kind: 'personal_replaced' | 'personal_deleted' | 'personal_display_changed'}
+>;
+
+interface Membership {
+	guildId: bigint;
+	userId: bigint;
+}
 
 /** Which worn item a member write takes off, if the member still wears it. */
 export type WornMatch = {nameplateId: bigint} | {fontId: bigint} | {sourceGuildId: bigint};
 
 /** `cleared` dispatched one `GUILD_MEMBER_UPDATE`; the others wrote nothing to the member row. */
 export type ClearOutcome = 'cleared' | 'not_worn' | 'not_member';
+
+/**
+ * What a personal replace job did for one membership: `sent` dispatched one `GUILD_MEMBER_UPDATE`; `not_displayed`
+ * found the banner worn but not shown there (hidden, blocked, or not the owner's to show), so viewers' fallback is
+ * unchanged; `not_worn` and `not_member` removed the stale wearer index row.
+ */
+export type ResendOutcome = 'sent' | 'not_displayed' | 'not_worn' | 'not_member';
 
 export interface ClearResult {
 	/** Batches of at most `CLEAR_BATCH_SIZE` memberships that had something to look at. */
@@ -56,6 +87,35 @@ export interface MemberCosmeticsClearer {
 	finishNameplateDeletion(nameplateId: bigint): Promise<void>;
 }
 
+/** The personal banner side of the member writes (`CosmeticsService` in production). */
+export interface PersonalCosmeticsClearer {
+	/**
+	 * Reads the banner's by-id row from the table, never from a cache, and primes this process's cache with it
+	 * (forgets it when there is no personal row), so the updates a replace job builds carry the current picture.
+	 */
+	refreshPersonalNameplate(nameplateId: bigint): Promise<void>;
+	/** Re-sends one membership's member update if it still wears `nameplateId` and it is displayed there. */
+	resendPersonal(
+		guildId: bigint,
+		userId: bigint,
+		nameplateId: bigint,
+		requestCache?: RequestCache,
+	): Promise<ResendOutcome>;
+	/** Whether the banner's slot is still being deleted (a late copy of a finished delete job finds it is not). */
+	personalDeletionPending(nameplateId: bigint): Promise<boolean>;
+	/** The end of a personal deletion: the picture retired, the slot emptied, both rows kept. Idempotent. */
+	finishPersonalNameplateDeletion(nameplateId: bigint): Promise<void>;
+}
+
+/** What the personal jobs need besides the member writes. */
+export interface PersonalCleanupDeps {
+	members: PersonalCosmeticsClearer;
+	/** The job ledger: a finished job's entry is removed, so the cron does not queue it again. */
+	ledger: Pick<PersonalRetirement, 'ledgerDone'>;
+	/** A community's display switch walk (`personal_display_changed`), Task 10's. */
+	display: {walk(guildId: bigint): Promise<ClearResult>};
+}
+
 export interface CosmeticsCleanupDeps {
 	nameplates: Pick<NameplateRepository, 'listWearers' | 'listWearersInGuild'>;
 	fonts: Pick<CosmeticFontRepository, 'listWearers'>;
@@ -69,6 +129,8 @@ export interface CosmeticsCleanupDeps {
 	 * never deleted) is left alone; one already gone is done. Errors propagate so the worker retries.
 	 */
 	finishFontDeletion(fontId: bigint): Promise<void>;
+	/** The personal banner jobs; a personal job given to a cleanup without them fails (and the worker retries). */
+	personal?: PersonalCleanupDeps;
 }
 
 const Snowflake = z
@@ -81,6 +143,9 @@ const ClearJobPayload = z.discriminatedUnion('kind', [
 	z.object({kind: z.literal('nameplate_deleted'), nameplateId: Snowflake}),
 	z.object({kind: z.literal('blocked'), guildId: Snowflake, nameplateId: Snowflake}),
 	z.object({kind: z.literal('font_deleted'), fontId: Snowflake}),
+	z.object({kind: z.literal('personal_replaced'), nameplateId: Snowflake}),
+	z.object({kind: z.literal('personal_deleted'), nameplateId: Snowflake}),
+	z.object({kind: z.literal('personal_display_changed'), guildId: Snowflake}),
 ]);
 
 /** The job as a worker payload: ids as decimal strings. */
@@ -169,7 +234,55 @@ export class CosmeticsCleanup {
 				await this.deps.finishFontDeletion(job.fontId);
 				return result;
 			}
+			case 'personal_replaced':
+			case 'personal_deleted':
+			case 'personal_display_changed':
+				return this.runPersonal(job);
 		}
+	}
+
+	/** A personal job, then its ledger entry removed (only once it finished: a failed job stays due again). */
+	private async runPersonal(job: PersonalClearJob): Promise<ClearResult> {
+		const personal = this.deps.personal;
+		if (!personal) throw new Error(`No personal banner cleanup for ${job.kind}`);
+		let result: ClearResult;
+		switch (job.kind) {
+			case 'personal_replaced': {
+				// The fresh row first: every update this job builds names the picture current now.
+				await personal.members.refreshPersonalNameplate(job.nameplateId);
+				result = await this.walkWith(
+					(after) => this.deps.nameplates.listWearers(job.nameplateId, after, CLEAR_BATCH_SIZE),
+					async (memberships, requestCache) => {
+						const outcomes = await mapWithConcurrency(memberships, CLEAR_CONCURRENCY, (entry) =>
+							personal.members.resendPersonal(entry.guildId, entry.userId, job.nameplateId, requestCache),
+						);
+						return outcomes.filter((outcome) => outcome === 'sent').length;
+					},
+				);
+				await personal.ledger.ledgerDone(PersonalLedger.replaced(job.nameplateId));
+				break;
+			}
+			case 'personal_deleted': {
+				result = {batches: 0, cleared: 0};
+				// A late copy of a delete whose slot was emptied (and maybe used again) since: nothing to clear.
+				if (await personal.members.personalDeletionPending(job.nameplateId)) {
+					result = await this.walk(
+						(after) => this.deps.nameplates.listWearers(job.nameplateId, after, CLEAR_BATCH_SIZE),
+						{nameplateId: job.nameplateId},
+					);
+					// Only once nobody wears it: the picture retired (the cron deletes it, checked), the slot emptied.
+					await personal.members.finishPersonalNameplateDeletion(job.nameplateId);
+				}
+				await personal.ledger.ledgerDone(PersonalLedger.deleted(job.nameplateId));
+				break;
+			}
+			case 'personal_display_changed': {
+				result = await personal.display.walk(job.guildId);
+				await personal.ledger.ledgerDone(PersonalLedger.display(job.guildId));
+				break;
+			}
+		}
+		return result;
 	}
 
 	/** Pages wearer-index rows with a cursor and clears each page as one batch. */
@@ -177,16 +290,25 @@ export class CosmeticsCleanup {
 		page: (after: WearerKey | undefined) => Promise<Array<WearerKey>>,
 		match: WornMatch,
 	): Promise<ClearResult> {
+		return this.walkWith(page, (memberships, requestCache) => this.clearBatch(memberships, match, requestCache));
+	}
+
+	/**
+	 * Pages wearer-index rows with a cursor and hands each page to `batch` as one batch, with the batch's users
+	 * loaded into its request cache; `batch` answers how many updates it dispatched.
+	 */
+	private async walkWith(
+		page: (after: WearerKey | undefined) => Promise<Array<WearerKey>>,
+		batch: (memberships: Array<Membership>, requestCache: RequestCache) => Promise<number>,
+	): Promise<ClearResult> {
 		const result: ClearResult = {batches: 0, cleared: 0};
 		let after: WearerKey | undefined;
 		for (;;) {
 			const rows = await page(after);
 			if (rows.length === 0) break;
 			result.batches++;
-			result.cleared += await this.clearBatch(
-				rows.map((row) => ({guildId: row.guild_id, userId: row.user_id})),
-				match,
-			);
+			const memberships = rows.map((row) => ({guildId: row.guild_id, userId: row.user_id}));
+			result.cleared += await batch(memberships, await this.batchCache(memberships));
 			if (rows.length < CLEAR_BATCH_SIZE) break;
 			const last = rows[rows.length - 1]!;
 			after = {guild_id: last.guild_id, user_id: last.user_id};
@@ -204,17 +326,24 @@ export class CosmeticsCleanup {
 		for (let start = 0; start < guildIds.length; start += CLEAR_BATCH_SIZE) {
 			const slice = guildIds.slice(start, start + CLEAR_BATCH_SIZE);
 			result.batches++;
-			result.cleared += await this.clearBatch(
-				slice.map((guildId) => ({guildId, userId})),
-				{sourceGuildId},
-			);
+			const memberships = slice.map((guildId) => ({guildId, userId}));
+			result.cleared += await this.clearBatch(memberships, {sourceGuildId}, await this.batchCache(memberships));
 		}
 		return result;
 	}
 
-	private async clearBatch(memberships: Array<{guildId: bigint; userId: bigint}>, match: WornMatch): Promise<number> {
+	/** A request cache for one batch, its users loaded with one read for the member updates. */
+	private async batchCache(memberships: Array<Membership>): Promise<RequestCache> {
 		const requestCache = createRequestCache();
 		await this.deps.prefetchUsers([...new Set(memberships.map((entry) => createUserID(entry.userId)))], requestCache);
+		return requestCache;
+	}
+
+	private async clearBatch(
+		memberships: Array<Membership>,
+		match: WornMatch,
+		requestCache: RequestCache,
+	): Promise<number> {
 		const outcomes = await mapWithConcurrency(memberships, CLEAR_CONCURRENCY, (entry) =>
 			this.deps.members.clearWornCosmetics(entry.guildId, entry.userId, match, requestCache),
 		);

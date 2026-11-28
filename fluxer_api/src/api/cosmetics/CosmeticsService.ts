@@ -2,7 +2,13 @@
 
 import {createGuildID, createUserID, type GuildID, type UserID} from '@app/api/BrandedTypes';
 import type {CosmeticFontRepository} from '@app/api/cosmetics/CosmeticFontRepository';
-import {type ClearOutcome, enqueueClear, type WornMatch} from '@app/api/cosmetics/CosmeticsCleanup';
+import {
+	type ClearOutcome,
+	enqueueClear,
+	type PersonalCosmeticsClearer,
+	type ResendOutcome,
+	type WornMatch,
+} from '@app/api/cosmetics/CosmeticsCleanup';
 import {
 	type ApplyEverywhereJob,
 	type ApplyEverywhereResult,
@@ -26,7 +32,9 @@ import {
 import {resolveMemberCosmetics} from '@app/api/cosmetics/MemberCosmeticsView';
 import type {NameplateImageService, PreparedNameplate} from '@app/api/cosmetics/NameplateImageService';
 import type {NameplateRepository} from '@app/api/cosmetics/NameplateRepository';
+import {forgetPersonalById, primePersonalById} from '@app/api/cosmetics/PersonalNameplateCache';
 import type {PersonalNameplateRepository} from '@app/api/cosmetics/PersonalNameplateRepository';
+import type {PersonalRetirement} from '@app/api/cosmetics/PersonalRetirement';
 import {type CosmeticsChoice, WearCheck, type WearError, type WearOutcome} from '@app/api/cosmetics/WearCheck';
 import type {NameplateRow} from '@app/api/database/types/CosmeticsTypes';
 import type {GuildMemberRow} from '@app/api/database/types/GuildTypes';
@@ -62,6 +70,7 @@ import {
 	MEMBER_COSMETICS_SAVES_PER_MINUTE,
 	NAMEPLATE_FLAGS,
 	NAMEPLATE_UPLOAD_MAX_SIZE,
+	PERSONAL_SCOPE,
 } from '@fluxer/constants/src/CosmeticsConstants';
 import {MissingPermissionsError} from '@fluxer/errors/src/domains/core/MissingPermissionsError';
 import {RateLimitError} from '@fluxer/errors/src/domains/core/RateLimitError';
@@ -144,7 +153,12 @@ export interface MemberCosmeticsDeps {
 	 * Personal banners: the slot a "set everywhere" job resolves, and `guild_personal_nameplate_wearers`, kept in
 	 * step with the member's `personal_nameplate_id`.
 	 */
-	personal: Pick<PersonalNameplateRepository, 'getSlot' | 'addGuildWearer' | 'removeGuildWearer'>;
+	personal: Pick<
+		PersonalNameplateRepository,
+		'getSlot' | 'listSlots' | 'upsertSlot' | 'addGuildWearer' | 'removeGuildWearer'
+	>;
+	/** The retired pictures set, which only the checked cron deletes from (resolved at use: it lives in the KV). */
+	personalRetirement: () => Pick<PersonalRetirement, 'retirePicture'>;
 }
 
 /**
@@ -167,7 +181,7 @@ export interface NameplateCreateBody {
  * Community banners (spec 5.4): list, create, rename and delete, each change followed by one
  * `GUILD_NAMEPLATES_UPDATE` carrying the community's full list, sent to that community only.
  */
-export class CosmeticsService {
+export class CosmeticsService implements PersonalCosmeticsClearer {
 	private readonly wearCheck: WearCheck;
 	private readonly memberEvents: GuildMemberEventService;
 	private readonly wornByCache = new Map<string, {expiresAt: number; count: Promise<number>}>();
@@ -953,6 +967,103 @@ export class CosmeticsService {
 		if (!row || row.available) return;
 		await this.nameplateImages.deleteMedia(nameplateId, row.hash);
 		await this.nameplates.delete(row.guild_id, nameplateId);
+	}
+
+	/**
+	 * The start of a `personal_replaced` job (personal banners spec 5.6): the by-id row as the table holds it now,
+	 * never a cached copy, primed into this process's cache so every update the job builds names the current picture
+	 * (a row that is no longer personal is forgotten instead).
+	 */
+	async refreshPersonalNameplate(nameplateId: bigint): Promise<void> {
+		const row = await this.nameplates.getById(nameplateId);
+		if (row) primePersonalById(row);
+		else forgetPersonalById(nameplateId);
+	}
+
+	/**
+	 * A `personal_replaced` job's member write (personal banners spec 5.6): re-reads the member under the member write
+	 * lock and, when it still wears `nameplateId` and viewers there are shown it (`resolveMemberCosmetics` gives the
+	 * personal banner: displayed, not blocked, the owner's own, within their limit), dispatches one
+	 * `GUILD_MEMBER_UPDATE`. Where it is not displayed, viewers see the fallback, which a replace does not change. A
+	 * wearer index row that no longer describes the member is removed.
+	 */
+	async resendPersonal(
+		guildId: bigint,
+		userId: bigint,
+		nameplateId: bigint,
+		requestCache: RequestCache = createRequestCache(),
+	): Promise<ResendOutcome> {
+		const guild = createGuildID(guildId);
+		const user = createUserID(userId);
+		const member = await withGuildMemberRoleWriteLock(this.members.locks, guild, user, async () => {
+			const current = await this.members.guildRepository.getMember(guild, user);
+			if (current?.personalNameplateId === nameplateId) return current;
+			await this.removeStaleWearerRow(guild, user, {nameplateId}, !current);
+			return current ? ('not_worn' as const) : ('not_member' as const);
+		});
+		if (typeof member === 'string') return member;
+		const community = await this.members.guildRepository.findUnique(guild);
+		if (!community) return 'not_member';
+		const cosmetics = await resolveMemberCosmetics(member, requestCache, community);
+		if (cosmetics?.nameplate?.personal !== true || cosmetics.nameplate.id !== nameplateId.toString()) {
+			return 'not_displayed';
+		}
+		await this.memberEvents.dispatchGuildMemberUpdate({guildId: guild, member, requestCache});
+		return 'sent';
+	}
+
+	/** Whether the personal banner's slot is still `deleting`, so a `personal_deleted` job has work to do. */
+	async personalDeletionPending(nameplateId: bigint): Promise<boolean> {
+		const slot = await this.personalSlotOf(nameplateId);
+		return slot?.state === 'deleting';
+	}
+
+	/**
+	 * The end of a personal banner deletion (personal banners spec 5.1, Amended), run by the `personal_deleted` job
+	 * once every wearer is cleared. Under the owner's slot lock: the slot's picture, and the by-id row's if it names
+	 * another, go into the retired set (the cron deletes each only if no row names it again then); the slot becomes
+	 * `empty` with no hash, so its id is reused by the next upload; the by-id row is kept, unavailable, so the id (and
+	 * any community's block of it) survives. A slot that is not `deleting` (already emptied, or used again since) is
+	 * left alone. Nothing is deleted from storage here.
+	 */
+	async finishPersonalNameplateDeletion(nameplateId: bigint): Promise<void> {
+		const byId = await this.nameplates.getById(nameplateId);
+		if (byId?.guild_id !== PERSONAL_SCOPE || byId.owner_id == null) return;
+		const ownerId = createUserID(byId.owner_id);
+		await withCosmeticsLock(this.members.locks, `cosmetics:personal:${ownerId}`, async () => {
+			const slot = (await this.members.personal.listSlots(ownerId)).find((row) => row.nameplate_id === nameplateId);
+			if (slot?.state !== 'deleting') return;
+			const current = await this.nameplates.getById(nameplateId);
+			const retirement = this.members.personalRetirement();
+			if (slot.hash != null) await retirement.retirePicture(nameplateId, slot.hash);
+			if (current?.hash != null && current.hash !== slot.hash) {
+				await retirement.retirePicture(nameplateId, current.hash);
+			}
+			if (current?.available) {
+				await this.nameplates.setPersonalById(nameplateId, {
+					hash: current.hash,
+					animated: current.animated,
+					available: false,
+				});
+			}
+			await this.members.personal.upsertSlot({
+				...slot,
+				state: 'empty',
+				hash: null,
+				updated_at: new Date(),
+				version: slot.version + 1,
+			});
+			forgetPersonalById(nameplateId);
+		});
+		this.forgetWornBy(nameplateId);
+	}
+
+	/** The slot row of a personal banner, through its by-id row's owner (one bounded slot read). */
+	private async personalSlotOf(nameplateId: bigint) {
+		const byId = await this.nameplates.getById(nameplateId);
+		if (byId?.guild_id !== PERSONAL_SCOPE || byId.owner_id == null) return null;
+		const slots = await this.members.personal.listSlots(createUserID(byId.owner_id));
+		return slots.find((row) => row.nameplate_id === nameplateId) ?? null;
 	}
 
 	/**

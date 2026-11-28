@@ -10,6 +10,7 @@ import {clearMemberCosmeticsCacheForTesting} from '@app/api/cosmetics/MemberCosm
 import {NameplateRepository} from '@app/api/cosmetics/NameplateRepository';
 import {clearPersonalNameplateCacheForTesting} from '@app/api/cosmetics/PersonalNameplateCache';
 import {PersonalNameplateRepository} from '@app/api/cosmetics/PersonalNameplateRepository';
+import {PersonalLogAudit} from '@app/api/cosmetics/tests/PersonalLogAudit';
 import {WearCheck} from '@app/api/cosmetics/WearCheck';
 import type {NameplateRow} from '@app/api/database/types/CosmeticsTypes';
 import {GuildRepository} from '@app/api/guild/repositories/GuildRepository';
@@ -110,6 +111,8 @@ interface World {
 }
 
 describe('Personal banners: wearing, the fallback, the reset, your own choices', () => {
+	// Lesson b over this file: no log line pairs a user with a personal banner (checked by the last test).
+	const logs = new PersonalLogAudit();
 	let harness: ApiTestHarness;
 	let worker: SyncTaskWorkerService;
 	let world: World;
@@ -122,6 +125,7 @@ describe('Personal banners: wearing, the fallback, the reset, your own choices',
 	});
 
 	beforeEach(async () => {
+		logs.install();
 		await harness.reset();
 		clearMemberCosmeticsCacheForTesting();
 		clearPersonalNameplateCacheForTesting();
@@ -802,5 +806,10 @@ describe('Personal banners: wearing, the fallback, the reset, your own choices',
 			await check.checkWear(BigInt(world.wearer.userId), BigInt(world.guild.id), {nameplateId: bannerId()}),
 		).toEqual({ok: false, error: 'UNKNOWN_NAMEPLATE'});
 		expect(await wearers(bannerId())).toEqual([]);
+	});
+
+	test('logs_never_pair_user_and_personal_banner', () => {
+		expect(logs.entries.length).toBeGreaterThan(0);
+		expect(logs.pairing()).toEqual([]);
 	});
 });

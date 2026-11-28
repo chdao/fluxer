@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import type {UserID} from '@app/api/BrandedTypes';
-import {CLEAR_NAMEPLATE_WEARERS_TASK} from '@app/api/cosmetics/CosmeticsCleanup';
+import {
+	CLEAR_NAMEPLATE_WEARERS_TASK,
+	clearJobToPayload,
+	type PersonalClearJob,
+} from '@app/api/cosmetics/CosmeticsCleanup';
 import {withCosmeticsLock} from '@app/api/cosmetics/CosmeticsService';
 import {userMayWearCosmetics} from '@app/api/cosmetics/MemberCosmeticsView';
 import type {NameplateImageService, PreparedNameplate} from '@app/api/cosmetics/NameplateImageService';
@@ -29,10 +33,8 @@ import type {
 	PersonalNameplateResponse,
 } from '@fluxer/schema/src/domains/cosmetics/CosmeticsSchemas';
 
-/** The personal banner jobs this service queues; the worker runs them as clearing jobs (Task 9). */
-export type PersonalNameplateJob =
-	| {kind: 'personal_replaced'; nameplateId: bigint}
-	| {kind: 'personal_deleted'; nameplateId: bigint};
+/** The personal banner jobs; the worker runs them as clearing jobs (`CosmeticsCleanup`). */
+export type PersonalNameplateJob = PersonalClearJob;
 
 /** How long an upload into a slot still being deleted is asked to wait, as the encoder's own 503 does. */
 const DELETING_RETRY_AFTER_SECONDS = 5;
@@ -55,10 +57,7 @@ export interface PersonalNameplateServiceDeps {
 /** Queues a personal job on the clearing task, with no delay and no job key (every job is idempotent). */
 export async function enqueuePersonalJob(job: PersonalNameplateJob): Promise<void> {
 	const {getWorkerService} = await import('@app/api/middleware/ServiceRegistry');
-	await getWorkerService().addJob(CLEAR_NAMEPLATE_WEARERS_TASK, {
-		kind: job.kind,
-		nameplateId: job.nameplateId.toString(),
-	});
+	await getWorkerService().addJob(CLEAR_NAMEPLATE_WEARERS_TASK, clearJobToPayload(job));
 }
 
 /** Where an upload goes: a slot reused with its id, or a new slot with a new id. */
@@ -134,6 +133,8 @@ export class PersonalNameplateService {
 		const prepared = await this.prepare(user, image);
 		const row = await this.withSlotLock(user.id, async () => {
 			const current = requireActive(await this.deps.slots.getSlot(user.id, slot));
+			// A by-id row left naming another picture than the slot (a by-id write that failed) is retired with it.
+			const byIdHash = (await this.deps.nameplates.getById(current.nameplate_id))?.hash ?? null;
 			const next: UserNameplateRow = {
 				...current,
 				hash: prepared.hash,
@@ -146,6 +147,9 @@ export class PersonalNameplateService {
 			// viewers off it (an extra job after a failed write is harmless, every job is idempotent).
 			await this.deps.retirement.ledgerAdd(PersonalLedger.replaced(next.nameplate_id));
 			await this.store(next, prepared, current.hash);
+			if (byIdHash != null && byIdHash !== current.hash && byIdHash !== prepared.hash) {
+				await this.deps.retirement.retirePicture(next.nameplate_id, byIdHash);
+			}
 			return next;
 		});
 		await this.deps.retirement.markSettle(row.nameplate_id);

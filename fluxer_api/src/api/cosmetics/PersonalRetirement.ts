@@ -12,10 +12,13 @@
  * - `personal_nameplate:jobs`: the ledger. Every personal job is written here before it is queued and removed when it
  *   finishes; the cron queues again an entry still here at its due time (`PERSONAL_JOB_RETRY_MS` later).
  *
- * No key and no member names a user (lesson b): members are banner ids, guild ids or storage keys.
+ * No key and no member names a user (lesson b): members are banner ids, guild ids or storage keys. Every pass takes
+ * at most a batch of due members per run, so a backlog drains over several runs instead of stalling one.
  */
 
+import type {PersonalClearJob} from '@app/api/cosmetics/CosmeticsCleanup';
 import {stripAnimationPrefix} from '@app/api/infrastructure/AssetEntitlementUtils';
+import {Logger} from '@app/api/Logger';
 import {
 	PERSONAL_JOB_RETRY_MS,
 	PERSONAL_NAMEPLATE_RETIRE_GRACE_MS,
@@ -36,6 +39,41 @@ export const PersonalLedger = {
 	display: (guildId: bigint): PersonalLedgerEntry => `display:${guildId}`,
 } as const;
 
+const LEDGER_ENTRY = /^(replaced|deleted|display):(\d{1,20})$/;
+const RETIRED_KEY = /^nameplates\/(\d{1,20})\/([0-9a-f]{8})$/;
+const BANNER_ID = /^\d{1,20}$/;
+
+/** The job a ledger entry stands for, or null for an entry this code does not know. */
+export function parsePersonalLedgerEntry(entry: string): PersonalClearJob | null {
+	const match = LEDGER_ENTRY.exec(entry);
+	if (!match) return null;
+	const id = BigInt(match[2]!);
+	switch (match[1]) {
+		case 'replaced':
+			return {kind: 'personal_replaced', nameplateId: id};
+		case 'deleted':
+			return {kind: 'personal_deleted', nameplateId: id};
+		default:
+			return {kind: 'personal_display_changed', guildId: id};
+	}
+}
+
+/** A retired picture: its storage key, and the banner id and digest it names. */
+export interface RetiredPicture {
+	key: string;
+	nameplateId: bigint;
+	digest: string;
+}
+
+/** What the cron did with a due retired picture: deleted it, or kept it because a row names it again. */
+export type RetiredOutcome = 'deleted' | 'kept';
+
+export function parseRetiredKey(key: string): RetiredPicture | null {
+	const match = RETIRED_KEY.exec(key);
+	if (!match) return null;
+	return {key, nameplateId: BigInt(match[1]!), digest: match[2]!};
+}
+
 /** The storage key of a personal picture; `hash` may carry the `a_` prefix. */
 export function personalStorageKey(nameplateId: bigint, hash: string): string {
 	return `nameplates/${nameplateId}/${stripAnimationPrefix(hash)}`;
@@ -43,7 +81,7 @@ export function personalStorageKey(nameplateId: bigint, hash: string): string {
 
 export class PersonalRetirement {
 	constructor(
-		private readonly kv: Pick<IKVProvider, 'zadd' | 'zrem'>,
+		private readonly kv: Pick<IKVProvider, 'zadd' | 'zrem' | 'zrangebyscore'>,
 		private readonly clock: () => number = Date.now,
 	) {}
 
@@ -72,5 +110,88 @@ export class PersonalRetirement {
 	/** Removes a finished job from the ledger. */
 	async ledgerDone(entry: PersonalLedgerEntry): Promise<void> {
 		await this.kv.zrem(PERSONAL_JOBS_KEY, entry);
+	}
+
+	/**
+	 * The cron's settle pass: at most `limit` banner ids due by `now`, each handed to `queue` (which queues one
+	 * `personal_replaced` job, with no delay) after its ledger entry is written, then taken out of the set. A queue
+	 * that fails stops the pass; what it did not reach stays due for the next run.
+	 */
+	async drainSettled(now: number, limit: number, queue: (nameplateId: bigint) => Promise<void>): Promise<number> {
+		let settled = 0;
+		for (const member of await this.due(PERSONAL_SETTLE_KEY, now, limit)) {
+			if (!BANNER_ID.test(member)) {
+				Logger.warn({member}, 'Dropped a malformed personal banner settle entry');
+				await this.kv.zrem(PERSONAL_SETTLE_KEY, member);
+				continue;
+			}
+			const nameplateId = BigInt(member);
+			await this.ledgerAdd(PersonalLedger.replaced(nameplateId));
+			await queue(nameplateId);
+			await this.kv.zrem(PERSONAL_SETTLE_KEY, member);
+			settled++;
+		}
+		return settled;
+	}
+
+	/**
+	 * The cron's checked deletion: at most `limit` retired pictures due by `now`, each handed to `settle`, which
+	 * deletes it unless a row names it again at that moment (lesson a). Either way it leaves the set: a kept picture
+	 * is current, and whatever stops it being current retires it again. A picture whose `settle` fails stays in the
+	 * set, due again after the grace, so it never holds up the others.
+	 */
+	async drainRetired(
+		now: number,
+		limit: number,
+		settle: (picture: RetiredPicture) => Promise<RetiredOutcome>,
+	): Promise<{deleted: number; kept: number}> {
+		const counts = {deleted: 0, kept: 0};
+		for (const key of await this.due(PERSONAL_RETIRED_KEY, now, limit)) {
+			const picture = parseRetiredKey(key);
+			if (!picture) {
+				Logger.warn({key}, 'Dropped a malformed retired personal banner key');
+				await this.kv.zrem(PERSONAL_RETIRED_KEY, key);
+				continue;
+			}
+			try {
+				const outcome = await settle(picture);
+				await this.kv.zrem(PERSONAL_RETIRED_KEY, key);
+				counts[outcome]++;
+			} catch (error) {
+				// The banner id only: never with its owner (lesson b).
+				Logger.error(
+					{error, nameplateId: picture.nameplateId.toString()},
+					'Failed to settle a retired personal banner picture; trying again later',
+				);
+				await this.kv.zadd(PERSONAL_RETIRED_KEY, now + PERSONAL_NAMEPLATE_RETIRE_GRACE_MS, key);
+			}
+		}
+		return counts;
+	}
+
+	/**
+	 * The cron's ledger pass: at most `limit` jobs still on the ledger at their due time `now` (lost to a redeploy, a
+	 * crash or an old worker), each due again `PERSONAL_JOB_RETRY_MS` later and handed to `queue`. The entry stays on
+	 * the ledger until the job finishes.
+	 */
+	async requeueOverdue(now: number, limit: number, queue: (job: PersonalClearJob) => Promise<void>): Promise<number> {
+		let requeued = 0;
+		for (const entry of await this.due(PERSONAL_JOBS_KEY, now, limit)) {
+			const job = parsePersonalLedgerEntry(entry);
+			if (!job) {
+				Logger.warn({entry}, 'Dropped a malformed personal banner ledger entry');
+				await this.kv.zrem(PERSONAL_JOBS_KEY, entry);
+				continue;
+			}
+			await this.kv.zadd(PERSONAL_JOBS_KEY, now + PERSONAL_JOB_RETRY_MS, entry);
+			await queue(job);
+			requeued++;
+		}
+		return requeued;
+	}
+
+	/** At most `limit` members of the set due by `now`, earliest first. */
+	private due(key: string, now: number, limit: number): Promise<Array<string>> {
+		return this.kv.zrangebyscore(key, '-inf', now, 'LIMIT', 0, limit);
 	}
 }

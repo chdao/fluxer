@@ -19,6 +19,7 @@ import {
 	PERSONAL_SETTLE_KEY,
 	PersonalRetirement,
 } from '@app/api/cosmetics/PersonalRetirement';
+import {PersonalLogAudit} from '@app/api/cosmetics/tests/PersonalLogAudit';
 import type {UserNameplateRow} from '@app/api/database/types/CosmeticsTypes';
 import {createGuild} from '@app/api/guild/tests/GuildTestUtils';
 import {contentModerationService} from '@app/api/infrastructure/ContentModerationService';
@@ -170,6 +171,8 @@ const BLUE: Rgb = [30, 60, 220];
 const YELLOW: Rgb = [230, 210, 20];
 
 describe('Personal banner routes', () => {
+	// Lesson b over this file: no log line pairs a user with a personal banner (checked by the last test).
+	const logs = new PersonalLogAudit();
 	let harness: ApiTestHarness;
 	let worker: RecordingWorkerService;
 	let user: TestAccount;
@@ -179,6 +182,7 @@ describe('Personal banner routes', () => {
 	});
 
 	beforeEach(async () => {
+		logs.install();
 		await harness.reset();
 		clearPersonalNameplateCacheForTesting();
 		worker = new RecordingWorkerService();
@@ -966,5 +970,10 @@ describe('Personal banner routes', () => {
 			.delete(`/guilds/${guild.id}/nameplates/${banner.id}`)
 			.expect(HTTP_STATUS.NOT_FOUND, APIErrorCodes.UNKNOWN_NAMEPLATE)
 			.execute();
+	});
+
+	test('logs_never_pair_user_and_personal_banner', () => {
+		expect(logs.entries.length).toBeGreaterThan(0);
+		expect(logs.pairing()).toEqual([]);
 	});
 });
