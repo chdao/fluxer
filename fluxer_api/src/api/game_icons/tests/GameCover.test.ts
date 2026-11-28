@@ -617,6 +617,20 @@ describe('GameIconService covers', () => {
 		expect(k.deletions.queued.map((item) => item.s3Key)).toEqual([gameIconStorageKey('00000000c0ffee00')]);
 	});
 
+	it('unblocking_a_row_an_older_api_blocked_lets_its_cover_be_collected', async () => {
+		const k = await kit();
+		const LEFT = '00000000c0ffee77';
+		await k.repository.upsert(iconRow(HADES, {state: 'blocked', hash: null, cover_hash: LEFT, next_check_at: null}));
+		expect(await k.service.unblock(HADES_APP_ID)).toBe(true);
+		expect(await k.repository.get('steam', HADES)).toBeNull();
+		vi.setSystemTime(START + GAME_ICON_RETIRED_KEEP_MS - 1);
+		await k.service.sweep();
+		expect(k.deletions.queued).toEqual([]);
+		vi.setSystemTime(START + GAME_ICON_RETIRED_KEEP_MS);
+		await k.service.sweep();
+		expect(k.deletions.queued.map((item) => item.s3Key)).toEqual([gameIconStorageKey(LEFT)]);
+	});
+
 	it('an_icon_change_with_an_unchanged_cover_fetches_no_cover', async () => {
 		const k = await kit();
 		const cover = await expectedCoverHash();

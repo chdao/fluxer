@@ -422,6 +422,8 @@ export class GameIconService {
 			if (current.retired_cover_hash) {
 				await this.addBlobCandidate(current.retired_cover_hash, current.retired_cover_at?.getTime() ?? this.clock());
 			}
+			// A row an older API blocked may still name a cover: nothing else would ever collect that blob.
+			if (current.cover_hash) await this.addBlobCandidate(current.cover_hash, this.clock());
 			this.logger.info({source: SOURCE, app_id: appId}, 'Unblocked game icon');
 			return true;
 		});
