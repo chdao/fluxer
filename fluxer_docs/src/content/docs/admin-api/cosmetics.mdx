@@ -148,6 +148,37 @@ Deletes any guild's banner and returns 204, as [Delete guild name banner](/http-
 
 The rate limit is 100 requests per minute, on the `admin:guild:modify` bucket.
 
+## Backfill name banner stills
+
+<RouteHeader method="POST" path="/v1/admin/cosmetics/nameplate-stills/backfill" auditReason />
+
+Starts the one-off backfill of name banner stills. Animated banners uploaded since stills were introduced have their first frame stored as a still beside the animation, which the media proxy serves for the still URL as a plain read; older ones still have it cut from the whole animation on request. This walks every banner (instance, every guild's, and personal) in a background job, a page of 25 at a time with a short pause after each, and gives each animated banner without a still one, made from its stored animation exactly as an upload makes it. A banner that is deleted, being deleted, or whose picture changed while the backfill reaches it gets none. You need `cosmetics:update`.
+
+Returns at once with `{accepted, progress}`: `accepted` is true when a run started, and false (nothing changed) while a run is already moving. A run that has not moved for 5 minutes (its job was lost to a restart) is resumed where it stopped by the next call. Banners with a still are skipped, so calling it again after a run is done is safe and changes nothing. `progress` is the [backfill progress object](#backfill-progress-object).
+
+The rate limit is 100 requests per minute, on the `admin:user:modify` bucket.
+
+## Get name banner stills backfill
+
+<RouteHeader method="GET" path="/v1/admin/cosmetics/nameplate-stills/backfill" />
+
+Returns the [backfill progress object](#backfill-progress-object). You need `cosmetics:list`.
+
+The rate limit is 200 requests per minute, on the `admin:lookup` bucket.
+
+### Backfill progress object
+
+| Field | Type | Description |
+| --- | --- | --- |
+| state | string | `idle` (never run), `running` or `done` |
+| total | integer | Animated banners looked at so far: `done` + `skipped` + `failed` |
+| done | integer | Stills written |
+| skipped | integer | Banners that had a still already, or were no longer available when reached |
+| failed | integer | Banners whose still could not be written; theirs is still cut from the animation |
+| started_at | ?ISO8601 timestamp | When the current or last run started |
+| updated_at | ?ISO8601 timestamp | When the run last moved |
+| finished_at | ?ISO8601 timestamp | When the last run finished |
+
 ## Unfinished deletions
 
 Deleting a banner hides it at once (members can't list or wear it any more), then a background job takes it off every member wearing it and only then removes its image and its rows. If that job fails on every one of its 25 deliveries (the database or the storage bucket was down for a long time, say), the banner stays hidden but is not gone: members who still wear it keep it, and it still counts in `worn_by`.

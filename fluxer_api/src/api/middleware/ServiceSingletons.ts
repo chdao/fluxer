@@ -18,6 +18,7 @@ import {CosmeticsService} from '@app/api/cosmetics/CosmeticsService';
 import {forgetCachedCosmeticFont} from '@app/api/cosmetics/MemberCosmeticsView';
 import {NameplateImageService} from '@app/api/cosmetics/NameplateImageService';
 import {NameplateRepository} from '@app/api/cosmetics/NameplateRepository';
+import {NameplateStillsBackfill} from '@app/api/cosmetics/NameplateStillsBackfill';
 import {PersonalDisplaySwitch} from '@app/api/cosmetics/PersonalDisplaySwitch';
 import {PersonalNameplateRepository} from '@app/api/cosmetics/PersonalNameplateRepository';
 import {enqueuePersonalJob, PersonalNameplateService} from '@app/api/cosmetics/PersonalNameplateService';
@@ -496,6 +497,18 @@ export const getCosmeticsService = singleton(
 		),
 );
 export const getPersonalNameplateRepository = singleton(() => new PersonalNameplateRepository());
+/** The name banner stills backfill over the current services (made per use, so injected services apply). */
+export function createNameplateStillsBackfill(): NameplateStillsBackfill {
+	return new NameplateStillsBackfill({
+		kv: getKVClient(),
+		nameplates: getNameplateRepository(),
+		slots: getPersonalNameplateRepository(),
+		locks: getCacheService(),
+		storage: getStorageService(),
+		images: getNameplateImageService(),
+		worker: getWorkerService(),
+	});
+}
 /** Personal banners (personal banners spec 5.1): one per KV, whose sorted sets hold the retired pictures and the ledger. */
 export const getPersonalNameplateService = keyedSingleton(
 	getKVClient,

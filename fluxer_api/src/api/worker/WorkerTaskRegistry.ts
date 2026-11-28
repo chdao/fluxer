@@ -11,6 +11,7 @@ import bulkUpdateUserFlags from '@app/api/worker/tasks/admin_bulk/BulkUpdateUser
 import backfillDeletedUsers from '@app/api/worker/tasks/BackfillDeletedUsers';
 import backfillFavoriteMemeNsfw from '@app/api/worker/tasks/BackfillFavoriteMemeNsfw';
 import backfillHiddenProfileBadges from '@app/api/worker/tasks/BackfillHiddenProfileBadges';
+import backfillNameplateStills from '@app/api/worker/tasks/BackfillNameplateStills';
 import backfillPasskeyTrait from '@app/api/worker/tasks/BackfillPasskeyTrait';
 import backfillUserAclIndex from '@app/api/worker/tasks/BackfillUserAclIndex';
 import batchGuildAuditLogMessageDeletes from '@app/api/worker/tasks/BatchGuildAuditLogMessageDeletes';
@@ -130,6 +131,7 @@ export const workerTasks: Record<WorkerTaskName, WorkerTaskHandler> = {
 	bulkUpdateUserFlags: bulkUpdateUserFlags,
 	clearAuthenticatedReporterEmails,
 	clearNameplateWearers,
+	backfillNameplateStills,
 	refreshGameIcon,
 	refreshDueGameIcons,
 	sweepGameIcons,

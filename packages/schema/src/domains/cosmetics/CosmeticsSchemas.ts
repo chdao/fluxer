@@ -315,3 +315,38 @@ export const MyGuildCosmeticsResponse = z.object({
 });
 
 export type MyGuildCosmeticsResponse = z.infer<typeof MyGuildCosmeticsResponse>;
+
+/** The name banner stills backfill (admin): what it has done so far. */
+export const AdminNameplateStillsBackfillProgress = z
+	.object({
+		state: z
+			.enum(['idle', 'running', 'done'])
+			.describe('idle (never run), running (a job is working through the banners) or done'),
+		total: z.number().int().describe('Animated banners looked at so far: done + skipped + failed'),
+		done: z.number().int().describe('Stills written'),
+		skipped: z
+			.number()
+			.int()
+			.describe('Banners that had a still already, or were no longer available (deleted, being deleted, replaced)'),
+		failed: z
+			.number()
+			.int()
+			.describe('Banners whose still could not be written; their still is still cut from the animation'),
+		started_at: z.string().nullable().describe('When the current or last run started, as an ISO 8601 time'),
+		updated_at: z.string().nullable().describe('When the run last moved, as an ISO 8601 time'),
+		finished_at: z.string().nullable().describe('When the last run finished, as an ISO 8601 time'),
+	})
+	.describe('The progress of the name banner stills backfill');
+
+export type AdminNameplateStillsBackfillProgress = z.infer<typeof AdminNameplateStillsBackfillProgress>;
+
+export const AdminNameplateStillsBackfillTriggerResponse = z
+	.object({
+		accepted: z
+			.boolean()
+			.describe('True when a run was started (or a stopped one resumed); false when one is already running'),
+		progress: AdminNameplateStillsBackfillProgress,
+	})
+	.describe('The answer to a stills backfill trigger');
+
+export type AdminNameplateStillsBackfillTriggerResponse = z.infer<typeof AdminNameplateStillsBackfillTriggerResponse>;

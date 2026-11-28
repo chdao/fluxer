@@ -3331,6 +3331,116 @@
 				]
 			}
 		},
+		"/admin/cosmetics/nameplate-stills/backfill": {
+			"post": {
+				"operationId": "backfill_admin_nameplate_stills",
+				"summary": "Backfill name banner stills",
+				"tags": ["Admin"],
+				"responses": {
+					"200": {
+						"description": "Success",
+						"content": {
+							"application/json": {
+								"schema": {"$ref": "#/components/schemas/AdminNameplateStillsBackfillTriggerResponse"}
+							}
+						}
+					},
+					"400": {
+						"description": "Bad Request - The request was malformed or contained invalid data",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"401": {
+						"description": "Unauthorized - Authentication is required or the token is invalid",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"403": {
+						"description": "Forbidden - You do not have permission to perform this action",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"429": {
+						"description": "Too Many Requests - You are being rate limited",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/ThrottledError"}}},
+						"headers": {
+							"Retry-After": {
+								"description": "Number of seconds to wait before retrying (only on 429)",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Limit": {
+								"description": "The number of requests that can be made in the current window",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Remaining": {
+								"description": "The number of remaining requests that can be made",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Reset": {
+								"description": "Unix timestamp when the rate limit resets",
+								"schema": {"type": "integer"}
+							}
+						}
+					},
+					"500": {
+						"description": "Internal Server Error - An unexpected error occurred",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					}
+				},
+				"description": "Starts the one-off backfill of name banner stills: every animated banner (instance, community and personal) stored before banners kept their first frame as a still gets one, made from its stored animation exactly as an upload makes it. Answers at once: a background job works through the banners a page at a time. accepted is false, and nothing changes, while a run is already moving; a run that stopped moving for 5 minutes (its job was lost to a restart) is resumed where it stopped. Banners that have a still are skipped, so it is safe to run again. Until a banner has its still, the media proxy keeps cutting it from the animation. Read the progress with the GET of the same path. Creates audit log entry. Requires COSMETICS_UPDATE permission.",
+				"security": [{"adminApiKey": []}, {"sessionToken": []}]
+			},
+			"get": {
+				"operationId": "get_admin_nameplate_stills_backfill",
+				"summary": "Get name banner stills backfill progress",
+				"tags": ["Admin"],
+				"responses": {
+					"200": {
+						"description": "Success",
+						"content": {
+							"application/json": {"schema": {"$ref": "#/components/schemas/AdminNameplateStillsBackfillProgress"}}
+						}
+					},
+					"400": {
+						"description": "Bad Request - The request was malformed or contained invalid data",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"401": {
+						"description": "Unauthorized - Authentication is required or the token is invalid",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"403": {
+						"description": "Forbidden - You do not have permission to perform this action",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"429": {
+						"description": "Too Many Requests - You are being rate limited",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/ThrottledError"}}},
+						"headers": {
+							"Retry-After": {
+								"description": "Number of seconds to wait before retrying (only on 429)",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Limit": {
+								"description": "The number of requests that can be made in the current window",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Remaining": {
+								"description": "The number of remaining requests that can be made",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Reset": {
+								"description": "Unix timestamp when the rate limit resets",
+								"schema": {"type": "integer"}
+							}
+						}
+					},
+					"500": {
+						"description": "Internal Server Error - An unexpected error occurred",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					}
+				},
+				"description": "The progress of the name banner stills backfill: its state (idle, running or done) and how many animated banners it has looked at, given a still, skipped (a still already, or no longer available) and failed. Requires COSMETICS_LIST permission.",
+				"security": [{"adminApiKey": []}, {"sessionToken": []}]
+			}
+		},
 		"/admin/cosmetics/nameplates": {
 			"get": {
 				"operationId": "list_admin_cosmetic_nameplates",
@@ -21207,6 +21317,71 @@
 					}
 				},
 				"required": ["name", "image"]
+			},
+			"AdminNameplateStillsBackfillProgress": {
+				"type": "object",
+				"properties": {
+					"state": {
+						"type": "string",
+						"enum": ["idle", "running", "done"],
+						"description": "idle (never run), running (a job is working through the banners) or done"
+					},
+					"total": {
+						"type": "integer",
+						"minimum": -9007199254740991,
+						"maximum": 9007199254740991,
+						"description": "Animated banners looked at so far: done + skipped + failed"
+					},
+					"done": {
+						"type": "integer",
+						"minimum": -9007199254740991,
+						"maximum": 9007199254740991,
+						"description": "Stills written"
+					},
+					"skipped": {
+						"type": "integer",
+						"minimum": -9007199254740991,
+						"maximum": 9007199254740991,
+						"description": "Banners that had a still already, or were no longer available (deleted, being deleted, replaced)"
+					},
+					"failed": {
+						"type": "integer",
+						"minimum": -9007199254740991,
+						"maximum": 9007199254740991,
+						"description": "Banners whose still could not be written; their still is still cut from the animation"
+					},
+					"started_at": {
+						"nullable": true,
+						"description": "When the current or last run started, as an ISO 8601 time",
+						"type": "string"
+					},
+					"updated_at": {
+						"nullable": true,
+						"description": "When the run last moved, as an ISO 8601 time",
+						"type": "string"
+					},
+					"finished_at": {
+						"nullable": true,
+						"description": "When the last run finished, as an ISO 8601 time",
+						"type": "string"
+					}
+				},
+				"required": ["state", "total", "done", "skipped", "failed", "started_at", "updated_at", "finished_at"],
+				"additionalProperties": false,
+				"description": "The progress of the name banner stills backfill"
+			},
+			"AdminNameplateStillsBackfillTriggerResponse": {
+				"type": "object",
+				"properties": {
+					"accepted": {
+						"type": "boolean",
+						"description": "True when a run was started (or a stopped one resumed); false when one is already running"
+					},
+					"progress": {"allOf": [{"$ref": "#/components/schemas/AdminNameplateStillsBackfillProgress"}]}
+				},
+				"required": ["accepted", "progress"],
+				"additionalProperties": false,
+				"description": "The answer to a stills backfill trigger"
 			},
 			"CosmeticFontUpdateRequest": {
 				"type": "object",

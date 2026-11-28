@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {pageWearers, perLimit, WEARER_PAGE_SIZE, type WearerQueries} from '@app/api/cosmetics/WearerPaging';
-import {BatchBuilder, deleteOneOrMany, fetchMany, fetchOne, upsertOne} from '@app/api/database/CassandraQueryExecution';
+import {
+	BatchBuilder,
+	deleteOneOrMany,
+	fetchMany,
+	fetchOne,
+	fetchPage,
+	upsertOne,
+} from '@app/api/database/CassandraQueryExecution';
 import {Db, nextVersion} from '@app/api/database/CassandraTypes';
 import type {NameplateByIdRow, NameplateRow, WearerKey, WearerRow} from '@app/api/database/types/CosmeticsTypes';
 import {GuildNameplates, GuildNameplatesById, NameplateWearers} from '@app/api/Tables';
@@ -16,6 +23,8 @@ const GET_BY_ID = GuildNameplatesById.select({where: GuildNameplatesById.where.e
 const GET_MANY_BY_ID = GuildNameplatesById.select({
 	where: GuildNameplatesById.where.in('nameplate_id', 'nameplate_ids'),
 });
+/** Every by-id row, one page at a time: the one walk over all banners (the name banner stills backfill). */
+const SCAN_BY_ID = GuildNameplatesById.select({});
 /** The most ids one `getManyById` statement names; a longer list is read in chunks of this size. */
 export const BY_ID_READ_CHUNK = 100;
 const WEARERS_IN_GUILD_FIRST = perLimit((limit) =>
@@ -61,6 +70,18 @@ export class NameplateRepository {
 
 	async getById(id: bigint): Promise<NameplateByIdRow | null> {
 		return fetchOne<NameplateByIdRow>(GET_BY_ID.bind({nameplate_id: id}));
+	}
+
+	/**
+	 * One page of every banner's by-id row (instance, community and personal), for a one-off walk over all of them.
+	 * A full table scan, paged by the backend: only the operator-triggered stills backfill uses it.
+	 */
+	async scanByIdPage(
+		pageSize: number,
+		pageState: string | null,
+	): Promise<{rows: Array<NameplateByIdRow>; pageState: string | null}> {
+		const page = await fetchPage<NameplateByIdRow>(SCAN_BY_ID.bind({}), undefined, {pageSize, pageState});
+		return {rows: page.rows, pageState: page.pageState};
 	}
 
 	/**

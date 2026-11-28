@@ -11,7 +11,7 @@ import type {CosmeticFontRow, NameplateRow} from '@app/api/database/types/Cosmet
 import {createGuild} from '@app/api/guild/tests/GuildTestUtils';
 import {ensureSessionStarted} from '@app/api/message/tests/MessageTestUtils';
 import {getGatewayService, setInjectedWorkerService} from '@app/api/middleware/ServiceRegistry';
-import {getAdminRepository} from '@app/api/middleware/ServiceSingletons';
+import {createNameplateStillsBackfill, getAdminRepository} from '@app/api/middleware/ServiceSingletons';
 import {type ApiTestHarness, createApiTestHarness} from '@app/api/test/ApiTestHarness';
 import {NoopWorkerService} from '@app/api/test/NoopWorkerService';
 import {RecordingWorkerService} from '@app/api/test/RecordingWorkerService';
@@ -25,6 +25,8 @@ import {INSTANCE_SCOPE, MAX_INSTANCE_FONTS, MAX_INSTANCE_NAMEPLATES} from '@flux
 import {ValidationErrorCodes} from '@fluxer/constants/src/ValidationErrorCodes';
 import type {
 	AdminCosmeticFontResponse,
+	AdminNameplateStillsBackfillProgress,
+	AdminNameplateStillsBackfillTriggerResponse,
 	CosmeticsCatalogueResponse,
 	NameplateListResponse,
 	NameplateResponse,
@@ -579,6 +581,73 @@ describe('Admin cosmetics routes', () => {
 			.expect(HTTP_STATUS.OK)
 			.execute();
 		expect(adminList.map((entry) => [entry.id, entry.available])).toEqual([[font.id, false]]);
+	});
+
+	test('stills_backfill_route_backfills_every_scope_through_the_real_tables', async () => {
+		const frame = (value: number) => Buffer.alloc(640 * 128 * 3, value);
+		const gif = await sharp(Buffer.concat([frame(30), frame(220)]), {
+			raw: {width: 640, height: 256, channels: 3, pageHeight: 128},
+		})
+			.gif({delay: [100, 100], loop: 0})
+			.toBuffer();
+		const animatedUri = `data:image/gif;base64,${gif.toString('base64')}`;
+		const instance = await createBuilder<NameplateResponse>(harness, admin.token)
+			.post('/admin/cosmetics/nameplates')
+			.body({name: 'Old instance', image: animatedUri})
+			.expect(HTTP_STATUS.OK)
+			.execute();
+		const owner = await member();
+		const guild = await createGuild(harness, owner.token, 'Old banners');
+		const community = await createBuilder<NameplateResponse>(harness, owner.token)
+			.post(`/guilds/${guild.id}/nameplates`)
+			.body({name: 'Old community', image: animatedUri})
+			.expect(HTTP_STATUS.OK)
+			.execute();
+		const personal = await createBuilder<{id: string; asset: string}>(harness, owner.token)
+			.post('/users/@me/nameplates')
+			.body({image: animatedUri})
+			.expect(HTTP_STATUS.OK)
+			.execute();
+		const stillKey = (banner: {id: string; asset: string}) =>
+			`nameplate-stills/${banner.id}/${banner.asset.replace(/^a_/, '')}`;
+		// As if they were stored before banners kept stills.
+		for (const banner of [instance, community, personal]) {
+			await harness.storageService.deleteObject(Config.s3.buckets.cdn, stillKey(banner));
+			expect(harness.storageService.hasObject(Config.s3.buckets.cdn, stillKey(banner))).toBe(false);
+		}
+
+		const recording = new RecordingWorkerService();
+		setInjectedWorkerService(recording);
+		const progress = () =>
+			createBuilder<AdminNameplateStillsBackfillProgress>(harness, admin.token)
+				.get('/admin/cosmetics/nameplate-stills/backfill')
+				.expect(HTTP_STATUS.OK)
+				.execute();
+		expect(await progress()).toMatchObject({state: 'idle', total: 0});
+		const trigger = () =>
+			createBuilder<AdminNameplateStillsBackfillTriggerResponse>(harness, admin.token)
+				.post('/admin/cosmetics/nameplate-stills/backfill')
+				.expect(HTTP_STATUS.OK)
+				.execute();
+		expect(await trigger()).toMatchObject({accepted: true, progress: {state: 'running'}});
+		expect(await trigger()).toMatchObject({accepted: false});
+		const backfill = createNameplateStillsBackfill();
+		for (let guard = 0; guard < 50; guard++) {
+			const job = recording.jobs.shift();
+			if (!job) break;
+			expect(job.taskType).toBe('backfillNameplateStills');
+			await backfill.runPage(String(job.payload.run_id));
+		}
+		for (const banner of [instance, community, personal]) {
+			expect(harness.storageService.hasObject(Config.s3.buckets.cdn, stillKey(banner))).toBe(true);
+		}
+		expect(await progress()).toMatchObject({state: 'done', total: 3, done: 3, skipped: 0, failed: 0});
+		// Only an admin with the cosmetics permissions may call them.
+		const user = await member();
+		await createBuilder(harness, user.token)
+			.post('/admin/cosmetics/nameplate-stills/backfill')
+			.expect(HTTP_STATUS.FORBIDDEN)
+			.execute();
 	});
 
 	test('font_delete_enqueues_clear', async () => {
