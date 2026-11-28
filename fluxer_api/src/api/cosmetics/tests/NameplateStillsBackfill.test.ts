@@ -13,6 +13,7 @@ import {
 	BACKFILL_PROGRESS_KEY,
 	BACKFILL_STALE_MS,
 	NameplateStillsBackfill,
+	NameplateStillsBackfillBusyError,
 } from '@app/api/cosmetics/NameplateStillsBackfill';
 import {PERSONAL_RETIRED_KEY} from '@app/api/cosmetics/PersonalRetirement';
 import type {NameplateByIdRow, UserNameplateRow} from '@app/api/database/types/CosmeticsTypes';
@@ -93,6 +94,10 @@ interface Kit {
 	kv: MockKVProvider;
 	worker: RecordingWorkerService;
 	logger: RecordingLogger;
+	locks: {
+		acquireLock: (key: string, ttl: number) => Promise<string | null>;
+		releaseLock: (key: string, token: string) => Promise<boolean>;
+	};
 	now: {value: number};
 	/** Runs queued backfill jobs until none is left. */
 	drain(): Promise<void>;
@@ -113,7 +118,10 @@ function createKit(): Kit {
 		kv,
 		nameplates: tables,
 		slots: tables as never,
-		locks: locks as never,
+		locks: {
+			acquireLock: (key: string, ttl: number) => locks.acquireLock(key, ttl),
+			releaseLock: (key: string, token: string) => locks.releaseLock(key, token),
+		} as never,
 		storage,
 		images: new NameplateImageService(storage, {} as IMediaService),
 		worker,
@@ -130,7 +138,7 @@ function createKit(): Kit {
 		}
 		throw new Error('the backfill never finished');
 	};
-	return {backfill, tables, storage, kv, worker, logger, now, drain};
+	return {backfill, tables, storage, kv, worker, logger, locks, now, drain};
 }
 
 function animationKey(id: bigint, hash: string): string {
@@ -329,14 +337,150 @@ describe('NameplateStillsBackfill', () => {
 		expect(await kit.backfill.progress()).toMatchObject({state: 'done', total: count, done: count, skipped: 0});
 	});
 
-	test('two_pages_never_run_at_once', async () => {
+	test('a_page_that_finds_the_lock_held_is_retried_and_never_dropped', async () => {
 		const kit = createKit();
 		await storeAnimated(kit, {nameplate_id: 51n, guild_id: GUILD, hash: 'a_00000051'});
 		await kit.backfill.trigger();
 		const job = kit.worker.jobs.shift()!;
+		const runId = String(job.payload.run_id);
 		await kit.kv.acquireLock('nameplate_stills_backfill:lock', 'someone-else', 60);
-		await kit.backfill.runPage(String(job.payload.run_id));
+		// The worker delivers it again later: the job is not dropped.
+		await expect(kit.backfill.runPage(runId)).rejects.toBeInstanceOf(NameplateStillsBackfillBusyError);
 		expect(hasStill(kit, 51n, 'a_00000051')).toBe(false);
-		expect(JSON.parse((await kit.kv.get(BACKFILL_PROGRESS_KEY))!)).toMatchObject({state: 'running', total: 0});
+		expect(await kit.backfill.progress()).toMatchObject({state: 'running', total: 0});
+		// While a page holds the lock, a trigger answers that a run is moving.
+		expect((await kit.backfill.trigger()).accepted).toBe(false);
+		await kit.kv.releaseLock('nameplate_stills_backfill:lock', 'someone-else');
+		await kit.backfill.runPage(runId);
+		await kit.drain();
+		expect(await kit.backfill.progress()).toMatchObject({state: 'done', done: 1});
+	});
+
+	test('a_last_delivery_that_cannot_run_ends_the_run_failed', async () => {
+		const kit = createKit();
+		await storeAnimated(kit, {nameplate_id: 52n, guild_id: GUILD, hash: 'a_00000052'});
+		await kit.backfill.trigger();
+		const runId = String(kit.worker.jobs.shift()!.payload.run_id);
+		await kit.kv.acquireLock('nameplate_stills_backfill:lock', 'someone-else', 60);
+		await kit.backfill.runPage(runId, {isLastAttempt: true});
+		expect(await kit.backfill.progress()).toMatchObject({state: 'failed', finished_at: expect.any(String)});
+		await kit.kv.releaseLock('nameplate_stills_backfill:lock', 'someone-else');
+
+		// A page that throws on its last delivery ends it failed too.
+		const other = createKit();
+		await storeAnimated(other, {nameplate_id: 53n, guild_id: GUILD, hash: 'a_00000053'});
+		await other.backfill.trigger();
+		const otherRun = String(other.worker.jobs.shift()!.payload.run_id);
+		other.tables.scanByIdPage = async () => {
+			throw new Error('db down');
+		};
+		await expect(other.backfill.runPage(otherRun, {isLastAttempt: true})).rejects.toThrow('db down');
+		expect(await other.backfill.progress()).toMatchObject({state: 'failed'});
+		// A failed run starts again on the next trigger.
+		expect((await other.backfill.trigger()).accepted).toBe(true);
+
+		// And a trigger whose job cannot be queued leaves no run `running`.
+		const third = createKit();
+		third.worker.failure = () => new Error('queue full');
+		await expect(third.backfill.trigger()).rejects.toThrow('queue full');
+		expect(await third.backfill.progress()).toMatchObject({state: 'failed'});
+	});
+
+	test('a_superseded_chain_never_overwrites_the_new_chains_progress', async () => {
+		const kit = createKit();
+		for (let i = 0; i < BACKFILL_PAGE_SIZE * 2; i++) {
+			await storeAnimated(kit, {
+				nameplate_id: 2000n + BigInt(i),
+				guild_id: GUILD,
+				hash: `a_${String(i).padStart(8, '1')}`,
+			});
+		}
+		await kit.backfill.trigger();
+		const oldRun = String(kit.worker.jobs.shift()!.payload.run_id);
+		// The old chain's page is lost; the run is taken over once stale.
+		kit.now.value += BACKFILL_STALE_MS;
+		await kit.backfill.trigger();
+		const newRun = String(kit.worker.jobs.shift()!.payload.run_id);
+		expect(newRun).not.toBe(oldRun);
+		// The old chain's job comes back after all, then the new one runs: the old one writes nothing.
+		await kit.backfill.runPage(oldRun);
+		expect(await kit.backfill.progress()).toMatchObject({state: 'running', total: 0});
+		expect(kit.worker.jobs).toHaveLength(0);
+		await kit.backfill.runPage(newRun);
+		await kit.drain();
+		expect(await kit.backfill.progress()).toMatchObject({
+			state: 'done',
+			total: BACKFILL_PAGE_SIZE * 2,
+			done: BACKFILL_PAGE_SIZE * 2,
+		});
+		const stored = JSON.parse((await kit.kv.get(BACKFILL_PROGRESS_KEY))!) as {run_id: string};
+		expect(stored.run_id).toBe(newRun);
+	});
+
+	test('a_superseded_chain_mid_page_stops_at_its_next_write', async () => {
+		const kit = createKit();
+		for (let i = 0; i < 3; i++) {
+			await storeAnimated(kit, {
+				nameplate_id: 3000n + BigInt(i),
+				guild_id: GUILD,
+				hash: `a_${String(i).padStart(8, '2')}`,
+			});
+		}
+		await kit.backfill.trigger();
+		const oldRun = String(kit.worker.jobs.shift()!.payload.run_id);
+		let taken = false;
+		// While the old page works on its first banner, the run is taken over (the new run's id is written).
+		kit.tables.onGet = () => {
+			if (taken) return;
+			taken = true;
+			void (async () => {
+				const progress = JSON.parse((await kit.kv.get(BACKFILL_PROGRESS_KEY))!) as Record<string, unknown>;
+				await kit.kv.set(BACKFILL_PROGRESS_KEY, JSON.stringify({...progress, run_id: 'the-new-run', total: 99}));
+			})();
+		};
+		await kit.backfill.runPage(oldRun);
+		const progress = JSON.parse((await kit.kv.get(BACKFILL_PROGRESS_KEY))!) as {run_id: string; total: number};
+		expect(progress).toMatchObject({run_id: 'the-new-run', total: 99});
+		expect(kit.worker.jobs).toHaveLength(0);
+	});
+
+	test('a_personal_still_is_read_and_encoded_before_the_slot_lock_is_taken', async () => {
+		const kit = createKit();
+		await storeAnimated(kit, {
+			nameplate_id: 61n,
+			guild_id: PERSONAL_SCOPE,
+			owner_id: OWNER,
+			slot: 0,
+			hash: 'a_00000061',
+		});
+		kit.tables.slots.set(OWNER, [personalSlot(61n, 'a_00000061')]);
+		const order: Array<string> = [];
+		const read = kit.storage.readObject.bind(kit.storage);
+		kit.storage.readObject = async (...args: Parameters<typeof read>) => {
+			order.push('read');
+			return read(...args);
+		};
+		const acquire = kit.locks.acquireLock;
+		kit.locks.acquireLock = async (key: string, ttl: number) => {
+			if (key.startsWith('cosmetics:personal:')) order.push('lock');
+			return acquire(key, ttl);
+		};
+		const zscore = kit.kv.zscore.bind(kit.kv);
+		const zrange = kit.kv.zrangebyscore.bind(kit.kv);
+		let ranged = 0;
+		kit.kv.zrangebyscore = (async (...args: Parameters<typeof zrange>) => {
+			ranged++;
+			return zrange(...args);
+		}) as typeof kit.kv.zrangebyscore;
+		kit.kv.zscore = async (key: string, member: string) => {
+			order.push('zscore');
+			return zscore(key, member);
+		};
+		await kit.backfill.trigger();
+		await kit.drain();
+		expect(hasStill(kit, 61n, 'a_00000061')).toBe(true);
+		expect(order).toEqual(['read', 'lock', 'zscore']);
+		// One member checked, never the whole retired set.
+		expect(ranged).toBe(0);
 	});
 });

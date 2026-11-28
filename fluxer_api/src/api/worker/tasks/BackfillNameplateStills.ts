@@ -16,7 +16,7 @@ const backfillNameplateStills: WorkerTaskHandler = async (payload, helpers) => {
 		helpers.logger.warn('Ignored a malformed name banner stills backfill job');
 		return;
 	}
-	await createNameplateStillsBackfill().runPage(runId);
+	await createNameplateStillsBackfill().runPage(runId, {isLastAttempt: helpers.attempt?.isLastAttempt ?? false});
 };
 
 export default backfillNameplateStills;

@@ -12,13 +12,15 @@
  *   the KV lock `nameplate_stills_backfill:lock` while it works, does one page of at most `BACKFILL_PAGE_SIZE` rows
  *   with a pause after each banner, saves the cursor, and queues the next job. A trigger while a run is moving
  *   answers "already running"; a run whose progress has not moved for `BACKFILL_STALE_MS` (its job was lost to a
- *   restart) is taken over from its cursor by the next trigger, and the old chain stops at its next job.
+ *   restart) is taken over from its cursor by the next trigger. Every progress write checks the run id first, so a
+ *   superseded chain stops without overwriting the new one's progress. A page that finds the lock held throws and is
+ *   delivered again later; on its last delivery the run ends `failed`, so no run stays `running` with no job alive.
  * - Bounded: one page per job, so the worker lane is never held for long; it runs in the worker, never in an
  *   upload's encode slots.
  * - Never resurrects: the row is read again right before the write. A community or instance banner must still be
  *   available with that picture, and is read once more after the write (a still written while a deletion ran is
- *   removed again). A personal banner is written under its owner's slot lock, the lock the settle cron deletes
- *   under, and only while its available by-id row and its active slot both name that picture and the picture is
+ *   removed again). A personal banner's still is read and encoded first, then written under its owner's slot lock,
+ *   the lock the settle cron deletes under, and only while its available by-id row and its active slot both name that picture and the picture is
  *   not waiting in the retired set.
  * - Logs only counts: no banner id, no user id.
  */
@@ -48,7 +50,6 @@ import type {IWorkerService} from '@pkgs/worker/src/contracts/IWorkerService';
 export const BACKFILL_NAMEPLATE_STILLS_TASK = 'backfillNameplateStills' satisfies WorkerTaskName;
 export const BACKFILL_PROGRESS_KEY = 'nameplate_stills_backfill:progress';
 export const BACKFILL_LOCK_KEY = 'nameplate_stills_backfill:lock';
-const BACKFILL_TRIGGER_KEY = 'nameplate_stills_backfill:trigger';
 /** Rows one job reads and works through. */
 export const BACKFILL_PAGE_SIZE = 25;
 /** The pause after each banner a job worked on, so the backfill never takes the worker's CPU or storage for long. */
@@ -58,8 +59,17 @@ export const BACKFILL_STALE_MS = 5 * 60 * 1000;
 const LOCK_TTL_S = 60;
 const PROGRESS_TTL_S = 90 * 24 * 60 * 60;
 
+/** A page found another page (or a trigger) holding the lock: the worker delivers the job again later. */
+export class NameplateStillsBackfillBusyError extends Error {
+	constructor() {
+		super('the name banner stills backfill is busy');
+		this.name = 'NameplateStillsBackfillBusyError';
+	}
+}
+
 export interface NameplateStillsBackfillProgress {
-	state: 'idle' | 'running' | 'done';
+	/** `failed`: the run's job gave up (its last delivery failed); a trigger starts again. */
+	state: 'idle' | 'running' | 'done' | 'failed';
 	/** Animated banners looked at so far: `done + skipped + failed`. */
 	total: number;
 	/** Stills written. */
@@ -80,7 +90,7 @@ interface StoredProgress extends NameplateStillsBackfillProgress {
 }
 
 export interface NameplateStillsBackfillDeps {
-	kv: Pick<IKVProvider, 'get' | 'set' | 'setnx' | 'del' | 'acquireLock' | 'releaseLock' | 'zrangebyscore'>;
+	kv: Pick<IKVProvider, 'get' | 'set' | 'acquireLock' | 'releaseLock' | 'zscore'>;
 	nameplates: Pick<NameplateRepository, 'getById' | 'scanByIdPage'>;
 	slots: Pick<PersonalNameplateRepository, 'listSlots'>;
 	/** The per-user slot lock `cosmetics:personal:{userId}` uploads and the settle cron work under. */
@@ -132,12 +142,14 @@ export class NameplateStillsBackfill {
 	}
 
 	/**
-	 * Starts a run, or answers that one is already moving. A run that is done starts over (skipping every banner that
-	 * has its still); a run that stopped moving is taken over from its cursor. Answers at once: the work is queued.
+	 * Starts a run, or answers that one is already moving. A run that is done or failed starts over (skipping every
+	 * banner that has its still); a running one that stopped moving is taken over from its cursor. Answers at once:
+	 * the work is queued. It takes the page lock for its own write, so it never interleaves with a page: a page that
+	 * holds it is a run that is moving.
 	 */
 	async trigger(): Promise<{accepted: boolean; progress: NameplateStillsBackfillProgress}> {
-		// Two triggers at the same moment: the second sees the first's run.
-		if (!(await this.deps.kv.setnx(BACKFILL_TRIGGER_KEY, '1', 10))) {
+		const token = randomUUID();
+		if (!(await this.deps.kv.acquireLock(BACKFILL_LOCK_KEY, token, LOCK_TTL_S))) {
 			return {accepted: false, progress: await this.progress()};
 		}
 		try {
@@ -163,46 +175,87 @@ export class NameplateStillsBackfill {
 							finished_at: null,
 						};
 			await this.write(next);
-			await this.deps.worker.addJob(BACKFILL_NAMEPLATE_STILLS_TASK, {run_id: next.run_id});
+			try {
+				await this.deps.worker.addJob(BACKFILL_NAMEPLATE_STILLS_TASK, {run_id: next.run_id});
+			} catch (error) {
+				// No job is alive: the run must not stay `running`.
+				await this.write({...next, state: 'failed', finished_at: new Date(this.clock()).toISOString()});
+				throw error;
+			}
 			this.logger.info(publicProgress(next), 'Name banner stills backfill started');
 			return {accepted: true, progress: publicProgress(next)};
 		} finally {
-			await this.deps.kv.del(BACKFILL_TRIGGER_KEY);
+			await this.deps.kv.releaseLock(BACKFILL_LOCK_KEY, token).catch(() => false);
 		}
 	}
 
-	/** The worker task: one page of the run `runId`, then the next job. A job of an older run does nothing. */
-	async runPage(runId: string): Promise<void> {
+	/**
+	 * The worker task: one page of the run `runId`, then the job for the next page. A job of a run that was taken over
+	 * stops without writing. A page that finds the lock held throws, so the worker delivers it again later; on the
+	 * job's last delivery (`isLastAttempt`), and when the page itself fails then, the run ends `failed`, so its
+	 * progress never stays `running` with no job alive.
+	 */
+	async runPage(runId: string, attempt: {isLastAttempt: boolean} = {isLastAttempt: false}): Promise<void> {
 		const token = randomUUID();
-		if (!(await this.deps.kv.acquireLock(BACKFILL_LOCK_KEY, token, LOCK_TTL_S))) return;
-		try {
-			let progress = await this.read();
-			if (!progress || progress.state !== 'running' || progress.run_id !== runId) return;
-			const page = await this.deps.nameplates.scanByIdPage(BACKFILL_PAGE_SIZE, progress.page_state);
-			for (const row of page.rows) {
-				const outcome = await this.backfillOne(row);
-				if (outcome === 'static') continue;
-				progress = {...progress, total: progress.total + 1, [outcome]: progress[outcome] + 1};
-				progress.updated_at = new Date(this.clock()).toISOString();
-				await this.write(progress);
-				await this.sleep(BACKFILL_PAUSE_MS);
-			}
-			// A newer run may have taken over while this page ran: it owns the cursor from now on.
-			const latest = await this.read();
-			if (latest?.run_id !== runId) return;
-			const at = new Date(this.clock()).toISOString();
-			if (page.pageState === null) {
-				progress = {...progress, state: 'done', page_state: null, updated_at: at, finished_at: at};
-				await this.write(progress);
-				this.logger.info(publicProgress(progress), 'Name banner stills backfill finished');
+		if (!(await this.deps.kv.acquireLock(BACKFILL_LOCK_KEY, token, LOCK_TTL_S))) {
+			if (attempt.isLastAttempt) {
+				await this.endFailed(runId);
 				return;
 			}
-			progress = {...progress, page_state: page.pageState, updated_at: at};
-			await this.write(progress);
-			await this.deps.worker.addJob(BACKFILL_NAMEPLATE_STILLS_TASK, {run_id: runId});
+			throw new NameplateStillsBackfillBusyError();
+		}
+		try {
+			await this.page(runId);
+		} catch (error) {
+			if (attempt.isLastAttempt) await this.endFailed(runId);
+			throw error;
 		} finally {
 			await this.deps.kv.releaseLock(BACKFILL_LOCK_KEY, token).catch(() => false);
 		}
+	}
+
+	private async page(runId: string): Promise<void> {
+		let progress = await this.read();
+		if (!progress || progress.state !== 'running' || progress.run_id !== runId) return;
+		const page = await this.deps.nameplates.scanByIdPage(BACKFILL_PAGE_SIZE, progress.page_state);
+		for (const row of page.rows) {
+			const outcome = await this.backfillOne(row);
+			if (outcome === 'static') continue;
+			progress = {...progress, total: progress.total + 1, [outcome]: progress[outcome] + 1};
+			progress.updated_at = new Date(this.clock()).toISOString();
+			// A superseded chain stops here, before it can overwrite the new chain's progress.
+			if (!(await this.writeOwned(runId, progress))) return;
+			await this.sleep(BACKFILL_PAUSE_MS);
+		}
+		const at = new Date(this.clock()).toISOString();
+		if (page.pageState === null) {
+			progress = {...progress, state: 'done', page_state: null, updated_at: at, finished_at: at};
+			if (await this.writeOwned(runId, progress)) {
+				this.logger.info(publicProgress(progress), 'Name banner stills backfill finished');
+			}
+			return;
+		}
+		progress = {...progress, page_state: page.pageState, updated_at: at};
+		if (!(await this.writeOwned(runId, progress))) return;
+		await this.deps.worker.addJob(BACKFILL_NAMEPLATE_STILLS_TASK, {run_id: runId});
+	}
+
+	/** Ends the run `runId` as `failed`, unless another run owns the progress or it already ended. */
+	private async endFailed(runId: string): Promise<void> {
+		const progress = await this.read();
+		if (!progress || progress.run_id !== runId || progress.state !== 'running') return;
+		const at = new Date(this.clock()).toISOString();
+		const failed: StoredProgress = {...progress, state: 'failed', updated_at: at, finished_at: at};
+		await this.write(failed);
+		this.logger.warn(publicProgress(failed), 'Name banner stills backfill failed');
+	}
+
+	/** Writes `progress` only while `runId` still owns it; false when a newer run took over. */
+	private async writeOwned(runId: string, progress: StoredProgress): Promise<boolean> {
+		const current = await this.read();
+		if (current?.run_id !== runId) return false;
+		await this.write(progress);
+		return true;
 	}
 
 	private async backfillOne(row: NameplateByIdRow): Promise<Outcome> {
@@ -210,13 +263,16 @@ export class NameplateStillsBackfill {
 		try {
 			if (!row.available) return 'skipped';
 			if (await this.stillStored(row)) return 'skipped';
+			// Read and encode before any lock: the personal slot lock is short and not renewed.
+			const still = await this.makeStill(row);
+			if (!still) return 'skipped';
 			if (row.guild_id === PERSONAL_SCOPE) {
 				if (row.owner_id == null) return 'skipped';
 				return await withCosmeticsLock(this.deps.locks, `cosmetics:personal:${createUserID(row.owner_id)}`, () =>
-					this.backfillPersonal(row, row.owner_id!),
+					this.storePersonal(row, row.owner_id!, still),
 				);
 			}
-			return await this.backfillCommunity(row);
+			return await this.storeCommunity(row, still);
 		} catch (error) {
 			// No id at all: the backfill logs counts only.
 			this.logger.warn({error}, 'A name banner still could not be backfilled');
@@ -224,26 +280,30 @@ export class NameplateStillsBackfill {
 		}
 	}
 
-	/** Under the owner's slot lock: only a picture that is current and not retired gets a still. */
-	private async backfillPersonal(row: NameplateByIdRow, ownerId: bigint): Promise<Outcome> {
+	/**
+	 * Under the owner's slot lock, the lock the settle cron deletes under: only a picture its available by-id row and
+	 * its active slot both name, and that is not waiting in the retired set, gets its still. Rows read again here;
+	 * only the checks and the PUT run under the lock.
+	 */
+	private async storePersonal(row: NameplateByIdRow, ownerId: bigint, still: Buffer): Promise<Outcome> {
 		const byId = await this.deps.nameplates.getById(row.nameplate_id);
 		if (!byId?.available || byId.hash !== row.hash || byId.guild_id !== PERSONAL_SCOPE) return 'skipped';
 		const slot = (await this.deps.slots.listSlots(createUserID(ownerId))).find(
 			(candidate) => candidate.nameplate_id === row.nameplate_id,
 		);
 		if (slot?.state !== 'active' || slot.hash !== row.hash) return 'skipped';
-		const retired = await this.deps.kv.zrangebyscore(PERSONAL_RETIRED_KEY, '-inf', '+inf');
-		if (retired.includes(personalStorageKey(row.nameplate_id, row.hash))) return 'skipped';
+		const retired = await this.deps.kv.zscore(PERSONAL_RETIRED_KEY, personalStorageKey(row.nameplate_id, row.hash));
+		if (retired !== null) return 'skipped';
 		if (await this.stillStored(row)) return 'skipped';
-		return this.writeStill(row);
+		await this.deps.images.storeStill(row.nameplate_id, row.hash, still);
+		return 'done';
 	}
 
 	/** A community or instance banner: available with this picture before the write, and still so after it. */
-	private async backfillCommunity(row: NameplateByIdRow): Promise<Outcome> {
+	private async storeCommunity(row: NameplateByIdRow, still: Buffer): Promise<Outcome> {
 		const before = await this.deps.nameplates.getById(row.nameplate_id);
 		if (!before?.available || before.hash !== row.hash) return 'skipped';
-		const outcome = await this.writeStill(row);
-		if (outcome !== 'done') return outcome;
+		await this.deps.images.storeStill(row.nameplate_id, row.hash, still);
 		const after = await this.deps.nameplates.getById(row.nameplate_id);
 		const animation = await this.deps.storage.getObjectMetadata(
 			Config.s3.buckets.cdn,
@@ -257,18 +317,15 @@ export class NameplateStillsBackfill {
 		return 'done';
 	}
 
-	/** The upload's own path: the stored animation, its first frame, stored beside it. */
-	private async writeStill(row: NameplateByIdRow): Promise<Outcome> {
+	/** The upload's own path: the stored animation and its first frame; null when the animation is not stored. */
+	private async makeStill(row: NameplateByIdRow): Promise<Buffer | null> {
 		let animation: Uint8Array;
 		try {
 			animation = await this.deps.storage.readObject(Config.s3.buckets.cdn, animationKey(row.nameplate_id, row.hash));
 		} catch {
-			// The animation is not stored (any more): nothing to make a still from.
-			return 'skipped';
+			return null;
 		}
-		const still = await encodeNameplateStill(Buffer.from(animation));
-		await this.deps.images.storeStill(row.nameplate_id, row.hash, still);
-		return 'done';
+		return encodeNameplateStill(Buffer.from(animation));
 	}
 
 	private async stillStored(row: NameplateByIdRow): Promise<boolean> {

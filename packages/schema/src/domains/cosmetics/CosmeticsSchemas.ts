@@ -320,8 +320,10 @@ export type MyGuildCosmeticsResponse = z.infer<typeof MyGuildCosmeticsResponse>;
 export const AdminNameplateStillsBackfillProgress = z
 	.object({
 		state: z
-			.enum(['idle', 'running', 'done'])
-			.describe('idle (never run), running (a job is working through the banners) or done'),
+			.enum(['idle', 'running', 'done', 'failed'])
+			.describe(
+				'idle (never run), running (a job is working through the banners), done, or failed (its job gave up; trigger it again)',
+			),
 		total: z.number().int().describe('Animated banners looked at so far: done + skipped + failed'),
 		done: z.number().int().describe('Stills written'),
 		skipped: z
