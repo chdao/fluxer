@@ -664,8 +664,9 @@ A visible presence changed. The payload is a [presence object](#presence-object)
 | --- | --- | --- |
 | source | string | Where the icon comes from, always `steam` |
 | hash | string | The stored icon, 16 lowercase hexadecimal characters |
+| cover? | string | The stored cover picture (128x128, the top of the game's library art), 16 lowercase hexadecimal characters; absent when the server has none |
 
-The picture is at `{media}/game-icons/{source}/{hash}.webp` (see [Get game icon](/media-proxy/routes/#get-game-icon)). Its URL never changes, so cache it. A client that doesn't know `source` shows no icon. See [Game icons](/http-api/game-icons/).
+The picture is at `{media}/game-icons/{source}/{hash}.webp`, and the cover at `{media}/game-icons/{source}/{cover}.webp` (see [Get game icon](/media-proxy/routes/#get-game-icon)). Their URLs never change, so cache them. Ignore members of the icon you don't know. A client that doesn't know `source` shows no icon. See [Game icons](/http-api/game-icons/).
 
 #### Custom status object
 

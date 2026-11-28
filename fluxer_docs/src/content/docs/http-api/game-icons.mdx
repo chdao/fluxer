@@ -1,12 +1,12 @@
 ---
 # SPDX-License-Identifier: AGPL-3.0-or-later
 title: Game icons
-description: The icon of the Steam game a user is playing, how it reaches a presence activity, and the route to read your own.
+description: The icon and cover picture of the Steam game a user is playing, how they reach a presence activity, and the route to read your own.
 ---
 
 import RouteHeader from '@/components/RouteHeader.astro';
 
-A "Playing" [activity](/gateway/events/#activity-object) can show the game's icon. The client of the player adds the game's Steam app id to the activity it sends ([`steam_app_id`](/gateway/commands/#activity-object)). The instance looks the icon up on Steam once per game, converts it and stores it, and the published activity carries only the stored icon (`icon: {source: "steam", hash}`). Viewers load it from the instance's own media host, never from Steam, and never learn the app id.
+A "Playing" [activity](/gateway/events/#activity-object) can show the game's icon. The client of the player adds the game's Steam app id to the activity it sends ([`steam_app_id`](/gateway/commands/#activity-object)). The instance looks the icon up on Steam once per game, converts it and stores it, and the published activity carries only the stored icon (`icon: {source: "steam", hash}`). With the icon it also stores a larger picture from the game's library cover, and the icon then has a `cover` too (`icon: {source: "steam", hash, cover}`). Viewers load it from the instance's own media host, never from Steam, and never learn the app id.
 
 Check `features.game_icons` in [instance discovery](/http-api/instance/#instance-features-object), and `game_icons` in the READY [`gateway_features`](/gateway/events/#ready-object), before you send `steam_app_id`. Both say no when the instance's `feature_game_icons` limit is 0 for everyone; the instance then never contacts Steam. READY also leaves `game_icons` out when the limit is 0 for you alone, so read READY for each connection.
 
@@ -15,7 +15,8 @@ Check `features.game_icons` in [instance discovery](/http-api/instance/#instance
 - The first time any user plays a game, the instance asks Steam for its icon while it validates the activity. It waits at most 1.5 seconds: a slower answer publishes the activity without an icon, and the icon is used from the next activity update on. A failed or missing icon never stops the activity from being published.
 - After that the stored icon is used for everyone, without asking Steam. The instance checks a stored icon with Steam again every 30 days, a game without an icon every 7 days, and a failed fetch after 1 hour, doubling up to 24 hours.
 - Each user can make the instance look up at most 20 games in an hour: games it has never seen, and re-checks of games that had no icon or a failed fetch. Later ones wait until the hour has passed. Re-checks of stored icons are not counted. The instance as a whole asks Steam at most 30 times a minute and 3,000 times a day.
-- An instance admin can [block](/admin-api/game-icons/#block-game-icon) any game's icon. A blocked game gets no icon.
+- The cover is looked up with the icon, as one more request to Steam under the same limits. A game with no usable cover on Steam, or whose cover could not be fetched, still gets its icon, without `cover`. A cover that could not be fetched for a passing reason is tried again within a day; icons stored before covers existed get their cover at their next 30-day check.
+- An instance admin can [block](/admin-api/game-icons/#block-game-icon) any game's icon. A blocked game gets no icon and no cover.
 - A user whose `feature_game_icons` is 0 publishes activities without an icon.
 
 ## Game icon object
@@ -26,8 +27,11 @@ Defined with the [activity object](/gateway/events/#game-icon-object).
 | --- | --- | --- |
 | source | string | Where the icon comes from, always `steam` |
 | hash | string | The stored icon, 16 lowercase hexadecimal characters |
+| cover? | string | The stored cover picture, 16 lowercase hexadecimal characters; absent when there is none |
 
 The picture is a square lossless WebP of at most 64x64 pixels at `{media}/game-icons/{source}/{hash}.webp`, with `{media}` from the [instance endpoints](/http-api/instance/#instance-endpoints-object). Add `?size=` (16-64) for a smaller one. See [Get game icon](/media-proxy/routes/#get-game-icon). The URL of a given picture never changes, and a new picture of the same game gets a new hash.
+
+The cover is the top square of the game's Steam library capsule (its 2:3 box art), a 128x128 WebP at `{media}/game-icons/{source}/{cover}.webp`, in the same path family and with the same cache rules as the icon; `?size=` (16-128) scales it down. Its hash is made the same way as the icon's. Show it where the 64 px icon would be too small, and fall back to the icon when `cover` is absent.
 
 ## Get own game icon
 

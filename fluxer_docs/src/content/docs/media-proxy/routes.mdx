@@ -226,7 +226,7 @@ Returns a [name banner](/http-api/member-cosmetics/#name-banner-object), stored 
 
 <RouteHeader method="GET" path="/game-icons/{source}/{hash}.webp" unauthenticated />
 
-Returns a [game icon](/http-api/game-icons/), stored as a square lossless WebP of at most 64x64 pixels. `source` is `steam` and `hash` is 16 lowercase hexadecimal characters; any other spelling is 404. Without `size` it returns the stored file as it is; `size` is clamped to 16-64 pixels, and an icon is never enlarged past its stored size. The path names the stored image only, never the game or the player. Like other hashed assets it is served with a one-year cache lifetime.
+Returns a [game icon](/http-api/game-icons/), stored as a square lossless WebP of at most 64x64 pixels, or a game's cover picture, stored as a 128x128 WebP; the path is the same for both, with the icon's `hash` or the icon's `cover`. `source` is `steam` and `hash` is 16 lowercase hexadecimal characters; any other spelling is 404. Without `size` it returns the stored file as it is; `size` is clamped to 16-128 pixels, and a picture is never enlarged past its stored size (a 32 px icon asked for at 128 answers 32). The path names the stored image only, never the game or the player. Like other hashed assets it is served with a one-year cache lifetime.
 
 ## Get static object
 
