@@ -1229,7 +1229,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn game_icon_cache_control_is_immutable() {
+    async fn game_icon_cache_control_matches_hashed_assets() {
         let (tmp, app, _stored) = game_icon_app();
         let root = tmp.path().canonicalize().expect("canonical storage root");
         let nameplate_id = "1420000000000000001";
