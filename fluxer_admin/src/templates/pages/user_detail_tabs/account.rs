@@ -343,17 +343,11 @@ fn personal_banners_card(config: &AdminConfig, user: &AdminUser) -> Markup {
     }
 }
 
+/// The card is always shown: "Flag banner" is always offered, since the user response does not say
+/// whether the user wears a flag banner anywhere (that would read every membership). Clearing it
+/// when none is worn changes nothing.
 fn clear_fields_card(base: &str, user: &AdminUser, csrf_token: &str) -> Markup {
     let has_personal_nameplate = !user.personal_nameplates.is_empty();
-    let has = has_personal_nameplate
-        || user.avatar.is_some()
-        || user.banner.is_some()
-        || user.bio.is_some()
-        || user.pronouns.is_some()
-        || user.global_name.is_some();
-    if !has {
-        return html! {};
-    }
     let action_url = format!("{base}/users/{}?action=clear_fields&tab=account", user.id);
     html! {
         (card_with_header("Clear profile fields", html! {
@@ -408,6 +402,16 @@ fn clear_fields_card(base: &str, user: &AdminUser, csrf_token: &str) -> Markup {
                             checked: false,
                             enabled: true,
                         }.render()) }
+                        (Checkbox {
+                            name: "fields[]",
+                            value: "flag_banner",
+                            label: "Flag banner",
+                            checked: false,
+                            enabled: true,
+                        }.render())
+                    }
+                    p class=(FIELD_HELP_CLASS) {
+                        "Flag banner takes the user's flag off in every community they are in; everyone stops seeing it at once. To stop them from putting one on again, give them the no_flag_banners trait."
                     }
                     (basis_fields(&BasisFields {
                         decision: DecisionFields {
@@ -685,6 +689,29 @@ mod tests {
         assert_eq!(
             serde_json::to_value(field).unwrap(),
             serde_json::json!("personal_nameplate")
+        );
+    }
+
+    #[test]
+    fn clear_fields_card_always_offers_flag_banner() {
+        for user in [with_banners(), user(serde_json::json!([]))] {
+            let page = render(&user);
+            assert!(page.contains("Clear profile fields"));
+            assert!(page.contains(r#"value="flag_banner""#));
+            assert!(page.contains("Flag banner"));
+            assert!(page.contains("no_flag_banners"));
+        }
+    }
+
+    #[test]
+    fn the_flag_banner_field_passes_through_clear_fields() {
+        let field = crate::api::generated::types::AdminUserClearFieldsRequestFieldsItem::try_from(
+            "flag_banner",
+        )
+        .unwrap();
+        assert_eq!(
+            serde_json::to_value(field).unwrap(),
+            serde_json::json!("flag_banner")
         );
     }
 
