@@ -186,10 +186,35 @@ describe('Flag banners', () => {
 			.body(body);
 	}
 
+	/** A PATCH of `nameplate_flags` that names both supported bits (`nameplate_flags_mask` 5). */
 	function patchFlags(flags: number, guild = world.guild) {
-		return createBuilder<GuildResponse>(harness, world.owner.token)
-			.patch(`/guilds/${guild.id}`)
-			.body({nameplate_flags: flags});
+		return patchGuild({nameplate_flags: flags, nameplate_flags_mask: HIDE_PERSONAL | HIDE_FLAGS}, guild);
+	}
+
+	function patchGuild(body: Record<string, unknown>, guild = world.guild) {
+		return createBuilder<GuildResponse>(harness, world.owner.token).patch(`/guilds/${guild.id}`).body(body);
+	}
+
+	async function storedFlags(guild = world.guild): Promise<number | undefined> {
+		return (await guilds.findUnique(createGuildID(BigInt(guild.id))))?.nameplateFlags;
+	}
+
+	async function setStoredFlags(flags: number, guild = world.guild): Promise<void> {
+		const id = createGuildID(BigInt(guild.id));
+		const current = await guilds.findUnique(id);
+		await guilds.upsertPartial(id, {nameplate_flags: flags}, current!.toRow());
+	}
+
+	async function expectRefused(body: Record<string, unknown>, path: string) {
+		const {response, json} = await patchGuild(body).executeRaw();
+		const label = JSON.stringify(body);
+		expect(response.status, label).toBe(HTTP_STATUS.BAD_REQUEST);
+		const answer = json as unknown as {code: string; errors?: Array<{path: string}>};
+		expect(answer.code, label).toBe(APIErrorCodes.INVALID_FORM_BODY);
+		expect(
+			answer.errors?.map((error) => error.path),
+			label,
+		).toContain(path);
 	}
 
 	function myCosmetics(guild = world.guild, member = world.wearer) {
@@ -496,6 +521,98 @@ describe('Flag banners', () => {
 		await guilds.upsertPartial(id, {nameplate_flags: 2}, current!.toRow());
 		expect((await patchFlags(HIDE_FLAGS).expect(HTTP_STATUS.OK).execute()).nameplate_flags).toBe(6);
 		expect((await patchFlags(0).expect(HTTP_STATUS.OK).execute()).nameplate_flags).toBe(2);
+		await drain();
+	});
+
+	// The write names the bits it means (`nameplate_flags_mask`). Released clients send only bit 0 and no mask.
+
+	test('legacy_patch_without_mask_keeps_a_stored_bit_2', async () => {
+		await setStoredFlags(HIDE_FLAGS);
+		worker.clear();
+		expect((await patchGuild({nameplate_flags: 1}).expect(HTTP_STATUS.OK).execute()).nameplate_flags).toBe(5);
+		expect(await storedFlags()).toBe(5);
+		expect(clearJobs('flag_display_changed')).toEqual([]);
+		expect(clearJobs('personal_display_changed')).toHaveLength(1);
+		expect((await patchGuild({nameplate_flags: 0}).expect(HTTP_STATUS.OK).execute()).nameplate_flags).toBe(4);
+		expect(await storedFlags()).toBe(4);
+		// And a clear bit 2 stays clear.
+		await setStoredFlags(0);
+		expect((await patchGuild({nameplate_flags: 1}).expect(HTTP_STATUS.OK).execute()).nameplate_flags).toBe(1);
+		expect((await patchGuild({nameplate_flags: 0}).expect(HTTP_STATUS.OK).execute()).nameplate_flags).toBe(0);
+		expect(clearJobs('flag_display_changed')).toEqual([]);
+		await drain();
+	});
+
+	test('legacy_patch_with_bit_2_is_refused', async () => {
+		for (const flags of [4, 5, 2, 8]) await expectRefused({nameplate_flags: flags}, 'nameplate_flags');
+		expect(await storedFlags()).toBe(0);
+	});
+
+	test('mask_4_sets_and_clears_only_bit_2', async () => {
+		await setStoredFlags(HIDE_PERSONAL);
+		worker.clear();
+		const set = await patchGuild({nameplate_flags: 4, nameplate_flags_mask: 4}).expect(HTTP_STATUS.OK).execute();
+		expect(set.nameplate_flags).toBe(5);
+		expect(clearJobs('flag_display_changed')).toHaveLength(1);
+		expect(clearJobs('personal_display_changed')).toEqual([]);
+		const cleared = await patchGuild({nameplate_flags: 0, nameplate_flags_mask: 4}).expect(HTTP_STATUS.OK).execute();
+		expect(cleared.nameplate_flags).toBe(1);
+		expect(clearJobs('flag_display_changed')).toHaveLength(2);
+		expect(clearJobs('personal_display_changed')).toEqual([]);
+		await drain();
+	});
+
+	test('mask_5_sets_both_and_queues_only_the_changed_bits_walk', async () => {
+		worker.clear();
+		const both = await patchGuild({nameplate_flags: 5, nameplate_flags_mask: 5}).expect(HTTP_STATUS.OK).execute();
+		expect(both.nameplate_flags).toBe(5);
+		expect(clearJobs('flag_display_changed')).toHaveLength(1);
+		expect(clearJobs('personal_display_changed')).toHaveLength(1);
+		await drain();
+		worker.clear();
+		// Only bit 0 changes: only its walk.
+		const personalOff = await patchGuild({nameplate_flags: 4, nameplate_flags_mask: 5})
+			.expect(HTTP_STATUS.OK)
+			.execute();
+		expect(personalOff.nameplate_flags).toBe(4);
+		expect(clearJobs('personal_display_changed')).toHaveLength(1);
+		expect(clearJobs('flag_display_changed')).toEqual([]);
+		// The same value again: nothing queued.
+		await patchGuild({nameplate_flags: 4, nameplate_flags_mask: 5}).expect(HTTP_STATUS.OK).execute();
+		expect(clearJobs('personal_display_changed')).toHaveLength(1);
+		await drain();
+	});
+
+	test('mask_with_bits_outside_it_or_alone_or_unsupported_is_refused', async () => {
+		await setStoredFlags(2);
+		for (const body of [
+			{nameplate_flags: 5, nameplate_flags_mask: 4},
+			{nameplate_flags: 1, nameplate_flags_mask: 4},
+			{nameplate_flags: 4, nameplate_flags_mask: 1},
+			{nameplate_flags: 2, nameplate_flags_mask: 5},
+		]) {
+			await expectRefused(body, 'nameplate_flags');
+		}
+		for (const mask of [4, 1, 5]) await expectRefused({nameplate_flags_mask: mask}, 'nameplate_flags_mask');
+		for (const mask of [0, 2, 3, 6, 7, 8, 12, -1]) {
+			await expectRefused({nameplate_flags: 0, nameplate_flags_mask: mask}, 'nameplate_flags_mask');
+		}
+		expect(await storedFlags()).toBe(2);
+		expect(clearJobs('flag_display_changed')).toEqual([]);
+		expect(clearJobs('personal_display_changed')).toEqual([]);
+	});
+
+	test('patch_requests_match_fixtures', async () => {
+		await setStoredFlags(HIDE_PERSONAL);
+		const request = fixture<Record<string, unknown>>('patch_hide_flags_request.json');
+		expect(request).toEqual({nameplate_flags: 4, nameplate_flags_mask: 4});
+		expect((await patchGuild(request).expect(HTTP_STATUS.OK).execute()).nameplate_flags).toBe(5);
+		const both = fixture<Record<string, unknown>>('patch_both_request.json');
+		expect((await patchGuild(both).expect(HTTP_STATUS.OK).execute()).nameplate_flags).toBe(both.nameplate_flags);
+		const legacy = fixture<Record<string, unknown>>('patch_legacy_request.json');
+		expect(legacy).toEqual({nameplate_flags: 0});
+		await setStoredFlags(HIDE_PERSONAL | HIDE_FLAGS);
+		expect((await patchGuild(legacy).expect(HTTP_STATUS.OK).execute()).nameplate_flags).toBe(HIDE_FLAGS);
 		await drain();
 	});
 
