@@ -70,6 +70,11 @@ jobs:
           # cached `pnpm install` layer, pnpm then sees the package.json files as newer than its
           # install state, re-installs inside `pnpm build`, and aborts on ERR_PNPM_UNUSED_PATCH.
           # BuildKit caches by content, so a fixed old mtime keeps that check quiet.
+          # Cargo, though, judges workspace crates fresh by mtime: with every source older than
+          # any cached fingerprint, a build over a cached target dir would keep the previous
+          # binary (run 72). The Rust Dockerfiles therefore forget those fingerprints first
+          # (tools/dist/forget-workspace-fingerprints.sh) and check the binary's --version
+          # against SOURCE_SHA.
           git ls-files -z | xargs -0 touch -h -d '2000-01-01T00:00:00Z'
 
       - name: Build and push

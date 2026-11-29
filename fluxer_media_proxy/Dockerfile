@@ -41,10 +41,19 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
 
 COPY . .
 
+# The commit built, embedded in the binary (`--version`) and checked again in the runtime stage.
+ARG SOURCE_SHA=""
+
+# The target directory is a cache shared between builds, and cargo judges workspace crates fresh by
+# source mtime, which the build context does not make trustworthy (the Forgejo checkout pins every
+# file to 2000-01-01): their cached fingerprints are forgotten first, so they are always compiled
+# from these sources while registry crates stay cached (see the script).
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
     --mount=type=cache,target=/build/target \
-    cargo test -p fluxer-media-proxy \
+    export FLUXER_SOURCE_SHA="${SOURCE_SHA}" \
+    && tools/dist/forget-workspace-fingerprints.sh /build/target \
+    && cargo test -p fluxer-media-proxy \
     && cargo build --release -p fluxer-media-proxy \
     && cp target/release/fluxer-media-proxy /usr/local/bin/fluxer-media-proxy
 
@@ -92,7 +101,13 @@ RUN ldd /usr/local/bin/fluxer-media-proxy \
     && ! ldd /usr/local/bin/fluxer-media-proxy | grep -q 'not found' \
     && [ "$(ldconfig -p | grep -c 'libheif\.so\.1 ')" -eq 1 ] \
     && ldconfig -p | grep -q 'libheif\.so\.1 .* => /usr/local/lib/libheif\.so\.1$' \
-    && ldd /usr/local/bin/fluxer-media-proxy | grep -q 'libheif\.so\.1 => /usr/local/lib/libheif\.so\.1'
+    && ldd /usr/local/bin/fluxer-media-proxy | grep -q 'libheif\.so\.1 => /usr/local/lib/libheif\.so\.1' \
+    && version="$(/usr/local/bin/fluxer-media-proxy --version)" \
+    && echo "built: ${version}" \
+    && case "${version}" in \
+        *" (${SOURCE_SHA:-unknown})") ;; \
+        *) echo "fluxer-media-proxy is not built from ${SOURCE_SHA:-this source} (it says: ${version})" >&2; exit 1 ;; \
+    esac
 
 ENV LD_PRELOAD=libjemalloc.so.2
 ENV MALLOC_CONF="background_thread:true,metadata_thp:auto,dirty_decay_ms:5000,muzzy_decay_ms:5000"
