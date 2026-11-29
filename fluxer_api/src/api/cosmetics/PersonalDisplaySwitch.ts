@@ -34,8 +34,8 @@ export interface DisplayWalks {
  * A community's display switches for personal banners (personal banners spec 5.4, Amended; plan Decision 10) and
  * flag banners (charles/fluxer-native#1528): the `nameplate_flags` field of `PATCH /guilds/{g}`, which the guild
  * route already guards with `MANAGE_GUILD`.
- * - Only `NAMEPLATE_FLAGS_SUPPORTED` (bits 0 and 2) may be set in a request; a request carrying any other bit is
- *   refused, and the bits the stored value has outside them are kept.
+ * - A request sets only the bits its `nameplate_flags_mask` names (1, 4 or 5; absent means 1, bit 0 alone, which
+ *   is what released clients send), and a bit set outside the mask is refused. Every other stored bit is kept.
  * - A change of bit 0, bit 2 or both costs one of the community's `NAMEPLATE_FLAG_FLIPS`; a PATCH that changes
  *   neither costs nothing.
  * - Each changed bit is recorded on the ledger before the guild row is written, then queues its walk: bit 0 one
@@ -46,21 +46,41 @@ export interface DisplayWalks {
  * The guild update calls `prepare` (validation only), `commit` right before the row write, and `changed` once the
  * row is written, whether or not `GUILD_UPDATE` went out.
  */
+/** The bits a `nameplate_flags` request without `nameplate_flags_mask` sets: bit 0 only, as before flag banners. */
+export const LEGACY_NAMEPLATE_FLAGS_MASK = NAMEPLATE_FLAGS.HIDE_PERSONAL_NAMEPLATES;
+
 export class PersonalDisplaySwitch {
 	constructor(private readonly deps: PersonalDisplaySwitchDeps) {}
 
 	/**
-	 * The value to store for a request's `nameplate_flags`, or undefined when there is nothing to write (no field, or
-	 * the same value as stored). Throws `INVALID_FORM_BODY` for a bit other than bits 0 and 2. Counts nothing: a value
-	 * it returns is a change of bit 0 and/or bit 2, to be passed through `commit` before it is written.
+	 * The value to store for a request's `nameplate_flags` and `nameplate_flags_mask`, or undefined when there is
+	 * nothing to write (no field, or the same value as stored). The mask names the bits the request sets: a non-empty
+	 * subset of `NAMEPLATE_FLAGS_SUPPORTED` (1, 4 or 5). Absent, it is `LEGACY_NAMEPLATE_FLAGS_MASK` (bit 0), exactly
+	 * the behaviour before flag banners, so a client that knows only bit 0 (and sends 0 or 1) never changes bit 2. The
+	 * stored value becomes `(stored & ~mask) | (requested & mask)`. Throws `INVALID_FORM_BODY` on `nameplate_flags`
+	 * for a bit set outside the mask, and on `nameplate_flags_mask` for a mask without `nameplate_flags` or outside the
+	 * supported bits. Counts nothing: a value it returns goes through `commit` before it is written.
 	 */
-	prepare(guild: Pick<Guild, 'nameplateFlags'>, requested: number | undefined): number | undefined {
-		if (requested === undefined) return undefined;
-		if ((requested & ~NAMEPLATE_FLAGS_SUPPORTED) !== 0) {
+	prepare(
+		guild: Pick<Guild, 'nameplateFlags'>,
+		requested: number | undefined,
+		requestedMask?: number,
+	): number | undefined {
+		if (requested === undefined) {
+			if (requestedMask !== undefined) {
+				throw InputValidationError.fromCode('nameplate_flags_mask', ValidationErrorCodes.INVALID_FORMAT);
+			}
+			return undefined;
+		}
+		const mask = requestedMask ?? LEGACY_NAMEPLATE_FLAGS_MASK;
+		if (mask === 0 || (mask & ~NAMEPLATE_FLAGS_SUPPORTED) !== 0) {
+			throw InputValidationError.fromCode('nameplate_flags_mask', ValidationErrorCodes.INVALID_FORMAT);
+		}
+		if ((requested & ~mask) !== 0) {
 			throw InputValidationError.fromCode('nameplate_flags', ValidationErrorCodes.INVALID_FORMAT);
 		}
 		const stored = guild.nameplateFlags;
-		const next = (stored & ~NAMEPLATE_FLAGS_SUPPORTED) | (requested & NAMEPLATE_FLAGS_SUPPORTED);
+		const next = (stored & ~mask) | (requested & mask);
 		return next === stored ? undefined : next;
 	}
 

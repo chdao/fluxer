@@ -15,6 +15,10 @@ The ids are made up.
   and the same gateway test.
 - `guild_with_nameplate_flags_4.json`, `guild_with_nameplate_flags_5.json`: a `GuildResponse` with `nameplate_flags` 4
   (bit 2 `HIDE_FLAGS`) and 5 (bits 0 and 2). Read by the gateway eunit (`nameplate_flags_4_and_5_round_trip`).
+- `patch_hide_flags_request.json`, `patch_both_request.json`, `patch_legacy_request.json`: `PATCH /guilds/{g}` bodies.
+  The first hides flag banners and leaves bit 0 alone (`nameplate_flags` 4, `nameplate_flags_mask` 4), the second
+  sets both bits (5 and 5), the third is what a client that knows only bit 0 sends (`nameplate_flags` 0, no mask: bit
+  2 is kept). Read by the API vitest (`patch_requests_match_fixtures`) and the schema test.
 - `wear_request.json`, `wear_response.json`: the body and the answer of `PUT /guilds/{g}/members/@me/cosmetics`
   choosing an instance banner and the flag `CA`. Read by the API vitest (`wear_request_and_response_match_fixtures`).
 - `my_guild_cosmetics.json`: a `MyGuildCosmeticsResponse` with `flag` and `flag_displayed`. Read by the API vitest

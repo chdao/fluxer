@@ -678,7 +678,7 @@ export class GuildOperationsService {
 			patch.invites_paused_until = null;
 		}
 		const displaySwitch = getPersonalDisplaySwitch();
-		const nameplateFlags = displaySwitch.prepare(currentGuild, data.nameplate_flags);
+		const nameplateFlags = displaySwitch.prepare(currentGuild, data.nameplate_flags, data.nameplate_flags_mask);
 		if (nameplateFlags !== undefined) {
 			patch.nameplate_flags = nameplateFlags !== 0 ? nameplateFlags : null;
 		}

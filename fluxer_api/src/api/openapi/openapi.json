@@ -38406,10 +38406,14 @@
 						]
 					},
 					"nameplate_flags": {
-						"description": "Name banner display flags: bit 0 (1) HIDE_PERSONAL_NAMEPLATES hides personal banners in the member list; bit 2 (4) HIDE_FLAGS hides flag banners. Only bits 0 and 2 may be set; the stored value keeps its other bits",
+						"description": "Name banner display flags: bit 0 (1) HIDE_PERSONAL_NAMEPLATES hides personal banners in the member list; bit 2 (4) HIDE_FLAGS hides flag banners. Only the bits named by nameplate_flags_mask are taken (bit 0 alone when the mask is absent); every other stored bit is kept. A bit set outside the mask is refused",
 						"type": "integer",
 						"minimum": 0,
 						"maximum": 2147483647
+					},
+					"nameplate_flags_mask": {
+						"description": "Which bits of nameplate_flags this request sets: 1 (bit 0), 4 (bit 2) or 5 (both). Only with nameplate_flags. Absent means 1, so a client that knows only bit 0 never changes bit 2",
+						"anyOf": [{"type": "number", "const": 1}, {"type": "number", "const": 4}, {"type": "number", "const": 5}]
 					},
 					"password": {
 						"description": "Account password for sudo verification",

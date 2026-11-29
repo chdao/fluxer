@@ -392,6 +392,8 @@ upstream has not taken any of these values, and that the upstream files below ke
 - **Column** `guild_members.flag_banner` (text) in `GuildTypes.ts`, `models/GuildMember.ts`, the two
   new-member writers and `tools/dev/cassandra_target_schema.json`. **Merge member row writers by
   hand**, as for `personal_nameplate_id`.
+- **Guild PATCH**: `nameplate_flags_mask` (1, 4 or 5; absent = 1) in `GuildUpdateRequest`, applied by
+  `PersonalDisplaySwitch.prepare`.
 - **Request and response fields**: `flag` on `MemberCosmeticsUpdateRequest` and
   `MemberCosmeticsResetRequest`, `flag`/`flag_displayed` on `MyGuildCosmeticsResponse`,
   `cosmetics.flag` on `MemberCosmeticsResponse`, `features.flag_banners`, the admin clear field

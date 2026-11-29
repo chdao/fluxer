@@ -131,7 +131,13 @@ export const GuildUpdateRequest = z
 			.max(2_147_483_647)
 			.optional()
 			.describe(
-				'Name banner display flags: bit 0 (1) HIDE_PERSONAL_NAMEPLATES hides personal banners in the member list; bit 2 (4) HIDE_FLAGS hides flag banners. Only bits 0 and 2 may be set; the stored value keeps its other bits',
+				'Name banner display flags: bit 0 (1) HIDE_PERSONAL_NAMEPLATES hides personal banners in the member list; bit 2 (4) HIDE_FLAGS hides flag banners. Only the bits named by nameplate_flags_mask are taken (bit 0 alone when the mask is absent); every other stored bit is kept. A bit set outside the mask is refused',
+			),
+		nameplate_flags_mask: z
+			.union([z.literal(1), z.literal(4), z.literal(5)])
+			.optional()
+			.describe(
+				'Which bits of nameplate_flags this request sets: 1 (bit 0), 4 (bit 2) or 5 (both). Only with nameplate_flags. Absent means 1, so a client that knows only bit 0 never changes bit 2',
 			),
 	})
 	.partial()

@@ -70,6 +70,22 @@ describe('flag banner requests', () => {
 	});
 });
 
+describe('nameplate_flags_mask', () => {
+	it('mask_is_1_4_or_5', () => {
+		for (const mask of [1, 4, 5]) {
+			expect(GuildUpdateRequest.parse({nameplate_flags: 0, nameplate_flags_mask: mask}).nameplate_flags_mask).toBe(
+				mask,
+			);
+		}
+		expect(GuildUpdateRequest.parse({nameplate_flags: 1}).nameplate_flags_mask).toBeUndefined();
+		for (const mask of [0, 2, 3, 6, 7, 8, -1, 1.5, '4', null]) {
+			const result = GuildUpdateRequest.safeParse({nameplate_flags: 0, nameplate_flags_mask: mask});
+			expect(result.success, String(mask)).toBe(false);
+			expect(result.error?.issues[0]?.path, String(mask)).toEqual(['nameplate_flags_mask']);
+		}
+	});
+});
+
 describe('flag banner responses', () => {
 	it('member_cosmetics_flag_is_a_code_or_absent', () => {
 		const parsed = MemberCosmeticsResponse.parse({nameplate: null, name_font: null, flag: 'CA-QC'});
@@ -100,6 +116,10 @@ describe('flag banner fixtures', () => {
 		expect(GuildResponse.parse(readFixture('guild_with_nameplate_flags_4.json')).nameplate_flags).toBe(4);
 		expect(GuildResponse.parse(readFixture('guild_with_nameplate_flags_5.json')).nameplate_flags).toBe(5);
 		expect(GuildUpdateRequest.parse({nameplate_flags: 5}).nameplate_flags).toBe(5);
+		for (const name of ['patch_both_request.json', 'patch_hide_flags_request.json', 'patch_legacy_request.json']) {
+			const request = readFixture(name) as Record<string, unknown>;
+			expect(GuildUpdateRequest.parse(request), name).toMatchObject(request);
+		}
 		expect(MemberCosmeticsUpdateRequest.parse(readFixture('wear_request.json')).flag).toBe('CA');
 		expect(GuildMemberResponse.parse(readFixture('wear_response.json')).cosmetics?.flag).toBe('CA');
 		const mine = MyGuildCosmeticsResponse.parse(readFixture('my_guild_cosmetics.json'));
@@ -115,6 +135,9 @@ describe('flag banner fixtures', () => {
 				'member_with_flag.json',
 				'member_with_subdivision_flag.json',
 				'my_guild_cosmetics.json',
+				'patch_both_request.json',
+				'patch_hide_flags_request.json',
+				'patch_legacy_request.json',
 				'ready_gateway_features.json',
 				'wear_request.json',
 				'wear_response.json',
