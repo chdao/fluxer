@@ -310,10 +310,11 @@ How the guild's member list shows [name banners](/http-api/member-cosmetics/). T
 | --- | --- | --- |
 | 1 &lt;&lt; 0 | HIDE_PERSONAL_NAMEPLATES | Members' own [personal name banners](/http-api/member-cosmetics/#personal-name-banners) aren't shown here. Each member's row shows the community or instance banner they chose here instead, or none |
 | 1 &lt;&lt; 1 | HIDE_EXTERNAL_NAMEPLATES | Reserved. A request can't set it yet |
+| 1 &lt;&lt; 2 | HIDE_FLAGS | Members' [flag banners](/http-api/member-cosmetics/#flag-banners) aren't shown here: member objects carry no `flag`. The banner shown doesn't change |
 
-The server applies the flags when it builds member objects, so every client shows the same thing, whatever it supports. Hiding personal banners is a display rule, not a wear rule: members can still choose their personal banner here, it just isn't shown while the bit is set. Clearing the bit shows it again, with nothing for the members to do.
+The server applies the flags when it builds member objects, so every client shows the same thing, whatever it supports. Hiding personal banners or flag banners is a display rule, not a wear rule: members can still choose them here, they just aren't shown while the bit is set. Clearing the bit shows them again, with nothing for the members to do.
 
-Today a request may set only bit 0, so send `0` or `1`; the server keeps whatever other bits the guild has. When you read the field, keep the bits you don't know rather than assuming they are 0.
+Today a request may set only bits 0 and 2, so send `0`, `1`, `4` or `5`; the server keeps whatever other bits the guild has. When you read the field, keep the bits you don't know rather than assuming they are 0.
 
 ## Disabled guild operations
 
@@ -588,7 +589,7 @@ Changes guild settings and returns the updated [guild object](#guild-object). Yo
 
 <sup>5</sup> You can only add or remove `INVITES_DISABLED`, `TEXT_CHANNEL_FLEXIBLE_NAMES`, `DETACHED_BANNER`, `CLONE_EMOJI_ENABLED`, `CLONE_STICKER_ENABLED`, `HIDE_OWNER_CROWN`, `VISITS_ENABLED` and `MEMBER_DMS_DISABLED`, and Fluxer keeps every other feature the guild has
 
-<sup>6</sup> Only `HIDE_PERSONAL_NAMEPLATES` (1) can be set: any other bit answers `INVALID_FORM_BODY` on `nameplate_flags`. Bits the guild already has outside bit 0 are kept. Each change of bit 0 counts against a limit of 4 changes per guild per 10 minutes, shared by everyone who manages the guild: past it the whole request is answered `429` `RATE_LIMITED` with `Retry-After`, and nothing is changed. A request that sends the value the guild already has costs nothing. A change sends a [Guild Member Update](/gateway/events/#guild-member-update) for each member who wears a personal banner here, shortly after the response, and is recorded in the `GUILD_UPDATE` audit entry as a change on `nameplate_flags`
+<sup>6</sup> Only `HIDE_PERSONAL_NAMEPLATES` (1) and `HIDE_FLAGS` (4) can be set: any other bit answers `INVALID_FORM_BODY` on `nameplate_flags`. Bits the guild already has outside bits 0 and 2 are kept. Each request that changes bit 0, bit 2 or both counts once against a limit of 4 changes per guild per 10 minutes, shared by everyone who manages the guild: past it the whole request is answered `429` `RATE_LIMITED` with `Retry-After`, and nothing is changed. A request that sends the value the guild already has costs nothing. A change of bit 0 sends a [Guild Member Update](/gateway/events/#guild-member-update) for each member who wears a personal banner here, and a change of bit 2 one for each member who wears a flag banner here, shortly after the response, and is recorded in the `GUILD_UPDATE` audit entry as a change on `nameplate_flags`
 
 :::caution[Leaving out a feature you can change removes it]
 Send the current `features` array with your changes applied.

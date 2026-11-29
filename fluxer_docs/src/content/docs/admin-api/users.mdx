@@ -244,6 +244,7 @@ The values [Clear user profile fields](#clear-user-profile-fields) accepts.
 | pronouns | Pronouns |
 | global_name | Display name |
 | personal_nameplate | Every [personal name banner](#admin-personal-name-banner-object) of the account |
+| flag_banner | The account's [flag banner](/http-api/member-cosmetics/#flag-banners) in every guild it is a member of |
 
 ## Relationship categories
 
@@ -755,7 +756,7 @@ Clears [profile fields](#profile-fields) and returns the account. You need `user
 | 200 | response body | The fields were cleared |
 | 400 | [error response](/admin-api/#error-response) | `INVALID_FORM_BODY` with a [decision validation code](/admin-api/enforcement/#validation) |
 
-Fluxer sends [User Update](/gateway/events/#user-update) when a field other than `personal_nameplate` was cleared, and [Guild Member Update](/gateway/events/#guild-member-update) when `avatar` or `global_name` changed.
+Fluxer sends [User Update](/gateway/events/#user-update) when a field other than `personal_nameplate` or `flag_banner` was cleared, and [Guild Member Update](/gateway/events/#guild-member-update) when `avatar` or `global_name` changed, and in each guild where `flag_banner` took a flag off.
 
 ### Removing personal name banners
 
@@ -767,6 +768,14 @@ The removal doesn't stop the account from uploading a new banner. To stop that:
 
 - **One account:** give it the trait `no_personal_nameplates` with [Set user traits](#set-user-traits), then clear `personal_nameplate`. With the trait, the account's uploads, replacements and personal banner saves are refused with `403` `MISSING_PERMISSIONS`. It can still list and delete its banners. A [limit rule](/admin-api/instance/#limit-rule-object) can't do this: a rule with filters only ever raises a value, so a rule for a trait with `max_personal_nameplates` at 0 leaves the account at the default.
 - **Everyone:** set `max_personal_nameplates` to 0 in every limit rule that names it, including any rule with filters (such as a stock `premium` rule). Then no one can upload one, member objects built from then on no longer show one, instance discovery reports `features.personal_nameplates: false`, and READY leaves `personal_nameplates` out of `gateway_features`. No event is sent for the change: clients and gateways that already hold a member keep showing that member's banner until the member's next update. Banners already uploaded stay stored until they are deleted or removed. To take a banner down now, clear `personal_nameplate` for its account.
+
+### Removing flag banners
+
+`flag_banner` takes the account's [flag banner](/http-api/member-cosmetics/#flag-banners) off in every guild it is a member of now, before the response, each through the member's own write: a [Guild Member Update](/gateway/events/#guild-member-update) goes out in each guild where one was worn, and a "use everywhere" request of the account still running leaves those guilds alone. Clearing it when none is worn changes nothing. Under the `enforcement` basis the evidence is the codes the account wore (sorted, joined with commas), and the notice calls the field "flag banner". The `clear_fields` audit entry lists it like the other fields.
+
+To stop the account from putting one on again, give it the trait `no_flag_banners`: its saves that set a flag are refused with `403` `MISSING_PERMISSIONS`. The trait alone doesn't hide a flag already worn; clear `flag_banner` for that. To turn flag banners off for everyone, set `feature_flag_banners` to 0 in every limit rule that names it: saves with a flag are refused, member objects built from then on carry no flag, discovery reports `features.flag_banners: false` and READY leaves `flag_banners` out of `gateway_features`. As for personal banners, no event is sent for the limit change itself.
+
+Deleting an account needs nothing more: a flag banner is a column of the member row, so it goes with each membership the deletion removes.
 
 The rate limit is 100 requests per minute, on the `admin:user:modify` bucket.
 
@@ -863,7 +872,7 @@ The rate limit is 100 requests per minute, on the `admin:user:modify` bucket.
 
 Replaces the account's traits and returns the account. You need `user:update:traits`. Traits are lowercase labels that [limit rules](/admin-api/instance/#limit-rule-object) can filter on.
 
-One trait is also checked by the server itself: `no_personal_nameplates` stops the account from uploading, replacing or wearing a [personal name banner](/http-api/member-cosmetics/#personal-name-banners) (see [Removing personal name banners](#removing-personal-name-banners)).
+Two traits are also checked by the server itself: `no_personal_nameplates` stops the account from uploading, replacing or wearing a [personal name banner](/http-api/member-cosmetics/#personal-name-banners) (see [Removing personal name banners](#removing-personal-name-banners)), and `no_flag_banners` stops it from putting on a [flag banner](/http-api/member-cosmetics/#flag-banners) (see [Removing flag banners](#removing-flag-banners)).
 
 ### JSON body
 
