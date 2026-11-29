@@ -108,7 +108,11 @@ describe('member cosmetics capability', () => {
 		try {
 			expect((await discovery()).features.member_cosmetics).toBe(false);
 			// Personal name banners need member cosmetics, so they go with them.
-			expect((await sessionReady()).disabled_gateway_features).toEqual(['member_cosmetics', 'personal_nameplates']);
+			expect((await sessionReady()).disabled_gateway_features).toEqual([
+				'member_cosmetics',
+				'personal_nameplates',
+				'flag_banners',
+			]);
 		} finally {
 			await write(current.limit_config.rules);
 		}

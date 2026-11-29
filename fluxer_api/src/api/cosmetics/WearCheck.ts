@@ -2,6 +2,7 @@
 
 import {createGuildID, createUserID} from '@app/api/BrandedTypes';
 import type {CosmeticFontRepository} from '@app/api/cosmetics/CosmeticFontRepository';
+import {userMayWearFlagBanner} from '@app/api/cosmetics/FlagBannerAvailability';
 import {userMayWearCosmetics} from '@app/api/cosmetics/MemberCosmeticsView';
 import type {NameplateRepository} from '@app/api/cosmetics/NameplateRepository';
 import {personalNameplateLimit} from '@app/api/cosmetics/PersonalNameplateAvailability';
@@ -11,7 +12,12 @@ import type {IGatewayService} from '@app/api/infrastructure/IGatewayService';
 import type {Guild} from '@app/api/models/Guild';
 import type {User} from '@app/api/models/User';
 import type {UserRepository} from '@app/api/user/repositories/UserRepository';
-import {INSTANCE_SCOPE, NAMEPLATE_FLAGS, PERSONAL_SCOPE} from '@fluxer/constants/src/CosmeticsConstants';
+import {
+	INSTANCE_SCOPE,
+	isFlagBannerCode,
+	NAMEPLATE_FLAGS,
+	PERSONAL_SCOPE,
+} from '@fluxer/constants/src/CosmeticsConstants';
 import {UserTraits} from '@fluxer/constants/src/UserTraitConstants';
 
 /** What a member asks to wear: an omitted field is unchanged, null takes the item off. */
@@ -20,13 +26,17 @@ export interface CosmeticsChoice {
 	nameFontId?: bigint | null;
 	/** One of the caller's own personal banners (personal banners spec 5.3): the slot shown where displayed. */
 	personalNameplateId?: bigint | null;
+	/** A flag banner code (`FLAG_BANNER_ALL_CODES`, flag banners): drawn by clients, never a picture. */
+	flag?: string | null;
 }
 
 export type WearError =
 	| 'UNKNOWN_NAMEPLATE'
 	| 'UNKNOWN_COSMETIC_FONT'
 	| 'NAMEPLATE_BLOCKED_IN_GUILD'
-	| 'MISSING_PERMISSIONS';
+	| 'MISSING_PERMISSIONS'
+	/** A flag banner code that is not listed: reachable only from a job (requests are checked by their schema). */
+	| 'INVALID_FLAG';
 
 /**
  * The checked choice. `nameplate`, `personal` and `font` follow the choice: undefined is unchanged, null takes the
@@ -38,6 +48,7 @@ export type WearOutcome =
 			nameplate?: NameplateByIdRow | null;
 			personal?: NameplateByIdRow | null;
 			font?: CosmeticFontRow | null;
+			flag?: string | null;
 	  }
 	| {ok: false; error: WearError};
 
@@ -129,12 +140,22 @@ export class WearCheck {
 		const wantsNameplate = choice.nameplateId != null;
 		const wantsFont = choice.nameFontId != null;
 		const wantsPersonal = choice.personalNameplateId != null;
+		const wantsFlag = choice.flag != null;
 		let user: User | null = null;
 		// Taking things off is always allowed, even with the feature off.
-		if (wantsNameplate || wantsFont || wantsPersonal) {
+		if (wantsNameplate || wantsFont || wantsPersonal || wantsFlag) {
 			// Step 4 (and P1). Checked first: it refuses whatever is asked, so it reveals nothing about the ids.
 			user = await this.userRepository.findUnique(createUserID(userId));
 			if (!userMayWearCosmetics(user)) return {ok: false, error: 'MISSING_PERMISSIONS'};
+		}
+		// Flag banners: `feature_flag_banners` on for the user and no `no_flag_banners` trait, else the whole save is
+		// refused. Checked before any id is read, so it reveals nothing either. The code itself is checked by the
+		// request schema, and again here for the "set everywhere" job, which reads it back from the cache.
+		if (wantsFlag) {
+			if (!user || !userMayWearFlagBanner(user) || user.traits.has(UserTraits.NO_FLAG_BANNERS)) {
+				return {ok: false, error: 'MISSING_PERMISSIONS'};
+			}
+			if (!isFlagBannerCode(choice.flag)) return {ok: false, error: 'INVALID_FLAG'};
 		}
 		let nameplate: NameplateByIdRow | null | undefined = choice.nameplateId === null ? null : undefined;
 		if (wantsNameplate) {
@@ -173,6 +194,7 @@ export class WearCheck {
 		if (nameplate !== undefined) outcome.nameplate = nameplate;
 		if (personal !== undefined) outcome.personal = personal;
 		if (font !== undefined) outcome.font = font;
+		if (choice.flag !== undefined) outcome.flag = choice.flag;
 		return outcome;
 	}
 

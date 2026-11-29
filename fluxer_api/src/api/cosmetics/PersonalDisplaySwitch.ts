@@ -5,7 +5,11 @@ import type {PersonalClearJob} from '@app/api/cosmetics/CosmeticsCleanup';
 import {PersonalLedger, type PersonalRetirement} from '@app/api/cosmetics/PersonalRetirement';
 import {Logger} from '@app/api/Logger';
 import type {Guild} from '@app/api/models/Guild';
-import {NAMEPLATE_FLAG_FLIPS, NAMEPLATE_FLAGS_SUPPORTED} from '@fluxer/constants/src/CosmeticsConstants';
+import {
+	NAMEPLATE_FLAG_FLIPS,
+	NAMEPLATE_FLAGS,
+	NAMEPLATE_FLAGS_SUPPORTED,
+} from '@fluxer/constants/src/CosmeticsConstants';
 import {ValidationErrorCodes} from '@fluxer/constants/src/ValidationErrorCodes';
 import {InputValidationError} from '@fluxer/errors/src/domains/core/InputValidationError';
 import {RateLimitError} from '@fluxer/errors/src/domains/core/RateLimitError';
@@ -18,16 +22,26 @@ export interface PersonalDisplaySwitchDeps {
 	queueJob(job: PersonalClearJob): Promise<void>;
 }
 
+/** The walks a committed change records: each a ledger score, present when its bit changed. */
+export interface DisplayWalks {
+	/** Bit 0 (`HIDE_PERSONAL_NAMEPLATES`) changed: the `personal_display_changed` walk. */
+	personal?: number;
+	/** Bit 2 (`HIDE_FLAGS`) changed: the `flag_display_changed` walk (flag banners). */
+	flags?: number;
+}
+
 /**
- * A community's display switch for personal banners (personal banners spec 5.4, Amended; plan Decision 10): the
- * `nameplate_flags` field of `PATCH /guilds/{g}`, which the guild route already guards with `MANAGE_GUILD`.
- * - Only `NAMEPLATE_FLAGS_SUPPORTED` (bit 0) may be set in a request until #1494; a request carrying any other bit is
- *   refused, and the bits the stored value has outside bit 0 are kept when a request sets only bit 0.
- * - A change of bit 0 costs one of the community's `NAMEPLATE_FLAG_FLIPS` (each one walks every personal wearer
- *   there); a PATCH that does not change it costs nothing.
- * - A change is recorded on the ledger before the guild row is written, then queues one `personal_display_changed`
- *   job, which re-sends each wearer's member update built with the flag as it is at that moment. No member row is
- *   written and no choice is lost.
+ * A community's display switches for personal banners (personal banners spec 5.4, Amended; plan Decision 10) and
+ * flag banners (charles/fluxer-native#1528): the `nameplate_flags` field of `PATCH /guilds/{g}`, which the guild
+ * route already guards with `MANAGE_GUILD`.
+ * - Only `NAMEPLATE_FLAGS_SUPPORTED` (bits 0 and 2) may be set in a request; a request carrying any other bit is
+ *   refused, and the bits the stored value has outside them are kept.
+ * - A change of bit 0, bit 2 or both costs one of the community's `NAMEPLATE_FLAG_FLIPS`; a PATCH that changes
+ *   neither costs nothing.
+ * - Each changed bit is recorded on the ledger before the guild row is written, then queues its walk: bit 0 one
+ *   `personal_display_changed` job (every personal wearer there), bit 2 one `flag_display_changed` job (every member
+ *   wearing a flag there). Each re-sends the member updates built with the flags as they are at that moment. No
+ *   member row is written and no choice is lost.
  *
  * The guild update calls `prepare` (validation only), `commit` right before the row write, and `changed` once the
  * row is written, whether or not `GUILD_UPDATE` went out.
@@ -37,8 +51,8 @@ export class PersonalDisplaySwitch {
 
 	/**
 	 * The value to store for a request's `nameplate_flags`, or undefined when there is nothing to write (no field, or
-	 * the same value as stored). Throws `INVALID_FORM_BODY` for a bit other than bit 0. Counts nothing: a value it
-	 * returns is a change of bit 0, to be passed through `commit` before it is written.
+	 * the same value as stored). Throws `INVALID_FORM_BODY` for a bit other than bits 0 and 2. Counts nothing: a value
+	 * it returns is a change of bit 0 and/or bit 2, to be passed through `commit` before it is written.
 	 */
 	prepare(guild: Pick<Guild, 'nameplateFlags'>, requested: number | undefined): number | undefined {
 		if (requested === undefined) return undefined;
@@ -51,28 +65,48 @@ export class PersonalDisplaySwitch {
 	}
 
 	/**
-	 * Right before the guild row is written with a value `prepare` returned: takes one of the community's flips (the
-	 * 429 a route limit answers when they are used) and records the walk on the ledger, so that neither a failed
-	 * `GUILD_UPDATE` nor a crash after the write loses it. Throws when either fails, and the row is then not written.
-	 * A ledger entry for a write that later fails costs one harmless walk.
+	 * Right before the guild row is written with a value `prepare` returned (`next`, over `stored`): takes one of the
+	 * community's flips (the 429 a route limit answers when they are used) and records the walk of each changed bit on
+	 * the ledger, so that neither a failed `GUILD_UPDATE` nor a crash after the write loses it. Throws when either
+	 * fails, and the row is then not written. A ledger entry for a write that later fails costs one harmless walk.
 	 */
-	async commit(guildId: GuildID): Promise<number> {
+	async commit(guildId: GuildID, stored: number, next: number): Promise<DisplayWalks> {
 		await this.takeFlip(guildId);
-		return this.deps.ledger.ledgerAdd(PersonalLedger.display(guildId));
+		const changed = stored ^ next;
+		const walks: DisplayWalks = {};
+		if ((changed & NAMEPLATE_FLAGS.HIDE_PERSONAL_NAMEPLATES) !== 0) {
+			walks.personal = await this.deps.ledger.ledgerAdd(PersonalLedger.display(guildId));
+		}
+		if ((changed & NAMEPLATE_FLAGS.HIDE_FLAGS) !== 0) {
+			walks.flags = await this.deps.ledger.ledgerAdd(PersonalLedger.flagDisplay(guildId));
+		}
+		return walks;
 	}
 
 	/**
-	 * After the guild row is written with a committed value: queues the walk's job. Never throws: the setting is
+	 * After the guild row is written with a committed value: queues each walk's job. Never throws: the setting is
 	 * already saved, and a queue that failed is queued again by the cron from the ledger.
 	 */
-	async changed(guildId: GuildID, ledgerAt: number): Promise<void> {
-		try {
-			await this.deps.queueJob({kind: 'personal_display_changed', guildId, ledgerAt});
-		} catch (error) {
-			Logger.error(
-				{error, guildId: guildId.toString()},
-				'Failed to queue the personal banner display walk; the ledger queues it again',
-			);
+	async changed(guildId: GuildID, walks: DisplayWalks): Promise<void> {
+		if (walks.personal !== undefined) {
+			try {
+				await this.deps.queueJob({kind: 'personal_display_changed', guildId, ledgerAt: walks.personal});
+			} catch (error) {
+				Logger.error(
+					{error, guildId: guildId.toString()},
+					'Failed to queue the personal banner display walk; the ledger queues it again',
+				);
+			}
+		}
+		if (walks.flags !== undefined) {
+			try {
+				await this.deps.queueJob({kind: 'flag_display_changed', guildId, ledgerAt: walks.flags});
+			} catch (error) {
+				Logger.error(
+					{error, guildId: guildId.toString()},
+					'Failed to queue the flag banner display walk; the ledger queues it again',
+				);
+			}
 		}
 	}
 

@@ -549,6 +549,7 @@ export const getCosmeticsCleanup = singleton(
 					ledgerDone: (entry, ledgerAt) => new PersonalRetirement(getKVClient()).ledgerDone(entry, ledgerAt),
 				},
 				guildWearers: getPersonalNameplateRepository(),
+				guildMembers: getGuildRepository(),
 			},
 			prefetchUsers: async (userIds, requestCache) => {
 				await getUserCacheService().getUserPartialResponses(userIds, requestCache);

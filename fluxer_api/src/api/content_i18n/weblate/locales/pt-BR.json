@@ -81,6 +81,7 @@
 	"enforcement.profile_field.bio": "biografia",
 	"enforcement.profile_field.global_name": "nome de exibição",
 	"enforcement.profile_field.personal_nameplate": "",
+	"enforcement.profile_field.flag_banner": "",
 	"enforcement.profile_field.pronouns": "pronomes",
 	"enforcement.redress.out_of_court": "Se você estiver na UE, também pode submeter esta decisão a um organismo de resolução extrajudicial de litígios certificado. A Comissão Europeia publica uma [lista desses organismos]({url}).",
 	"enforcement.redress.regulator_and_court": "Você também pode apresentar uma reclamação ao coordenador dos serviços digitais do seu país da UE ou recorrer à Justiça.",

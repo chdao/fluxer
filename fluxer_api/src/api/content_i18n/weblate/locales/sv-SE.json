@@ -81,6 +81,7 @@
 	"enforcement.profile_field.bio": "presentation",
 	"enforcement.profile_field.global_name": "visningsnamn",
 	"enforcement.profile_field.personal_nameplate": "",
+	"enforcement.profile_field.flag_banner": "",
 	"enforcement.profile_field.pronouns": "pronomen",
 	"enforcement.redress.out_of_court": "Om du befinner dig i EU kan du också hänskjuta det här beslutet till ett certifierat organ för tvistlösning utanför domstol. Europeiska kommissionen har en [lista över dessa organ]({url}).",
 	"enforcement.redress.regulator_and_court": "Du kan också klaga hos samordnaren för digitala tjänster i ditt EU-land eller vända dig till domstol.",

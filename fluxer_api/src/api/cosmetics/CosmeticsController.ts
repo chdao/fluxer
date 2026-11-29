@@ -172,7 +172,7 @@ export function CosmeticsController(app: HonoApp) {
 			operationId: 'update_my_guild_member_cosmetics',
 			summary: 'Update my name banner and font in a guild',
 			description:
-				'Choose the name banner (an instance banner, or a banner of a community you are a member of), your personal banner and the instance name font you wear in this guild. Where the guild displays personal banners, the personal banner is shown and the name banner is the fallback; where it does not, the name banner is shown (the personal choice is still saved). An omitted field is unchanged; null removes it.',
+				'Choose the name banner (an instance banner, or a banner of a community you are a member of), your personal banner and the instance name font you wear in this guild. Where the guild displays personal banners, the personal banner is shown and the name banner is the fallback; where it does not, the name banner is shown (the personal choice is still saved). flag is a flag banner code (when features.flag_banners is true) that clients draw beside the name; it never changes the name banner, and where the guild hides flag banners it is saved but not shown. An omitted field is unchanged; null removes it.',
 			requestSchema: MemberCosmeticsUpdateRequest,
 			responseSchema: GuildMemberResponse,
 			statusCode: 200,
@@ -187,6 +187,7 @@ export function CosmeticsController(app: HonoApp) {
 				nameplateId: body.nameplate_id,
 				nameFontId: body.name_font_id,
 				personalNameplateId: body.personal_nameplate_id,
+				flag: body.flag,
 			});
 			return ctx.json(member);
 		},
@@ -222,7 +223,7 @@ export function CosmeticsController(app: HonoApp) {
 			operationId: 'reset_guild_member_cosmetics',
 			summary: 'Reset a member name banner and font',
 			description:
-				'Remove the name banners and/or name font a member wears in this guild. nameplate removes both the name banner and the personal banner; personal_nameplate removes only the personal banner. Requires manage_nicknames permission and a role above the member. An empty body removes everything.',
+				'Remove the name banners, name font and/or flag banner a member wears in this guild. nameplate removes both the name banner and the personal banner; personal_nameplate removes only the personal banner; flag removes the flag banner. Requires manage_nicknames permission and a role above the member. An empty body removes everything.',
 			requestSchema: MemberCosmeticsResetRequest,
 			responseSchema: null,
 			statusCode: 204,
@@ -232,8 +233,12 @@ export function CosmeticsController(app: HonoApp) {
 		async (ctx) => {
 			const {guild_id, user_id} = ctx.req.valid('param');
 			const body = ctx.req.valid('json');
-			// An empty body takes off everything: both banner slots and the font.
-			const all = body.nameplate === undefined && body.name_font === undefined && body.personal_nameplate === undefined;
+			// An empty body takes off everything: both banner slots, the font and the flag banner.
+			const all =
+				body.nameplate === undefined &&
+				body.name_font === undefined &&
+				body.personal_nameplate === undefined &&
+				body.flag === undefined;
 			const service: CosmeticsService = ctx.get('cosmeticsService');
 			await service.resetCosmetics(
 				createGuildID(guild_id),
@@ -243,6 +248,7 @@ export function CosmeticsController(app: HonoApp) {
 					nameplate: all || body.nameplate === true,
 					nameFont: all || body.name_font === true,
 					personalNameplate: all || body.personal_nameplate === true,
+					flag: all || body.flag === true,
 				},
 				ctx.get('auditLogReason') ?? null,
 			);
@@ -258,7 +264,7 @@ export function CosmeticsController(app: HonoApp) {
 			operationId: 'update_my_cosmetics_everywhere',
 			summary: 'Use my name banner and font in all my guilds',
 			description:
-				'Apply a name banner, personal banner and/or name font to every guild you are currently a member of; guilds you join later are not affected. Guilds that block a chosen banner are skipped; guilds that do not display personal banners are written but show the name banner (hidden_count). An omitted field is unchanged; null removes it everywhere. The changes are applied shortly after the response.',
+				'Apply a name banner, personal banner and/or name font to every guild you are currently a member of; guilds you join later are not affected. Guilds that block a chosen banner are skipped; guilds that do not display personal banners are written but show the name banner (hidden_count). A flag banner alone skips no guild. An omitted field is unchanged; null removes it everywhere. The changes are applied shortly after the response.',
 			requestSchema: MemberCosmeticsUpdateRequest,
 			responseSchema: CosmeticsEverywhereResponse,
 			statusCode: 202,
@@ -272,6 +278,7 @@ export function CosmeticsController(app: HonoApp) {
 				nameplateId: body.nameplate_id,
 				nameFontId: body.name_font_id,
 				personalNameplateId: body.personal_nameplate_id,
+				flag: body.flag,
 			});
 			return ctx.json(counts, 202);
 		},

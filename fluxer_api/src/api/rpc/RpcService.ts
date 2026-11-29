@@ -28,6 +28,7 @@ import {
 	loadThreadCollectionRpcData,
 	resolveThreadGateRpcData,
 } from '@app/api/channel/services/thread/ThreadRpcData';
+import {flagBannersAvailable} from '@app/api/cosmetics/FlagBannerAvailability';
 import {type MemberCosmeticsGuild, memberCosmeticsAvailable} from '@app/api/cosmetics/MemberCosmeticsView';
 import {personalNameplatesAvailable} from '@app/api/cosmetics/PersonalNameplateAvailability';
 import {getChannelThreadsConfig, isTainted, type ThreadViewer} from '@app/api/experiment/ChannelThreadsGate';
@@ -225,15 +226,17 @@ function disabledGatewayFeatures(user: User): {disabled_gateway_features?: Array
 	if (!gameIconsAvailable() || !userMayUseGameIcons(user)) disabled.push('game_icons');
 	// Per instance, not per user: a user at limit 0 still lists and deletes their banners.
 	if (!personalNameplatesAvailable()) disabled.push('personal_nameplates');
+	// Per instance too: a user at 0 still takes their flag off, and their saves say MISSING_PERMISSIONS.
+	if (!flagBannersAvailable()) disabled.push('flag_banners');
 	return disabled.length > 0 ? {disabled_gateway_features: disabled} : {};
 }
 
 /**
  * The session data's `enabled_gateway_features`: the opt-in gateway features this API serves. The gateway lists
  * an opt-in feature in READY only when this names it (and `disabled_gateway_features` does not), so a gateway
- * newer than the API never advertises routes the API lacks (personal name banners, plan Decision 8).
+ * newer than the API never advertises routes the API lacks (personal name banners, plan Decision 8; flag banners).
  */
-const ENABLED_GATEWAY_FEATURES: ReadonlyArray<string> = Object.freeze(['personal_nameplates']);
+const ENABLED_GATEWAY_FEATURES: ReadonlyArray<string> = Object.freeze(['personal_nameplates', 'flag_banners']);
 
 export class RpcService {
 	private readonly customStatusValidator: CustomStatusValidator;

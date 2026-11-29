@@ -282,7 +282,8 @@ describe('Personal banners: the community display switch', () => {
 	});
 
 	test('bit_1_and_unknown_bits_are_refused', async () => {
-		for (const flags of [EXTERNAL, 4, HIDE | EXTERNAL]) {
+		// Bit 2 (HIDE_FLAGS) is settable since flag banners; bit 3 and above are not.
+		for (const flags of [EXTERNAL, 8, HIDE | EXTERNAL, 4 | EXTERNAL, HIDE | 8, 16]) {
 			await patch(flags).expect(HTTP_STATUS.BAD_REQUEST, APIErrorCodes.INVALID_FORM_BODY).execute();
 			expect(await stored(), String(flags)).toBe(0);
 		}

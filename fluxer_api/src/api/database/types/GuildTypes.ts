@@ -135,6 +135,11 @@ export interface GuildMemberRow {
 	name_font_hash?: string | null;
 	/** The worn personal banner's id (personal banners); its hash is read from its by-id row, never stored here. */
 	personal_nameplate_id?: bigint | null;
+	/**
+	 * The worn flag banner's code (`FLAG_BANNER_ALL_CODES`, charles/fluxer-native#1528); absent or null on rows
+	 * written before it, read as no flag.
+	 */
+	flag_banner?: string | null;
 	version: number;
 }
 
@@ -165,6 +170,7 @@ export const GUILD_MEMBER_COLUMNS = [
 	'name_font_id',
 	'name_font_hash',
 	'personal_nameplate_id',
+	'flag_banner',
 	'version',
 ] as const satisfies ReadonlyArray<keyof GuildMemberRow>;
 

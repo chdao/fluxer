@@ -32,15 +32,21 @@ export const PERSONAL_RETIRED_KEY = 'personal_nameplate:retired';
 export const PERSONAL_JOBS_KEY = 'personal_nameplate:jobs';
 
 /** A ledger entry: the job it stands for, by banner id or by community id. */
-export type PersonalLedgerEntry = `replaced:${string}` | `deleted:${string}` | `display:${string}`;
+export type PersonalLedgerEntry =
+	| `replaced:${string}`
+	| `deleted:${string}`
+	| `display:${string}`
+	| `flag_display:${string}`;
 
 export const PersonalLedger = {
 	replaced: (nameplateId: bigint): PersonalLedgerEntry => `replaced:${nameplateId}`,
 	deleted: (nameplateId: bigint): PersonalLedgerEntry => `deleted:${nameplateId}`,
 	display: (guildId: bigint): PersonalLedgerEntry => `display:${guildId}`,
+	/** The flag banner display walk of a community (flag banners), on the same ledger. */
+	flagDisplay: (guildId: bigint): PersonalLedgerEntry => `flag_display:${guildId}`,
 } as const;
 
-const LEDGER_ENTRY = /^(replaced|deleted|display):(\d{1,20})$/;
+const LEDGER_ENTRY = /^(replaced|deleted|display|flag_display):(\d{1,20})$/;
 const RETIRED_KEY = /^nameplates\/(\d{1,20})\/([0-9a-f]{8})$/;
 const BANNER_ID = /^\d{1,20}$/;
 
@@ -54,6 +60,8 @@ export function parsePersonalLedgerEntry(entry: string): PersonalClearJob | null
 			return {kind: 'personal_replaced', nameplateId: id};
 		case 'deleted':
 			return {kind: 'personal_deleted', nameplateId: id};
+		case 'flag_display':
+			return {kind: 'flag_display_changed', guildId: id};
 		default:
 			return {kind: 'personal_display_changed', guildId: id};
 	}

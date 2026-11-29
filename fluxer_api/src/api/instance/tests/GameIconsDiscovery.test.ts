@@ -110,10 +110,15 @@ describe('game icons capability', () => {
 				'member_cosmetics',
 				'game_icons',
 				'personal_nameplates',
+				'flag_banners',
 			]);
 		});
 		await withFeaturesOff(['feature_member_cosmetics'], async () => {
-			expect((await sessionReady()).disabled_gateway_features).toEqual(['member_cosmetics', 'personal_nameplates']);
+			expect((await sessionReady()).disabled_gateway_features).toEqual([
+				'member_cosmetics',
+				'personal_nameplates',
+				'flag_banners',
+			]);
 		});
 		expect((await sessionReady()).disabled_gateway_features).toBeUndefined();
 	});

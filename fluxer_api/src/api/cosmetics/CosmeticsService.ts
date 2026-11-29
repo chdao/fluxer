@@ -6,6 +6,7 @@ import {
 	type ClearOutcome,
 	type DisplayOutcome,
 	enqueueClear,
+	type FlagDisplayOutcome,
 	type PersonalCosmeticsClearer,
 	type ResendOutcome,
 	type WornMatch,
@@ -16,6 +17,7 @@ import {
 	type ChosenFields,
 	EVERYWHERE_CONCURRENCY,
 	type EverywhereChoice,
+	type EverywhereJobChoice,
 	type EverywhereState,
 	type EverywhereWriteOutcome,
 	enqueueApplyEverywhere,
@@ -30,6 +32,7 @@ import {
 	mapNameplateToResponse,
 	serializeNameplateForAudit,
 } from '@app/api/cosmetics/CosmeticsMappers';
+import {userMayWearFlagBanner} from '@app/api/cosmetics/FlagBannerAvailability';
 import {resolveMemberCosmetics} from '@app/api/cosmetics/MemberCosmeticsView';
 import type {NameplateImageService, PreparedNameplate} from '@app/api/cosmetics/NameplateImageService';
 import type {NameplateRepository} from '@app/api/cosmetics/NameplateRepository';
@@ -66,6 +69,7 @@ import {AuditLogActionType} from '@fluxer/constants/src/AuditLogActionType';
 import {Permissions} from '@fluxer/constants/src/ChannelConstants';
 import {
 	INSTANCE_SCOPE,
+	isFlagBannerCode,
 	MAX_GUILD_NAMEPLATES,
 	MEMBER_COSMETICS_EVERYWHERE_PER_MINUTE,
 	MEMBER_COSMETICS_SAVES_PER_MINUTE,
@@ -73,6 +77,8 @@ import {
 	NAMEPLATE_UPLOAD_MAX_SIZE,
 	PERSONAL_SCOPE,
 } from '@fluxer/constants/src/CosmeticsConstants';
+import {ValidationErrorCodes} from '@fluxer/constants/src/ValidationErrorCodes';
+import {InputValidationError} from '@fluxer/errors/src/domains/core/InputValidationError';
 import {MissingPermissionsError} from '@fluxer/errors/src/domains/core/MissingPermissionsError';
 import {RateLimitError} from '@fluxer/errors/src/domains/core/RateLimitError';
 import {ResourceLockedError} from '@fluxer/errors/src/domains/core/ResourceLockedError';
@@ -170,6 +176,8 @@ export interface CosmeticsResetParts {
 	nameplate: boolean;
 	nameFont: boolean;
 	personalNameplate: boolean;
+	/** The member's flag banner in this community (flag banners). */
+	flag: boolean;
 }
 
 export interface NameplateCreateBody {
@@ -512,7 +520,8 @@ export class CosmeticsService implements PersonalCosmeticsClearer {
 	 * `GET /guilds/{g}/members/@me/cosmetics` (personal banners spec 5.3): the caller's own choices here, which the
 	 * member object cannot show (it shows only what is displayed). `personal_displayed` is whether a personal banner
 	 * is displayed here: the community's `HIDE_PERSONAL_NAMEPLATES` is clear and, when one is chosen, it passes the
-	 * checks viewers' payloads apply (owner, limit, blocklist, availability). Members only.
+	 * checks viewers' payloads apply (owner, limit, blocklist, availability). `flag_displayed` is whether a flag
+	 * banner is: the community's `HIDE_FLAGS` is clear and `feature_flag_banners` is on for the caller. Members only.
 	 */
 	async getMyGuildCosmetics(guildId: GuildID, userId: UserID): Promise<MyGuildCosmeticsResponse> {
 		await this.gatewayService.getGuildData({userId, guildId});
@@ -522,6 +531,9 @@ export class CosmeticsService implements PersonalCosmeticsClearer {
 		]);
 		if (!guild) throw new UnknownGuildError();
 		if (!member) throw new UnknownGuildMemberError();
+		const flagDisplayed =
+			(guild.nameplateFlags & NAMEPLATE_FLAGS.HIDE_FLAGS) === 0 &&
+			userMayWearFlagBanner(await this.members.userRepository.findUnique(userId));
 		let displayed = (guild.nameplateFlags & NAMEPLATE_FLAGS.HIDE_PERSONAL_NAMEPLATES) === 0;
 		if (displayed && member.personalNameplateId != null) {
 			const cosmetics = await resolveMemberCosmetics(member, createRequestCache(), guild);
@@ -532,6 +544,8 @@ export class CosmeticsService implements PersonalCosmeticsClearer {
 			personal_nameplate_id: member.personalNameplateId?.toString() ?? null,
 			name_font_id: member.nameFontId?.toString() ?? null,
 			personal_displayed: displayed,
+			flag: isFlagBannerCode(member.flagBanner) ? member.flagBanner : null,
+			flag_displayed: flagDisplayed,
 		};
 	}
 
@@ -656,14 +670,18 @@ export class CosmeticsService implements PersonalCosmeticsClearer {
 		const guildIds = await this.members.userRepository.getUserGuildIds(userId);
 		const checked = await this.wearCheck.checkWearEverywhere(userId, guildIds, choice);
 		if (!checked.ok) throw wearError(checked.error);
-		// The job names the personal banner by its slot, never its id: it also carries the user id (lesson b).
-		const jobChoice: EverywhereChoice = {};
+		// The job names the personal banner by its slot, never its id: it also carries the user id (lesson b). For the
+		// same reason it only marks the flag banner: the code stays in the request's record, which the job reads.
+		const jobChoice: EverywhereJobChoice = {};
 		if (choice.nameplateId !== undefined) jobChoice.nameplateId = choice.nameplateId;
 		if (choice.nameFontId !== undefined) jobChoice.nameFontId = choice.nameFontId;
 		if (choice.personalNameplateId !== undefined) jobChoice.personalSlot = checked.outcome.personal?.slot ?? null;
+		if (choice.flag !== undefined) jobChoice.flag = true;
 		if (everywhereChoiceChanges(jobChoice) && checked.guildIds.length > 0) {
+			const {flag: _marked, ...recorded} = jobChoice;
+			const record: EverywhereChoice = choice.flag !== undefined ? {...recorded, flag: choice.flag} : recorded;
 			const requestId = await this.snowflakeService.generate();
-			await recordEverywhereRequest(this.members.everywhere, userId, requestId, jobChoice);
+			await recordEverywhereRequest(this.members.everywhere, userId, requestId, record);
 			await enqueueApplyEverywhere({requestId, userId, guildIds: checked.guildIds, choice: jobChoice});
 		}
 		return {
@@ -739,9 +757,9 @@ export class CosmeticsService implements PersonalCosmeticsClearer {
 
 	/**
 	 * `DELETE /guilds/{g}/members/{u}/cosmetics`: a moderator with `MANAGE_NICKNAMES` (and above the member)
-	 * takes off the member's banner(s) and/or font in this community: `nameplate` both banner slots,
-	 * `personalNameplate` the personal one only. Recorded as `MEMBER_UPDATE` with changes on `nameplate_id`,
-	 * `personal_nameplate_id` and `name_font_id`.
+	 * takes off the member's banner(s), font and/or flag banner in this community: `nameplate` both banner slots,
+	 * `personalNameplate` the personal one only, `flag` the flag banner. Recorded as `MEMBER_UPDATE` with changes on
+	 * `nameplate_id`, `personal_nameplate_id`, `name_font_id` and `flag`.
 	 */
 	async resetCosmetics(
 		guildId: GuildID,
@@ -768,10 +786,12 @@ export class CosmeticsService implements PersonalCosmeticsClearer {
 			next.name_font_id = null;
 			next.name_font_hash = null;
 		}
+		if (parts.flag) next.flag_banner = null;
 		const {previous, member, changed} = await this.writeMemberCosmetics(guildId, userId, next, {
 			nameplate: parts.nameplate,
 			nameFont: parts.nameFont,
 			personal: clearsPersonal,
+			flag: parts.flag,
 		});
 		if (!changed) return;
 		await this.contentHelpers.guildAuditLogService.record({
@@ -851,7 +871,8 @@ export class CosmeticsService implements PersonalCosmeticsClearer {
 			personalChanged ||
 			(nextRow.nameplate_hash ?? null) !== (previousRow.nameplate_hash ?? null) ||
 			(nextRow.nameplate_source_guild_id ?? null) !== (previousRow.nameplate_source_guild_id ?? null) ||
-			(nextRow.name_font_hash ?? null) !== (previousRow.name_font_hash ?? null);
+			(nextRow.name_font_hash ?? null) !== (previousRow.name_font_hash ?? null) ||
+			(nextRow.flag_banner ?? null) !== (previousRow.flag_banner ?? null);
 		if (!changed) return {previous: current, member: current, changed: false};
 		const addedNameplate = nameplateChanged ? (nextRow.nameplate_id ?? null) : null;
 		const addedFont = fontChanged ? (nextRow.name_font_id ?? null) : null;
@@ -1050,6 +1071,60 @@ export class CosmeticsService implements PersonalCosmeticsClearer {
 		});
 	}
 
+	/**
+	 * A `flag_display_changed` job's member update (flag banners): re-reads the member under the member write lock and,
+	 * while it wears a flag banner in the community, dispatches one `GUILD_MEMBER_UPDATE` built with the community as
+	 * it is read now, so the flag is there or not as `HIDE_FLAGS` says at this moment. Writes nothing.
+	 */
+	async resendFlagDisplay(
+		guildId: bigint,
+		userId: bigint,
+		requestCache: RequestCache = createRequestCache(),
+	): Promise<FlagDisplayOutcome> {
+		const guild = createGuildID(guildId);
+		const user = createUserID(userId);
+		// All under the lock, dispatch included, as `resendDisplay`: a member write meanwhile dispatches after this.
+		return withGuildMemberRoleWriteLock(this.members.locks, guild, user, async (): Promise<FlagDisplayOutcome> => {
+			const member = await this.members.guildRepository.getMember(guild, user);
+			if (!member) return 'not_member';
+			if (member.flagBanner == null) return 'not_worn';
+			const community = await this.members.guildRepository.findUnique(guild);
+			if (!community) return 'not_member';
+			await this.memberEvents.dispatchGuildMemberUpdate({guildId: guild, member, requestCache, guild: community});
+			return 'sent';
+		});
+	}
+
+	/**
+	 * The admin clear field `flag_banner` (flag banners): takes the user's flag banner off in every community they are
+	 * a member of now, each through the member write (lock, `GUILD_MEMBER_UPDATE`, and any earlier "set everywhere"
+	 * of the flag superseded there). Answers how many memberships it changed.
+	 */
+	async clearFlagEverywhere(userId: UserID): Promise<number> {
+		const guildIds = await this.members.userRepository.getUserGuildIds(userId);
+		const outcomes = await mapWithConcurrency(guildIds, EVERYWHERE_CONCURRENCY, async (guildId) => {
+			try {
+				const {changed} = await this.writeMemberCosmetics(
+					guildId,
+					userId,
+					{flag_banner: null},
+					{
+						nameplate: false,
+						nameFont: false,
+						personal: false,
+						flag: true,
+					},
+				);
+				return changed;
+			} catch (error) {
+				// Left the community since the list was read: nothing to clear there.
+				if (error instanceof UnknownGuildMemberError) return false;
+				throw error;
+			}
+		});
+		return outcomes.filter(Boolean).length;
+	}
+
 	/** Whether the personal banner's slot is still `deleting`, so a `personal_deleted` job has work to do. */
 	async personalDeletionPending(nameplateId: bigint): Promise<boolean> {
 		const slot = await this.personalSlotOf(nameplateId);
@@ -1157,6 +1232,8 @@ function wearError(error: WearError): Error {
 			return new NameplateBlockedInGuildError();
 		case 'MISSING_PERMISSIONS':
 			return new MissingPermissionsError();
+		case 'INVALID_FLAG':
+			return InputValidationError.fromCode('flag', ValidationErrorCodes.INVALID_FORMAT);
 	}
 }
 
@@ -1176,6 +1253,8 @@ function chosenColumns(choice: CosmeticsChoice, outcome: WearOutcome & {ok: true
 	}
 	// The personal slot holds the id only: its hash is read from the by-id row when payloads are built.
 	if (choice.personalNameplateId !== undefined) next.personal_nameplate_id = outcome.personal?.nameplate_id ?? null;
+	// A flag banner is its code alone: nothing to index, nothing to denormalise.
+	if (choice.flag !== undefined) next.flag_banner = outcome.flag ?? null;
 	return next;
 }
 
@@ -1186,6 +1265,7 @@ function chosenColumns(choice: CosmeticsChoice, outcome: WearOutcome & {ok: true
  */
 function wornChoice(live: EverywhereChoice, personalId: bigint | null): CosmeticsChoice | null {
 	const choice: CosmeticsChoice = {};
+	if (live.flag !== undefined) choice.flag = live.flag;
 	if (live.nameplateId !== undefined) choice.nameplateId = live.nameplateId;
 	if (live.nameFontId !== undefined) choice.nameFontId = live.nameFontId;
 	if (live.personalSlot === null) choice.personalNameplateId = null;
@@ -1212,6 +1292,7 @@ function serializeCosmeticsForAudit(member: GuildMember): Record<string, unknown
 		nameplate_id: member.nameplateId?.toString() ?? null,
 		personal_nameplate_id: member.personalNameplateId?.toString() ?? null,
 		name_font_id: member.nameFontId?.toString() ?? null,
+		flag: member.flagBanner,
 	};
 }
 
