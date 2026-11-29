@@ -131,7 +131,7 @@ export const GuildUpdateRequest = z
 			.max(2_147_483_647)
 			.optional()
 			.describe(
-				'Name banner display flags: bit 0 (1) HIDE_PERSONAL_NAMEPLATES hides personal banners in the member list. Only bit 0 may be set; the stored value keeps its other bits',
+				'Name banner display flags: bit 0 (1) HIDE_PERSONAL_NAMEPLATES hides personal banners in the member list; bit 2 (4) HIDE_FLAGS hides flag banners. Only bits 0 and 2 may be set; the stored value keeps its other bits',
 			),
 	})
 	.partial()

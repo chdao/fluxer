@@ -327,6 +327,7 @@ const UserProfileFieldEnum = createNamedStringLiteralUnion(
 		['pronouns', 'pronouns', 'User pronouns'],
 		['global_name', 'global_name', 'User display name'],
 		['personal_nameplate', 'personal_nameplate', 'Personal name banners'],
+		['flag_banner', 'flag_banner', 'Flag banner, in every community'],
 	],
 	'User profile field that can be cleared',
 );

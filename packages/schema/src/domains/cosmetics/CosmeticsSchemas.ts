@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {
+	FLAG_BANNER_ALL_CODES,
 	FONT_MAX_BYTES,
 	MAX_NAMEPLATE_BLOCKLIST,
 	NAMEPLATE_NAME_MAX,
@@ -88,6 +89,17 @@ export const GuildNameplatesUpdateEvent = z.object({
 export type GuildNameplatesUpdateEvent = z.infer<typeof GuildNameplatesUpdateEvent>;
 
 /**
+ * A flag banner (charles/fluxer-native#1528): an upper-case ISO 3166-1 alpha-2 code, EU or UN, or one of the listed
+ * ISO 3166-2 subdivision codes (CA-QC, US-MD). Lower case, other shapes and unlisted codes are refused
+ * (`INVALID_FORM_BODY` on the field). The enum is `FLAG_BANNER_ALL_CODES`, the list `isFlagBannerCode` checks.
+ */
+export const FlagBannerCodeType = z
+	.enum(FLAG_BANNER_ALL_CODES)
+	.describe(
+		'An upper-case ISO 3166-1 alpha-2 country or region code (officially assigned), EU or UN, or a listed ISO 3166-2 subdivision code (CA-QC, US-MD). Clients draw only the codes they have art for',
+	);
+
+/**
  * `PUT /guilds/{g}/members/@me/cosmetics` and "set everywhere": an omitted field is unchanged, null takes the
  * item off.
  */
@@ -103,6 +115,11 @@ export const MemberCosmeticsUpdateRequest = z.object({
 		.describe(
 			'One of your own personal banners to show where the community displays them (nameplate_id is then the banner shown where it does not), null to remove it, omit to keep it',
 		),
+	flag: FlagBannerCodeType.nullable()
+		.optional()
+		.describe(
+			'A flag banner: an upper-case ISO 3166-1 alpha-2 code, EU, UN, or a listed ISO 3166-2 subdivision code such as CA-QC, that clients draw themselves. It never changes which name banner is shown. null removes it, omit to keep it',
+		),
 });
 
 export type MemberCosmeticsUpdateRequest = z.infer<typeof MemberCosmeticsUpdateRequest>;
@@ -115,6 +132,7 @@ export const MemberCosmeticsResetRequest = z.object({
 		.literal(true)
 		.optional()
 		.describe("Stop showing the member's personal banner in this guild (the banner itself is kept)"),
+	flag: z.literal(true).optional().describe("Remove the member's flag banner in this guild"),
 });
 
 export type MemberCosmeticsResetRequest = z.infer<typeof MemberCosmeticsResetRequest>;
@@ -311,6 +329,15 @@ export const MyGuildCosmeticsResponse = z.object({
 		.boolean()
 		.describe(
 			'Whether a personal banner is displayed here: the community displays them (HIDE_PERSONAL_NAMEPLATES clear) and, when you chose one, it passes the display checks (not blocked here, within your limit, available)',
+		),
+	flag: FlagBannerCodeType.nullable()
+		.optional()
+		.describe('The flag banner you chose here, or null. Absent only from servers without flag banners'),
+	flag_displayed: z
+		.boolean()
+		.optional()
+		.describe(
+			'Whether a flag banner is displayed here: the community displays them (HIDE_FLAGS clear) and flag banners are on for you. Absent only from servers without flag banners',
 		),
 });
 
