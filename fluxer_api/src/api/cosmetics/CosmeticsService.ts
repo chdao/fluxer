@@ -33,7 +33,7 @@ import {
 	serializeNameplateForAudit,
 } from '@app/api/cosmetics/CosmeticsMappers';
 import {userMayWearFlagBanner} from '@app/api/cosmetics/FlagBannerAvailability';
-import {resolveMemberCosmetics} from '@app/api/cosmetics/MemberCosmeticsView';
+import {resolveMemberCosmetics, userMayWearCosmetics} from '@app/api/cosmetics/MemberCosmeticsView';
 import type {NameplateImageService, PreparedNameplate} from '@app/api/cosmetics/NameplateImageService';
 import type {NameplateRepository} from '@app/api/cosmetics/NameplateRepository';
 import {forgetPersonalById, primePersonalById} from '@app/api/cosmetics/PersonalNameplateCache';
@@ -521,7 +521,8 @@ export class CosmeticsService implements PersonalCosmeticsClearer {
 	 * member object cannot show (it shows only what is displayed). `personal_displayed` is whether a personal banner
 	 * is displayed here: the community's `HIDE_PERSONAL_NAMEPLATES` is clear and, when one is chosen, it passes the
 	 * checks viewers' payloads apply (owner, limit, blocklist, availability). `flag_displayed` is whether a flag
-	 * banner is: the community's `HIDE_FLAGS` is clear and `feature_flag_banners` is on for the caller. Members only.
+	 * banner is: the community's `HIDE_FLAGS` is clear and both `feature_member_cosmetics` and `feature_flag_banners`
+	 * are on for the caller. Members only.
 	 */
 	async getMyGuildCosmetics(guildId: GuildID, userId: UserID): Promise<MyGuildCosmeticsResponse> {
 		await this.gatewayService.getGuildData({userId, guildId});
@@ -531,9 +532,12 @@ export class CosmeticsService implements PersonalCosmeticsClearer {
 		]);
 		if (!guild) throw new UnknownGuildError();
 		if (!member) throw new UnknownGuildMemberError();
+		// Shown only where payloads would carry it: member cosmetics and flag banners both on for the caller.
+		const caller = await this.members.userRepository.findUnique(userId);
 		const flagDisplayed =
 			(guild.nameplateFlags & NAMEPLATE_FLAGS.HIDE_FLAGS) === 0 &&
-			userMayWearFlagBanner(await this.members.userRepository.findUnique(userId));
+			userMayWearCosmetics(caller) &&
+			userMayWearFlagBanner(caller);
 		let displayed = (guild.nameplateFlags & NAMEPLATE_FLAGS.HIDE_PERSONAL_NAMEPLATES) === 0;
 		if (displayed && member.personalNameplateId != null) {
 			const cosmetics = await resolveMemberCosmetics(member, createRequestCache(), guild);

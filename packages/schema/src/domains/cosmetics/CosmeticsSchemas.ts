@@ -337,7 +337,7 @@ export const MyGuildCosmeticsResponse = z.object({
 		.boolean()
 		.optional()
 		.describe(
-			'Whether a flag banner is displayed here: the community displays them (HIDE_FLAGS clear) and flag banners are on for you. Absent only from servers without flag banners',
+			'Whether a flag banner is displayed here: the community displays them (HIDE_FLAGS clear) and member cosmetics and flag banners are both on for you. Absent only from servers without flag banners',
 		),
 });
 

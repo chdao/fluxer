@@ -441,7 +441,7 @@ Returns your own choices in this guild, including those your member object doesn
 
 | Status | Body | Condition |
 | --- | --- | --- |
-| 200 | `{nameplate_id: ?snowflake, personal_nameplate_id: ?snowflake, name_font_id: ?snowflake, personal_displayed: boolean, flag?: ?string, flag_displayed?: boolean}` | Your choices. `personal_displayed` is false when the guild hides personal banners, or when the personal banner you chose isn't shown here (your limit, a block, a delete in progress). `flag` is the [flag banner](#flag-banners) you chose here, and `flag_displayed` is false when the guild hides flag banners or `feature_flag_banners` is 0 for you; both are absent only on an instance without flag banners |
+| 200 | `{nameplate_id: ?snowflake, personal_nameplate_id: ?snowflake, name_font_id: ?snowflake, personal_displayed: boolean, flag?: ?string, flag_displayed?: boolean}` | Your choices. `personal_displayed` is false when the guild hides personal banners, or when the personal banner you chose isn't shown here (your limit, a block, a delete in progress). `flag` is the [flag banner](#flag-banners) you chose here, and `flag_displayed` is false when the guild hides flag banners or `feature_member_cosmetics` or `feature_flag_banners` is 0 for you; both are absent only on an instance without flag banners |
 
 The rate limit is 30 requests per 10 seconds, on the `guild:member_cosmetics:get` bucket.
 
