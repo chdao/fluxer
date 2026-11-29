@@ -62,7 +62,26 @@ fn homebrew_prefix() -> PathBuf {
     )
 }
 
+/// The commit the binary is built from, for `--version`: `FLUXER_SOURCE_SHA` (the image build passes its
+/// `SOURCE_SHA` build arg), or `unknown`. The image's runtime stage compares it with that build arg, so an
+/// image can never ship a binary cargo left over from another commit.
+fn emit_source_sha() {
+    println!("cargo:rerun-if-env-changed=FLUXER_SOURCE_SHA");
+    let sha = std::env::var("FLUXER_SOURCE_SHA").unwrap_or_default();
+    let sha = if sha.is_empty() {
+        "unknown".to_owned()
+    } else {
+        sha
+    };
+    assert!(
+        sha.bytes().all(|byte| byte.is_ascii_alphanumeric()),
+        "FLUXER_SOURCE_SHA must be a commit id, got {sha:?}"
+    );
+    println!("cargo:rustc-env=FLUXER_SOURCE_SHA={sha}");
+}
+
 fn main() {
+    emit_source_sha();
     let target_os = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
     for variable in NATIVE_BUILD_ENVIRONMENT {
         println!("cargo:rerun-if-env-changed={variable}");

@@ -26,6 +26,8 @@ FROM native AS build
 ARG BUILD_VERSION
 ARG PROFILE
 ARG CARGO_BUILD_JOBS
+# The commit built, embedded in fluxer-media-proxy (`--version`) and checked after the build when given.
+ARG SOURCE_SHA=""
 
 ENV FLUXER_TOOLCHAIN=/opt/toolchain \
     FLUXER_NATIVE_PREFIX=/opt/native \
@@ -34,12 +36,26 @@ ENV FLUXER_TOOLCHAIN=/opt/toolchain \
 WORKDIR /src
 COPY . .
 
+# /src/target is a cache shared between builds and cargo judges workspace crates fresh by source mtime,
+# which a build context does not make trustworthy: their cached fingerprints are forgotten first, so
+# they are always compiled from these sources while registry crates stay cached (see the script).
 RUN --mount=type=cache,target=/opt/toolchain/cargo/registry \
     --mount=type=cache,target=/opt/toolchain/cargo/git \
     --mount=type=cache,target=/src/target \
     --mount=type=cache,target=/root/.cache \
     --mount=type=cache,target=/root/go/pkg/mod \
-    tools/dist/build.sh /out
+    set -eu \
+    && export FLUXER_SOURCE_SHA="${SOURCE_SHA}" \
+    && tools/dist/forget-workspace-fingerprints.sh /src/target \
+    && tools/dist/build.sh /out \
+    && if [ -n "${SOURCE_SHA}" ] && [ -x "/src/target/${PROFILE:-release}/fluxer-media-proxy" ]; then \
+        version="$(LD_LIBRARY_PATH=/opt/native/lib "/src/target/${PROFILE:-release}/fluxer-media-proxy" --version)"; \
+        echo "built: ${version}"; \
+        case "${version}" in \
+            *" (${SOURCE_SHA})") ;; \
+            *) echo "fluxer-media-proxy is not built from ${SOURCE_SHA} (it says: ${version})" >&2; exit 1 ;; \
+        esac; \
+    fi
 
 FROM scratch AS export
 COPY --from=build /out/*.tar.zst /out/SHA256SUMS /

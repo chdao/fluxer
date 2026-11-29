@@ -36,6 +36,7 @@ import type {IStorageService} from '@app/api/infrastructure/IStorageService';
 import {Logger} from '@app/api/Logger';
 import type {WorkerTaskName} from '@app/api/worker/WorkerLaneConfig';
 import {
+	GAME_COVER_VALIDATION_WAIT_MS,
 	GAME_ICON_BUDGET_EMPTY_RETRY_MS,
 	GAME_ICON_FAILED_BASE_MS,
 	GAME_ICON_FAILED_MAX_MS,
@@ -68,6 +69,11 @@ const LOCK_RENEW_MS = (GAME_ICON_LOCK_TTL_S * 1000) / 3;
 const REFRESH_QUEUE_DEDUP_MS = GAME_ICON_LOCK_TTL_S * 1000;
 /** A validation flight that never settles (a hung KV) is forgotten after this, so later validations retry. */
 const FLIGHT_MAX_MS = 2 * GAME_ICON_LOCK_TTL_S * 1000;
+/**
+ * The cover wait of a validation ends this long before the validation's budget does, so the answer (icon and
+ * cover, or the icon alone) is in before `resolveForValidation` gives up on it at `GAME_ICON_VALIDATION_BUDGET_MS`.
+ */
+const COVER_WAIT_BUDGET_MARGIN_MS = 100;
 /** How long `block` and `unblock` wait for a running fetch: the lock's lifetime plus a margin. */
 export const BLOCK_LOCK_WAIT_MS = (GAME_ICON_LOCK_TTL_S + 5) * 1000;
 
@@ -253,7 +259,7 @@ interface FetchOutcome {
 	uploadedHashes: Array<string>;
 	/** Retired blobs pushed out of `retired_*` or `retired_cover_*` by this outcome, with when they were retired. */
 	displaced: Array<{hash: string; retiredAt: number}>;
-	/** A cover still to fetch once this outcome is written (the answer never waits for it). */
+	/** A cover still to fetch once this outcome is written (a validation waits for it only briefly). */
 	pendingCover?: {libraryCapsule: string};
 }
 
@@ -261,6 +267,8 @@ interface FetchOutcome {
 interface WrittenFetch {
 	first: GameIconRow | null;
 	final: Promise<GameIconRow | null>;
+	/** Whether `final` is a cover fetch still running over `first` (otherwise it is `first` itself). */
+	coverPending: boolean;
 }
 
 /** The cover columns a fetch decided, and what it uploaded. */
@@ -310,15 +318,18 @@ export class GameIconService {
 
 	/**
 	 * The icon for a validation (spec 6.3 steps 2 and 3). Never waits more than `GAME_ICON_VALIDATION_BUDGET_MS`
-	 * and never throws: a slow fetch goes on in the background and its row serves the next validation.
+	 * and never throws: a slow fetch goes on in the background and its row serves the next validation. A first
+	 * fetch that has written the icon waits for its cover too, briefly (`coverIfQuick`), so the first activity of a
+	 * game can carry both.
 	 */
 	async resolveForValidation(userId: UserID, appId: number): Promise<GameIconRef | null> {
 		if (!isSteamAppId(appId)) return null;
+		const deadline = this.clock() + GAME_ICON_VALIDATION_BUDGET_MS;
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		const timeout = new Promise<null>((resolve) => {
 			timer = setTimeout(() => resolve(null), GAME_ICON_VALIDATION_BUDGET_MS);
 		});
-		const answer = this.resolve(userId, appId).catch((error: unknown) => {
+		const answer = this.resolve(userId, appId, deadline).catch((error: unknown) => {
 			this.logger.warn({source: SOURCE, app_id: appId, error}, 'Game icon resolution failed');
 			return null;
 		});
@@ -623,7 +634,8 @@ export class GameIconService {
 		return !!row.checked_at && row.checked_at.getTime() + GAME_ICON_UNUSED_ROW_KEEP_MS <= now;
 	}
 
-	private async resolve(userId: UserID, appId: number): Promise<GameIconRef | null> {
+	/** `deadline`: when the validation asking gives up (its budget's end, on `this.clock`). */
+	private async resolve(userId: UserID, appId: number, deadline: number): Promise<GameIconRef | null> {
 		const row = await this.readRow(appId);
 		if (row) return this.answerFromRow(userId, row);
 		if (!this.fetchingAllowed()) return null;
@@ -633,7 +645,7 @@ export class GameIconService {
 		if (!(await this.budget.peekUserFetch(userId))) return null;
 		let flight = this.flights.get(appId);
 		if (!flight) {
-			flight = this.missFlight(userId, appId);
+			flight = this.missFlight(userId, appId, deadline);
 			this.trackFlight(appId, flight);
 		}
 		return refOf(await flight);
@@ -652,8 +664,11 @@ export class GameIconService {
 		});
 	}
 
-	/** One miss: the lock, the user's budget, the fetch. Answers only a row that was really written. Never rejects. */
-	private async missFlight(userId: UserID, appId: number): Promise<GameIconRow | null> {
+	/**
+	 * One miss: the lock, the user's budget, the fetch. Answers only a row that was really written, with its cover
+	 * when that is written quickly (`coverIfQuick`). Never rejects.
+	 */
+	private async missFlight(userId: UserID, appId: number, deadline: number): Promise<GameIconRow | null> {
 		try {
 			const lease = await LockLease.acquire(this.kv, lockKey(appId));
 			if (!lease) return await this.waitForRow(appId);
@@ -667,17 +682,46 @@ export class GameIconService {
 				}
 				// The user's budget is taken only for a fetch that will really start, so cached ids never count.
 				if (!(await this.budget.takeUserFetch(userId))) return null;
-				const {first, final} = await this.fetchAndWrite(appId, null, lease, 'first_fetch');
-				// The icon answers now; the cover goes on under the same lease, which is released when it ends.
+				const {first, final, coverPending} = await this.fetchAndWrite(appId, null, lease, 'first_fetch');
+				// The cover goes on under the same lease, which is released when it ends (never later for the wait
+				// below, which only watches it).
 				release = false;
 				this.trackCover(final.finally(() => lease.release()));
-				return first;
+				return coverPending ? await this.coverIfQuick(first, final, deadline) : first;
 			} finally {
 				if (release) await lease.release();
 			}
 		} catch (error) {
 			this.logger.warn({source: SOURCE, app_id: appId, error}, 'Game icon fetch failed');
 			return null;
+		}
+	}
+
+	/**
+	 * The answer of a validation whose fetch has written the icon row `first` and goes on to its cover (`final`):
+	 * that cover's row if it is written within `GAME_COVER_VALIDATION_WAIT_MS` and before the validation's
+	 * `deadline` (less `COVER_WAIT_BUDGET_MARGIN_MS`), otherwise `first` as it is. The wait ends as soon as the cover
+	 * attempt does (stored, refused, failed or discarded). Anything but the same `ok` icon with a cover answers
+	 * `first`, so the icon is never lost to the cover: a lost lock, a block, an error all answer the icon.
+	 */
+	private async coverIfQuick(
+		first: GameIconRow | null,
+		final: Promise<GameIconRow | null>,
+		deadline: number,
+	): Promise<GameIconRow | null> {
+		if (first?.state !== 'ok') return first;
+		const waitMs = Math.min(GAME_COVER_VALIDATION_WAIT_MS, deadline - COVER_WAIT_BUDGET_MARGIN_MS - this.clock());
+		if (waitMs <= 0) return first;
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const timeout = new Promise<null>((resolve) => {
+			timer = setTimeout(() => resolve(null), waitMs);
+		});
+		try {
+			const written = await Promise.race([final.catch(() => null), timeout]);
+			const withCover = written?.state === 'ok' && written.hash === first.hash && !!written.cover_hash;
+			return withCover ? written : first;
+		} finally {
+			clearTimeout(timer);
 		}
 	}
 
@@ -771,14 +815,14 @@ export class GameIconService {
 		const pending = outcome.pendingCover;
 		// Only an outcome really written (not discarded for a lost lock, not refused by a block) goes on to its cover.
 		if (!pending || first !== outcome.row) {
-			return {first, final: Promise.resolve(first)};
+			return {first, final: Promise.resolve(first), coverPending: false};
 		}
-		return {first, final: this.coverPhase(appId, first, pending.libraryCapsule, purpose, lease)};
+		return {first, final: this.coverPhase(appId, first, pending.libraryCapsule, purpose, lease), coverPending: true};
 	}
 
 	/**
-	 * The second write of a fetch: the cover, fetched after the icon row is written (so a validation never waits
-	 * for it), under the same lease, and written over that row like any outcome (a lost lock or a block discards it).
+	 * The second write of a fetch: the cover, fetched after the icon row is written (so a validation waits for it
+	 * only briefly, `coverIfQuick`, and never loses the icon to it), under the same lease, and written over that row like any outcome (a lost lock or a block discards it).
 	 */
 	private async coverPhase(
 		appId: number,

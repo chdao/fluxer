@@ -131,8 +131,12 @@ describe('GameIconService', () => {
 		it('miss_fetches_stores_and_answers_icon', async () => {
 			const k = await kit();
 			const hash = await expectedHash();
-			// The icon answers at once; its cover is fetched after the icon row is written.
-			expect(await k.service.resolveForValidation(ALICE, HADES_APP_ID)).toEqual({source: 'steam', hash});
+			// The cover is fetched after the icon row is written; a quick one is in the first answer too.
+			expect(await k.service.resolveForValidation(ALICE, HADES_APP_ID)).toEqual({
+				source: 'steam',
+				hash,
+				cover: await expectedCoverHash(),
+			});
 			await k.service.whenIdle();
 			expect(await k.service.lookupStored(HADES_APP_ID)).toEqual({
 				source: 'steam',
@@ -171,8 +175,10 @@ describe('GameIconService', () => {
 				k.service.resolveForValidation(ALICE, HADES_APP_ID),
 				k.service.resolveForValidation(BOB, HADES_APP_ID),
 			]);
-			expect(alice).toEqual({source: 'steam', hash});
-			expect(bob).toEqual({source: 'steam', hash});
+			// Bob joins Alice's flight, cover wait included.
+			const cover = await expectedCoverHash();
+			expect(alice).toEqual({source: 'steam', hash, cover});
+			expect(bob).toEqual({source: 'steam', hash, cover});
 			await k.service.whenIdle();
 			expect(k.unfurler.requests).toHaveLength(1);
 			expect(iconRequests(k)).toHaveLength(1);
@@ -191,7 +197,7 @@ describe('GameIconService', () => {
 				first.service.resolveForValidation(ALICE, HADES_APP_ID),
 				second.service.resolveForValidation(BOB, HADES_APP_ID),
 			]);
-			expect(a).toEqual({source: 'steam', hash});
+			expect(a).toEqual({source: 'steam', hash, cover: await expectedCoverHash()});
 			// The second process polls for the row: it may find it with its cover already.
 			expect(b).toMatchObject({source: 'steam', hash});
 			await first.service.whenIdle();

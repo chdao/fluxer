@@ -3,8 +3,21 @@
 use crate::config::{Config, StorageBackend};
 use clap::{ArgAction, Parser, Subcommand, ValueEnum};
 
+/// What `fluxer-media-proxy --version` prints after the name: the package version and the commit the binary
+/// was built from (`FLUXER_SOURCE_SHA` at build time, see build.rs).
+pub const VERSION: &str = concat!(
+    env!("CARGO_PKG_VERSION"),
+    " (",
+    env!("FLUXER_SOURCE_SHA"),
+    ")"
+);
+
 #[derive(Debug, Parser)]
-#[command(name = "fluxer-media-proxy", disable_help_subcommand = true)]
+#[command(
+    name = "fluxer-media-proxy",
+    version = VERSION,
+    disable_help_subcommand = true
+)]
 pub struct Args {
     #[arg(long = "bind-host", value_name = "HOST")]
     pub bind_host: Option<String>,
@@ -115,5 +128,30 @@ impl From<StorageBackendArg> for StorageBackend {
             StorageBackendArg::Local => Self::Local,
             StorageBackendArg::S3 => Self::S3,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn version_names_the_package_version_and_the_source_commit() {
+        let error = Args::try_parse_from(["fluxer-media-proxy", "--version"]).unwrap_err();
+        assert_eq!(error.kind(), clap::error::ErrorKind::DisplayVersion);
+        assert_eq!(
+            error.to_string(),
+            format!(
+                "fluxer-media-proxy {} ({})\n",
+                env!("CARGO_PKG_VERSION"),
+                env!("FLUXER_SOURCE_SHA")
+            )
+        );
+    }
+
+    #[test]
+    fn healthcheck_still_parses_next_to_the_version_flag() {
+        let args = Args::try_parse_from(["fluxer-media-proxy", "healthcheck"]).unwrap();
+        assert_eq!(args.command, Some(Command::Healthcheck));
     }
 }
