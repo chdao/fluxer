@@ -8,16 +8,18 @@ The ids are made up.
 
 - `member_with_flag.json`: a `GuildMemberResponse` wearing an instance banner and the flag `CA`. `cosmetics.nameplate`
   is exactly what it would be without the flag. Read by the API vitest
-  `fluxer_api/src/api/cosmetics/tests/FlagBanners.test.ts` (`member_payload_matches_fixture`) and the gateway eunit
-  `fluxer_gateway/test/flag_banners_features_tests.erl` (`member_cosmetics_flag_key_passes_through`).
+  `fluxer_api/src/api/cosmetics/tests/FlagBanners.test.ts` (`wear_request_and_response_match_fixtures`) and the
+  gateway eunit `fluxer_gateway/test/flag_banners_features_tests.erl` (`member_cosmetics_flag_key_passes_through`).
 - `member_with_subdivision_flag.json`: a `GuildMemberResponse` wearing only the subdivision flag `CA-QC` (no banner,
-  no font: `cosmetics` is still sent). Read by the same two tests.
+  no font: `cosmetics` is still sent). Read by the API vitest (`subdivision_codes_are_accepted_and_sent_as_stored`)
+  and the same gateway test.
 - `guild_with_nameplate_flags_4.json`, `guild_with_nameplate_flags_5.json`: a `GuildResponse` with `nameplate_flags` 4
   (bit 2 `HIDE_FLAGS`) and 5 (bits 0 and 2). Read by the gateway eunit (`nameplate_flags_4_and_5_round_trip`).
 - `wear_request.json`, `wear_response.json`: the body and the answer of `PUT /guilds/{g}/members/@me/cosmetics`
   choosing an instance banner and the flag `CA`. Read by the API vitest (`wear_request_and_response_match_fixtures`).
-- `my_guild_cosmetics.json`: a `MyGuildCosmeticsResponse` with `flag` and `flag_displayed`. Read by the API vitest.
+- `my_guild_cosmetics.json`: a `MyGuildCosmeticsResponse` with `flag` and `flag_displayed`. Read by the API vitest
+  (`my_guild_cosmetics_answers_the_flag_and_whether_it_is_displayed`).
 - `discovery_features.json`: the cosmetics part of `/.well-known/fluxer`'s `features`, with `flag_banners`. Read by the
-  API vitest `fluxer_api/src/api/instance/tests/FlagBannersDiscovery.test.ts`.
+  API vitest `FlagBanners.test.ts` (`discovery_and_session_data_advertise_flag_banners`).
 - `ready_gateway_features.json`: READY's `gateway_features` from a new gateway behind a new API. Read by the gateway
   eunit (`ready_matches_fixture`).
