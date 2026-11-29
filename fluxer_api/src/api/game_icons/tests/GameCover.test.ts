@@ -127,6 +127,15 @@ describe('cover fetcher', () => {
 		expect(fetcher).toBeDefined();
 	});
 
+	it('steams_newer_library_capsule_file_name_is_a_cover_too', async () => {
+		// Cyberpunk 2077 (1091500), 2026-11-28: Steam names the same 300x450 picture `library_capsule.jpg`.
+		for (const capsule of ['library_capsule.jpg', '6399de67cce3cecadce7900e03f6e09ff910a235/library_capsule.jpg']) {
+			const unfurler = new FakeSteamUnfurler((request) => steamAnswersIconFor(request, withLibraryCapsule(capsule)));
+			const fetcher = new SteamIconFetcher(unfurler, new FakeSteamMedia());
+			expect(await fetcher.lookup(HADES_APP_ID), capsule).toMatchObject({kind: 'icon', libraryCapsule: capsule});
+		}
+	});
+
 	it('a_missing_or_malformed_library_capsule_is_no_cover_and_the_icon_stands', async () => {
 		for (const capsule of [
 			undefined,
@@ -134,6 +143,9 @@ describe('cover fetcher', () => {
 			'',
 			42,
 			'library_600x900_2x.jpg',
+			'library_capsule_2x.jpg',
+			'library_capsule.png',
+			'../library_capsule.jpg',
 			'../../../evil/library_600x900.jpg',
 			'https://evil.example/library_600x900.jpg',
 			`${'A'.repeat(40)}/library_600x900.jpg`,

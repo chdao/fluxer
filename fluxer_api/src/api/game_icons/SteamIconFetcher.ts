@@ -160,7 +160,9 @@ export function buildImageUrls(appId: number, communityIcon: string): [URL, URL]
 export function buildCoverUrl(appId: number, libraryCapsule: string): URL {
 	assertAppId(appId);
 	if (!STEAM_LIBRARY_CAPSULE_PATTERN.test(libraryCapsule)) {
-		throw new GameIconUrlRefused('library capsule is not library_600x900.jpg under an optional 40-hex directory');
+		throw new GameIconUrlRefused(
+			'library capsule is not library_600x900.jpg or library_capsule.jpg under an optional 40-hex directory',
+		);
 	}
 	const url = new URL(`https://${STEAM_IMAGE_HOST}/store_item_assets/steam/apps/${appId}/${libraryCapsule}`);
 	// The pattern allows no `.`, `%`, `?` or `#` that URL parsing could turn into another path.

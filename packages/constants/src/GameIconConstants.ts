@@ -46,11 +46,12 @@ export const GAME_ICON_STORED_MAX_EDGE = 64;
  * Game covers: the top square of Steam's library capsule (the 2:3 box art), stored next to the icon as
  * `game-icons/<source>/<cover>.webp`, its hash made like an icon's (`GAME_ICON_HASH_PATTERN`).
  *
- * Steam's `assets.library_capsule`: `library_600x900.jpg`, optionally under a 40-hex directory. Anything else is
+ * Steam's `assets.library_capsule`: `library_600x900.jpg` or, for games whose art Steam has re-published,
+ * `library_capsule.jpg` (Cyberpunk 2077, 2026-11-28), optionally under a 40-hex directory. Anything else is
  * never put in a URL. The file is requested from `STEAM_IMAGE_HOST` only, at
  * `/store_item_assets/steam/apps/<app id>/<library_capsule>`.
  */
-export const STEAM_LIBRARY_CAPSULE_PATTERN = /^([0-9a-f]{40}\/)?library_600x900\.jpg$/;
+export const STEAM_LIBRARY_CAPSULE_PATTERN = /^([0-9a-f]{40}\/)?(library_600x900|library_capsule)\.jpg$/;
 /** Largest cover source read, in bytes (512 KiB). */
 export const GAME_COVER_SOURCE_MAX_BYTES = 524_288;
 /**

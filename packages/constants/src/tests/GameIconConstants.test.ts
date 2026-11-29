@@ -96,12 +96,20 @@ describe('game icon constants', () => {
 		expect(GAME_COVER_STORED_EDGE).toBe(128);
 		expect(GAME_COVER_SOURCE_SIZES.map(([w, h]) => `${w}x${h}`)).toEqual(['600x900', '300x450']);
 		expect(Object.isFrozen(GAME_COVER_SOURCE_SIZES)).toBe(true);
-		for (const good of ['library_600x900.jpg', `${'0a'.repeat(20)}/library_600x900.jpg`]) {
+		for (const good of [
+			'library_600x900.jpg',
+			`${'0a'.repeat(20)}/library_600x900.jpg`,
+			'library_capsule.jpg',
+			'6399de67cce3cecadce7900e03f6e09ff910a235/library_capsule.jpg',
+		]) {
 			expect(STEAM_LIBRARY_CAPSULE_PATTERN.test(good), good).toBe(true);
 		}
 		for (const bad of [
 			'',
 			'library_600x900_2x.jpg',
+			'library_capsule_2x.jpg',
+			'library_capsule.png',
+			'x/library_capsule.jpg',
 			'library_600x900.png',
 			'library_600x900.jpg/',
 			'/library_600x900.jpg',
