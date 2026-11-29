@@ -96,7 +96,16 @@ done
 ### Order, and every mixed-version pair
 
 `kubectl apply` rolls every deployment at once, and every pair below is tolerated. If you roll by
-hand, the narrowest order is **worker, then api, then gateway, then admin**.
+hand, roll in this order: **worker, then api (all pods), then gateway, then admin**
+(media-proxy and app-proxy any time). A new worker understands everything an old API queues; a
+new gateway advertises `flag_banners` only once a new API opts in; the panel's new field needs the
+new API.
+
+**Avoid `HIDE_FLAGS` flips and moderator resets until the api rollout has finished** (every api
+pod on the new tag). An old api pod strips the fields it does not know: it reads a moderator reset
+`{flag: true}` as an empty body and resets the member's banners and font as well, and it reads a
+"show flags again" PATCH (`nameplate_flags: 0`, `nameplate_flags_mask: 4`) as a legacy bit 0 write
+and shows personal banners instead. Both are visible only while old and new pods serve together.
 
 | While these run together | What happens | Why it is fine |
 | --- | --- | --- |
@@ -150,14 +159,26 @@ Only once every `rollout status` has reported `successfully rolled out`.
 
 - **For everyone:** set `feature_flag_banners` to **0 in every limit rule that mentions it**,
   including the stock `premium` rule if your instance has one (rules with filters only ever
-  raise a value). Then saves with a flag answer `MISSING_PERMISSIONS`, member payloads built from
-  then on carry no flag, discovery says `features.flag_banners: false` and READY leaves
-  `flag_banners` out. No update is sent for the limit change: clients holding a member keep
-  drawing their flag until they get the member again. Choices stay stored; turning it back on shows
-  them again. `feature_member_cosmetics` at 0 turns flags off too.
+  raise a value). Then saves with a flag answer `MISSING_PERMISSIONS`, member payloads the API
+  builds from then on carry no flag, discovery says `features.flag_banners: false` and READY leaves
+  `flag_banners` out of `gateway_features`. Choices stay stored; turning it back on shows them
+  again. `feature_member_cosmetics` at 0 turns flags off too.
+
+  **No member update is sent for a limit change, and the gateway keeps the members it holds.** Each
+  guild process keeps its members in memory, built when the guild was loaded and updated only by
+  member events (`guild_data_index:normalize_map/1` builds `<<"members">>`; `guild_data_index_members:put_member/2`
+  updates it on a member update). READY takes each guild's members from that state
+  (`session_ready_collect.erl`, `maps:get(<<"members">>, GuildState)`) and the lazy member list reads
+  the same map (`guild_member_list_read_cursor.erl`, `guild_data_index_members:member_map/1`); member
+  chunks are inferred to be served the same way. So clients holding a member, and **new connections
+  too** (their READY, member chunks and lazy lists), keep getting that member's flag until the member
+  next changes or the gateway restarts. To apply it at once, restart the gateway
+  (`kubectl -n fluxer rollout restart deployment gateway`; every websocket reconnects and voice calls
+  drop). The same holds for the trait without the admin clear (which does send updates).
 - **For one user:** give them the trait `no_flag_banners`: their saves with a flag answer
   `MISSING_PERMISSIONS`. The trait does not hide a flag already worn: also clear "Flag banner" on
-  their user page (`user:update:profile`), which takes it off in every community at once.
+  their user page (`user:update:profile`), which takes it off in every community at once (one member
+  update per community, so the gateway's copies follow).
 - **For one community:** its admins set `HIDE_FLAGS`; moderators can reset one member's flag
   (`flag: true`).
 
@@ -189,5 +210,6 @@ Restore the step 2 dump only if the old code misbehaves on rows the new code wro
   ordering data. Guild audit entries (`MEMBER_UPDATE` with key `flag`) and enforcement evidence
   (the codes worn) do record the code, as they record banner ids.
 - **The walk reads every member row** of a community on each `HIDE_FLAGS` flip (bounded by the 4
-  flips per 10 minutes). A flag wearer index would avoid it but is a new table, which this release
-  was asked not to add.
+  flips per 10 minutes) and has **no time bound**: in a very large community the updates take a
+  while to all go out. A known limit; a flag wearer index would avoid it but is a new table, which
+  this release was asked not to add.
