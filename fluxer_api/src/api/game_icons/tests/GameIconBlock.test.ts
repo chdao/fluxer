@@ -39,9 +39,9 @@ describe('GameIconService.block', () => {
 	it('block_sets_blocked_forgets_the_lru_and_queues_the_blob', async () => {
 		const k = await createServiceKit({logger});
 		const hash = await expectedHash();
-		expect(await k.service.resolveForValidation(ALICE, HADES_APP_ID)).toEqual({source: 'steam', hash});
-		await k.service.whenIdle();
 		const cover = await expectedCoverHash();
+		expect(await k.service.resolveForValidation(ALICE, HADES_APP_ID)).toEqual({source: 'steam', hash, cover});
+		await k.service.whenIdle();
 		const {row, previousHash, previousCoverHash} = await k.service.block(HADES_APP_ID);
 		// What was blocked, for the audit log.
 		expect(previousHash).toBe(hash);
@@ -140,6 +140,7 @@ describe('GameIconService.block', () => {
 		expect(await k.service.resolveForValidation(ALICE, HADES_APP_ID)).toEqual({
 			source: 'steam',
 			hash: await expectedHash(),
+			cover: await expectedCoverHash(),
 		});
 		await k.service.whenIdle();
 		expect(await k.service.lookupStored(HADES_APP_ID)).toMatchObject({cover: await expectedCoverHash()});

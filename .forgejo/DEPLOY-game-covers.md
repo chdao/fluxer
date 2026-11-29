@@ -23,7 +23,7 @@ routes still holds. This file only says what changes.
 
 | Image | Changes | Needed? |
 | --- | --- | --- |
-| api (also runs the worker) | covers in the Steam fetch (written after the icon, so a validation never waits for a cover), the `game_icons` row and the icon object; cover blobs retired, swept, blocked; banner limits, quality 95, stored stills (upload and every deletion path); the stills backfill routes and the worker task `backfillNameplateStills` | yes |
+| api (also runs the worker) | covers in the Steam fetch (written after the icon, so a slow cover never costs the icon; a first validation waits for the cover at most `GAME_COVER_VALIDATION_WAIT_MS` = 600 ms, within its 1.5 s budget), the `game_icons` row and the icon object; cover blobs retired, swept, blocked; banner limits, quality 95, stored stills (upload and every deletion path); the stills backfill routes and the worker task `backfillNameplateStills` | yes |
 | gateway | passes the API's `icon.cover` through, sanitised (16 lowercase hex, else left out; the icon is kept) | yes, **before the api** (see Order) |
 | media-proxy | game picture `size` 16..128 (was 16..64); a banner still it makes (frame one of an animation, or a smaller `size`) is encoded at WebP quality 95 (was 85; a `quality` in the URL still wins); a still request for a banner reads the stored still when there is one and the animation is still stored | yes, first |
 | admin | `NAMEPLATE_UPLOAD_MAX_BYTES` 8 MiB (and the form body limit made from it), "at most 8 MB" texts, regenerated `openapi-admin.json` (covers, backfill routes) | yes, for 8 MiB instance banner uploads from the panel |
@@ -73,8 +73,9 @@ Only once every `rollout status` reports `successfully rolled out`.
    curl -sI "$MEDIA/game-icons/steam/$COVER.webp?size=128" | grep -iE '^(HTTP|content-type|cache-control)'
    ```
 
-   A row gets a `cover` (a moment after its icon: the first activity of a new game carries the icon only, the
-   next activity update the cover too); the cover answers `200`, `image/webp`, `public, max-age=31536000`, and decodes to
+   A row gets a `cover` a moment after its icon. The first activity of a new game carries it too when it was
+   written within 600 ms of the icon (and inside the 1.5 s validation budget), otherwise the icon only and the
+   next activity update the cover too; the cover answers `200`, `image/webp`, `public, max-age=31536000`, and decodes to
    128x128. Rows stored before this release get their cover at their next refresh (at most 30 days; the
    hourly pass and players' validations refresh due rows), not at once.
 2. **Logs:** `Fetched game icon` lines now carry `cover: true|false` (the cover kept at the icon's write), and a

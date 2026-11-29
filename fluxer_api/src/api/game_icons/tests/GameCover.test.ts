@@ -47,6 +47,7 @@ import {
 import {
 	GAME_COVER_SOURCE_MAX_BYTES,
 	GAME_COVER_STORED_EDGE,
+	GAME_COVER_VALIDATION_WAIT_MS,
 	GAME_ICON_BUDGET_EMPTY_RETRY_MS,
 	GAME_ICON_FAILED_MAX_MS,
 	GAME_ICON_OK_RECHECK_MS,
@@ -66,6 +67,7 @@ const HADES = BigInt(HADES_APP_ID);
 const CS2_APP_ID = 730;
 const ALICE = createUserID(900_000_000_000_000_101n);
 const HASHED_CAPSULE = `${'0123456789'.repeat(4)}/library_600x900.jpg`;
+const LOCK = `game_icon:steam:${HADES_APP_ID}`;
 const logger = new RecordingLogger();
 
 /** The Hades answer with its `library_capsule` replaced (`undefined` removes it). */
@@ -77,14 +79,49 @@ function withLibraryCapsule(capsule: unknown): Record<string, unknown> {
 }
 
 /**
- * A first validation: it answers the icon at once, never its cover (fetched after the icon row is written); then
- * the stored answer once that cover fetch has ended.
+ * A first validation, then the stored answer once its cover fetch has ended. No fake time passes: the cover
+ * attempt takes none, so the validation's cover wait ends with it and the answer is the stored one, cover or not
+ * (a validation that waited on past the cover's end would never answer).
  */
 async function validateThenSettle(k: ServiceKit) {
+	const asked = Date.now();
 	const answered = await k.service.resolveForValidation(ALICE, HADES_APP_ID);
-	expect(answered).not.toHaveProperty('cover');
+	expect(Date.now()).toBe(asked);
 	await k.service.whenIdle();
-	return k.service.lookupStored(HADES_APP_ID);
+	const stored = await k.service.lookupStored(HADES_APP_ID);
+	expect(answered).toEqual(stored);
+	return stored;
+}
+
+/** `value` after `ms` of fake time. */
+function later<T>(ms: number, value: T): Promise<T> {
+	return new Promise((resolve) => setTimeout(() => resolve(value), ms));
+}
+
+/** One turn of the real event loop (not faked): sharp, the mocks and promise chains run while fake time stands. */
+function realTurn(): Promise<void> {
+	return new Promise((resolve) => setImmediate(resolve));
+}
+
+/** Turns the real event loop until `done` holds, then a few more so every chain started meanwhile has run. */
+async function until(done: () => boolean): Promise<void> {
+	const giveUp = performance.now() + 10_000;
+	while (!done()) {
+		if (performance.now() > giveUp) throw new Error('condition never held');
+		await realTurn();
+	}
+	for (let i = 0; i < 20; i++) await realTurn();
+}
+
+/** A validation's answer and when (in fake ms since `START`) it came. */
+function track<T>(promise: Promise<T>): {done: boolean; at: number; value: T | undefined} {
+	const tracked = {done: false, at: -1, value: undefined as T | undefined};
+	void promise.then((value) => {
+		tracked.done = true;
+		tracked.at = Date.now() - START;
+		tracked.value = value;
+	});
+	return tracked;
 }
 
 async function kit(): Promise<ServiceKit> {
@@ -333,20 +370,44 @@ describe('GameIconService covers', () => {
 		expect(k.steamRequests()).toBe(3);
 	});
 
-	it('a_slow_cover_never_delays_the_icon_answer', async () => {
+	it('a_cover_written_100_ms_after_the_icon_is_in_the_first_answer', async () => {
 		const k = await kit();
 		const cover = await metadataFor(steamCoverBytes());
-		// The cover answers after 3 s, twice the validation budget.
-		await coverAnswers(k, () => new Promise((resolve) => setTimeout(() => resolve(cover), 3_000)));
-		// No fake time passes until the answer is in: a validation that waited for the cover would never answer
-		// (its 3 s never come) and would at best be cut off by the 1.5 s budget, answering no icon.
-		const answer = await k.service.resolveForValidation(ALICE, HADES_APP_ID);
-		expect(Date.now() - START).toBeLessThan(GAME_ICON_VALIDATION_BUDGET_MS);
-		// The icon, within the budget, without waiting for the cover.
-		expect(answer).toMatchObject({source: 'steam', hash: expect.stringMatching(/^[0-9a-f]{16}$/)});
-		expect(answer).not.toHaveProperty('cover');
+		await coverAnswers(k, () => later(100, cover));
+		const answer = track(k.service.resolveForValidation(ALICE, HADES_APP_ID));
+		await until(() => coverRequests(k).length === 1);
+		// The icon row is written; the validation waits for the cover.
 		expect(await k.repository.get('steam', HADES)).toMatchObject({state: 'ok', cover_hash: null});
-		await vi.advanceTimersByTimeAsync(3_000);
+		expect(answer.done).toBe(false);
+		await vi.advanceTimersByTimeAsync(100);
+		await until(() => answer.done);
+		expect(answer.at).toBe(100);
+		expect(answer.value).toEqual({
+			source: 'steam',
+			hash: expect.stringMatching(/^[0-9a-f]{16}$/),
+			cover: await expectedCoverHash(),
+		});
+		await k.service.whenIdle();
+		expect(await k.service.lookupStored(HADES_APP_ID)).toEqual(answer.value);
+	});
+
+	it('a_cover_later_than_the_wait_answers_the_icon_at_the_waits_end_and_lands_on_the_row_later', async () => {
+		const k = await kit();
+		const cover = await metadataFor(steamCoverBytes());
+		// After the wait, inside the 1.5 s budget.
+		expect(900).toBeGreaterThan(GAME_COVER_VALIDATION_WAIT_MS);
+		expect(900).toBeLessThan(GAME_ICON_VALIDATION_BUDGET_MS);
+		await coverAnswers(k, () => later(900, cover));
+		const answer = track(k.service.resolveForValidation(ALICE, HADES_APP_ID));
+		await until(() => coverRequests(k).length === 1);
+		expect(answer.done).toBe(false);
+		await vi.advanceTimersByTimeAsync(GAME_COVER_VALIDATION_WAIT_MS);
+		await until(() => answer.done);
+		expect(answer.at).toBe(GAME_COVER_VALIDATION_WAIT_MS);
+		expect(answer.value).toMatchObject({source: 'steam', hash: expect.stringMatching(/^[0-9a-f]{16}$/)});
+		expect(answer.value).not.toHaveProperty('cover');
+		expect(await k.repository.get('steam', HADES)).toMatchObject({state: 'ok', cover_hash: null});
+		await vi.advanceTimersByTimeAsync(900 - GAME_COVER_VALIDATION_WAIT_MS);
 		await k.service.whenIdle();
 		expect(await k.repository.get('steam', HADES)).toMatchObject({
 			cover_hash: await expectedCoverHash(),
@@ -355,23 +416,105 @@ describe('GameIconService covers', () => {
 		expect(await k.service.lookupStored(HADES_APP_ID)).toMatchObject({cover: await expectedCoverHash()});
 	});
 
-	it('a_cover_that_hangs_to_its_timeout_still_gives_the_icon_within_the_budget', async () => {
+	it('an_icon_at_1200_ms_still_gets_a_cover_written_100_ms_later', async () => {
+		const k = await kit();
+		k.unfurler.answerWith((request) => later(1_200, steamAnswersIconFor(request)));
+		const cover = await metadataFor(steamCoverBytes());
+		await coverAnswers(k, () => later(100, cover));
+		const answer = track(k.service.resolveForValidation(ALICE, HADES_APP_ID));
+		await until(() => k.unfurler.requests.length === 1);
+		await vi.advanceTimersByTimeAsync(1_200);
+		await until(() => coverRequests(k).length === 1);
+		expect(answer.done).toBe(false);
+		await vi.advanceTimersByTimeAsync(100);
+		await until(() => answer.done);
+		expect(answer.at).toBe(1_300);
+		expect(answer.value).toMatchObject({cover: await expectedCoverHash()});
+	});
+
+	it('an_icon_at_1450_ms_is_answered_at_once_with_no_wait_past_the_budget', async () => {
+		const k = await kit();
+		k.unfurler.answerWith((request) => later(1_450, steamAnswersIconFor(request)));
+		const cover = await metadataFor(steamCoverBytes());
+		// The cover would come inside the budget, but too close to its end to be waited for.
+		expect(1_450 + 30).toBeLessThan(GAME_ICON_VALIDATION_BUDGET_MS);
+		await coverAnswers(k, () => later(30, cover));
+		const answer = track(k.service.resolveForValidation(ALICE, HADES_APP_ID));
+		await until(() => k.unfurler.requests.length === 1);
+		await vi.advanceTimersByTimeAsync(1_450);
+		await until(() => answer.done);
+		expect(answer.at).toBe(1_450);
+		expect(answer.value).toMatchObject({source: 'steam', hash: expect.stringMatching(/^[0-9a-f]{16}$/)});
+		expect(answer.value).not.toHaveProperty('cover');
+		await vi.advanceTimersByTimeAsync(30);
+		await k.service.whenIdle();
+		expect(await k.service.lookupStored(HADES_APP_ID)).toMatchObject({cover: await expectedCoverHash()});
+	});
+
+	it('a_cover_that_hangs_to_its_timeout_costs_the_icon_at_most_the_wait', async () => {
 		const k = await kit();
 		// What the media service answers once its 5 s timeout fires: nothing.
-		await coverAnswers(
-			k,
-			() => new Promise((resolve) => setTimeout(() => resolve(null), STEAM_IMAGE_REQUEST_TIMEOUT_MS)),
-		);
-		const answer = await k.service.resolveForValidation(ALICE, HADES_APP_ID);
-		expect(Date.now() - START).toBeLessThan(GAME_ICON_VALIDATION_BUDGET_MS);
-		expect(answer).toMatchObject({source: 'steam'});
+		await coverAnswers(k, () => later(STEAM_IMAGE_REQUEST_TIMEOUT_MS, null));
+		const answer = track(k.service.resolveForValidation(ALICE, HADES_APP_ID));
+		await until(() => coverRequests(k).length === 1);
 		// A second player meanwhile gets the icon from the row at once.
 		expect(await k.service.lookupStored(HADES_APP_ID)).toMatchObject({source: 'steam'});
-		await vi.advanceTimersByTimeAsync(STEAM_IMAGE_REQUEST_TIMEOUT_MS);
+		expect(answer.done).toBe(false);
+		await vi.advanceTimersByTimeAsync(GAME_COVER_VALIDATION_WAIT_MS);
+		await until(() => answer.done);
+		expect(answer.at).toBe(GAME_COVER_VALIDATION_WAIT_MS);
+		expect(answer.value).toMatchObject({source: 'steam', hash: expect.stringMatching(/^[0-9a-f]{16}$/)});
+		expect(answer.value).not.toHaveProperty('cover');
+		// The lease is held for the cover fetch as before the wait existed, and no longer.
+		expect(await k.kv.acquireLock(LOCK, 'other', 30)).toBe(false);
+		await vi.advanceTimersByTimeAsync(STEAM_IMAGE_REQUEST_TIMEOUT_MS - GAME_COVER_VALIDATION_WAIT_MS);
 		await k.service.whenIdle();
+		expect(await k.kv.acquireLock(LOCK, 'other', 30)).toBe(true);
 		const row = await k.repository.get('steam', HADES);
 		expect(row).toMatchObject({state: 'ok', cover_hash: null, steam_cover: null});
 		expect(row?.next_check_at?.getTime()).toBeLessThanOrEqual(Date.now() + GAME_ICON_FAILED_MAX_MS);
+	});
+
+	it('a_refused_or_failed_cover_ends_the_wait_with_the_icon_at_once', async () => {
+		for (const meta of [await metadataFor(await testImage(600, 600, 'jpeg')), null]) {
+			vi.setSystemTime(START);
+			const k = await kit();
+			await k.repository.delete('steam', HADES);
+			// Refused (wrong dimensions) or failed (the proxy's nothing), 100 ms after it was asked for.
+			await coverAnswers(k, () => later(100, meta));
+			const answer = track(k.service.resolveForValidation(ALICE, HADES_APP_ID));
+			await until(() => coverRequests(k).length === 1);
+			expect(answer.done).toBe(false);
+			await vi.advanceTimersByTimeAsync(100);
+			await until(() => answer.done);
+			// Answered when the cover attempt ended, not at the end of the wait.
+			expect(answer.at).toBe(100);
+			expect(answer.value).toMatchObject({source: 'steam', hash: expect.stringMatching(/^[0-9a-f]{16}$/)});
+			expect(answer.value).not.toHaveProperty('cover');
+			await k.service.whenIdle();
+		}
+	});
+
+	it('a_lock_lost_or_a_block_during_the_wait_still_answers_the_icon', async () => {
+		const k = await kit();
+		const cover = await metadataFor(steamCoverBytes());
+		await coverAnswers(k, () => later(100, cover));
+		const answer = track(k.service.resolveForValidation(ALICE, HADES_APP_ID));
+		await until(() => coverRequests(k).length === 1);
+		const written = await k.repository.get('steam', HADES);
+		expect(written).toMatchObject({state: 'ok'});
+		// The lock expired (say the process stalled); its new holder blocks the game.
+		await k.kv.del(LOCK);
+		expect(await k.kv.acquireLock(LOCK, 'other', 30)).toBe(true);
+		await k.repository.upsert({...written!, state: 'blocked', hash: null, cover_hash: null});
+		await vi.advanceTimersByTimeAsync(100);
+		await until(() => answer.done);
+		expect(answer.at).toBe(100);
+		// The icon this validation wrote, as before the wait existed; the cover is discarded.
+		expect(answer.value).toEqual({source: 'steam', hash: written!.hash});
+		await k.service.whenIdle();
+		expect(await k.repository.get('steam', HADES)).toMatchObject({state: 'blocked', cover_hash: null});
+		expect(await k.kv.get(LOCK)).toBe('other');
 	});
 
 	it('a_missing_cover_blob_is_never_named_while_it_is_fetched_again', async () => {

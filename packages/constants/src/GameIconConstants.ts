@@ -68,6 +68,12 @@ export const GAME_COVER_STORED_EDGE = 128;
 
 /** Longest a validation waits for Steam inside the synchronous `validate_activities` RPC. */
 export const GAME_ICON_VALIDATION_BUDGET_MS = 1_500;
+/**
+ * Longest a validation that has just written a new game's icon waits for its cover to be written too, so the
+ * first activity can carry both. Never past what is left of `GAME_ICON_VALIDATION_BUDGET_MS`; a cover that is not
+ * written by then is answered from the next activity update on (the icon is answered without it).
+ */
+export const GAME_COVER_VALIDATION_WAIT_MS = 600;
 /** Lifetime of the single-flight lock `game_icon:<source>:<app_id>`, in seconds. */
 export const GAME_ICON_LOCK_TTL_S = 30;
 

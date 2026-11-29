@@ -253,9 +253,9 @@ describe('game icon admin routes', () => {
 
 	it('admin_block_sets_blocked_and_queues_deletion', async () => {
 		const player = await createTestAccount(harness);
-		// The first validation answers the icon; its cover is fetched right after.
+		// The first validation answers the icon, and its cover too when that is written quickly.
 		expect(await validate(player.userId, HADES_APP_ID)).toEqual([
-			{type: 0, name: 'Hades', icon: {source: 'steam', hash: stored}},
+			{type: 0, name: 'Hades', icon: {source: 'steam', hash: stored, cover: storedCover}},
 		]);
 		await service.whenIdle();
 		expect(await getGameIconRepository().get('steam', HADES)).toMatchObject({cover_hash: storedCover});
@@ -297,9 +297,9 @@ describe('game icon admin routes', () => {
 
 	it('after_block_validation_answers_no_icon_and_no_refetch', async () => {
 		const player = await createTestAccount(harness);
-		// The first validation answers the icon; its cover is fetched right after.
+		// The first validation answers the icon, and its cover too when that is written quickly.
 		expect(await validate(player.userId, HADES_APP_ID)).toEqual([
-			{type: 0, name: 'Hades', icon: {source: 'steam', hash: stored}},
+			{type: 0, name: 'Hades', icon: {source: 'steam', hash: stored, cover: storedCover}},
 		]);
 		await service.whenIdle();
 		expect(await getGameIconRepository().get('steam', HADES)).toMatchObject({cover_hash: storedCover});
@@ -409,9 +409,9 @@ describe('game icon admin routes', () => {
 		]);
 		// The app is new again: the next validation asks Steam and carries the icon.
 		const player = await createTestAccount(harness);
-		// The first validation answers the icon; its cover is fetched right after.
+		// The first validation answers the icon, and its cover too when that is written quickly.
 		expect(await validate(player.userId, HADES_APP_ID)).toEqual([
-			{type: 0, name: 'Hades', icon: {source: 'steam', hash: stored}},
+			{type: 0, name: 'Hades', icon: {source: 'steam', hash: stored, cover: storedCover}},
 		]);
 		await service.whenIdle();
 		expect(await getGameIconRepository().get('steam', HADES)).toMatchObject({cover_hash: storedCover});
