@@ -657,10 +657,13 @@ describe('Flag banners', () => {
 
 	test('member_cosmetics_off_refuses_and_hides_flags_too', async () => {
 		await wear({flag: 'CA'}).expect(HTTP_STATUS.OK).execute();
+		expect((await myCosmetics()).flag_displayed).toBe(true);
 		const restore = await setLimitOverride(harness, {feature_member_cosmetics: 0});
 		try {
 			await wear({flag: 'FR'}).expect(HTTP_STATUS.FORBIDDEN, APIErrorCodes.MISSING_PERMISSIONS).execute();
 			expect('cosmetics' in (await memberPayload())).toBe(false);
+			// Never "displayed" while payloads carry no cosmetics at all.
+			expect(await myCosmetics()).toMatchObject({flag: 'CA', flag_displayed: false});
 		} finally {
 			await restore();
 		}
