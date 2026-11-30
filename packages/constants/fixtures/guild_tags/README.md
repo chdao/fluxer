@@ -28,8 +28,14 @@ contract.
 2. no default-ignorable code point (zero-width space/joiner, bidi controls, variation selectors, soft hyphen, Hangul
    fillers...) and no Cc, Cf, Cs, Co or Cn code point anywhere;
 3. 1 to 4 graphemes (extended grapheme clusters);
-4. each grapheme starts with a letter or number (L*, N*) and continues with letters, numbers or marks (L*, N*, M*), at
-   most 5 code points in all.
+4. no enclosing mark (Me: keycaps `1\u20e3`, circles `A\u20dd`) and no combining overlay (U+0334-U+0338,
+   U+20D2-U+20F0: `a\u0336`) anywhere (`enclosing_or_overlay_mark`);
+5. each grapheme starts with a letter or number (L*, N*) and continues with letters, numbers or marks of category Mn or
+   Mc, at most 5 code points in all (`grapheme_too_long`) and at most 3 marks (`too_many_marks`; three because pointed
+   Hebrew and Tibetan stacks need them).
+
+The "unassigned" (Cn) check depends on the Unicode version of the runtime, so a client may disagree on a code point
+assigned recently: **the server's answer is final**; a client's own check is only a hint.
 
 So spaces, punctuation, symbols and every emoji are refused, and a mark alone is refused. Tags are not unique.
 

@@ -22,10 +22,13 @@ The wire shapes, with fixtures shared with clients, are summarised in `packages/
 The text is normalised to Unicode NFKC (so full-width `ＣＵＢＥ` is stored as `CUBE` and a decomposed `É` is composed); case is kept and nothing is trimmed. After normalisation it must be:
 
 1. 1 to 4 graphemes (user-perceived characters, Unicode extended grapheme clusters);
-2. each grapheme a letter or number of any script (general category L* or N*), optionally followed by letters, numbers or marks (M*, such as combining accents or vowel signs), at most 5 code points per grapheme;
+2. each grapheme a letter or number of any script (general category L* or N*), optionally followed by letters, numbers or non-spacing or spacing marks (Mn, Mc: combining accents, vowel signs), at most 5 code points and at most 3 marks per grapheme;
+2. no enclosing mark (keycaps such as `1⃣`, circles such as `A⃝`) and no combining overlay that strikes or slashes a letter (U+0334 to U+0338, U+20D2 to U+20F0);
 3. free of every control (Cc), format (Cf), surrogate, private-use and unassigned code point, and of every default-ignorable code point (zero-width space, zero-width joiner, bidi controls and overrides, variation selectors, soft hyphen, Hangul fillers).
 
 So spaces, punctuation (`a.b`, `a_b`), symbols and every emoji are refused, and so is a mark with no letter before it. The request may send at most 64 UTF-16 code units. Tags are not unique: two guilds may have the same text.
+
+Whether a code point is unassigned depends on the Unicode version of the runtime that checks it, so a client's check is only a hint: the server's answer is final.
 
 Accepted: `CUBE`, `ab`, `東京`, `Ω1`, `ÉTÉ` (3 graphemes), `A`, `ABCD`. Refused: an empty text, `ABCDE` (5 graphemes), a space, `a b`, `😀`, `a.b`, `a` + zero-width joiner + `b`, a zero-width space, a right-to-left override, a combining mark alone, control characters. The rule is `validateGuildTagText` in `packages/constants/src/GuildTagConstants.ts`, and its table is `packages/constants/fixtures/guild_tags/text_validation.json`.
 

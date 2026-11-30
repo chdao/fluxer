@@ -64,6 +64,26 @@
 			"input": "\u0915\u094d\u0937\u093f",
 			"text": "\u0915\u094d\u0937\u093f",
 			"note": "one Devanagari grapheme of 4 code points"
+		},
+		{
+			"input": "Vie\u0323\u0302t",
+			"text": "Vi\u1ec7t",
+			"note": "Vietnamese: two marks, composed by NFKC"
+		},
+		{
+			"input": "\u05e9\u05b8\u05bc\u05c1",
+			"text": "\u05e9\u05b8\u05bc\u05c1",
+			"note": "pointed Hebrew: one letter with three marks"
+		},
+		{
+			"input": "\u0f66\u0f92\u0fb2\u0f74",
+			"text": "\u0f66\u0f92\u0fb2\u0f74",
+			"note": "a Tibetan stack: three marks"
+		},
+		{
+			"input": "a\u0301\u0301\u0301\u0301",
+			"text": "\u00e1\u0301\u0301\u0301",
+			"note": "three marks after NFKC composes the first"
 		}
 	],
 	"refused": [
@@ -164,6 +184,41 @@
 			"input": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
 			"reason": "too_long",
 			"note": "more than 64 UTF-16 code units before normalisation"
+		},
+		{
+			"input": "1\u20e32\u20e3",
+			"reason": "enclosing_or_overlay_mark",
+			"note": "keycap digits (enclosing mark U+20E3)"
+		},
+		{
+			"input": "A\u20dd",
+			"reason": "enclosing_or_overlay_mark",
+			"note": "enclosing circle (U+20DD)"
+		},
+		{
+			"input": "A\u20e0",
+			"reason": "enclosing_or_overlay_mark",
+			"note": "enclosing circle backslash (U+20E0)"
+		},
+		{
+			"input": "A\u0488",
+			"reason": "enclosing_or_overlay_mark",
+			"note": "Cyrillic hundred thousands sign (enclosing, U+0488)"
+		},
+		{
+			"input": "a\u0336",
+			"reason": "enclosing_or_overlay_mark",
+			"note": "long stroke overlay (U+0336)"
+		},
+		{
+			"input": "a\u20d2",
+			"reason": "enclosing_or_overlay_mark",
+			"note": "long vertical line overlay (U+20D2)"
+		},
+		{
+			"input": "a\u0301\u0301\u0301\u0301\u0301",
+			"reason": "too_many_marks",
+			"note": "four marks after NFKC composes the first (zalgo), five code points"
 		}
 	]
 }
