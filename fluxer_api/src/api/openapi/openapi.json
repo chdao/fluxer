@@ -8619,6 +8619,68 @@
 				]
 			}
 		},
+		"/guild-tags/{guild_id}": {
+			"get": {
+				"operationId": "get_guild_tag_card",
+				"summary": "Get guild tag card",
+				"tags": ["Guilds"],
+				"responses": {
+					"200": {
+						"description": "Success",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/GuildTagCardResponse"}}}
+					},
+					"400": {
+						"description": "Bad Request - The request was malformed or contained invalid data",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"401": {
+						"description": "Unauthorized - Authentication is required or the token is invalid",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"403": {
+						"description": "Forbidden - You do not have permission to perform this action",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"429": {
+						"description": "Too Many Requests - You are being rate limited",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/ThrottledError"}}},
+						"headers": {
+							"Retry-After": {
+								"description": "Number of seconds to wait before retrying (only on 429)",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Limit": {
+								"description": "The number of requests that can be made in the current window",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Remaining": {
+								"description": "The number of remaining requests that can be made",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Reset": {
+								"description": "Unix timestamp when the rate limit resets",
+								"schema": {"type": "integer"}
+							}
+						}
+					},
+					"500": {
+						"description": "Internal Server Error - An unexpected error occurred",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					}
+				},
+				"description": "What any logged-in user may see of a community that has a tag: its name, icon, tag and, when set, the invite it offers. UNKNOWN_GUILD both when there is no such community and when it has no tag.",
+				"security": [{"botToken": []}, {"sessionToken": []}],
+				"parameters": [
+					{
+						"name": "guild_id",
+						"in": "path",
+						"required": true,
+						"schema": {"description": "The ID of the guild", "$ref": "#/components/schemas/SnowflakeType"},
+						"description": "The ID of the guild"
+					}
+				]
+			}
+		},
 		"/guilds": {
 			"post": {
 				"operationId": "create_guild",
@@ -12535,6 +12597,129 @@
 							"type": "string"
 						},
 						"description": "Whether to also purge the asset from storage"
+					}
+				]
+			}
+		},
+		"/guilds/{guild_id}/tag": {
+			"put": {
+				"operationId": "set_guild_tag",
+				"summary": "Set guild tag",
+				"tags": ["Guilds"],
+				"responses": {
+					"200": {
+						"description": "Success",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/GuildTagResponse"}}}
+					},
+					"400": {
+						"description": "Bad Request - The request was malformed or contained invalid data",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"401": {
+						"description": "Unauthorized - Authentication is required or the token is invalid",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"403": {
+						"description": "Forbidden - You do not have permission to perform this action",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"429": {
+						"description": "Too Many Requests - You are being rate limited",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/ThrottledError"}}},
+						"headers": {
+							"Retry-After": {
+								"description": "Number of seconds to wait before retrying (only on 429)",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Limit": {
+								"description": "The number of requests that can be made in the current window",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Remaining": {
+								"description": "The number of remaining requests that can be made",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Reset": {
+								"description": "Unix timestamp when the rate limit resets",
+								"schema": {"type": "integer"}
+							}
+						}
+					},
+					"500": {
+						"description": "Internal Server Error - An unexpected error occurred",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					}
+				},
+				"description": "Set the community's whole tag: a text of 1 to 4 letters or digits (NFKC, no spaces, punctuation or emoji), an optional badge (one of this community's custom emoji, or a Unicode emoji) and an optional non-expiring invite for the tag card. Members may then wear it after their name. Sends GUILD_UPDATE and GUILD_TAG_UPDATE to the community. Requires manage_guild permission. Only on instances with features.guild_tags.",
+				"security": [{"botToken": []}, {"sessionToken": []}],
+				"parameters": [
+					{
+						"name": "guild_id",
+						"in": "path",
+						"required": true,
+						"schema": {"description": "The ID of the guild", "$ref": "#/components/schemas/SnowflakeType"},
+						"description": "The ID of the guild"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {"application/json": {"schema": {"$ref": "#/components/schemas/GuildTagSetRequest"}}}
+				}
+			},
+			"delete": {
+				"operationId": "delete_guild_tag",
+				"summary": "Delete guild tag",
+				"tags": ["Guilds"],
+				"responses": {
+					"204": {"description": "No Content"},
+					"400": {
+						"description": "Bad Request - The request was malformed or contained invalid data",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"401": {
+						"description": "Unauthorized - Authentication is required or the token is invalid",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"403": {
+						"description": "Forbidden - You do not have permission to perform this action",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"429": {
+						"description": "Too Many Requests - You are being rate limited",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/ThrottledError"}}},
+						"headers": {
+							"Retry-After": {
+								"description": "Number of seconds to wait before retrying (only on 429)",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Limit": {
+								"description": "The number of requests that can be made in the current window",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Remaining": {
+								"description": "The number of remaining requests that can be made",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Reset": {
+								"description": "Unix timestamp when the rate limit resets",
+								"schema": {"type": "integer"}
+							}
+						}
+					},
+					"500": {
+						"description": "Internal Server Error - An unexpected error occurred",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					}
+				},
+				"description": "Remove the community's tag; its wearers lose it. Sends GUILD_UPDATE and GUILD_TAG_UPDATE (tag null) to the community. Answers 204 also when there was none. Requires manage_guild permission.",
+				"security": [{"botToken": []}, {"sessionToken": []}],
+				"parameters": [
+					{
+						"name": "guild_id",
+						"in": "path",
+						"required": true,
+						"schema": {"description": "The ID of the guild", "$ref": "#/components/schemas/SnowflakeType"},
+						"description": "The ID of the guild"
 					}
 				]
 			}
@@ -21751,6 +21936,114 @@
 				"security": [{"sessionToken": []}]
 			}
 		},
+		"/users/@me/guild-tag": {
+			"put": {
+				"operationId": "wear_guild_tag",
+				"summary": "Wear a guild tag",
+				"tags": ["Users"],
+				"responses": {
+					"200": {
+						"description": "Success",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/GuildTagWearResponse"}}}
+					},
+					"400": {
+						"description": "Bad Request - The request was malformed or contained invalid data",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"401": {
+						"description": "Unauthorized - Authentication is required or the token is invalid",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"403": {
+						"description": "Forbidden - You do not have permission to perform this action",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"429": {
+						"description": "Too Many Requests - You are being rate limited",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/ThrottledError"}}},
+						"headers": {
+							"Retry-After": {
+								"description": "Number of seconds to wait before retrying (only on 429)",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Limit": {
+								"description": "The number of requests that can be made in the current window",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Remaining": {
+								"description": "The number of remaining requests that can be made",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Reset": {
+								"description": "Unix timestamp when the rate limit resets",
+								"schema": {"type": "integer"}
+							}
+						}
+					},
+					"500": {
+						"description": "Internal Server Error - An unexpected error occurred",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					}
+				},
+				"description": "Choose the community whose tag you wear after your name everywhere (one at a time), or null for none. You must be a member and the community must have a tag. Putting one on is refused with MISSING_PERMISSIONS when feature_guild_tags is 0 for you or your account has the trait no_guild_tag; taking it off is always allowed. Wearing a tag shows everyone who can see you that you are a member of that community.",
+				"security": [{"sessionToken": []}],
+				"requestBody": {
+					"required": true,
+					"content": {"application/json": {"schema": {"$ref": "#/components/schemas/GuildTagWearRequest"}}}
+				}
+			},
+			"get": {
+				"operationId": "get_my_guild_tag",
+				"summary": "Get my guild tag",
+				"tags": ["Users"],
+				"responses": {
+					"200": {
+						"description": "Success",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/GuildTagWearResponse"}}}
+					},
+					"400": {
+						"description": "Bad Request - The request was malformed or contained invalid data",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"401": {
+						"description": "Unauthorized - Authentication is required or the token is invalid",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"403": {
+						"description": "Forbidden - You do not have permission to perform this action",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"429": {
+						"description": "Too Many Requests - You are being rate limited",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/ThrottledError"}}},
+						"headers": {
+							"Retry-After": {
+								"description": "Number of seconds to wait before retrying (only on 429)",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Limit": {
+								"description": "The number of requests that can be made in the current window",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Remaining": {
+								"description": "The number of remaining requests that can be made",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Reset": {
+								"description": "Unix timestamp when the rate limit resets",
+								"schema": {"type": "integer"}
+							}
+						}
+					},
+					"500": {
+						"description": "Internal Server Error - An unexpected error occurred",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					}
+				},
+				"description": "The community tag you wear now, or null.",
+				"security": [{"sessionToken": []}]
+			}
+		},
 		"/users/@me/guild-visits": {
 			"get": {
 				"operationId": "list_my_guild_visits",
@@ -30274,6 +30567,10 @@
 					"mention_flags": {
 						"description": "The user's account-wide reply mention preference. Omitted when the user has no preference set (treated as NO_PREFERENCE).",
 						"$ref": "#/components/schemas/MentionReplyPreferences"
+					},
+					"tag": {
+						"description": "The community tag the user wears (community tags), resolved from the community's current tag. Absent (or null) when none; on the current user's own object (GET /users/@me, READY, USER_UPDATE) always sent, null included. Only on instances with features.guild_tags",
+						"anyOf": [{"$ref": "#/components/schemas/UserGuildTagResponse"}, {"type": "null"}]
 					}
 				},
 				"required": ["id", "username", "discriminator", "global_name", "avatar", "avatar_color", "flags"],
@@ -30435,6 +30732,10 @@
 					"mention_flags": {
 						"description": "The user's account-wide reply mention preference. Omitted when the user has no preference set (treated as NO_PREFERENCE).",
 						"$ref": "#/components/schemas/MentionReplyPreferences"
+					},
+					"tag": {
+						"description": "The community tag the user wears (community tags), resolved from the community's current tag. Absent (or null) when none; on the current user's own object (GET /users/@me, READY, USER_UPDATE) always sent, null included. Only on instances with features.guild_tags",
+						"anyOf": [{"$ref": "#/components/schemas/UserGuildTagResponse"}, {"type": "null"}]
 					},
 					"is_staff": {"type": "boolean", "description": "Whether the user has staff permissions"},
 					"acls": {
@@ -33052,10 +33353,14 @@
 						]
 					},
 					"nameplate_flags": {
-						"description": "Name banner display flags: bit 0 (1) HIDE_PERSONAL_NAMEPLATES, members show their community or instance banner choice instead of a personal banner; bit 1 (2) is reserved; bit 2 (4) HIDE_FLAGS, members carry no flag banner here. Sent as 0 when no flag is set (absent only from servers without the field, which means 0). Keep the bits you do not know when you send it back",
+						"description": "Name banner display flags: bit 0 (1) HIDE_PERSONAL_NAMEPLATES, members show their community or instance banner choice instead of a personal banner; bit 1 (2) is reserved; bit 2 (4) HIDE_FLAGS, members carry no flag banner here; bit 3 (8) HIDE_OTHER_TAGS, clients hide the tags of other communities here (the server strips nothing). Sent as 0 when no flag is set (absent only from servers without the field, which means 0). Keep the bits you do not know when you send it back",
 						"type": "integer",
 						"minimum": 0,
 						"maximum": 9007199254740991
+					},
+					"tag": {
+						"description": "The community's tag (community tags), or null when it has none. Always sent by servers with features.guild_tags",
+						"anyOf": [{"$ref": "#/components/schemas/GuildTagResponse"}, {"type": "null"}]
 					},
 					"permissions": {
 						"description": "The current user permissions in this guild when available",
@@ -33134,6 +33439,29 @@
 				"type": "array",
 				"items": {"$ref": "#/components/schemas/GuildVisitResponse"},
 				"description": "Guilds the current user is visiting"
+			},
+			"GuildTagWearResponse": {
+				"type": "object",
+				"properties": {
+					"tag": {
+						"anyOf": [{"$ref": "#/components/schemas/UserGuildTagResponse"}, {"type": "null"}],
+						"description": "The tag the current user wears now, or null"
+					}
+				},
+				"required": ["tag"],
+				"additionalProperties": false,
+				"description": "The community tag the current user wears"
+			},
+			"GuildTagWearRequest": {
+				"type": "object",
+				"properties": {
+					"guild_id": {
+						"anyOf": [{"$ref": "#/components/schemas/SnowflakeType"}, {"type": "null"}],
+						"description": "The community whose tag to wear, or null to wear none"
+					}
+				},
+				"required": ["guild_id"],
+				"description": "Chooses the community tag the current user wears"
 			},
 			"GiftCodeMetadataListResponse": {
 				"type": "array",
@@ -34138,6 +34466,10 @@
 					"mention_flags": {
 						"description": "The user's account-wide reply mention preference. Omitted when the user has no preference set (treated as NO_PREFERENCE).",
 						"$ref": "#/components/schemas/MentionReplyPreferences"
+					},
+					"tag": {
+						"description": "The community tag the user wears (community tags), resolved from the community's current tag. Absent (or null) when none; on the current user's own object (GET /users/@me, READY, USER_UPDATE) always sent, null included. Only on instances with features.guild_tags",
+						"anyOf": [{"$ref": "#/components/schemas/UserGuildTagResponse"}, {"type": "null"}]
 					},
 					"is_staff": {"type": "boolean", "description": "Whether the user has staff permissions"},
 					"acls": {
@@ -37118,6 +37450,46 @@
 				"required": ["threads", "members"],
 				"additionalProperties": false
 			},
+			"GuildTagSetRequest": {
+				"type": "object",
+				"properties": {
+					"text": {
+						"type": "string",
+						"maxLength": 64,
+						"description": "The tag text: after NFKC normalisation, 1 to 4 graphemes, each a letter or digit of any script (with its marks); no spaces, punctuation, symbols, emoji, or invisible or format characters. Case is kept"
+					},
+					"badge": {
+						"description": "The badge, or null (or absent) for none",
+						"anyOf": [{"$ref": "#/components/schemas/GuildTagBadgeRequest"}, {"type": "null"}]
+					},
+					"invite_code": {
+						"description": "An invite of this community that never expires and has no use limit, or null (or absent) for none",
+						"anyOf": [{"type": "string", "minLength": 1, "maxLength": 64}, {"type": "null"}]
+					}
+				},
+				"required": ["text"],
+				"description": "Sets the community's whole tag"
+			},
+			"GuildTagResponse": {
+				"type": "object",
+				"properties": {
+					"text": {
+						"type": "string",
+						"description": "The tag text: 1 to 4 letters or digits of any script, NFKC-normalised, case kept"
+					},
+					"badge": {
+						"anyOf": [{"$ref": "#/components/schemas/GuildTagBadgeResponse"}, {"type": "null"}],
+						"description": "The badge shown before the text, or null"
+					},
+					"invite_code": {
+						"description": "A non-expiring invite of the community offered on the tag card; absent when none is set",
+						"type": "string"
+					}
+				},
+				"required": ["text", "badge"],
+				"additionalProperties": false,
+				"description": "A community's tag"
+			},
 			"GuildStickerUpdateRequest": {
 				"type": "object",
 				"properties": {
@@ -38406,14 +38778,22 @@
 						]
 					},
 					"nameplate_flags": {
-						"description": "Name banner display flags: bit 0 (1) HIDE_PERSONAL_NAMEPLATES hides personal banners in the member list; bit 2 (4) HIDE_FLAGS hides flag banners. Only the bits named by nameplate_flags_mask are taken (bit 0 alone when the mask is absent); every other stored bit is kept. A bit set outside the mask is refused",
+						"description": "Name banner display flags: bit 0 (1) HIDE_PERSONAL_NAMEPLATES hides personal banners in the member list; bit 2 (4) HIDE_FLAGS hides flag banners; bit 3 (8) HIDE_OTHER_TAGS asks clients to hide the tags of other communities here. Only the bits named by nameplate_flags_mask are taken (bit 0 alone when the mask is absent); every other stored bit is kept. A bit set outside the mask is refused",
 						"type": "integer",
 						"minimum": 0,
 						"maximum": 2147483647
 					},
 					"nameplate_flags_mask": {
-						"description": "Which bits of nameplate_flags this request sets: 1 (bit 0), 4 (bit 2) or 5 (both). Only with nameplate_flags. Absent means 1, so a client that knows only bit 0 never changes bit 2",
-						"anyOf": [{"type": "number", "const": 1}, {"type": "number", "const": 4}, {"type": "number", "const": 5}]
+						"description": "Which bits of nameplate_flags this request sets: a non-empty combination of 1 (bit 0), 4 (bit 2) and 8 (bit 3), so 1, 4, 5, 8, 9, 12 or 13. Only with nameplate_flags. Absent means 1, so a client that knows only bit 0 never changes bits 2 and 3",
+						"anyOf": [
+							{"type": "number", "const": 1},
+							{"type": "number", "const": 4},
+							{"type": "number", "const": 5},
+							{"type": "number", "const": 8},
+							{"type": "number", "const": 9},
+							{"type": "number", "const": 12},
+							{"type": "number", "const": 13}
+						]
 					},
 					"password": {
 						"description": "Account password for sudo verification",
@@ -38461,6 +38841,34 @@
 					}
 				},
 				"required": ["name"]
+			},
+			"GuildTagCardResponse": {
+				"type": "object",
+				"properties": {
+					"guild_id": {"description": "The community", "$ref": "#/components/schemas/SnowflakeStringType"},
+					"name": {"type": "string", "description": "The community's name"},
+					"icon": {"description": "The community's icon hash, or null", "type": ["string", "null"]},
+					"tag": {
+						"type": "object",
+						"properties": {
+							"text": {
+								"type": "string",
+								"description": "The tag text: 1 to 4 letters or digits of any script, NFKC-normalised, case kept"
+							},
+							"badge": {
+								"anyOf": [{"$ref": "#/components/schemas/GuildTagBadgeResponse"}, {"type": "null"}],
+								"description": "The badge shown before the text, or null"
+							}
+						},
+						"required": ["text", "badge"],
+						"additionalProperties": false,
+						"description": "The community's tag"
+					},
+					"invite_code": {"description": "The invite the community offers on its tag card, when set", "type": "string"}
+				},
+				"required": ["guild_id", "name", "icon", "tag"],
+				"additionalProperties": false,
+				"description": "What any logged-in user may see of a community that has a tag"
 			},
 			"GiftCodeResponse": {
 				"type": "object",
@@ -42142,6 +42550,10 @@
 						"description": "Whether the instance supports flag banners: members may wear a country or region flag (the flag field of the member cosmetics routes), which clients draw themselves. Missing means false",
 						"type": "boolean"
 					},
+					"guild_tags": {
+						"description": "Whether the instance supports community tags: a community may set a short tag that its members may wear after their name (the /guilds/{guild_id}/tag, /users/@me/guild-tag and /guild-tags routes, and tag on users and guilds). Missing means false",
+						"type": "boolean"
+					},
 					"soundboard": {
 						"description": "Whether the instance has the soundboard. Missing means the instance does not say",
 						"type": "boolean"
@@ -42436,6 +42848,23 @@
 				"x-enumNames": ["TOTP", "WEBAUTHN"],
 				"x-enumDescriptions": ["Time-based one-time password authenticator", "WebAuthn authenticator"]
 			},
+			"UserGuildTagResponse": {
+				"type": "object",
+				"properties": {
+					"guild_id": {
+						"description": "The community whose tag the user wears",
+						"$ref": "#/components/schemas/SnowflakeStringType"
+					},
+					"text": {"type": "string", "description": "The community's current tag text"},
+					"badge": {
+						"anyOf": [{"$ref": "#/components/schemas/GuildTagBadgeResponse"}, {"type": "null"}],
+						"description": "The community's current tag badge, or null"
+					}
+				},
+				"required": ["guild_id", "text", "badge"],
+				"additionalProperties": false,
+				"description": "The community tag a user wears, resolved from the community's current tag"
+			},
 			"MentionReplyPreferences": {
 				"description": "Reply mention preference",
 				"type": "integer",
@@ -42466,6 +42895,22 @@
 					},
 					{"name": "SPAMMER", "value": "64", "description": "User is flagged as a spammer"}
 				]
+			},
+			"GuildTagBadgeResponse": {
+				"type": "object",
+				"properties": {
+					"emoji_id": {
+						"description": "The custom emoji's ID, when the badge is one of the community's own custom emoji",
+						"$ref": "#/components/schemas/SnowflakeStringType"
+					},
+					"emoji_name": {
+						"description": "The custom emoji's name, or the Unicode emoji itself when there is no emoji_id",
+						"type": "string"
+					},
+					"animated": {"description": "Whether the custom emoji is animated (clients show it still)", "type": "boolean"}
+				},
+				"additionalProperties": false,
+				"description": "A tag badge: one of the community’s custom emoji (emoji_id), or a Unicode emoji (emoji_name alone)"
 			},
 			"RefreshedAttachmentUrl": {
 				"type": "object",
@@ -46647,6 +47092,17 @@
 				},
 				"required": ["id", "name", "description", "tags", "animated", "nsfw", "user"],
 				"additionalProperties": false
+			},
+			"GuildTagBadgeRequest": {
+				"type": "object",
+				"properties": {
+					"emoji_id": {
+						"description": "One of this community’s custom emoji",
+						"$ref": "#/components/schemas/SnowflakeType"
+					},
+					"emoji_name": {"description": "A single Unicode emoji", "type": "string", "minLength": 1, "maxLength": 32}
+				},
+				"description": "Exactly one of emoji_id and emoji_name"
 			},
 			"GroupDmInviteResponse": {
 				"type": "object",
