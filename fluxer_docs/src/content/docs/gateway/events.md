@@ -80,6 +80,7 @@ The session that made a change receives the Dispatch like any other session. The
 | [Guild Emojis Update](#guild-emojis-update) | A guild's emojis change |
 | [Guild Stickers Update](#guild-stickers-update) | A guild's stickers change |
 | [Guild Nameplates Update](#guild-nameplates-update) | A guild's name banners change |
+| [Guild Tag Update](#guild-tag-update) | A guild's [community tag](/http-api/guild-tags/) is set, changed or removed |
 | [Channel Create](#channel-create) | A channel becomes visible to the session |
 | [Channel Update](#channel-update) | A visible channel changes |
 | [Channel Update Bulk](#channel-update-bulk) | One operation changes several channels together |
@@ -148,7 +149,7 @@ The session's initial state, sent once after a successful [Identify](/gateway/co
 | presences<sup>3</sup> | array[[presence object](#presence-object)] | Visible presences at connection time |
 | users<sup>2</sup> | array[[partial user](/http-api/users/#partial-user-object) object] | Users referenced by the payload |
 | sessions | array[[session presence object](#session-presence-object)] | Every live session of the account, after a combined `all` entry |
-| gateway_features | array[string] | Protocol features this gateway supports: `presence_activities`, `member_cosmetics`, `game_icons`, `personal_nameplates` and `flag_banners`. A missing entry means the feature is unsupported; `member_cosmetics`, `game_icons`, `personal_nameplates` and `flag_banners` are also left out when the instance's limits turn the feature off for everyone, and `game_icons` also when they turn it off for this user. `personal_nameplates` ([personal name banners](/http-api/member-cosmetics/#personal-name-banners)) and `flag_banners` ([flag banners](/http-api/member-cosmetics/#flag-banners)) are listed only when the API behind this gateway serves them, so a client sends a personal banner request or field, or a `flag`, only after this connection's READY listed it (a RESUMED keeps the READY it resumes) |
+| gateway_features | array[string] | Protocol features this gateway supports: `presence_activities`, `member_cosmetics`, `game_icons`, `personal_nameplates`, `flag_banners` and `guild_tags`. A missing entry means the feature is unsupported; `member_cosmetics`, `game_icons`, `personal_nameplates`, `flag_banners` and `guild_tags` are also left out when the instance's limits turn the feature off for everyone, and `game_icons` also when they turn it off for this user. `personal_nameplates` ([personal name banners](/http-api/member-cosmetics/#personal-name-banners)) `flag_banners` ([flag banners](/http-api/member-cosmetics/#flag-banners)) and `guild_tags` ([community tags](/http-api/guild-tags/)) are listed only when the API behind this gateway serves them, so a client sends a personal banner request or field, or a `flag`, only after this connection's READY listed it (a RESUMED keeps the READY it resumes) |
 | read_states | array[[read state](/http-api/read-states/#read-state-object) object] | Per-channel read state |
 | user_settings | ?[user settings](/http-api/users/#user-settings-object) object | Account-wide settings |
 | user_guild_settings | array[[user guild settings](/http-api/users/settings/#user-guild-settings-object) object] | Per-guild notification settings |
@@ -270,7 +271,7 @@ A bot sent [Request Guild Members](/gateway/commands/#request-guild-members) for
 
 ### <span id="user-update"></span>USER_UPDATE
 
-The current user's account changed. The payload is the [user object](/http-api/users/#user-object) in its private representation.
+The current user's account changed. The payload is the [user object](/http-api/users/#user-object) in its private representation. On instances with [community tags](/http-api/guild-tags/) it always carries `tag` (the tag the user wears, or null).
 
 ### <span id="user-settings-update"></span>USER_SETTINGS_UPDATE
 
@@ -466,6 +467,15 @@ A guild's [name banners](/http-api/member-cosmetics/) changed: one was created, 
 | --- | --- | --- |
 | guild_id | snowflake | Guild the banners belong to |
 | nameplates | array[[name banner](/http-api/member-cosmetics/#name-banner-object) object] | Every banner of the guild, with `user` and `worn_by` |
+
+### <span id="guild-tag-update"></span>GUILD_TAG_UPDATE
+
+A guild's [community tag](/http-api/guild-tags/) was set, edited or removed. One event per change, to every session of every member of the guild (passive sessions included), sent with a Guild Update whose guild carries the new `tag`. Apply it to every user you hold whose `tag.guild_id` is this guild: replace `text` and `badge`, or drop the tag when `tag` is null. Keep it for the rest of the session: a user object for this guild that arrives later with other text may come from an older cache, and the latest Guild Tag Update wins. There is no event per wearer. Only on connections whose READY listed `guild_tags`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| guild_id | snowflake | The guild |
+| tag | ?object | `text` and `badge` of its [tag](/http-api/guild-tags/#guild-tag-object) (never the invite), or null when removed |
 
 ### <span id="channel-create"></span>CHANNEL_CREATE
 

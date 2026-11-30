@@ -289,7 +289,7 @@ To change `afk_channel_id`, `system_channel_id` or `afk_timeout`, use [Modify gu
 | remove_features?<sup>3</sup> | array[string] | [Guild features](/http-api/guilds/#guild-features) to remove (at most 100) |
 | planned_join_waves_until?<sup>5</sup> | ?ISO8601 timestamp | When `PLANNED_JOIN_WAVES` ends, or null to keep it on with no end |
 | badge_ids?<sup>4</sup> | array[snowflake] | The guild badges to give, replacing the current ones |
-| fields? | array[string] | Images to clear, each `icon`, `banner`, `splash` or `embed_splash` (at most 10) |
+| fields? | array[string] | Fields to clear, each `icon`, `banner`, `splash`, `embed_splash` or `tag` (at most 10). `tag` removes the guild's [community tag](/http-api/guild-tags/) as a member's removal does (Guild Update and Guild Tag Update to the guild, then a background walk takes it off every wearer); nothing happens when the guild has none. The `clear_fields` audit entry lists it with the other fields |
 | verification_level? | integer | The new [verification level](/http-api/guilds/#verification-levels) |
 | mfa_level? | integer | The new [MFA level](/http-api/guilds/#mfa-levels) |
 | nsfw_level? | integer | The new [NSFW level](/http-api/guilds/#nsfw-levels) |
