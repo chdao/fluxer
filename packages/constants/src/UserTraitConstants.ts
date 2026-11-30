@@ -11,6 +11,8 @@ export const UserTraits = {
 	NO_PERSONAL_NAMEPLATES: 'no_personal_nameplates',
 	/** Assigned by an admin: the user may not put on a flag banner (one already worn stays until an admin clears it). */
 	NO_FLAG_BANNERS: 'no_flag_banners',
+	/** Assigned by an admin: the user may not put on a community tag (one already worn stays until an admin clears it). */
+	NO_GUILD_TAG: 'no_guild_tag',
 } as const;
 
 export type UserTrait = ValueOf<typeof UserTraits>;
