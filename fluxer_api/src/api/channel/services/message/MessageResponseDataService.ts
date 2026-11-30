@@ -6,6 +6,7 @@ import {createUserID} from '@app/api/BrandedTypes';
 import {Config} from '@app/api/Config';
 import type {ChannelRepository} from '@app/api/channel/ChannelRepository';
 import type {AuthenticatedChannel} from '@app/api/channel/services/AuthenticatedChannel';
+import {decorateMessageResponses} from '@app/api/guild_tag/GuildTagResolver';
 import {requestSvcJson} from '@app/api/infrastructure/SvcErrorReply';
 import {isApiProxiedAttachments} from '@app/api/instance/AttachmentAccessMode';
 import {getInstanceProductName} from '@app/api/instance/ProductName';
@@ -362,11 +363,54 @@ function serializeValue(value: unknown): unknown {
 	return value;
 }
 
+/** The methods whose answers carry users: each is wrapped so its users carry the community tag they wear. */
+const USER_CARRYING_METHODS = new Set<string>([
+	'listMessages',
+	'getMessage',
+	'buildMessage',
+	'buildBroadcastMessage',
+	'buildMessages',
+	'buildMessagesForChannels',
+]);
+
+/**
+ * The service as callers see it: every message answer goes through `decorateMessageResponses` (community tags,
+ * charles/fluxer-native#1530), whether the messages service or the test stand-in built it. Methods calling one another
+ * on the inner object are not wrapped twice.
+ */
+function withGuildTags(service: MessageResponseDataService): MessageResponseDataService {
+	return new Proxy(service, {
+		get(target, property, receiver) {
+			const value = Reflect.get(target, property, receiver);
+			if (typeof property !== 'string' || !USER_CARRYING_METHODS.has(property) || typeof value !== 'function') {
+				return value;
+			}
+			return async (...args: Array<unknown>) => {
+				const result: unknown = await value.apply(target, args);
+				if (Array.isArray(result)) await decorateMessageResponses(result as Array<MessageResponse>);
+				else if (result) await decorateMessageResponses([result as MessageResponse]);
+				return result;
+			};
+		},
+	});
+}
+
+const decoratedServices = new WeakMap<MessageResponseDataService, MessageResponseDataService>();
+
+function decorated(service: MessageResponseDataService): MessageResponseDataService {
+	let wrapped = decoratedServices.get(service);
+	if (!wrapped) {
+		wrapped = withGuildTags(service);
+		decoratedServices.set(service, wrapped);
+	}
+	return wrapped;
+}
+
 export function createMessageResponseDataService(): MessageResponseDataService {
 	if (injectedMessageResponseDataService !== undefined) {
-		return injectedMessageResponseDataService;
+		return decorated(injectedMessageResponseDataService);
 	}
-	if (messageResponseDataService != null) return messageResponseDataService;
+	if (messageResponseDataService != null) return decorated(messageResponseDataService);
 	const manager = new NatsConnectionManager({
 		url: Config.nats.coreUrl,
 		token: Config.nats.authToken || undefined,
@@ -376,7 +420,7 @@ export function createMessageResponseDataService(): MessageResponseDataService {
 		Logger.error({error}, '[message-response-service] Failed to establish NATS connection');
 	});
 	messageResponseDataService = new MessageResponseDataService(manager);
-	return messageResponseDataService;
+	return decorated(messageResponseDataService);
 }
 
 export function setInjectedMessageResponseDataService(service: MessageResponseDataService | undefined): void {

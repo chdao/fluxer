@@ -46,6 +46,8 @@ import type {GuildRepository} from '@app/api/guild/repositories/GuildRepository'
 import {GuildMemberSearchIndexService} from '@app/api/guild/services/member/GuildMemberSearchIndexService';
 import {enqueueEndGuildVisitsForCode} from '@app/api/guild/visits/GuildVisitLifecycle';
 import {resolveSessionGuildVisits} from '@app/api/guild/visits/GuildVisitSession';
+import {guildTagsAvailable} from '@app/api/guild_tag/GuildTagAvailability';
+import {resolveWornTag} from '@app/api/guild_tag/GuildTagResolver';
 import {stripAnimationPrefix} from '@app/api/infrastructure/AssetEntitlementUtils';
 import type {AvatarService} from '@app/api/infrastructure/AvatarService';
 import type {DiscriminatorService} from '@app/api/infrastructure/DiscriminatorService';
@@ -228,15 +230,22 @@ function disabledGatewayFeatures(user: User): {disabled_gateway_features?: Array
 	if (!personalNameplatesAvailable()) disabled.push('personal_nameplates');
 	// Per instance too: a user at 0 still takes their flag off, and their saves say MISSING_PERMISSIONS.
 	if (!flagBannersAvailable()) disabled.push('flag_banners');
+	// Per instance: a user at 0 still takes their tag off; putting one on says MISSING_PERMISSIONS.
+	if (!guildTagsAvailable()) disabled.push('guild_tags');
 	return disabled.length > 0 ? {disabled_gateway_features: disabled} : {};
 }
 
 /**
  * The session data's `enabled_gateway_features`: the opt-in gateway features this API serves. The gateway lists
  * an opt-in feature in READY only when this names it (and `disabled_gateway_features` does not), so a gateway
- * newer than the API never advertises routes the API lacks (personal name banners, plan Decision 8; flag banners).
+ * newer than the API never advertises routes the API lacks (personal name banners, plan Decision 8; flag banners;
+ * community tags).
  */
-const ENABLED_GATEWAY_FEATURES: ReadonlyArray<string> = Object.freeze(['personal_nameplates', 'flag_banners']);
+const ENABLED_GATEWAY_FEATURES: ReadonlyArray<string> = Object.freeze([
+	'personal_nameplates',
+	'flag_banners',
+	'guild_tags',
+]);
 
 export class RpcService {
 	private readonly customStatusValidator: CustomStatusValidator;
@@ -1183,6 +1192,8 @@ export class RpcService {
 						resolveSessionGuildVisits({user, ip: ip ?? null, memberGuildIds: userData.guildIds}),
 					)
 				: [];
+		// READY's user carries the community tag the user wears (object or null), as GET /users/@me does.
+		const ownGuildTag = guildTagsAvailable() ? {tag: await resolveWornTag(user.id)} : {};
 		const responseBuildSteps: RpcTimingSteps = {};
 		const responseBuildStartedAtNs = startRpcTiming();
 		const responsePayload = {
@@ -1192,6 +1203,7 @@ export class RpcService {
 			user: timeRpcStepSync(responseBuildSteps, 'map_user', () => ({
 				...mapUserToPrivateResponse(user),
 				...operatorPassFields,
+				...ownGuildTag,
 			})),
 			user_settings: timeRpcStepSync(responseBuildSteps, 'map_user_settings', () =>
 				userData.settings

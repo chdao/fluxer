@@ -8,6 +8,7 @@ import {memberCosmeticsAvailable} from '@app/api/cosmetics/MemberCosmeticsView';
 import {personalNameplatesAvailable} from '@app/api/cosmetics/PersonalNameplateAvailability';
 import {gameIconsAvailable} from '@app/api/game_icons/GameIconAvailability';
 import type {NatsGifProvider} from '@app/api/gif/NatsGifProvider';
+import {guildTagsAvailable} from '@app/api/guild_tag/GuildTagAvailability';
 import {withAccountIdentitySetupLock} from '@app/api/instance/AccountIdentitySetupLock';
 import {isApiProxiedAttachments} from '@app/api/instance/AttachmentAccessMode';
 import {type CustomBadge, compareBigInts} from '@app/api/instance/custom_badges/CustomBadgeRepository';
@@ -145,6 +146,7 @@ function buildDiscoveryStaticInput(
 			game_icons: gameIconsAvailable(),
 			personal_nameplates: personalNameplatesAvailable(),
 			flag_banners: flagBannersAvailable(),
+			guild_tags: guildTagsAvailable(),
 			soundboard: true,
 			account_identity: runtime.accountIdentity.mode,
 			tag_style: runtime.accountIdentity.tagStyle,
