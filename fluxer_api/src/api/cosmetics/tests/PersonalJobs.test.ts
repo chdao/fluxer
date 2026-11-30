@@ -715,6 +715,7 @@ describe('Personal banners: jobs, the ledger, the cron, the checked deletion, ac
 			retiredDeleted: PERSONAL_CRON_BATCH,
 			retiredKept: 0,
 			requeued: PERSONAL_CRON_BATCH,
+			guildTagsRequeued: 0,
 		});
 		const queued = worker.recorded.slice(before);
 		expect(queued.length).toBeLessThanOrEqual(2 * PERSONAL_CRON_BATCH);

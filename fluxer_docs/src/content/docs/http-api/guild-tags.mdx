@@ -127,7 +127,7 @@ Sets the guild's whole tag (a tag already set is replaced) and returns the [guil
 | Status | Body | Condition |
 | --- | --- | --- |
 | 200 | [guild tag](#guild-tag-object) object | The tag was set |
-| 400 | error | `INVALID_FORM_BODY`: `text` `INVALID_FORMAT` (against the rule); `badge` `INVALID_FORMAT` (both or neither of `emoji_id` and `emoji_name`); `badge.emoji_id` `CUSTOM_EMOJI_NOT_FOUND` (not a custom emoji of this guild); `badge.emoji_name` `NOT_A_VALID_UNICODE_EMOJI`; `invite_code` `INVALID_FORMAT` (not an invite of this guild, or it expires or has a use limit) |
+| 400 | error | `INVALID_FORM_BODY`: `text` `INVALID_FORMAT` (against the rule); `badge` `INVALID_FORMAT` (both `emoji_id` and `emoji_name`; an empty object is read as no badge); `badge.emoji_id` `CUSTOM_EMOJI_NOT_FOUND` (not a custom emoji of this guild); `badge.emoji_name` `NOT_A_VALID_UNICODE_EMOJI`; `invite_code` `INVALID_FORMAT` (not an invite of this guild, or it expires or has a use limit) |
 | 403 | error | `MISSING_PERMISSIONS` |
 | 429 | error | `RATE_LIMITED` |
 

@@ -76,8 +76,8 @@ absence there as "none".
 Errors:
 - `PUT /guilds/{g}/tag`: `text` against the rule -> `400 INVALID_FORM_BODY`, `text: INVALID_FORMAT`; `badge.emoji_id`
   not a custom emoji of THIS community -> `badge.emoji_id: CUSTOM_EMOJI_NOT_FOUND`; `badge.emoji_name` not a single
-  Unicode emoji -> `badge.emoji_name: NOT_A_VALID_UNICODE_EMOJI`; both or neither key in `badge` -> `badge:
-  INVALID_FORMAT`; `invite_code` not an invite of this community that never expires and has no use limit ->
+  Unicode emoji -> `badge.emoji_name: NOT_A_VALID_UNICODE_EMOJI`; both keys in `badge` -> `badge:
+  INVALID_FORMAT` (an empty `badge` object is read as no badge); `invite_code` not an invite of this community that never expires and has no use limit ->
   `invite_code: INVALID_FORMAT`. No `MANAGE_GUILD` -> `403 MISSING_PERMISSIONS`. More than 6 sets and removals per
   community per 10 minutes -> `429 RATE_LIMITED`.
 - `PUT /users/@me/guild-tag`: not a member of `guild_id` (or no such community) -> `404 UNKNOWN_GUILD`; the community
