@@ -57,6 +57,15 @@ export interface GuildRow {
 	nameplate_blocklist?: Set<bigint> | null;
 	/** `NAMEPLATE_FLAGS` bits (personal banners); absent or null on rows written before them, read as 0. */
 	nameplate_flags?: number | null;
+	/**
+	 * The community tag (charles/fluxer-native#1530): its text, its badge (a custom emoji of this community by id, or
+	 * a Unicode emoji by name) and the invite its card offers. Absent or null on rows written before them: no tag.
+	 */
+	tag_text?: string | null;
+	tag_badge_emoji_id?: bigint | null;
+	tag_badge_emoji_name?: string | null;
+	tag_badge_animated?: boolean | null;
+	tag_invite_code?: string | null;
 	version: number;
 }
 
@@ -100,6 +109,11 @@ export const GUILD_COLUMNS = [
 	'planned_join_waves_until',
 	'nameplate_blocklist',
 	'nameplate_flags',
+	'tag_text',
+	'tag_badge_emoji_id',
+	'tag_badge_emoji_name',
+	'tag_badge_animated',
+	'tag_invite_code',
 	'version',
 ] as const satisfies ReadonlyArray<keyof GuildRow>;
 

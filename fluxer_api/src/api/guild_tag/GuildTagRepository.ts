@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import type {GuildID, UserID} from '@app/api/BrandedTypes';
+import {BatchBuilder, fetchMany, fetchOne} from '@app/api/database/CassandraQueryExecution';
+import type {GuildTagWearerRow, UserGuildTagRow} from '@app/api/database/types/GuildTagTypes';
+import type {GuildRow} from '@app/api/database/types/GuildTypes';
+import {type GuildTagRecord, guildTagFromRow} from '@app/api/models/Guild';
+import {Guilds, GuildTagWearers, UserGuildTags} from '@app/api/Tables';
+import {GUILD_TAG_BATCH} from '@fluxer/constants/src/GuildTagConstants';
+
+/** The most ids one `IN (...)` read names; a longer list is read in chunks of this size. */
+const READ_CHUNK = 100;
+
+const GET_WORN = UserGuildTags.select({where: UserGuildTags.where.eq('user_id'), limit: 1});
+const GET_MANY_WORN = UserGuildTags.select({where: UserGuildTags.where.in('user_id', 'user_ids')});
+const GUILD_TAG_COLUMNS = [
+	'guild_id',
+	'tag_text',
+	'tag_badge_emoji_id',
+	'tag_badge_emoji_name',
+	'tag_badge_animated',
+	'tag_invite_code',
+] as const;
+const GET_MANY_GUILD_TAGS = Guilds.select({
+	columns: GUILD_TAG_COLUMNS,
+	where: Guilds.where.in('guild_id', 'guild_ids'),
+});
+const WEARERS_FIRST = GuildTagWearers.select({where: GuildTagWearers.where.eq('guild_id'), limit: GUILD_TAG_BATCH});
+const WEARERS_AFTER = GuildTagWearers.select({
+	where: [GuildTagWearers.where.eq('guild_id'), GuildTagWearers.where.gt('user_id')],
+	limit: GUILD_TAG_BATCH,
+});
+
+function chunks<T>(values: ReadonlyArray<T>): Array<Array<T>> {
+	const out: Array<Array<T>> = [];
+	for (let start = 0; start < values.length; start += READ_CHUNK) out.push(values.slice(start, start + READ_CHUNK));
+	return out;
+}
+
+/**
+ * Community tags' storage (charles/fluxer-native#1530). The community's tag is on its `guilds` row; a user's choice
+ * is `user_guild_tags` (one row per user, keyed by user id) and the wearer index `guild_tag_wearers` (one partition
+ * per community). Both are written in one logged batch, so the index never disagrees with the choices for long. On
+ * the Postgres key-value backend these are logical tables: no DDL, and a user without a row wears nothing.
+ */
+export class GuildTagRepository {
+	async getWorn(userId: UserID): Promise<UserGuildTagRow | null> {
+		return fetchOne<UserGuildTagRow>(GET_WORN.bind({user_id: userId}));
+	}
+
+	/** The rows of these users who wear a tag, in no particular order; one key read per 100 ids. */
+	async getManyWorn(userIds: ReadonlyArray<UserID>): Promise<Array<UserGuildTagRow>> {
+		const unique = [...new Set(userIds)];
+		const pages = await Promise.all(
+			chunks(unique).map((chunk) => fetchMany<UserGuildTagRow>(GET_MANY_WORN.bind({user_ids: chunk}))),
+		);
+		return pages.flat();
+	}
+
+	/** The tags of these communities by id; a community without a row or without a tag is answered null. */
+	async getManyGuildTags(guildIds: ReadonlyArray<GuildID>): Promise<Map<GuildID, GuildTagRecord | null>> {
+		const unique = [...new Set(guildIds)];
+		const pages = await Promise.all(
+			chunks(unique).map((chunk) => fetchMany<Partial<GuildRow>>(GET_MANY_GUILD_TAGS.bind({guild_ids: chunk}))),
+		);
+		const result = new Map<GuildID, GuildTagRecord | null>(unique.map((id) => [id, null]));
+		for (const row of pages.flat()) {
+			if (row.guild_id !== undefined) result.set(row.guild_id, guildTagFromRow(row));
+		}
+		return result;
+	}
+
+	/**
+	 * Records that the user wears `guildId`'s tag: their row, the new community's index row, and (when they wore
+	 * another one) the old community's index row deleted, in one logged batch.
+	 */
+	async wear(userId: UserID, guildId: GuildID, previous: GuildID | null, wornAt: Date): Promise<void> {
+		const batch = new BatchBuilder();
+		if (previous !== null && previous !== guildId) {
+			batch.addPrepared(GuildTagWearers.deleteByPk({guild_id: previous, user_id: userId}));
+		}
+		batch.addPrepared(UserGuildTags.upsertAll({user_id: userId, guild_id: guildId, worn_at: wornAt}));
+		batch.addPrepared(GuildTagWearers.upsertAll({guild_id: guildId, user_id: userId}));
+		await batch.execute();
+	}
+
+	/** Takes the user's tag off: their row and the community's index row, in one logged batch. */
+	async clear(userId: UserID, guildId: GuildID): Promise<void> {
+		const batch = new BatchBuilder();
+		batch.addPrepared(UserGuildTags.deleteByPk({user_id: userId}));
+		batch.addPrepared(GuildTagWearers.deleteByPk({guild_id: guildId, user_id: userId}));
+		await batch.execute();
+	}
+
+	/** Deletes one index row only: an index row whose user's choice names another community (or none). */
+	async removeStaleWearer(guildId: GuildID, userId: UserID): Promise<void> {
+		const batch = new BatchBuilder();
+		batch.addPrepared(GuildTagWearers.deleteByPk({guild_id: guildId, user_id: userId}));
+		await batch.execute();
+	}
+
+	/**
+	 * One page (`GUILD_TAG_BATCH` rows) of the community's wearer index in `user_id` order; pass the last row's user id
+	 * to continue from after it. Every read pins the partition.
+	 */
+	async listWearers(guildId: GuildID, afterUserId?: UserID): Promise<Array<GuildTagWearerRow>> {
+		if (afterUserId === undefined) return fetchMany<GuildTagWearerRow>(WEARERS_FIRST.bind({guild_id: guildId}));
+		return fetchMany<GuildTagWearerRow>(WEARERS_AFTER.bind({guild_id: guildId, user_id: afterUserId}));
+	}
+}

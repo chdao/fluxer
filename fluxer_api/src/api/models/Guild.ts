@@ -56,6 +56,8 @@ export class Guild {
 	readonly nameplateBlocklist: ReadonlySet<bigint>;
 	/** `NAMEPLATE_FLAGS` bits as stored, unknown bits included; 0 when the row has none. */
 	readonly nameplateFlags: number;
+	/** The community tag (charles/fluxer-native#1530), or null when it has none. */
+	readonly tag: GuildTagRecord | null;
 	readonly version: number;
 
 	constructor(row: GuildRow) {
@@ -101,6 +103,7 @@ export class Guild {
 		this.plannedJoinWavesUntil = row.planned_join_waves_until ?? null;
 		this.nameplateBlocklist = row.nameplate_blocklist ?? new Set();
 		this.nameplateFlags = row.nameplate_flags ?? 0;
+		this.tag = guildTagFromRow(row);
 		this.version = row.version;
 	}
 
@@ -145,7 +148,47 @@ export class Guild {
 			planned_join_waves_until: this.plannedJoinWavesUntil,
 			nameplate_blocklist: this.nameplateBlocklist.size > 0 ? new Set(this.nameplateBlocklist) : null,
 			nameplate_flags: this.nameplateFlags !== 0 ? this.nameplateFlags : null,
+			...guildTagToRow(this.tag),
 			version: this.version,
 		};
 	}
+}
+
+/** A community's tag as stored on its row (community tags). `badgeEmojiId` set means a custom emoji badge. */
+export interface GuildTagRecord {
+	readonly text: string;
+	readonly badgeEmojiId: bigint | null;
+	readonly badgeEmojiName: string | null;
+	readonly badgeAnimated: boolean;
+	readonly inviteCode: string | null;
+}
+
+/** The tag a row holds; a row written before tags, or with an empty text, has none. */
+export function guildTagFromRow(row: Partial<GuildRow>): GuildTagRecord | null {
+	if (!row.tag_text) return null;
+	const badgeEmojiId = row.tag_badge_emoji_id ?? null;
+	const badgeEmojiName = row.tag_badge_emoji_name ?? null;
+	return {
+		text: row.tag_text,
+		badgeEmojiId,
+		badgeEmojiName: badgeEmojiId !== null || badgeEmojiName ? badgeEmojiName : null,
+		badgeAnimated: badgeEmojiId !== null && row.tag_badge_animated === true,
+		inviteCode: row.tag_invite_code || null,
+	};
+}
+
+/** The row columns for a tag, every one of them null when there is none (so a write clears them all). */
+export function guildTagToRow(
+	tag: GuildTagRecord | null,
+): Pick<
+	GuildRow,
+	'tag_text' | 'tag_badge_emoji_id' | 'tag_badge_emoji_name' | 'tag_badge_animated' | 'tag_invite_code'
+> {
+	return {
+		tag_text: tag?.text ?? null,
+		tag_badge_emoji_id: tag?.badgeEmojiId ?? null,
+		tag_badge_emoji_name: tag?.badgeEmojiName ?? null,
+		tag_badge_animated: tag && tag.badgeEmojiId !== null ? tag.badgeAnimated : null,
+		tag_invite_code: tag?.inviteCode ?? null,
+	};
 }

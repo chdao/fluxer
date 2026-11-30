@@ -6736,6 +6736,26 @@
 				{
 					"name": "nameplate_flags",
 					"type": "int"
+				},
+				{
+					"name": "tag_text",
+					"type": "text"
+				},
+				{
+					"name": "tag_badge_emoji_id",
+					"type": "bigint"
+				},
+				{
+					"name": "tag_badge_emoji_name",
+					"type": "text"
+				},
+				{
+					"name": "tag_badge_animated",
+					"type": "boolean"
+				},
+				{
+					"name": "tag_invite_code",
+					"type": "text"
 				}
 			],
 			"primary_key": "((guild_id))",
@@ -7526,6 +7546,40 @@
 				}
 			],
 			"primary_key": "((guild_id), user_id)",
+			"options": ""
+		},
+		{
+			"name": "guild_tag_wearers",
+			"columns": [
+				{
+					"name": "guild_id",
+					"type": "bigint"
+				},
+				{
+					"name": "user_id",
+					"type": "bigint"
+				}
+			],
+			"primary_key": "((guild_id), user_id)",
+			"options": ""
+		},
+		{
+			"name": "user_guild_tags",
+			"columns": [
+				{
+					"name": "user_id",
+					"type": "bigint"
+				},
+				{
+					"name": "guild_id",
+					"type": "bigint"
+				},
+				{
+					"name": "worn_at",
+					"type": "timestamp"
+				}
+			],
+			"primary_key": "((user_id))",
 			"options": ""
 		},
 		{

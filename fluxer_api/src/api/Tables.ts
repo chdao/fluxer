@@ -170,6 +170,12 @@ import {
 	type GuildDiscoveryRow,
 } from '@app/api/database/types/GuildDiscoveryTypes';
 import {
+	GUILD_TAG_WEARER_COLUMNS,
+	type GuildTagWearerRow,
+	USER_GUILD_TAG_COLUMNS,
+	type UserGuildTagRow,
+} from '@app/api/database/types/GuildTagTypes';
+import {
 	GUILD_AUDIT_LOG_COLUMNS,
 	GUILD_BAN_BY_EMAIL_COLUMNS,
 	GUILD_BAN_BY_USER_ID_COLUMNS,
@@ -662,6 +668,17 @@ export const UserNameplates = defineTable<UserNameplateRow, 'user_id' | 'namepla
 export const GuildPersonalNameplateWearers = defineTable<GuildPersonalWearerRow, 'guild_id' | 'user_id', 'guild_id'>({
 	name: 'guild_personal_nameplate_wearers',
 	columns: GUILD_PERSONAL_WEARER_COLUMNS,
+	primaryKey: ['guild_id', 'user_id'],
+	partitionKey: ['guild_id'],
+});
+export const UserGuildTags = defineTable<UserGuildTagRow, 'user_id'>({
+	name: 'user_guild_tags',
+	columns: USER_GUILD_TAG_COLUMNS,
+	primaryKey: ['user_id'],
+});
+export const GuildTagWearers = defineTable<GuildTagWearerRow, 'guild_id' | 'user_id', 'guild_id'>({
+	name: 'guild_tag_wearers',
+	columns: GUILD_TAG_WEARER_COLUMNS,
 	primaryKey: ['guild_id', 'user_id'],
 	partitionKey: ['guild_id'],
 });

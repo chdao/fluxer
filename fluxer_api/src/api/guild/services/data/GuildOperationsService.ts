@@ -50,7 +50,7 @@ import {
 	getPersonalDisplaySwitch,
 	getSoundboardService,
 } from '@app/api/middleware/ServiceSingletons';
-import {Guild} from '@app/api/models/Guild';
+import {Guild, guildTagToRow} from '@app/api/models/Guild';
 import type {User} from '@app/api/models/User';
 import {getGuildMemberSearchService, getGuildSearchService} from '@app/api/SearchFactory';
 import type {GuildDiscoveryContext} from '@app/api/search/guild/GuildSearchSerializer';
@@ -438,6 +438,7 @@ export class GuildOperationsService {
 			planned_join_waves_until: null,
 			nameplate_blocklist: null,
 			nameplate_flags: null,
+			...guildTagToRow(null),
 			version: 1,
 		};
 		batch.addPrepared(Guilds.insert(guildData));
