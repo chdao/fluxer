@@ -10,6 +10,8 @@ import type {PersonalNameplateRepository} from '@app/api/cosmetics/PersonalNamep
 import {enqueuePersonalJob} from '@app/api/cosmetics/PersonalNameplateService';
 import {PersonalRetirement, type RetiredOutcome, type RetiredPicture} from '@app/api/cosmetics/PersonalRetirement';
 import type {GuildMemberRoleWriteLocks} from '@app/api/guild/services/member/GuildMemberRoleWriteLock';
+import {GuildTagLedger} from '@app/api/guild_tag/GuildTagLedger';
+import {enqueueGuildTagJob, type GuildTagJob} from '@app/api/guild_tag/GuildTagService';
 import {stripAnimationPrefix} from '@app/api/infrastructure/AssetEntitlementUtils';
 import type {IPurgeQueue} from '@app/api/infrastructure/CachePurgeQueue';
 import type {IStorageService} from '@app/api/infrastructure/IStorageService';
@@ -23,6 +25,7 @@ import {
 	getStorageService,
 } from '@app/api/middleware/ServiceSingletons';
 import {PERSONAL_CRON_BATCH, PERSONAL_SCOPE} from '@fluxer/constants/src/CosmeticsConstants';
+import {GUILD_TAG_BATCH} from '@fluxer/constants/src/GuildTagConstants';
 import type {IKVProvider} from '@pkgs/kv_client/src/IKVProvider';
 import type {WorkerTaskHandler} from '@pkgs/worker/src/contracts/WorkerTask';
 
@@ -38,6 +41,8 @@ export interface PersonalSettleDeps {
 	purgeQueue: IPurgeQueue;
 	/** Queues a personal job on the clearing task, with no delay. */
 	queueJob(job: PersonalClearJob): Promise<void>;
+	/** Queues a community tag job (community tags), with no delay. */
+	queueGuildTagJob(job: GuildTagJob): Promise<void>;
 }
 
 export interface PersonalSettleResult {
@@ -49,6 +54,8 @@ export interface PersonalSettleResult {
 	retiredKept: number;
 	/** Jobs still on the ledger at their due time, queued again. */
 	requeued: number;
+	/** Community tag removal walks still on their ledger (`guild_tag:jobs`) at their due time, queued again. */
+	guildTagsRequeued: number;
 }
 
 function defaultDeps(): PersonalSettleDeps {
@@ -61,6 +68,7 @@ function defaultDeps(): PersonalSettleDeps {
 		storage: getStorageService(),
 		purgeQueue: getPurgeQueue(),
 		queueJob: enqueuePersonalJob,
+		queueGuildTagJob: enqueueGuildTagJob,
 	};
 }
 
@@ -73,7 +81,9 @@ function defaultDeps(): PersonalSettleDeps {
  * 2. the retired set: each picture is deleted from the CDN bucket (and its URL queued for a purge) only if, when
  *    this runs and under the owner's slot lock, neither the banner's available by-id row nor its slot names that
  *    digest; else it is kept;
- * 3. the ledger: each job still there at its due time is queued again, due again `PERSONAL_JOB_RETRY_MS` later.
+ * 3. the ledger: each job still there at its due time is queued again, due again `PERSONAL_JOB_RETRY_MS` later;
+ * 4. the community tag ledger (`guild_tag:jobs`, community tags): each removal walk still there at its due time is
+ *    queued again, due again `GUILD_TAG_JOB_RETRY_MS` later.
  *
  * This is the only code that deletes a personal picture.
  */
@@ -96,7 +106,12 @@ export async function settlePersonalNameplates(
 	const requeued = await pass('ledger', 0, () =>
 		retirement.requeueOverdue(now, PERSONAL_CRON_BATCH, (job) => deps.queueJob(job)),
 	);
-	return {settled, retiredDeleted: retired.deleted, retiredKept: retired.kept, requeued};
+	const guildTagsRequeued = await pass('guild_tags', 0, () =>
+		new GuildTagLedger(deps.kv, deps.clock).requeueOverdue(now, GUILD_TAG_BATCH, (guildId, ledgerAt) =>
+			deps.queueGuildTagJob({kind: 'tag_gone', guildId, ledgerAt}),
+		),
+	);
+	return {settled, retiredDeleted: retired.deleted, retiredKept: retired.kept, requeued, guildTagsRequeued};
 }
 
 async function pass<T>(name: string, fallback: T, run: () => Promise<T>): Promise<T> {

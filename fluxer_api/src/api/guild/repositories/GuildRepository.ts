@@ -38,6 +38,7 @@ import {
 	bumpGuildVisitorViewGeneration,
 	touchesGuildVisitorView,
 } from '@app/api/guild/visits/GuildVisitorViewGeneration';
+import {onGuildTagGuildDeleted, onGuildTagMemberRemoved} from '@app/api/guild_tag/GuildTagHooks';
 import type {RequestCache} from '@app/api/middleware/RequestCacheMiddleware';
 import {Guild} from '@app/api/models/Guild';
 import {GuildAuditLog} from '@app/api/models/GuildAuditLog';
@@ -856,6 +857,8 @@ export class GuildRepository {
 			return;
 		}
 		const actualOwnerId = ownerId ?? guild.ownerId;
+		// Its tag wearers are cleared by a walk over its own wearer index (community tags).
+		await onGuildTagGuildDeleted(guildId, guild.tag !== null);
 		const [members, roles, emojis] = await Promise.all([
 			this.listMembers(guildId),
 			this.listRoles(guildId),
@@ -887,6 +890,7 @@ export class GuildRepository {
 		const member = await this.getMember(guildId, userId);
 		await this.deleteMemberRows(guildId, userId, member);
 		await enqueueClearForRemovedMember(guildId, userId);
+		await onGuildTagMemberRemoved(guildId, userId);
 		if (await isTainted(guildId, {fresh: true})) {
 			await enqueueRemoveThreadMemberships(guildId, userId);
 		}

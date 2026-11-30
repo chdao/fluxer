@@ -44,6 +44,9 @@ import {GuildDiscoveryService} from '@app/api/guild/services/GuildDiscoveryServi
 import {SoundboardRepository} from '@app/api/guild/soundboard/SoundboardRepository';
 import {SoundboardSendService} from '@app/api/guild/soundboard/SoundboardSendService';
 import {SoundboardService} from '@app/api/guild/soundboard/SoundboardService';
+import {GuildTagLedger} from '@app/api/guild_tag/GuildTagLedger';
+import {GuildTagRepository} from '@app/api/guild_tag/GuildTagRepository';
+import {enqueueGuildTagJob, GuildTagService} from '@app/api/guild_tag/GuildTagService';
 import {AssetDeletionQueue} from '@app/api/infrastructure/AssetDeletionQueue';
 import {AvatarService} from '@app/api/infrastructure/AvatarService';
 import {CachePurgeQueue, type IPurgeQueue, NoopPurgeQueue} from '@app/api/infrastructure/CachePurgeQueue';
@@ -721,4 +724,21 @@ export function resetServiceSingletonsForTesting(): void {
 		Logger.error({error}, 'Failed to reset service singletons');
 	});
 	clearSingletonsForTesting();
+}
+export const getGuildTagRepository = singleton(() => new GuildTagRepository());
+/** Community tags, over the current services (made per use, so injected services apply). */
+export function getGuildTagService(): GuildTagService {
+	return new GuildTagService({
+		guilds: getGuildRepository(),
+		invites: getInviteRepository(),
+		users: getUserRepository(),
+		tags: getGuildTagRepository(),
+		gateway: getGatewayService(),
+		userCacheService: getUserCacheService(),
+		auditLog: getGuildAuditLogService(),
+		rateLimit: getRateLimitService(),
+		locks: getCacheService(),
+		ledger: new GuildTagLedger(getKVClient()),
+		queueJob: enqueueGuildTagJob,
+	});
 }

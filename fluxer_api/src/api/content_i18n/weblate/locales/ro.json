@@ -82,6 +82,7 @@
 	"enforcement.profile_field.global_name": "nume afișat",
 	"enforcement.profile_field.personal_nameplate": "",
 	"enforcement.profile_field.flag_banner": "",
+	"enforcement.profile_field.guild_tag": "",
 	"enforcement.profile_field.pronouns": "pronume",
 	"enforcement.redress.out_of_court": "Dacă te afli în UE, poți supune această decizie și unui organism certificat de soluționare extrajudiciară a litigiilor. Comisia Europeană publică o [listă a acestor organisme]({url}).",
 	"enforcement.redress.regulator_and_court": "Poți depune și o plângere la coordonatorul serviciilor digitale din țara ta din UE sau te poți adresa instanței.",

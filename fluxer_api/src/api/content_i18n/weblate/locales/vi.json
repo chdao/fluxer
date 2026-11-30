@@ -82,6 +82,7 @@
 	"enforcement.profile_field.global_name": "tên hiển thị",
 	"enforcement.profile_field.personal_nameplate": "",
 	"enforcement.profile_field.flag_banner": "",
+	"enforcement.profile_field.guild_tag": "",
 	"enforcement.profile_field.pronouns": "đại từ nhân xưng",
 	"enforcement.redress.out_of_court": "Nếu bạn ở EU, bạn cũng có thể đưa quyết định này đến một cơ quan giải quyết tranh chấp ngoài tòa án đã được chứng nhận. Ủy ban châu Âu duy trì một [danh sách các cơ quan này]({url}).",
 	"enforcement.redress.regulator_and_court": "Bạn cũng có thể khiếu nại với Điều phối viên Dịch vụ Kỹ thuật số tại quốc gia EU của bạn, hoặc khởi kiện ra tòa.",

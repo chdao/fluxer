@@ -15,6 +15,7 @@ import type {EntityAssetService, PreparedAssetUpload} from '@app/api/infrastruct
 import {getEmailDeliveryState} from '@app/api/instance/AccountsConfigCache';
 import {
 	getCosmeticsService,
+	getGuildTagService,
 	getInstanceConfigRepository,
 	getKVAccountDeletionQueue,
 	getPersonalNameplateRepository,
@@ -64,6 +65,14 @@ interface AdminUserProfileServiceDeps {
 const PERSONAL_NAMEPLATE_FIELD = 'personal_nameplate' satisfies UserProfileField;
 /** The field `flag_banner` is not a user column either: it is the flag banner on each of the user's memberships. */
 const FLAG_BANNER_FIELD = 'flag_banner' satisfies UserProfileField;
+/** The field `guild_tag` is not a user column either: it is the community tag the user wears (community tags). */
+const GUILD_TAG_FIELD = 'guild_tag' satisfies UserProfileField;
+
+/** The community tag the user wears, as evidence: its community id and text (one key read, two for the text). */
+async function wornGuildTagEvidence(userId: UserID): Promise<string | null> {
+	const {tag} = await getGuildTagService().getWorn(userId);
+	return tag ? `${tag.guild_id}:${tag.text}` : null;
+}
 
 /** The distinct flag banner codes the user wears, sorted (one member read per community they are in). */
 async function wornFlagBanners(userId: UserID, guildRepository: GuildRepository): Promise<Array<string>> {
@@ -81,7 +90,8 @@ async function personalSlotsWithPicture(userId: UserID) {
 /**
  * The values the fields hold now, saved as evidence under an enforcement basis. A field with no value is left out.
  * `personal_nameplate` is the hashes of the user's active banners, in slot order, joined with commas; `flag_banner`
- * the distinct flag banner codes the user wears, sorted and joined with commas.
+ * the distinct flag banner codes the user wears, sorted and joined with commas; `guild_tag` the worn community's id and
+ * its tag text, as `<guild id>:<text>`.
  */
 async function profileValues(
 	user: User,
@@ -89,6 +99,7 @@ async function profileValues(
 	guildRepository: GuildRepository,
 ): Promise<Map<UserProfileField, string>> {
 	const flags = fields.includes(FLAG_BANNER_FIELD) ? (await wornFlagBanners(user.id, guildRepository)).join(',') : null;
+	const guildTag = fields.includes(GUILD_TAG_FIELD) ? await wornGuildTagEvidence(user.id) : null;
 	const personal = fields.includes(PERSONAL_NAMEPLATE_FIELD)
 		? (await personalSlotsWithPicture(user.id))
 				.filter((row) => row.state === 'active')
@@ -103,6 +114,7 @@ async function profileValues(
 		global_name: user.globalName,
 		personal_nameplate: personal || null,
 		flag_banner: flags || null,
+		guild_tag: guildTag,
 	};
 	return new Map(fields.flatMap((field) => (current[field] ? [[field, current[field]] as const] : [])));
 }
@@ -167,7 +179,7 @@ export class AdminUserProfileService {
 		const updates: Record<string, null | string> = {};
 		const preparedAssets: Array<PreparedAssetUpload> = [];
 		for (const field of fields) {
-			if (field === PERSONAL_NAMEPLATE_FIELD || field === FLAG_BANNER_FIELD) continue;
+			if (field === PERSONAL_NAMEPLATE_FIELD || field === FLAG_BANNER_FIELD || field === GUILD_TAG_FIELD) continue;
 			if (field === 'avatar' || field === 'banner') {
 				const prepared = await entityAssetService.prepareAssetUpload({
 					assetType: field,
@@ -195,6 +207,10 @@ export class AdminUserProfileService {
 		if (fields.includes(FLAG_BANNER_FIELD)) {
 			// Every membership, each through the member write: its GUILD_MEMBER_UPDATE goes out at once.
 			await getCosmeticsService().clearFlagEverywhere(user.id);
+		}
+		if (fields.includes(GUILD_TAG_FIELD)) {
+			// Through the user's own clear: USER_UPDATE and a member update in each of their communities.
+			await getGuildTagService().clearWorn(user.id, () => true);
 		}
 		return updatedUser;
 	}
