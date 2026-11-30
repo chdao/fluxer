@@ -1,0 +1,123 @@
+# Community tag wire shapes and cross-seam fixtures
+
+Server half of community tags (charles/fluxer-native#1530). Files here are read by tests on both sides of a seam, so
+that one side cannot change its half alone; the client vendors them byte for byte (as it does `../flag_banners/`).
+Every JSON file is parsed with its schema by `packages/schema/src/domains/guild/GuildTagSchemas.test.ts`
+(`fixtures_parse_with_the_schemas`). The ids are made up. All non-ASCII characters are written as `\u` escapes.
+
+The full prose is the docs page `fluxer_docs/src/content/docs/http-api/guild-tags.mdx`. This README is the short
+contract.
+
+## Capability
+
+- Discovery: `features.guild_tags: true` (`discovery_features.json`). False or missing: no route below exists.
+- READY: `gateway_features` lists `guild_tags` (`ready_gateway_features.json`) only when the API behind this gateway
+  serves the routes (the API's session data names it in `enabled_gateway_features`) and the instance has not turned it
+  off for everyone. A client sends a tag request, and reads `tag` on users and guilds, only after its current
+  connection's READY listed it. Without it, a `tag` key on a payload is ignored.
+- Limit key `feature_guild_tags` (default 1) and trait `no_guild_tag` decide whether a user may PUT ON a tag
+  (`403 MISSING_PERMISSIONS` otherwise). Taking one off is always allowed. When the limit is 0 in every rule, discovery
+  and READY leave the capability out, and user objects carry no `tag`.
+
+## Text rule
+
+`validateGuildTagText` in `packages/constants/src/GuildTagConstants.ts`, and the table `text_validation.json`
+(`accepted[].input` -> stored `accepted[].text`; `refused[].input` -> `refused[].reason`):
+
+1. at most 64 UTF-16 code units as sent; then normalised to NFKC (case kept, nothing trimmed);
+2. no default-ignorable code point (zero-width space/joiner, bidi controls, variation selectors, soft hyphen, Hangul
+   fillers...) and no Cc, Cf, Cs, Co or Cn code point anywhere;
+3. 1 to 4 graphemes (extended grapheme clusters);
+4. each grapheme starts with a letter or number (L*, N*) and continues with letters, numbers or marks (L*, N*, M*), at
+   most 5 code points in all.
+
+So spaces, punctuation, symbols and every emoji are refused, and a mark alone is refused. Tags are not unique.
+
+## Objects
+
+- **Badge**: `{"emoji_id", "emoji_name", "animated"}` for one of the community's own custom emoji (`emoji_name` is its
+  name, `animated` whether it is animated; clients show it still), or `{"emoji_name"}` alone for a Unicode emoji. A
+  badge with `emoji_id` is custom; without it, `emoji_name` is the Unicode emoji. `null` when the tag has no badge.
+- **Guild tag** (`guild_tag.json`, `guild_tag_unicode_badge.json`, `guild_tag_no_badge.json`):
+  `{"text", "badge": Badge|null, "invite_code"?: string}`. `invite_code` is present only when set.
+- **Guild object**: `tag: GuildTag | null`, ALWAYS sent (null included), because the gateway and clients merge a
+  `GUILD_UPDATE` into the guild they hold (`guild_with_tag.json`, `guild_without_tag.json`). Only members receive the
+  guild object, so `invite_code` is visible to members.
+- **User tag** (on users): `tag: {"guild_id", "text", "badge": Badge|null}` (`user_with_tag.json`,
+  `member_with_tag.json`). The text and badge are the community's CURRENT tag, resolved when the user object is built;
+  nothing is copied per user.
+
+## Where users carry `tag`
+
+A user object of a user who wears a tag carries `tag`; a user who wears none has no `tag` key (absent = none) in:
+guild member objects (`GET` member routes, member search, `GUILD_MEMBER_ADD`, `GUILD_MEMBER_UPDATE`, READY's guild
+members and users, member list and member chunk events, voice states' members), message `author`, `mentions` and
+`referenced_message` (every message route and `MESSAGE_CREATE`/`MESSAGE_UPDATE`), reaction user lists, DM and group
+DM `recipients`, relationships, and user profiles (`GET /users/{u}/profile`'s `user`).
+
+The current user's own object (`GET /users/@me`, READY's `user`, `USER_UPDATE`) carries `tag` ALWAYS, as an object or
+`null`. Other routes that answer the current user's object (`PATCH /users/@me`...) leave it out: keep the one held.
+
+`PRESENCE_UPDATE`'s `user` is partial: apply `tag` only when the key is there (`null` = taken off).
+
+Routes not listed (OAuth2 user info, invite `inviter`, webhook `user`, admin routes) never carry `tag`; do not read its
+absence there as "none".
+
+## Routes
+
+| Route | Body | Answer | Who |
+| --- | --- | --- | --- |
+| `PUT /guilds/{g}/tag` | `set_tag_request.json`, `set_tag_unicode_request.json`: `{"text", "badge"?: {"emoji_id"} \| {"emoji_name"} \| null, "invite_code"?: string \| null}` (replaces the whole tag) | 200 GuildTag | `MANAGE_GUILD` |
+| `DELETE /guilds/{g}/tag` | none | 204 (also when there was none) | `MANAGE_GUILD` |
+| `PUT /users/@me/guild-tag` | `wear_request.json` `{"guild_id"}`, `wear_clear_request.json` `{"guild_id": null}` | 200 `wear_response.json` / `wear_cleared_response.json` `{"tag": UserTag \| null}` | the user |
+| `GET /users/@me/guild-tag` | none | 200 `{"tag": UserTag \| null}` | the user |
+| `GET /guild-tags/{g}` | none | 200 `tag_card.json`, `tag_card_without_invite.json` `{"guild_id", "name", "icon", "tag": {"text", "badge"}, "invite_code"?}` | any logged-in user |
+
+Errors:
+- `PUT /guilds/{g}/tag`: `text` against the rule -> `400 INVALID_FORM_BODY`, `text: INVALID_FORMAT`; `badge.emoji_id`
+  not a custom emoji of THIS community -> `badge.emoji_id: CUSTOM_EMOJI_NOT_FOUND`; `badge.emoji_name` not a single
+  Unicode emoji -> `badge.emoji_name: NOT_A_VALID_UNICODE_EMOJI`; both or neither key in `badge` -> `badge:
+  INVALID_FORMAT`; `invite_code` not an invite of this community that never expires and has no use limit ->
+  `invite_code: INVALID_FORMAT`. No `MANAGE_GUILD` -> `403 MISSING_PERMISSIONS`. More than 6 sets and removals per
+  community per 10 minutes -> `429 RATE_LIMITED`.
+- `PUT /users/@me/guild-tag`: not a member of `guild_id` (or no such community) -> `404 UNKNOWN_GUILD`; the community
+  has no tag -> `400 INVALID_FORM_BODY`, `guild_id: INVALID_FORMAT`; the feature off for the user or the trait
+  `no_guild_tag` -> `403 MISSING_PERMISSIONS` (only when putting one on). Route rate limit `429`.
+- `GET /guild-tags/{g}`: no such community, or no tag -> `404 UNKNOWN_GUILD` (the same answer: nothing tells them
+  apart). Route rate limit `429`.
+
+A badge whose custom emoji is deleted later is dropped (`badge: null`). An `invite_code` whose invite is deleted later is
+dropped. The community's audit log records sets and removals as `GUILD_UPDATE` entries with the changed keys among
+`tag_text`, `tag_badge_emoji_id`, `tag_badge_emoji_name`, `tag_invite_code`.
+
+## Events
+
+- `GUILD_TAG_UPDATE` `{"guild_id", "tag": {"text", "badge"} | null}` (`guild_tag_update_event.json`,
+  `guild_tag_update_removed_event.json`): ONE event, sent to the community (every session of every member, passive
+  sessions included) when its tag is set, changed or removed. Apply it to every user you hold whose `tag.guild_id` is
+  that community (replace `text` and `badge`, or drop the tag on `null`), and keep it for the rest of the session: a
+  user object for that community that arrives later with an older text was built from an older copy (gateway caches),
+  so the latest `GUILD_TAG_UPDATE` wins for that `guild_id`. Sent with a `GUILD_UPDATE` whose guild carries the new
+  `tag`.
+- A user who puts on, changes or takes off their tag, or loses it (left the community, the community removed its tag or
+  was deleted, an admin cleared it): `USER_UPDATE` to their own sessions (`tag` object or `null`), a `PRESENCE_UPDATE`
+  with `user.tag` to those who receive their presence, and, when the user's own choice changed, a `GUILD_MEMBER_UPDATE`
+  in each community they are in (exactly as an avatar change).
+- Viewers who are not members of the tag's community receive no `GUILD_TAG_UPDATE`: they see an edit of the tag when
+  they next receive the wearer's user object, and fresh data on the tag card (`GET /guild-tags/{g}`).
+
+## Community switch: hide other communities' tags (client-enforced)
+
+`nameplate_flags` bit 3 (8, `HIDE_OTHER_TAGS`), set with `nameplate_flags_mask` containing 8
+(`patch_hide_other_tags_request.json`; masks 1, 4, 5, 8, 9, 12, 13 are accepted). A request without a mask still sets
+bit 0 only (`patch_legacy_request.json`). Inside a community with bit 3 set, CLIENTS do not show tags whose `guild_id`
+is not that community on its member list, its messages and its voice rows. The server does NOT strip `tag` from
+payloads: a user object is shared across contexts (READY deduplicates users across communities, a presence or
+`USER_UPDATE` updates the one copy a client holds, the gateway caches members per community), so per-community
+stripping cannot be made reliable. The guild object carries the bit in `nameplate_flags`.
+
+## Privacy
+
+Wearing a tag shows everyone who can see the user that they are a member of that community. Setting a tag makes the
+community's name, icon, tag and invite code (if set) readable by every logged-in user of the instance through the tag
+card.

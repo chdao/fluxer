@@ -246,6 +246,7 @@ export default defineConfig({
 						'http-api/guild-emojis',
 						'http-api/guild-stickers',
 						'http-api/member-cosmetics',
+						'http-api/guild-tags',
 						'http-api/game-icons',
 						'http-api/expressions',
 						'http-api/guild-audit-logs',

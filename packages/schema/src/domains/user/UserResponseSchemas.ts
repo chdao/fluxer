@@ -20,6 +20,7 @@ import {
 import {AccountTierSchema, AccountVerificationNeedSchema} from '@fluxer/schema/src/domains/account/AccountTierSchemas';
 import {ConnectionResponse} from '@fluxer/schema/src/domains/connection/ConnectionSchemas';
 import {GuildMemberResponse} from '@fluxer/schema/src/domains/guild/GuildMemberSchemas';
+import {UserGuildTagResponse} from '@fluxer/schema/src/domains/guild/GuildTagSchemas';
 import {MessageResponseSchema} from '@fluxer/schema/src/domains/message/MessageResponseSchemas';
 import {ProfileBadgeListResponse} from '@fluxer/schema/src/domains/user/ProfileBadgeSchemas';
 import {LocaleSchema, RegionalFormatSchema} from '@fluxer/schema/src/primitives/LocaleSchema';
@@ -70,6 +71,11 @@ export const UserPartialResponse = z.object({
 		.optional()
 		.describe(
 			"The user's account-wide reply mention preference. Omitted when the user has no preference set (treated as NO_PREFERENCE).",
+		),
+	tag: UserGuildTagResponse.nullable()
+		.optional()
+		.describe(
+			"The community tag the user wears (community tags), resolved from the community's current tag. Absent (or null) when none; on the current user's own object (GET /users/@me, READY, USER_UPDATE) always sent, null included. Only on instances with features.guild_tags",
 		),
 });
 
