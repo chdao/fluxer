@@ -163,7 +163,7 @@ export class UserAccountRequestService {
 		}
 		const user = params.user;
 		if (user) {
-			return this.withOperatorPassFields(user, await withOwnGuildTag(mapUserToPrivateResponse(user), user.id));
+			return this.withOperatorPassFields(user, await withOwnGuildTag(mapUserToPrivateResponse(user), user, {forOthers: false}));
 		}
 		throw new UnauthorizedError();
 	}

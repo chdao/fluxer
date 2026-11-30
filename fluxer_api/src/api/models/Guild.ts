@@ -161,6 +161,8 @@ export interface GuildTagRecord {
 	readonly badgeEmojiName: string | null;
 	readonly badgeAnimated: boolean;
 	readonly inviteCode: string | null;
+	/** `tag_generation`: when the tag was set from none (0 on rows written without it). */
+	readonly generation: bigint;
 }
 
 /** The tag a row holds; a row written before tags, or with an empty text, has none. */
@@ -174,6 +176,7 @@ export function guildTagFromRow(row: Partial<GuildRow>): GuildTagRecord | null {
 		badgeEmojiName: badgeEmojiId !== null || badgeEmojiName ? badgeEmojiName : null,
 		badgeAnimated: badgeEmojiId !== null && row.tag_badge_animated === true,
 		inviteCode: row.tag_invite_code || null,
+		generation: row.tag_generation ?? 0n,
 	};
 }
 
@@ -182,7 +185,7 @@ export function guildTagToRow(
 	tag: GuildTagRecord | null,
 ): Pick<
 	GuildRow,
-	'tag_text' | 'tag_badge_emoji_id' | 'tag_badge_emoji_name' | 'tag_badge_animated' | 'tag_invite_code'
+	'tag_text' | 'tag_badge_emoji_id' | 'tag_badge_emoji_name' | 'tag_badge_animated' | 'tag_invite_code' | 'tag_generation'
 > {
 	return {
 		tag_text: tag?.text ?? null,
@@ -190,5 +193,6 @@ export function guildTagToRow(
 		tag_badge_emoji_name: tag?.badgeEmojiName ?? null,
 		tag_badge_animated: tag && tag.badgeEmojiId !== null ? tag.badgeAnimated : null,
 		tag_invite_code: tag?.inviteCode ?? null,
+		tag_generation: tag ? tag.generation : null,
 	};
 }

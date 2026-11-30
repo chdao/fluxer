@@ -47,7 +47,7 @@ import {GuildMemberSearchIndexService} from '@app/api/guild/services/member/Guil
 import {enqueueEndGuildVisitsForCode} from '@app/api/guild/visits/GuildVisitLifecycle';
 import {resolveSessionGuildVisits} from '@app/api/guild/visits/GuildVisitSession';
 import {guildTagsAvailable} from '@app/api/guild_tag/GuildTagAvailability';
-import {resolveWornTag} from '@app/api/guild_tag/GuildTagResolver';
+import {withOwnGuildTag} from '@app/api/guild_tag/GuildTagResolver';
 import {stripAnimationPrefix} from '@app/api/infrastructure/AssetEntitlementUtils';
 import type {AvatarService} from '@app/api/infrastructure/AvatarService';
 import type {DiscriminatorService} from '@app/api/infrastructure/DiscriminatorService';
@@ -1193,7 +1193,8 @@ export class RpcService {
 					)
 				: [];
 		// READY's user carries the community tag the user wears (object or null), as GET /users/@me does.
-		const ownGuildTag = guildTagsAvailable() ? {tag: await resolveWornTag(user.id)} : {};
+		// Left out when it could not be resolved (a client keeps what it holds); null while others may not see it.
+		const ownGuildTag = await withOwnGuildTag({}, user, {forOthers: true});
 		const responseBuildSteps: RpcTimingSteps = {};
 		const responseBuildStartedAtNs = startRpcTiming();
 		const responsePayload = {

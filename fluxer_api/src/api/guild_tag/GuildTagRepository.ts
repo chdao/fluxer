@@ -6,7 +6,17 @@ import type {GuildTagWearerRow, UserGuildTagRow} from '@app/api/database/types/G
 import type {GuildRow} from '@app/api/database/types/GuildTypes';
 import {type GuildTagRecord, guildTagFromRow} from '@app/api/models/Guild';
 import {Guilds, GuildTagWearers, UserGuildTags} from '@app/api/Tables';
+import {GuildFeatures} from '@fluxer/constants/src/GuildConstants';
 import {GUILD_TAG_BATCH} from '@fluxer/constants/src/GuildTagConstants';
+
+/** A community withheld from its members and everyone (an enforcement): its tag is shown nowhere. */
+export function isGuildUnavailable(features: Iterable<string> | null | undefined): boolean {
+	for (const feature of features ?? []) {
+		if (feature === GuildFeatures.UNAVAILABLE_FOR_EVERYONE) return true;
+		if (feature === GuildFeatures.UNAVAILABLE_FOR_EVERYONE_BUT_STAFF) return true;
+	}
+	return false;
+}
 
 /** The most ids one `IN (...)` read names; a longer list is read in chunks of this size. */
 const READ_CHUNK = 100;
@@ -20,6 +30,8 @@ const GUILD_TAG_COLUMNS = [
 	'tag_badge_emoji_name',
 	'tag_badge_animated',
 	'tag_invite_code',
+	'tag_generation',
+	'features',
 ] as const;
 const GET_MANY_GUILD_TAGS = Guilds.select({
 	columns: GUILD_TAG_COLUMNS,
@@ -57,7 +69,11 @@ export class GuildTagRepository {
 		return pages.flat();
 	}
 
-	/** The tags of these communities by id; a community without a row or without a tag is answered null. */
+	/**
+	 * The tags of these communities by id, as shown on users: null for a community without a row, without a tag, or
+	 * unavailable (`UNAVAILABLE_FOR_EVERYONE` or `UNAVAILABLE_FOR_EVERYONE_BUT_STAFF`, an enforcement), whose tag is shown
+	 * nowhere.
+	 */
 	async getManyGuildTags(guildIds: ReadonlyArray<GuildID>): Promise<Map<GuildID, GuildTagRecord | null>> {
 		const unique = [...new Set(guildIds)];
 		const pages = await Promise.all(
@@ -65,7 +81,8 @@ export class GuildTagRepository {
 		);
 		const result = new Map<GuildID, GuildTagRecord | null>(unique.map((id) => [id, null]));
 		for (const row of pages.flat()) {
-			if (row.guild_id !== undefined) result.set(row.guild_id, guildTagFromRow(row));
+			if (row.guild_id === undefined) continue;
+			result.set(row.guild_id, isGuildUnavailable(row.features) ? null : guildTagFromRow(row));
 		}
 		return result;
 	}
@@ -74,12 +91,18 @@ export class GuildTagRepository {
 	 * Records that the user wears `guildId`'s tag: their row, the new community's index row, and (when they wore
 	 * another one) the old community's index row deleted, in one logged batch.
 	 */
-	async wear(userId: UserID, guildId: GuildID, previous: GuildID | null, wornAt: Date): Promise<void> {
+	async wear(
+		userId: UserID,
+		guildId: GuildID,
+		generation: bigint,
+		previous: GuildID | null,
+		wornAt: Date,
+	): Promise<void> {
 		const batch = new BatchBuilder();
 		if (previous !== null && previous !== guildId) {
 			batch.addPrepared(GuildTagWearers.deleteByPk({guild_id: previous, user_id: userId}));
 		}
-		batch.addPrepared(UserGuildTags.upsertAll({user_id: userId, guild_id: guildId, worn_at: wornAt}));
+		batch.addPrepared(UserGuildTags.upsertAll({user_id: userId, guild_id: guildId, worn_at: wornAt, tag_generation: generation}));
 		batch.addPrepared(GuildTagWearers.upsertAll({guild_id: guildId, user_id: userId}));
 		await batch.execute();
 	}

@@ -489,6 +489,6 @@ export async function dispatchUserUpdate(
 ): Promise<void> {
 	// With the worn community tag (object or null), so the gateway's copy of the user and its presence subscribers
 	// keep it: a USER_UPDATE without the key would leave a stale tag in the presence it publishes.
-	const data = await withOwnGuildTag(mapUserToPrivateResponse(user), user.id);
+	const data = await withOwnGuildTag(mapUserToPrivateResponse(user), user, {forOthers: true});
 	await gateway.dispatchPresence({userId: user.id, event: 'USER_UPDATE', data});
 }

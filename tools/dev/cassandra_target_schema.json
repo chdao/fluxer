@@ -6756,6 +6756,10 @@
 				{
 					"name": "tag_invite_code",
 					"type": "text"
+				},
+				{
+					"name": "tag_generation",
+					"type": "bigint"
 				}
 			],
 			"primary_key": "((guild_id))",
@@ -7577,6 +7581,10 @@
 				{
 					"name": "worn_at",
 					"type": "timestamp"
+				},
+				{
+					"name": "tag_generation",
+					"type": "bigint"
 				}
 			],
 			"primary_key": "((user_id))",
