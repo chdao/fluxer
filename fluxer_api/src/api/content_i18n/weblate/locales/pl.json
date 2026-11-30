@@ -81,6 +81,7 @@
 	"enforcement.profile_field.bio": "biogram",
 	"enforcement.profile_field.global_name": "nazwa wyświetlana",
 	"enforcement.profile_field.personal_nameplate": "",
+	"enforcement.profile_field.flag_banner": "",
 	"enforcement.profile_field.pronouns": "zaimki",
 	"enforcement.redress.out_of_court": "Jeśli jesteś w UE, możesz też skierować sprawę dotyczącą tej decyzji do certyfikowanego organu pozasądowego rozstrzygania sporów. Komisja Europejska prowadzi [listę takich organów]({url}).",
 	"enforcement.redress.regulator_and_court": "Możesz też złożyć skargę do koordynatora ds. usług cyfrowych w swoim kraju UE lub wystąpić do sądu.",

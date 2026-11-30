@@ -35,6 +35,8 @@ export class GuildMember {
 	readonly nameFontHash: string | null;
 	/** The worn personal banner (personal banners); viewers get it only where the community displays it. */
 	readonly personalNameplateId: bigint | null;
+	/** The worn flag banner's code (flag banners); viewers get it only where the community shows flags. */
+	readonly flagBanner: string | null;
 	readonly version: number;
 
 	constructor(row: GuildMemberRow) {
@@ -64,6 +66,7 @@ export class GuildMember {
 		this.nameFontId = row.name_font_id ?? null;
 		this.nameFontHash = row.name_font_hash ?? null;
 		this.personalNameplateId = row.personal_nameplate_id ?? null;
+		this.flagBanner = row.flag_banner ?? null;
 		this.version = row.version;
 	}
 
@@ -95,6 +98,7 @@ export class GuildMember {
 			name_font_id: this.nameFontId,
 			name_font_hash: this.nameFontHash,
 			personal_nameplate_id: this.personalNameplateId,
+			flag_banner: this.flagBanner,
 			version: this.version,
 		};
 	}

@@ -210,7 +210,11 @@ describe('personal nameplates capability', () => {
 			expect((await sessionReady()).disabled_gateway_features).toEqual(['game_icons', 'personal_nameplates']);
 		});
 		await withLimits({feature_member_cosmetics: 0}, async () => {
-			expect((await sessionReady()).disabled_gateway_features).toEqual(['member_cosmetics', 'personal_nameplates']);
+			expect((await sessionReady()).disabled_gateway_features).toEqual([
+				'member_cosmetics',
+				'personal_nameplates',
+				'flag_banners',
+			]);
 		});
 		await withLimits({max_personal_nameplates: 3}, async () => {
 			expect((await sessionReady()).disabled_gateway_features).toBeUndefined();
@@ -219,9 +223,9 @@ describe('personal nameplates capability', () => {
 	});
 
 	it('session_data_opts_in', async () => {
-		expect((await sessionReady()).enabled_gateway_features).toEqual(['personal_nameplates']);
+		expect((await sessionReady()).enabled_gateway_features).toEqual(['personal_nameplates', 'flag_banners']);
 		await withLimits({max_personal_nameplates: 0, feature_member_cosmetics: 0, feature_game_icons: 0}, async () => {
-			expect((await sessionReady()).enabled_gateway_features).toEqual(['personal_nameplates']);
+			expect((await sessionReady()).enabled_gateway_features).toEqual(['personal_nameplates', 'flag_banners']);
 		});
 	});
 
@@ -241,7 +245,7 @@ describe('personal nameplates capability', () => {
 				expect((await discovery()).features.personal_nameplates).toBe(true);
 				const ready = await sessionReady(atZero);
 				expect(ready.disabled_gateway_features).toBeUndefined();
-				expect(ready.enabled_gateway_features).toEqual(['personal_nameplates']);
+				expect(ready.enabled_gateway_features).toEqual(['personal_nameplates', 'flag_banners']);
 				expect((await sessionReady(withTrait)).disabled_gateway_features).toBeUndefined();
 			},
 			{name: 'personal', values: {max_personal_nameplates: 1}},

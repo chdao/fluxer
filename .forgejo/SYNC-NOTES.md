@@ -375,6 +375,37 @@ personal banner route and field is still there and that no personal path holds a
 
 Deploying it: `.forgejo/DEPLOY-personal-name-banners.md`.
 
+## Fork protocol: flag banners (re-check on every upstream sync)
+
+Flag banners (charles/fluxer-native#1528): a member wears a country or region code (no picture;
+clients draw the flag) per community, beside the name banners above; each community decides with
+`nameplate_flags` bit 2 whether its member list shows them. On every upstream merge, check that
+upstream has not taken any of these values, and that the upstream files below keep the fork's hunks:
+
+- **Limit key** `feature_flag_banners` (scope `user`, category `features`, toggle, default 1 stock
+  and restricted) in `LIMIT_KEYS`, `LIMIT_KEY_SCOPES`, `LimitConfigMetadata.ts`, `LimitDefaults.ts`.
+- **User trait** `no_flag_banners` (`UserTraits.NO_FLAG_BANNERS`).
+- **Constants** in `CosmeticsConstants.ts`: `FLAG_BANNER_CODES` (249 ISO 3166-1 alpha-2 + EU, UN),
+  `FLAG_BANNER_SUBDIVISION_CODES` (`CA-QC`, `US-MD`), `FLAG_BANNER_ALL_CODES`,
+  `FLAG_BANNER_CODE_PATTERN`, `isFlagBannerCode`; `NAMEPLATE_FLAGS.HIDE_FLAGS = 4`,
+  `NAMEPLATE_FLAGS_SUPPORTED = 5`.
+- **Column** `guild_members.flag_banner` (text) in `GuildTypes.ts`, `models/GuildMember.ts`, the two
+  new-member writers and `tools/dev/cassandra_target_schema.json`. **Merge member row writers by
+  hand**, as for `personal_nameplate_id`.
+- **Guild PATCH**: `nameplate_flags_mask` (1, 4 or 5; absent = 1) in `GuildUpdateRequest`, applied by
+  `PersonalDisplaySwitch.prepare`.
+- **Request and response fields**: `flag` on `MemberCosmeticsUpdateRequest` and
+  `MemberCosmeticsResetRequest`, `flag`/`flag_displayed` on `MyGuildCosmeticsResponse`,
+  `cosmetics.flag` on `MemberCosmeticsResponse`, `features.flag_banners`, the admin clear field
+  `flag_banner` (and its `enforcement.profile_field.flag_banner` content message in the 43 locales).
+- **Jobs**: clearing-job kind `flag_display_changed` and ledger entry `flag_display:<guild>` in
+  `personal_nameplate:jobs`; the "use everywhere" payload key `flag: true` (the code is in the
+  request's `cosmetics:everywhere:<user>` record as `flagValue`).
+- **Gateway**: `flag_banners` in `session_ready_dispatch:opt_in_gateway_features/0`; the API adds it
+  to `ENABLED_GATEWAY_FEATURES` in `RpcService.ts`.
+- **Fixtures** `packages/constants/fixtures/flag_banners/` are vendored by the client: change them
+  only together with the client.
+
 ## Rollback
 
 1. Before applying: dump Postgres (`backups/`, as in the README) — it holds every

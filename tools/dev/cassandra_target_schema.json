@@ -6129,6 +6129,10 @@
 				{
 					"name": "personal_nameplate_id",
 					"type": "bigint"
+				},
+				{
+					"name": "flag_banner",
+					"type": "text"
 				}
 			],
 			"primary_key": "((guild_id), user_id)",

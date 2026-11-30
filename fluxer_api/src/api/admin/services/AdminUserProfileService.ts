@@ -14,10 +14,12 @@ import type {DiscriminatorService} from '@app/api/infrastructure/DiscriminatorSe
 import type {EntityAssetService, PreparedAssetUpload} from '@app/api/infrastructure/EntityAssetService';
 import {getEmailDeliveryState} from '@app/api/instance/AccountsConfigCache';
 import {
+	getCosmeticsService,
 	getInstanceConfigRepository,
 	getKVAccountDeletionQueue,
 	getPersonalNameplateRepository,
 	getPersonalNameplateService,
+	getUserRepository,
 } from '@app/api/middleware/ServiceSingletons';
 import type {User} from '@app/api/models/User';
 import {enqueueStripeCustomerEmailSync} from '@app/api/stripe/StripeCustomer';
@@ -60,6 +62,15 @@ interface AdminUserProfileServiceDeps {
 
 /** The field `personal_nameplate` is not a user column: it is every slot of the user's own banners. */
 const PERSONAL_NAMEPLATE_FIELD = 'personal_nameplate' satisfies UserProfileField;
+/** The field `flag_banner` is not a user column either: it is the flag banner on each of the user's memberships. */
+const FLAG_BANNER_FIELD = 'flag_banner' satisfies UserProfileField;
+
+/** The distinct flag banner codes the user wears, sorted (one member read per community they are in). */
+async function wornFlagBanners(userId: UserID, guildRepository: GuildRepository): Promise<Array<string>> {
+	const guildIds = await getUserRepository().getUserGuildIds(userId);
+	const members = await Promise.all(guildIds.map((guildId) => guildRepository.getMember(guildId, userId)));
+	return [...new Set(members.flatMap((member) => (member?.flagBanner ? [member.flagBanner] : [])))].sort();
+}
 
 /** The user's slots that still hold a picture (active, or being deleted), in slot order; one bounded read. */
 async function personalSlotsWithPicture(userId: UserID) {
@@ -69,12 +80,15 @@ async function personalSlotsWithPicture(userId: UserID) {
 
 /**
  * The values the fields hold now, saved as evidence under an enforcement basis. A field with no value is left out.
- * `personal_nameplate` is the hashes of the user's active banners, in slot order, joined with commas.
+ * `personal_nameplate` is the hashes of the user's active banners, in slot order, joined with commas; `flag_banner`
+ * the distinct flag banner codes the user wears, sorted and joined with commas.
  */
 async function profileValues(
 	user: User,
 	fields: ReadonlyArray<UserProfileField>,
+	guildRepository: GuildRepository,
 ): Promise<Map<UserProfileField, string>> {
+	const flags = fields.includes(FLAG_BANNER_FIELD) ? (await wornFlagBanners(user.id, guildRepository)).join(',') : null;
 	const personal = fields.includes(PERSONAL_NAMEPLATE_FIELD)
 		? (await personalSlotsWithPicture(user.id))
 				.filter((row) => row.state === 'active')
@@ -88,6 +102,7 @@ async function profileValues(
 		pronouns: user.pronouns,
 		global_name: user.globalName,
 		personal_nameplate: personal || null,
+		flag_banner: flags || null,
 	};
 	return new Map(fields.flatMap((field) => (current[field] ? [[field, current[field]] as const] : [])));
 }
@@ -119,7 +134,10 @@ export class AdminUserProfileService {
 					subject: {type: 'user', user},
 					kind: 'profile_reset',
 					input: basis.decision,
-					profileReset: {fields: resetFields, values: await profileValues(user, resetFields)},
+					profileReset: {
+						fields: resetFields,
+						values: await profileValues(user, resetFields, this.deps.guildRepository),
+					},
 					actor,
 				},
 				clear,
@@ -149,7 +167,7 @@ export class AdminUserProfileService {
 		const updates: Record<string, null | string> = {};
 		const preparedAssets: Array<PreparedAssetUpload> = [];
 		for (const field of fields) {
-			if (field === PERSONAL_NAMEPLATE_FIELD) continue;
+			if (field === PERSONAL_NAMEPLATE_FIELD || field === FLAG_BANNER_FIELD) continue;
 			if (field === 'avatar' || field === 'banner') {
 				const prepared = await entityAssetService.prepareAssetUpload({
 					assetType: field,
@@ -173,6 +191,10 @@ export class AdminUserProfileService {
 		}
 		if (fields.includes(PERSONAL_NAMEPLATE_FIELD)) {
 			await this.clearPersonalNameplates(user.id);
+		}
+		if (fields.includes(FLAG_BANNER_FIELD)) {
+			// Every membership, each through the member write: its GUILD_MEMBER_UPDATE goes out at once.
+			await getCosmeticsService().clearFlagEverywhere(user.id);
 		}
 		return updatedUser;
 	}

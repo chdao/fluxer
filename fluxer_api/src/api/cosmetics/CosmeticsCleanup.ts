@@ -41,7 +41,12 @@ export type ClearJob =
 	/** A personal banner was deleted: every wearer, then its picture retired and its slot emptied (its id kept). */
 	| {kind: 'personal_deleted'; nameplateId: bigint; ledgerAt?: number}
 	/** A community changed whether it displays personal banners: its wearers' updates are sent again (no member write). */
-	| {kind: 'personal_display_changed'; guildId: bigint; ledgerAt?: number};
+	| {kind: 'personal_display_changed'; guildId: bigint; ledgerAt?: number}
+	/**
+	 * A community changed whether it shows flag banners (`HIDE_FLAGS`, flag banners): the updates of its members who
+	 * wear one are sent again (no member write). On the same ledger as the personal jobs.
+	 */
+	| {kind: 'flag_display_changed'; guildId: bigint; ledgerAt?: number};
 
 /**
  * The personal banner jobs. Their payloads carry a banner id or a community id, never a user (personal banners plan,
@@ -51,7 +56,7 @@ export type ClearJob =
  */
 export type PersonalClearJob = Extract<
 	ClearJob,
-	{kind: 'personal_replaced' | 'personal_deleted' | 'personal_display_changed'}
+	{kind: 'personal_replaced' | 'personal_deleted' | 'personal_display_changed' | 'flag_display_changed'}
 >;
 
 interface Membership {
@@ -77,6 +82,9 @@ export type ResendOutcome = 'sent' | 'not_displayed' | 'not_worn' | 'not_member'
  * (personal banner or fallback, as the community's flag is now); `not_worn` and `not_member` removed the stale row.
  */
 export type DisplayOutcome = 'sent' | 'not_worn' | 'not_member';
+
+/** What a flag display walk did for one member: `sent` dispatched one `GUILD_MEMBER_UPDATE`; the others wrote nothing. */
+export type FlagDisplayOutcome = 'sent' | 'not_worn' | 'not_member';
 
 export interface ClearResult {
 	/** Batches of at most `CLEAR_BATCH_SIZE` memberships that had something to look at. */
@@ -121,6 +129,11 @@ export interface PersonalCosmeticsClearer {
 		nameplateId: bigint,
 		requestCache?: RequestCache,
 	): Promise<DisplayOutcome>;
+	/**
+	 * The flag display switch's member update (`flag_display_changed`): re-sends one membership's member update, built
+	 * with the community's `HIDE_FLAGS` as it is at that moment, if it still wears a flag banner there.
+	 */
+	resendFlagDisplay(guildId: bigint, userId: bigint, requestCache?: RequestCache): Promise<FlagDisplayOutcome>;
 	/** Whether the banner's slot is still being deleted (a late copy of a finished delete job finds it is not). */
 	personalDeletionPending(nameplateId: bigint): Promise<boolean>;
 	/** The end of a personal deletion: the picture retired, the slot emptied, both rows kept. Idempotent. */
@@ -134,6 +147,11 @@ export interface PersonalCleanupDeps {
 	ledger: Pick<PersonalRetirement, 'ledgerDone'>;
 	/** The community wearer index the display switch walk pages (`personal_display_changed`). */
 	guildWearers: Pick<PersonalNameplateRepository, 'listGuildWearers'>;
+	/**
+	 * The community's members, in pages (`flag_display_changed`). Flag banners have no wearer index (one nullable
+	 * column, no table), so the walk reads every member row once and re-sends those wearing a flag.
+	 */
+	guildMembers: Pick<GuildRepository, 'listMembersPaginated'>;
 }
 
 export interface CosmeticsCleanupDeps {
@@ -172,6 +190,7 @@ const ClearJobPayload = z.discriminatedUnion('kind', [
 	z.object({kind: z.literal('personal_replaced'), nameplateId: Snowflake, ledgerAt: LedgerScore.optional()}),
 	z.object({kind: z.literal('personal_deleted'), nameplateId: Snowflake, ledgerAt: LedgerScore.optional()}),
 	z.object({kind: z.literal('personal_display_changed'), guildId: Snowflake, ledgerAt: LedgerScore.optional()}),
+	z.object({kind: z.literal('flag_display_changed'), guildId: Snowflake, ledgerAt: LedgerScore.optional()}),
 ]);
 
 /** The job as a worker payload: ids as decimal strings. */
@@ -265,6 +284,7 @@ export class CosmeticsCleanup {
 			case 'personal_replaced':
 			case 'personal_deleted':
 			case 'personal_display_changed':
+			case 'flag_display_changed':
 				return this.runPersonal(job);
 		}
 	}
@@ -332,6 +352,31 @@ export class CosmeticsCleanup {
 					},
 				);
 				await personal.ledger.ledgerDone(PersonalLedger.display(job.guildId), job.ledgerAt);
+				break;
+			}
+			case 'flag_display_changed': {
+				// Every member row of the community, once, with a cursor; only flag wearers are sent, each built with
+				// HIDE_FLAGS as it is when sent, so a flip back while this runs is harmless (its own job follows).
+				const guildId = createGuildID(job.guildId);
+				result = {batches: 0, cleared: 0};
+				let after: UserID | undefined;
+				for (;;) {
+					const members = await personal.guildMembers.listMembersPaginated(guildId, CLEAR_BATCH_SIZE, after);
+					if (members.length === 0) break;
+					const wearers = members.filter((member) => member.flagBanner != null);
+					if (wearers.length > 0) {
+						result.batches++;
+						const memberships = wearers.map((member) => ({guildId: job.guildId, userId: BigInt(member.userId)}));
+						const requestCache = await this.batchCache(memberships);
+						const outcomes = await mapWithConcurrency(memberships, CLEAR_CONCURRENCY, (entry) =>
+							personal.members.resendFlagDisplay(entry.guildId, entry.userId, requestCache),
+						);
+						result.cleared += outcomes.filter((outcome) => outcome === 'sent').length;
+					}
+					if (members.length < CLEAR_BATCH_SIZE) break;
+					after = members[members.length - 1]!.userId;
+				}
+				await personal.ledger.ledgerDone(PersonalLedger.flagDisplay(job.guildId), job.ledgerAt);
 				break;
 			}
 		}

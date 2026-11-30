@@ -133,7 +133,7 @@ describe('game icon limit key', () => {
 	it('limit_key_feature_game_icons_matches_spec', () => {
 		expect(LIMIT_KEYS as ReadonlyArray<string>).toContain('feature_game_icons');
 		const index = LIMIT_KEYS.indexOf('feature_game_icons');
-		expect(LIMIT_KEYS[index - 1]).toBe('feature_early_access');
+		expect(LIMIT_KEYS[index - 1]).toBe('feature_flag_banners');
 		expect(LIMIT_KEYS[index + 1]).toBe('feature_global_expressions');
 		expect(LIMIT_KEY_SCOPES.feature_game_icons).toBe('user');
 		const metadata = LIMIT_KEY_METADATA.feature_game_icons;

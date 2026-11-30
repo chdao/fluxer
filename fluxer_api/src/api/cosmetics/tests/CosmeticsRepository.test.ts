@@ -403,6 +403,7 @@ describe('PersonalNameplateRepository', () => {
 		const typeOf = (table: string, name: string) =>
 			targetSchemaTable(table).columns.find((column) => column.name === name)?.type;
 		expect(typeOf('guild_members', 'personal_nameplate_id')).toBe('bigint');
+		expect(typeOf('guild_members', 'flag_banner')).toBe('text');
 		expect(typeOf('guilds', 'nameplate_flags')).toBe('int');
 	});
 });

@@ -95,10 +95,13 @@ The file is at `{media}/cosmetic-fonts/{id}/{asset}.{format}`, served verbatim. 
 | nameplate_id? | ?snowflake | The banner to wear: an instance banner, or a banner of a guild you are a member of. Null removes it. Where you also wear a personal banner, this is the fallback, shown where the guild doesn't show personal banners |
 | personal_nameplate_id?<sup>1</sup> | ?snowflake | One of your own [personal name banners](#personal-name-banners). Null removes it |
 | name_font_id? | ?snowflake | The instance font for your name. Null removes it |
+| flag?<sup>2</sup> | ?string | A [flag banner](#flag-banners) code, such as `CA` or `CA-QC`. Null removes it |
 
 An omitted field is left as it is.
 
 <sup>1</sup> Send it only when the instance supports [personal name banners](#personal-name-banners). A personal banner's ID in `nameplate_id` is refused with `UNKNOWN_NAMEPLATE`
+
+<sup>2</sup> Send it only when the instance supports [flag banners](#flag-banners). An unknown or malformed code, lower case included, is refused with `INVALID_FORM_BODY` on `flag`; an empty string is read as null, as for every field
 
 ## Name banner rules
 
@@ -115,7 +118,7 @@ A banner upload is a data URL or base64 string of a PNG, JPEG, WebP, GIF or stil
 
 Each route below names its rate limit bucket. Like every Fluxer bucket, it is counted per user (and per token type: a session and each OAuth2 bearer token have their own), so a bucket ending in `::guild_id` is per user per community. On top of that:
 
-- Saving your cosmetics in a guild and using them everywhere are limited by [instance limit keys](/http-api/instance/#limit-keys) that the instance admin sets: `member_cosmetics_saves_per_minute` and `member_cosmetics_everywhere_per_minute`, counted per user (and per token type) over a minute. Over one, the answer is the same `429` as a route limit's: `RATE_LIMITED` with `retry_after`, `Retry-After` and `X-RateLimit-*` headers. A request refused this way doesn't count. When a key is 0 for you, the request is refused with `403` `MISSING_PERMISSIONS`. A save that sets `personal_nameplate_id`, alone or with other fields, counts once like any other.
+- Saving your cosmetics in a guild and using them everywhere are limited by [instance limit keys](/http-api/instance/#limit-keys) that the instance admin sets: `member_cosmetics_saves_per_minute` and `member_cosmetics_everywhere_per_minute`, counted per user (and per token type) over a minute. Over one, the answer is the same `429` as a route limit's: `RATE_LIMITED` with `retry_after`, `Retry-After` and `X-RateLimit-*` headers. A request refused this way doesn't count. When a key is 0 for you, the request is refused with `403` `MISSING_PERMISSIONS`. A save that sets `personal_nameplate_id` or `flag`, alone or with other fields, counts once like any other.
 - Banner uploads have a community-wide limit: a community accepts 10 uploads per 10 minutes from all its members together. Only uploads from members who may upload there, into a community that isn't full, count toward it. Over the limit, the answer is `429` with `Retry-After`.
 - A banner's `worn_by` count can be up to 30 seconds old.
 - The server converts at most 2 banners at a time per API process. When too many are waiting, an upload is answered `503` with `Retry-After`.
@@ -221,7 +224,8 @@ Sets the banner and font you wear in this guild and returns your [guild member o
 3. This guild doesn't block the banner ([name banner blocklist](#get-name-banner-blocklist)).
 4. Your `feature_member_cosmetics` [limit key](/http-api/instance/#limit-keys) is 1.
 5. The font exists and is enabled.
-6. For `personal_nameplate_id`: the banner is one of your own personal banners and isn't being deleted (else `UNKNOWN_NAMEPLATE`, the same answer for another user's banner, a guild banner and an ID that doesn't exist); you don't have the `no_personal_nameplates` trait and its slot is below your `max_personal_nameplates` limit (else `MISSING_PERMISSIONS`); and this guild doesn't block it (else `NAMEPLATE_BLOCKED_IN_GUILD`).
+6. For a `flag`: your `feature_flag_banners` limit key is 1 and you don't have the `no_flag_banners` trait (else `MISSING_PERMISSIONS`, and nothing in the save is written). Taking the flag off (`null`) is always allowed.
+7. For `personal_nameplate_id`: the banner is one of your own personal banners and isn't being deleted (else `UNKNOWN_NAMEPLATE`, the same answer for another user's banner, a guild banner and an ID that doesn't exist); you don't have the `no_personal_nameplates` trait and its slot is below your `max_personal_nameplates` limit (else `MISSING_PERMISSIONS`); and this guild doesn't block it (else `NAMEPLATE_BLOCKED_IN_GUILD`).
 
 A guild that doesn't [show personal banners](/http-api/guilds/#name-banner-flags) still saves your personal choice: the member object you get back, and the one other members see, shows your `nameplate_id` choice there instead, and shows the personal banner again if the guild turns them back on.
 
@@ -230,7 +234,8 @@ A guild that doesn't [show personal banners](/http-api/guilds/#name-banner-flags
 | Status | Body | Condition |
 | --- | --- | --- |
 | 200 | [guild member](/http-api/guild-members/#guild-member-object) object | The choice was saved |
-| 403 | [error response](/http-api/#error-response) | `NAMEPLATE_BLOCKED_IN_GUILD`, or `MISSING_PERMISSIONS` when `feature_member_cosmetics` or `member_cosmetics_saves_per_minute` is 0, or for a personal banner as in step 6 |
+| 400 | [error response](/http-api/#error-response) | `INVALID_FORM_BODY` on `flag` for a code that isn't listed |
+| 403 | [error response](/http-api/#error-response) | `NAMEPLATE_BLOCKED_IN_GUILD`, or `MISSING_PERMISSIONS` when `feature_member_cosmetics` or `member_cosmetics_saves_per_minute` is 0, for a flag as in step 6, or for a personal banner as in step 7 |
 | 404 | [error response](/http-api/#error-response) | `UNKNOWN_NAMEPLATE` for a missing banner or a banner you can't wear, or `UNKNOWN_COSMETIC_FONT` |
 
 A banner of a guild you aren't a member of gets `UNKNOWN_NAMEPLATE`, so the answer doesn't tell you whether it exists. When something changed, Fluxer sends a [Guild Member Update](/gateway/events/#guild-member-update) event in this guild.
@@ -241,7 +246,7 @@ Saves are limited by the instance limit `member_cosmetics_saves_per_minute` (def
 
 <RouteHeader method="PUT" path="/v1/users/@me/cosmetics/everywhere" bot />
 
-Applies a [member cosmetics update object](#member-cosmetics-update-object) to every guild you are a member of now. Guilds you join later keep their own choice. Guilds that block a chosen banner are skipped. Guilds that don't show personal banners are written, and show your `nameplate_id` choice there. A null value removes the item everywhere.
+Applies a [member cosmetics update object](#member-cosmetics-update-object) to every guild you are a member of now. Guilds you join later keep their own choice. Guilds that block a chosen banner are skipped. Guilds that don't show personal banners are written, and show your `nameplate_id` choice there. A flag banner skips no guild: guilds that [hide flag banners](/http-api/guilds/#name-banner-flags) are written and counted in `guild_count`, and don't show it. A null value removes the item everywhere.
 
 Fluxer runs the checks of [Update my guild cosmetics](#update-my-guild-cosmetics) and answers at once; a background job then writes each membership, checking each guild again first, and sends a [Guild Member Update](/gateway/events/#guild-member-update) in each guild where something changed.
 
@@ -268,8 +273,9 @@ Takes a member's banner and/or font off in this guild. You need [MANAGE_NICKNAME
 | nameplate? | `true` | Remove the banner, both the guild or instance one and the personal one |
 | personal_nameplate? | `true` | Remove only the member's [personal banner](#personal-name-banners) |
 | name_font? | `true` | Remove the font |
+| flag? | `true` | Remove the member's [flag banner](#flag-banners) |
 
-An empty body removes everything. `nameplate` removes the personal banner too, so a client that doesn't know personal banners takes off whatever it showed.
+An empty body removes everything, the flag banner included. `nameplate` removes the personal banner too, so a client that doesn't know personal banners takes off whatever it showed.
 
 ### Response
 
@@ -278,7 +284,7 @@ An empty body removes everything. `nameplate` removes the personal banner too, s
 | 204 | none | The member's cosmetics were reset |
 | 403 | [error response](/http-api/#error-response) | `MISSING_PERMISSIONS` |
 
-When something changed, Fluxer sends a [Guild Member Update](/gateway/events/#guild-member-update) event and records a [`MEMBER_UPDATE`](/http-api/guild-audit-logs/#audit-actions) audit entry with changes on `nameplate_id`, `personal_nameplate_id` and `name_font_id`.
+When something changed, Fluxer sends a [Guild Member Update](/gateway/events/#guild-member-update) event and records a [`MEMBER_UPDATE`](/http-api/guild-audit-logs/#audit-actions) audit entry with changes on `nameplate_id`, `personal_nameplate_id`, `name_font_id` and `flag`.
 
 The rate limit is 20 requests per 10 seconds, on the `guild:member:update::guild_id` bucket.
 
@@ -435,6 +441,20 @@ Returns your own choices in this guild, including those your member object doesn
 
 | Status | Body | Condition |
 | --- | --- | --- |
-| 200 | `{nameplate_id: ?snowflake, personal_nameplate_id: ?snowflake, name_font_id: ?snowflake, personal_displayed: boolean}` | Your choices. `personal_displayed` is false when the guild hides personal banners, or when the personal banner you chose isn't shown here (your limit, a block, a delete in progress) |
+| 200 | `{nameplate_id: ?snowflake, personal_nameplate_id: ?snowflake, name_font_id: ?snowflake, personal_displayed: boolean, flag?: ?string, flag_displayed?: boolean}` | Your choices. `personal_displayed` is false when the guild hides personal banners, or when the personal banner you chose isn't shown here (your limit, a block, a delete in progress). `flag` is the [flag banner](#flag-banners) you chose here, and `flag_displayed` is false when the guild hides flag banners or `feature_member_cosmetics` or `feature_flag_banners` is 0 for you; both are absent only on an instance without flag banners |
 
 The rate limit is 30 requests per 10 seconds, on the `guild:member_cosmetics:get` bucket.
+
+## Flag banners
+
+A flag banner is a country or region flag a member wears beside their name in one guild's member list. It is not a picture: the server stores and sends only a code, and clients draw and animate the flag themselves. It never changes which [name banner](#name-banner-object) is shown; a member can wear both.
+
+An instance supports flag banners when [instance discovery](/http-api/instance/#instance-features-object) reports `features.flag_banners: true`; a client also waits for READY's [`gateway_features`](/gateway/events/#ready-object) on its current connection to list `flag_banners` before it sends `flag`.
+
+- **Choosing.** Send `flag` in [Update my guild cosmetics](#update-my-guild-cosmetics) or [Use cosmetics everywhere](#use-cosmetics-everywhere): a code to wear, null to take it off, or leave it out to keep it. Saves are counted and limited exactly like the other fields.
+- **Codes.** Upper case, either one of the 249 officially assigned ISO 3166-1 alpha-2 codes (such as `CA`, `FR`, `JP`), `EU` or `UN`, or one of the listed ISO 3166-2 subdivision codes: `CA-QC` (Quebec) and `US-MD` (Maryland). The shape is `^[A-Z]{2}$` or `^[A-Z]{2}-[A-Z0-9]{1,3}$`, and the code must be on one of the two lists; anything else, lower case included, is refused with `INVALID_FORM_BODY` on `flag`. The lists are `FLAG_BANNER_CODES` and `FLAG_BANNER_SUBDIVISION_CODES` in `packages/constants/src/CosmeticsConstants.ts`.
+- **Drawing.** Clients draw only the codes they have art for, and show the member as if no flag were worn for any other code. So adding a code later is a change to the server's list plus art in the clients; a client without the new art keeps working.
+- **What members see.** The [member cosmetics object](/http-api/guild-members/#member-cosmetics-object) carries `flag` (the code as stored, such as `"CA-QC"`) only when the member wears one here, the guild shows flag banners (its [`nameplate_flags`](/http-api/guilds/#name-banner-flags) bit 2, `HIDE_FLAGS`, is clear), and the member's `feature_flag_banners` [limit key](/http-api/instance/#limit-keys) is 1. Otherwise the key is absent. `nameplate` is the same with or without a flag.
+- **Hiding.** A guild sets `HIDE_FLAGS` with [Modify guild](/http-api/guilds/#modify-guild) `{"nameplate_flags": 4, "nameplate_flags_mask": 4}` (the mask is needed: without it only bit 0 is taken). It keeps its members' choices: they are saved, just not shown, and come back when the bit is cleared. Each change sends a [Guild Member Update](/gateway/events/#guild-member-update) for every member wearing a flag there, shortly after the response. The walk reads every member row of the guild once, so in a very large guild the updates can take a while to all go out; it has no time bound.
+- **Moderation.** A moderator takes a member's flag off in one guild with [Reset member cosmetics](#reset-member-cosmetics) (`flag: true`). An instance admin takes it off in every guild with the [admin clear field](/admin-api/users/#clear-user-profile-fields) `flag_banner`, and stops an account from putting one on with the `no_flag_banners` trait. The trait alone doesn't hide a flag already worn.
+- **Turning it off.** `feature_flag_banners` (1 by default) at 0 refuses `flag` in that user's saves with `403` `MISSING_PERMISSIONS` and leaves their flag out of member objects built from then on; at 0 in every limit rule, discovery reports `flag_banners: false` and READY leaves it out. Flag banners also need `feature_member_cosmetics`.

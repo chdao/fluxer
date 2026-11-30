@@ -523,6 +523,7 @@ export class GuildMemberOperationsService {
 			name_font_id: null,
 			name_font_hash: null,
 			personal_nameplate_id: null,
+			flag_banner: null,
 			version: 1,
 		});
 		const syncedGuild = await this.guildRepository.syncMemberCount(guildId);

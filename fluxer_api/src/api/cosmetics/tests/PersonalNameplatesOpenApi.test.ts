@@ -94,6 +94,9 @@ describe('personal name banners OpenAPI documents', () => {
 			'personal_nameplate_id',
 			'name_font_id',
 			'personal_displayed',
+			// Flag banners (FlagBannersOpenApi.test.ts).
+			'flag',
+			'flag_displayed',
 		]);
 
 		// Changed request and response fields.

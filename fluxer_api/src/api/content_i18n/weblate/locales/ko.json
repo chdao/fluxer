@@ -81,6 +81,7 @@
 	"enforcement.profile_field.bio": "소개",
 	"enforcement.profile_field.global_name": "표시 이름",
 	"enforcement.profile_field.personal_nameplate": "",
+	"enforcement.profile_field.flag_banner": "",
 	"enforcement.profile_field.pronouns": "대명사",
 	"enforcement.redress.out_of_court": "EU에 있다면 이 결정을 인증된 재판 외 분쟁 해결 기관에 회부할 수도 있어요. 유럽연합 집행위원회가 [해당 기관 목록]({url})을 제공해요.",
 	"enforcement.redress.regulator_and_court": "거주하는 EU 국가의 디지털 서비스 조정관에게 민원을 제기하거나 법원에 소송을 제기할 수도 있어요.",

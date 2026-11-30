@@ -2,6 +2,7 @@
 
 import {createUserID, type GuildID} from '@app/api/BrandedTypes';
 import {CosmeticFontRepository} from '@app/api/cosmetics/CosmeticFontRepository';
+import {FLAG_BANNERS_FEATURE_KEY, userMayWearFlagBanner} from '@app/api/cosmetics/FlagBannerAvailability';
 import {personalLimitMayBeBelow, personalNameplateLimit} from '@app/api/cosmetics/PersonalNameplateAvailability';
 import {getPersonalById} from '@app/api/cosmetics/PersonalNameplateCache';
 import type {CosmeticFontRow} from '@app/api/database/types/CosmeticsTypes';
@@ -16,7 +17,7 @@ import type {RequestCache} from '@app/api/middleware/RequestCacheMiddleware';
 import type {Guild} from '@app/api/models/Guild';
 import type {GuildMember} from '@app/api/models/GuildMember';
 import type {User} from '@app/api/models/User';
-import {NAMEPLATE_FLAGS, PERSONAL_SCOPE} from '@fluxer/constants/src/CosmeticsConstants';
+import {isFlagBannerCode, NAMEPLATE_FLAGS, PERSONAL_SCOPE} from '@fluxer/constants/src/CosmeticsConstants';
 import type {LimitKey} from '@fluxer/constants/src/LimitConfigMetadata';
 import type {LimitConfigSnapshot} from '@fluxer/limits/src/LimitTypes';
 import type {MemberCosmeticsResponse} from '@fluxer/schema/src/domains/guild/GuildMemberSchemas';
@@ -184,6 +185,48 @@ async function slotWithinOwnerLimit(userId: bigint, slot: number, requestCache?:
 }
 
 /**
+ * Whether the member's flag banner may be shown (`feature_flag_banners`, flag banners). Free unless a limit rule can
+ * turn the feature off; then the member's user is read like the other checks (once per request, in one batch). A
+ * failed read hides the flag; it never throws.
+ */
+async function memberMayShowFlag(member: GuildMember, requestCache?: RequestCache): Promise<boolean> {
+	if (!featureMayBeOff(FLAG_BANNERS_FEATURE_KEY, currentLimitSnapshot())) return true;
+	try {
+		return userMayWearFlagBanner(await readMemberUser(BigInt(member.userId), requestCache));
+	} catch (error) {
+		// The user only: never with the flag.
+		Logger.warn({error, userId: member.userId.toString()}, 'Failed to resolve feature_flag_banners');
+		return false;
+	}
+}
+
+/**
+ * The member's flag banner as viewers receive it (flag banners), or null to leave `flag` out: when the member wears
+ * none (or a code that is no longer listed), when the community hides flags (`HIDE_FLAGS`), or when
+ * `feature_flag_banners` is off for the member. Never changes the banner. A failed guild read logs the community
+ * only and gives null; this never throws.
+ */
+async function resolveFlag(
+	member: GuildMember,
+	requestCache?: RequestCache,
+	guild?: MemberCosmeticsGuild,
+): Promise<string | null> {
+	const code = member.flagBanner;
+	if (!isFlagBannerCode(code)) return null;
+	let community: MemberCosmeticsGuild | null;
+	try {
+		community = guild ?? (await readCosmeticsGuild(member.guildId, requestCache));
+	} catch (error) {
+		Logger.warn({error, guildId: member.guildId.toString()}, 'Failed to read the community of a worn flag banner');
+		return null;
+	}
+	if (!community) return null;
+	if ((community.nameplateFlags & NAMEPLATE_FLAGS.HIDE_FLAGS) !== 0) return null;
+	if (!(await memberMayShowFlag(member, requestCache))) return null;
+	return code;
+}
+
+/**
  * The member's personal banner as viewers receive it (personal banners spec 5.5), or null to show the `nameplate_id`
  * slot instead: when the community hides personal banners or blocks this one, or when the banner is not the member's
  * own available personal banner within their limit. Ownership is enforced here, whatever the member row says. A
@@ -220,7 +263,8 @@ async function resolvePersonalNameplate(
  * The banner is the member's personal banner when it is displayed here (`resolvePersonalNameplate`, with
  * `personal: true`), else the `nameplate_id` slot, the fallback, from its denormalised hash. `guild` is the
  * member's community when the caller holds it; otherwise it is read once per request, and only for a member who
- * wears a personal banner. A member who wears nothing costs no read, and this never throws.
+ * wears a personal banner or a flag. `flag` is the flag banner code when it is shown (`resolveFlag`), else the key
+ * is absent. A member who wears nothing costs no read, and this never throws.
  */
 export async function resolveMemberCosmetics(
 	member: GuildMember,
@@ -230,16 +274,21 @@ export async function resolveMemberCosmetics(
 	const hasPersonal = member.personalNameplateId != null;
 	const hasNameplate = member.nameplateId != null && member.nameplateHash != null;
 	const hasFont = member.nameFontId != null && member.nameFontHash != null;
-	if (!hasPersonal && !hasNameplate && !hasFont) return null;
+	const hasFlag = member.flagBanner != null;
+	if (!hasPersonal && !hasNameplate && !hasFont && !hasFlag) return null;
 	if (!(await memberMayShowCosmetics(member, requestCache))) return null;
-	const [personal, nameFont] = await Promise.all([
+	const [personal, nameFont, flag] = await Promise.all([
 		hasPersonal ? resolvePersonalNameplate(member, requestCache, guild) : null,
 		hasFont ? resolveFont(member) : null,
+		hasFlag ? resolveFlag(member, requestCache, guild) : null,
 	]);
+	// The flag never changes which banner is reported: `nameplate` is what it would be without one.
 	const nameplate =
 		personal ?? (hasNameplate ? {id: member.nameplateId!.toString(), asset: member.nameplateHash!} : null);
-	if (!nameplate && !nameFont) return null;
-	return {nameplate, name_font: nameFont};
+	if (!nameplate && !nameFont && !flag) return null;
+	const cosmetics: MemberCosmeticsResponse = {nameplate, name_font: nameFont};
+	if (flag) cosmetics.flag = flag;
+	return cosmetics;
 }
 
 async function resolveFont(member: GuildMember): Promise<MemberCosmeticsResponse['name_font']> {

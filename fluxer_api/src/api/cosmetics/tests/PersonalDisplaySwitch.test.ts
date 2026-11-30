@@ -282,7 +282,8 @@ describe('Personal banners: the community display switch', () => {
 	});
 
 	test('bit_1_and_unknown_bits_are_refused', async () => {
-		for (const flags of [EXTERNAL, 4, HIDE | EXTERNAL]) {
+		// Without nameplate_flags_mask only bit 0 is taken, as before flag banners: bit 2 (4) is refused too.
+		for (const flags of [EXTERNAL, 4, HIDE | EXTERNAL, HIDE | 4, 8, 16]) {
 			await patch(flags).expect(HTTP_STATUS.BAD_REQUEST, APIErrorCodes.INVALID_FORM_BODY).execute();
 			expect(await stored(), String(flags)).toBe(0);
 		}

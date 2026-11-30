@@ -40,6 +40,13 @@ export const MemberCosmeticsResponse = z.object({
 		})
 		.nullable()
 		.describe('The font of the member name in the member list, or null'),
+	flag: z
+		.string()
+		.regex(/^[A-Z]{2}(?:-[A-Z0-9]{1,3})?$/)
+		.optional()
+		.describe(
+			'The flag banner the member wears here: an upper-case ISO 3166-1 alpha-2 code, EU, UN, or an ISO 3166-2 subdivision code such as CA-QC, as stored. Clients draw the flag themselves, only for codes they have art for (otherwise they show the member as if no flag were worn). Present only when the member wears one, the community shows flag banners (nameplate_flags bit 2 clear) and flag banners are on for the member; otherwise absent. It never changes nameplate',
+		),
 });
 
 export type MemberCosmeticsResponse = z.infer<typeof MemberCosmeticsResponse>;

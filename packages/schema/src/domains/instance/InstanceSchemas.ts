@@ -289,6 +289,12 @@ export const InstanceFeaturesSchema = z
 			.describe(
 				'Whether the instance supports personal name banners: users may upload member-list name banners of their own (the /users/@me/nameplates routes). Missing means false',
 			),
+		flag_banners: z
+			.boolean()
+			.optional()
+			.describe(
+				'Whether the instance supports flag banners: members may wear a country or region flag (the flag field of the member cosmetics routes), which clients draw themselves. Missing means false',
+			),
 		soundboard: z
 			.boolean()
 			.optional()

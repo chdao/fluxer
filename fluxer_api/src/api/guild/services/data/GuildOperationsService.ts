@@ -17,6 +17,7 @@ import {
 } from '@app/api/channel/services/ChannelFollowers';
 import type {ChannelService} from '@app/api/channel/services/ChannelService';
 import {getContentMessage} from '@app/api/content_i18n/ContentI18n';
+import type {DisplayWalks} from '@app/api/cosmetics/PersonalDisplaySwitch';
 import {BatchBuilder} from '@app/api/database/CassandraQueryExecution';
 import {Db, type DbOp} from '@app/api/database/CassandraTypes';
 import type {PermissionOverwrite} from '@app/api/database/types/ChannelTypes';
@@ -468,6 +469,7 @@ export class GuildOperationsService {
 				name_font_id: null,
 				name_font_hash: null,
 				personal_nameplate_id: null,
+				flag_banner: null,
 				version: 1,
 			}),
 		);
@@ -676,15 +678,15 @@ export class GuildOperationsService {
 			patch.invites_paused_until = null;
 		}
 		const displaySwitch = getPersonalDisplaySwitch();
-		const nameplateFlags = displaySwitch.prepare(currentGuild, data.nameplate_flags);
+		const nameplateFlags = displaySwitch.prepare(currentGuild, data.nameplate_flags, data.nameplate_flags_mask);
 		if (nameplateFlags !== undefined) {
 			patch.nameplate_flags = nameplateFlags !== 0 ? nameplateFlags : null;
 		}
 		const preparedAssets = await this.prepareGuildAssetUpdates(currentGuild, data, patch);
-		let displayLedgerAt: number | undefined;
+		let displayWalks: DisplayWalks | undefined;
 		if (nameplateFlags !== undefined) {
 			try {
-				displayLedgerAt = await displaySwitch.commit(guildId);
+				displayWalks = await displaySwitch.commit(guildId, currentGuild.nameplateFlags, nameplateFlags);
 			} catch (error) {
 				await Promise.all(preparedAssets.map((prepared) => this.entityAssetService.rollbackAssetUpload(prepared)));
 				throw error;
@@ -710,7 +712,7 @@ export class GuildOperationsService {
 			await this.helpers.dispatchGuildUpdate(updatedGuild);
 		} finally {
 			// The walk reads the flag from the database, so it does not wait on GUILD_UPDATE having gone out.
-			if (displayLedgerAt !== undefined) await displaySwitch.changed(guildId, displayLedgerAt);
+			if (displayWalks !== undefined) await displaySwitch.changed(guildId, displayWalks);
 		}
 		if (featuresChanged) {
 			await emitGuildFeaturesChanged({

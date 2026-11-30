@@ -81,6 +81,7 @@
 	"enforcement.profile_field.bio": "биография",
 	"enforcement.profile_field.global_name": "показвано име",
 	"enforcement.profile_field.personal_nameplate": "",
+	"enforcement.profile_field.flag_banner": "",
 	"enforcement.profile_field.pronouns": "местоимения",
 	"enforcement.redress.out_of_court": "Ако си в ЕС, можеш също да отнесеш това решение до сертифициран орган за извънсъдебно решаване на спорове. Европейската комисия поддържа [списък с тези органи]({url}).",
 	"enforcement.redress.regulator_and_court": "Можеш също да подадеш жалба до координатора за цифровите услуги в твоята държава от ЕС или да се обърнеш към съда.",

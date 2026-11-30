@@ -9,6 +9,8 @@ export const UserTraits = {
 	BELOW_MINIMUM_AGE: 'below_minimum_age',
 	/** Assigned by an admin: the user may not upload, replace or wear a personal name banner. */
 	NO_PERSONAL_NAMEPLATES: 'no_personal_nameplates',
+	/** Assigned by an admin: the user may not put on a flag banner (one already worn stays until an admin clears it). */
+	NO_FLAG_BANNERS: 'no_flag_banners',
 } as const;
 
 export type UserTrait = ValueOf<typeof UserTraits>;

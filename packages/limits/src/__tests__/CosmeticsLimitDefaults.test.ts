@@ -20,6 +20,11 @@ describe('cosmetics limit defaults', () => {
 		expect(DEFAULT_STOCK_LIMITS.max_personal_nameplates).toBe(1);
 		expect(DEFAULT_RESTRICTED_LIMITS.max_personal_nameplates).toBe(1);
 	});
+
+	it('feature_flag_banners_defaults_on_stock_and_restricted', () => {
+		expect(DEFAULT_STOCK_LIMITS.feature_flag_banners).toBe(1);
+		expect(DEFAULT_RESTRICTED_LIMITS.feature_flag_banners).toBe(1);
+	});
 });
 
 describe('nameplate_upload_max_size in both contexts', () => {

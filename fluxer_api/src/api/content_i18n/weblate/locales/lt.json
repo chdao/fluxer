@@ -81,6 +81,7 @@
 	"enforcement.profile_field.bio": "biografija",
 	"enforcement.profile_field.global_name": "rodomasis vardas",
 	"enforcement.profile_field.personal_nameplate": "",
+	"enforcement.profile_field.flag_banner": "",
 	"enforcement.profile_field.pronouns": "įvardžiai",
 	"enforcement.redress.out_of_court": "Jei esi ES, šį sprendimą taip pat gali perduoti sertifikuotai neteisminio ginčų sprendimo įstaigai. Europos Komisija skelbia [šių įstaigų sąrašą]({url}).",
 	"enforcement.redress.regulator_and_court": "Taip pat gali pateikti skundą savo ES šalies skaitmeninių paslaugų koordinatoriui arba kreiptis į teismą.",

@@ -81,6 +81,7 @@
 	"enforcement.profile_field.bio": "biyografi",
 	"enforcement.profile_field.global_name": "görünen ad",
 	"enforcement.profile_field.personal_nameplate": "",
+	"enforcement.profile_field.flag_banner": "",
 	"enforcement.profile_field.pronouns": "zamirler",
 	"enforcement.redress.out_of_court": "AB içindeysen, bu kararı sertifikalı bir mahkeme dışı uyuşmazlık çözüm kuruluşuna da taşıyabilirsin. Avrupa Komisyonu [bu kuruluşların bir listesini]({url}) tutar.",
 	"enforcement.redress.regulator_and_court": "Ayrıca bulunduğun AB ülkesindeki Dijital Hizmetler Koordinatörüne şikâyette bulunabilir veya mahkemeye başvurabilirsin.",

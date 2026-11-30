@@ -21,7 +21,16 @@ export interface EverywhereChoice {
 	nameplateId?: bigint | null;
 	nameFontId?: bigint | null;
 	personalSlot?: number | null;
+	/** A flag banner code, or null to take it off (flag banners). */
+	flag?: string | null;
 }
+
+/**
+ * What a job's payload carries of the choice: as `EverywhereChoice`, except that the flag banner is only marked
+ * (`flag: true`). The code itself stays in the request's record (`recordEverywhereRequest`), so no job payload (which
+ * also carries the user id, and is logged when it cannot be queued) pairs a user with a flag.
+ */
+export type EverywhereJobChoice = Omit<EverywhereChoice, 'flag'> & {flag?: true};
 
 /**
  * A "set everywhere" job: the communities counted when the request was answered (never one joined later), and
@@ -32,7 +41,7 @@ export interface ApplyEverywhereJob {
 	requestId: bigint;
 	userId: bigint;
 	guildIds: Array<bigint>;
-	choice: EverywhereChoice;
+	choice: EverywhereJobChoice;
 }
 
 /** What one community's write did. Only `applied` dispatched a `GUILD_MEMBER_UPDATE`. */
@@ -70,6 +79,7 @@ const ApplyEverywherePayload = z.object({
 		.max(PERSONAL_NAMEPLATES_CEILING - 1)
 		.nullable()
 		.optional(),
+	flag: z.literal(true).optional(),
 });
 
 /** The job as a worker payload: ids as decimal strings; an omitted field is absent, a removal is null. */
@@ -82,15 +92,17 @@ export function applyEverywhereJobToPayload(job: ApplyEverywhereJob): Record<str
 	if (job.choice.nameplateId !== undefined) payload.nameplateId = job.choice.nameplateId?.toString() ?? null;
 	if (job.choice.nameFontId !== undefined) payload.nameFontId = job.choice.nameFontId?.toString() ?? null;
 	if (job.choice.personalSlot !== undefined) payload.personalSlot = job.choice.personalSlot;
+	if (job.choice.flag) payload.flag = true;
 	return payload;
 }
 
 export function parseApplyEverywhereJob(payload: unknown): ApplyEverywhereJob {
 	const parsed = ApplyEverywherePayload.parse(payload);
-	const choice: EverywhereChoice = {};
+	const choice: EverywhereJobChoice = {};
 	if (parsed.nameplateId !== undefined) choice.nameplateId = parsed.nameplateId;
 	if (parsed.nameFontId !== undefined) choice.nameFontId = parsed.nameFontId;
 	if (parsed.personalSlot !== undefined) choice.personalSlot = parsed.personalSlot;
+	if (parsed.flag) choice.flag = true;
 	return {requestId: parsed.requestId, userId: parsed.userId, guildIds: parsed.guildIds, choice};
 }
 
@@ -116,11 +128,16 @@ export type EverywhereState = ICacheService;
  */
 export const EVERYWHERE_RECORD_TTL_SECONDS = 24 * 60 * 60;
 
-/** Per field, the id of a "set everywhere" request as a decimal string. */
+/**
+ * Per field, the id of a "set everywhere" request as a decimal string. `flagValue` is the flag banner code (or null)
+ * the request named in `flag` chose: written with it, under the same lock, so it belongs to that request.
+ */
 interface FieldRequestIds {
 	nameplate?: string;
 	nameFont?: string;
 	personal?: string;
+	flag?: string;
+	flagValue?: string | null;
 }
 
 /** Which fields a write in one community sets, as `supersedeEverywhereInGuild` reads them. */
@@ -128,23 +145,28 @@ export interface ChosenFields {
 	nameplate: boolean;
 	nameFont: boolean;
 	personal: boolean;
+	flag: boolean;
 }
 
-type ChoiceField = keyof FieldRequestIds;
+type ChoiceField = 'nameplate' | 'nameFont' | 'personal' | 'flag';
+
+/** The fields either form of a choice sets. */
+type AnyChoice = EverywhereChoice | EverywhereJobChoice;
 
 const userKey = (userId: bigint) => `cosmetics:everywhere:${userId}`;
 const memberKey = (userId: bigint, guildId: bigint) => `cosmetics:everywhere:${userId}:guild:${guildId}`;
 
-function chosenFields(choice: EverywhereChoice): Array<ChoiceField> {
+function chosenFields(choice: AnyChoice): Array<ChoiceField> {
 	const fields: Array<ChoiceField> = [];
 	if (choice.nameplateId !== undefined) fields.push('nameplate');
 	if (choice.nameFontId !== undefined) fields.push('nameFont');
 	if (choice.personalSlot !== undefined) fields.push('personal');
+	if (choice.flag !== undefined) fields.push('flag');
 	return fields;
 }
 
 /** Whether a choice sets any field at all. */
-export function everywhereChoiceChanges(choice: EverywhereChoice): boolean {
+export function everywhereChoiceChanges(choice: AnyChoice): boolean {
 	return chosenFields(choice).length > 0;
 }
 
@@ -154,6 +176,7 @@ export function fieldsOfChoice(choice: CosmeticsChoice): ChosenFields {
 		nameplate: choice.nameplateId !== undefined,
 		nameFont: choice.nameFontId !== undefined,
 		personal: choice.personalNameplateId !== undefined,
+		flag: choice.flag !== undefined,
 	};
 }
 
@@ -170,6 +193,7 @@ export async function recordEverywhereRequest(
 	await withRetryingLock(state, `${userKey(userId)}:lock`, async () => {
 		const latest = (await state.get<FieldRequestIds>(userKey(userId))) ?? {};
 		for (const field of chosenFields(choice)) latest[field] = requestId.toString();
+		if (choice.flag !== undefined) latest.flagValue = choice.flag;
 		await state.set(userKey(userId), latest, EVERYWHERE_RECORD_TTL_SECONDS);
 	});
 }
@@ -189,7 +213,7 @@ export async function supersedeEverywhereInGuild(
 	if (!latest) return;
 	const overridden = (await state.get<FieldRequestIds>(memberKey(userId, guildId))) ?? {};
 	let changed = false;
-	for (const field of ['nameplate', 'nameFont', 'personal'] as const) {
+	for (const field of ['nameplate', 'nameFont', 'personal', 'flag'] as const) {
 		const id = latest[field];
 		if (fields[field] && id !== undefined && overridden[field] !== id) {
 			overridden[field] = id;
@@ -217,5 +241,6 @@ export async function liveEverywhereChoice(
 	if (job.choice.nameplateId !== undefined && live('nameplate')) choice.nameplateId = job.choice.nameplateId;
 	if (job.choice.nameFontId !== undefined && live('nameFont')) choice.nameFontId = job.choice.nameFontId;
 	if (job.choice.personalSlot !== undefined && live('personal')) choice.personalSlot = job.choice.personalSlot;
+	if (job.choice.flag && live('flag') && latest.flagValue !== undefined) choice.flag = latest.flagValue;
 	return choice;
 }

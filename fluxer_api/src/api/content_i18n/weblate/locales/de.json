@@ -81,6 +81,7 @@
 	"enforcement.profile_field.bio": "Biografie",
 	"enforcement.profile_field.global_name": "Anzeigename",
 	"enforcement.profile_field.personal_nameplate": "",
+	"enforcement.profile_field.flag_banner": "",
 	"enforcement.profile_field.pronouns": "Pronomen",
 	"enforcement.redress.out_of_court": "Wenn du dich in der EU befindest, kannst du diese Entscheidung auch einer zertifizierten außergerichtlichen Streitbeilegungsstelle vorlegen. Die Europäische Kommission führt eine [Liste dieser Stellen]({url}).",
 	"enforcement.redress.regulator_and_court": "Du kannst dich auch beim Koordinator für digitale Dienste in deinem EU-Land beschweren oder vor Gericht gehen.",
