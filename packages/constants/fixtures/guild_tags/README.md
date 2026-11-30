@@ -94,17 +94,21 @@ dropped. The community's audit log records sets and removals as `GUILD_UPDATE` e
 
 - `GUILD_TAG_UPDATE` `{"guild_id", "tag": {"text", "badge"} | null}` (`guild_tag_update_event.json`,
   `guild_tag_update_removed_event.json`): ONE event, sent to the community (every session of every member, passive
-  sessions included) when its tag is set, changed or removed. Apply it to every user you hold whose `tag.guild_id` is
-  that community (replace `text` and `badge`, or drop the tag on `null`), and keep it for the rest of the session: a
-  user object for that community that arrives later with an older text was built from an older copy (gateway caches),
-  so the latest `GUILD_TAG_UPDATE` wins for that `guild_id`. Sent with a `GUILD_UPDATE` whose guild carries the new
-  `tag`.
-- A user who puts on, changes or takes off their tag, or loses it (left the community, the community removed its tag or
-  was deleted, an admin cleared it): `USER_UPDATE` to their own sessions (`tag` object or `null`), a `PRESENCE_UPDATE`
-  with `user.tag` to those who receive their presence, and, when the user's own choice changed, a `GUILD_MEMBER_UPDATE`
-  in each community they are in (exactly as an avatar change).
-- Viewers who are not members of the tag's community receive no `GUILD_TAG_UPDATE`: they see an edit of the tag when
-  they next receive the wearer's user object, and fresh data on the tag card (`GET /guild-tags/{g}`).
+  sessions included) when its tag is set, changed or removed, together with a `GUILD_UPDATE` whose guild carries the
+  new `tag`. There is no event per wearer.
+- **Client rule (authoritative copy):** when you hold the guild object of a user's `tag.guild_id` (you are a member),
+  render that user's tag from the guild's `tag` (`text`, `badge`; `null` = show nothing) rather than from the text and
+  badge on the user object, and apply `GUILD_TAG_UPDATE` the same way. The gateway keeps member copies built when a
+  community was loaded, so a user object can carry the text from before an edit; the guild object is always current.
+  Only when you do not hold that guild do you show the text and badge from the user object.
+- A user who puts on, changes or takes off their tag, or loses it (left the community, the community removed its tag
+  or was deleted, an admin cleared it): `USER_UPDATE` to their own sessions (`tag` object or `null`), a
+  `PRESENCE_UPDATE` with `user.tag` to those who receive their presence, and a `GUILD_MEMBER_UPDATE` in each community
+  they are in (exactly as an avatar change). For a removal or deletion these come from a background walk over the
+  community's wearers, 100 at a time.
+- Viewers who are not members of the tag's community receive no `GUILD_TAG_UPDATE`: after an EDIT (not a removal) they
+  see the new text when they next receive the wearer's user object built by the API; the tag card
+  (`GET /guild-tags/{g}`) is always current.
 
 ## Community switch: hide other communities' tags (client-enforced)
 

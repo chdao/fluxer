@@ -86,10 +86,11 @@ Routes not listed here (OAuth2 user info, an invite's `inviter`, a webhook's `us
 
 ## How changes reach clients
 
-- A guild sets, edits or removes its tag: one [Guild Tag Update](/gateway/events/#guild-tag-update) to the guild (every session of every member, passive sessions included), with a Guild Update carrying the new `tag`. Apply it to every user you hold whose `tag.guild_id` is that guild, and keep it for the rest of the session: the latest Guild Tag Update wins over the text and badge of any user object for that guild that arrives later, because such a copy may come from an older gateway cache. There is no event per wearer.
+- A guild sets, edits or removes its tag: one [Guild Tag Update](/gateway/events/#guild-tag-update) to the guild (every session of every member, passive sessions included), with a Guild Update carrying the new `tag`. There is no event per wearer.
+- **Render from the guild when you hold it.** When you hold the guild object of a user's `tag.guild_id` (you are a member of that guild), show that user's tag from the guild's `tag` (text and badge; nothing when it is null) rather than from the user object, and apply Guild Tag Update the same way. The gateway keeps member copies built when a guild was loaded, so a user object can still carry the text from before an edit; the guild object is always current. Only for a guild you don't hold do you show the text and badge carried on the user object.
 - A user puts on, changes or takes off their tag: User Update to their own sessions, a Presence Update with `user.tag` to those who receive their presence, and a Guild Member Update in each guild they are in, exactly as an avatar change.
-- A user loses their tag (they left or were removed from the guild, the guild removed its tag or was deleted, an admin cleared it): User Update to their own sessions and a Presence Update with `user.tag: null` to those who receive their presence. A guild removing its tag clears its wearers with a background walk (100 wearers at a time), after its Guild Tag Update has already told the guild's members.
-- Users who are not members of the tag's guild receive no Guild Tag Update. They see an edited tag when they next receive the wearer's user object, and the [tag card](#get-guild-tag-card) is always current.
+- A user loses their tag (they left or were removed from the guild, the guild removed its tag or was deleted, an admin cleared it): the same three events, with `tag: null` on User Update and Presence Update and no `tag` on the member's user. For a removal or deletion they come from a background walk over the guild's wearers, 100 at a time, after its Guild Tag Update has already told the guild's members.
+- Users who are not members of the tag's guild receive no Guild Tag Update. After an edit (not a removal) they see the new text when they next receive the wearer's user object built by the API, and the [tag card](#get-guild-tag-card) is always current.
 
 Another API process may serve the previous tag for up to 30 seconds after a change (each process caches resolved tags that long).
 
@@ -194,6 +195,6 @@ What any logged-in user may see of a guild that has a tag, for the card a client
 ## When a tag is taken off
 
 - **The member leaves or is removed from the guild** (leave, kick, ban, account deletion): if they wore its tag, it is taken off shortly after, unless they are a member again by then.
-- **The guild removes its tag** or **is deleted**: every wearer's tag is taken off by a background walk over the guild's wearers. Clients already dropped it on the Guild Tag Update; until the walk reaches a wearer, user objects carry no tag for that guild anyway, since the guild has none.
+- **The guild removes its tag** or **is deleted**: every wearer's tag is taken off by a background walk over the guild's wearers, each with the events of a user taking it off. Members of the guild already dropped it on the Guild Tag Update; until the walk reaches a wearer, user objects the API builds carry no tag for that guild anyway, since the guild has none.
 - **An admin clears it**: the clear field `guild_tag` on an account, or clearing a guild's tag in the admin panel (see [Admin users](/admin-api/users/)).
 - **The feature is turned off**: with `feature_guild_tags` at 0 in every limit rule, discovery reports `features.guild_tags: false`, READY leaves `guild_tags` out, and user objects carry no `tag`. For one user, the trait `no_guild_tag` or the limit at 0 only stops them putting one on; an admin clears one already worn.

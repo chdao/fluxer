@@ -709,6 +709,12 @@ describe('Community tags', () => {
 			[world.wearer.userId, world.viewer.userId].sort(),
 		);
 		for (const update of cleared) expect(update.data.tag).toBeNull();
+		// And a member update in each of the wearers' communities, so the gateway's member copies drop the tag.
+		const memberUpdates = dispatches().filter((dispatch) => dispatch.event === 'GUILD_MEMBER_UPDATE');
+		expect(memberUpdates.length).toBeGreaterThanOrEqual(4);
+		for (const update of memberUpdates) {
+			expect((update.data as unknown as GuildMemberResponse).user).not.toHaveProperty('tag');
+		}
 	});
 
 	test('a_lost_removal_walk_is_queued_again_by_the_cron', async () => {

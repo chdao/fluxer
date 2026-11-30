@@ -212,11 +212,7 @@ export class GuildTagService {
 	 * Takes the user's tag off when `matches` the community they wear (an admin clear, a leave walk, their own
 	 * `null`), under their lock, and tells them and those who see them. Answers whether one was taken off.
 	 */
-	async clearWorn(
-		userId: UserID,
-		matches: (worn: GuildID) => boolean,
-		options: {propagateMembers?: boolean} = {},
-	): Promise<boolean> {
+	async clearWorn(userId: UserID, matches: (worn: GuildID) => boolean): Promise<boolean> {
 		const cleared = await withCosmeticsLock(this.deps.locks, userLockKey(userId), async () => {
 			const current = await this.deps.tags.getWorn(userId);
 			if (!current || !matches(current.guild_id)) return false;
@@ -226,10 +222,7 @@ export class GuildTagService {
 		});
 		if (!cleared) return false;
 		const user = await this.deps.users.findUnique(userId);
-		if (user) {
-			if (options.propagateMembers === false) await dispatchUserUpdate(this.deps.gateway, user);
-			else await this.propagateChoice(user);
-		}
+		if (user) await this.propagateChoice(user);
 		return true;
 	}
 
@@ -287,7 +280,9 @@ export class GuildTagService {
 			if (rows.length === 0) break;
 			result.pages++;
 			for (const row of rows) {
-				const cleared = await this.clearWorn(row.user_id, (worn) => worn === guildId, {propagateMembers: false});
+				// Each wearer as their own clear: USER_UPDATE and a member update in each of their communities, so the
+				// gateway's member copies drop the tag too (bounded: one page of wearers at a time).
+				const cleared = await this.clearWorn(row.user_id, (worn) => worn === guildId);
 				if (cleared) result.cleared++;
 				else await this.deps.tags.removeStaleWearer(guildId, row.user_id);
 			}
