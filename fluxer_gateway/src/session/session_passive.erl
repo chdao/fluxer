@@ -87,6 +87,9 @@ bypasses_passive_filter(guild_soundboard_sound_delete, _EventData, _SessionData)
     true;
 bypasses_passive_filter(guild_nameplates_update, _EventData, _SessionData) ->
     true;
+%% Community tags: one event per tag edit, which clients apply to every wearer they hold.
+bypasses_passive_filter(guild_tag_update, _EventData, _SessionData) ->
+    true;
 bypasses_passive_filter(_, _, _) ->
     false.
 

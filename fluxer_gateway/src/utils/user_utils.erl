@@ -17,7 +17,8 @@ partial_user_fields() ->
         <<"bot">>,
         <<"system">>,
         <<"flags">>,
-        <<"mention_flags">>
+        <<"mention_flags">>,
+        <<"tag">>
     ].
 
 -spec normalize_user(map() | term()) -> map().
@@ -51,8 +52,34 @@ normalize_field(<<"flags">>, Value) ->
     bitset:parse(Value);
 normalize_field(<<"mention_flags">>, Value) ->
     bitset:parse(Value);
+normalize_field(<<"tag">>, Value) ->
+    normalize_tag(Value);
 normalize_field(_Key, Value) ->
     Value.
+
+%% The community tag a user wears (community tags, charles/fluxer-native#1530):
+%% `{guild_id, text, badge}`, or null when the API says it was taken off. Passed through
+%% with only its known keys; anything else is dropped (undefined), never forwarded raw.
+-spec normalize_tag(term()) -> map() | null | undefined.
+normalize_tag(null) ->
+    null;
+normalize_tag(#{<<"guild_id">> := GuildId, <<"text">> := Text} = Tag) when
+    is_binary(GuildId), is_binary(Text)
+->
+    case normalize_tag_badge(maps:get(<<"badge">>, Tag, null)) of
+        invalid -> undefined;
+        Badge -> #{<<"guild_id">> => GuildId, <<"text">> => Text, <<"badge">> => Badge}
+    end;
+normalize_tag(_) ->
+    undefined.
+
+-spec normalize_tag_badge(term()) -> map() | null | invalid.
+normalize_tag_badge(null) ->
+    null;
+normalize_tag_badge(Badge) when is_map(Badge) ->
+    maps:with([<<"emoji_id">>, <<"emoji_name">>, <<"animated">>], Badge);
+normalize_tag_badge(_) ->
+    invalid.
 
 -spec add_normalized_field(binary(), map(), map()) -> map().
 add_normalized_field(Key, User, Acc) ->
