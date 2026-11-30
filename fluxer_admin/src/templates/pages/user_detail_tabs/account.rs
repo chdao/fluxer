@@ -343,9 +343,9 @@ fn personal_banners_card(config: &AdminConfig, user: &AdminUser) -> Markup {
     }
 }
 
-/// The card is always shown: "Flag banner" is always offered, since the user response does not say
-/// whether the user wears a flag banner anywhere (that would read every membership). Clearing it
-/// when none is worn changes nothing.
+/// The card is always shown: "Flag banner" and "Community tag" are always offered, since the user
+/// response does not say whether the user wears either (a flag banner would read every
+/// membership). Clearing one when none is worn changes nothing.
 fn clear_fields_card(base: &str, user: &AdminUser, csrf_token: &str) -> Markup {
     let has_personal_nameplate = !user.personal_nameplates.is_empty();
     let action_url = format!("{base}/users/{}?action=clear_fields&tab=account", user.id);
@@ -409,9 +409,19 @@ fn clear_fields_card(base: &str, user: &AdminUser, csrf_token: &str) -> Markup {
                             checked: false,
                             enabled: true,
                         }.render())
+                        (Checkbox {
+                            name: "fields[]",
+                            value: "guild_tag",
+                            label: "Community tag",
+                            checked: false,
+                            enabled: true,
+                        }.render())
                     }
                     p class=(FIELD_HELP_CLASS) {
                         "Flag banner takes the user's flag off in every community they are in; everyone stops seeing it at once. To stop them from putting one on again, give them the no_flag_banners trait."
+                    }
+                    p class=(FIELD_HELP_CLASS) {
+                        "Community tag takes off the community tag the user wears after their name. To stop them from putting one on again, give them the no_guild_tag trait."
                     }
                     (basis_fields(&BasisFields {
                         decision: DecisionFields {
@@ -701,6 +711,28 @@ mod tests {
             assert!(page.contains("Flag banner"));
             assert!(page.contains("no_flag_banners"));
         }
+    }
+
+    #[test]
+    fn clear_fields_card_always_offers_the_community_tag() {
+        for user in [with_banners(), user(serde_json::json!([]))] {
+            let page = render(&user);
+            assert!(page.contains(r#"value="guild_tag""#));
+            assert!(page.contains("Community tag"));
+            assert!(page.contains("no_guild_tag"));
+        }
+    }
+
+    #[test]
+    fn the_guild_tag_field_passes_through_clear_fields() {
+        let field = crate::api::generated::types::AdminUserClearFieldsRequestFieldsItem::try_from(
+            "guild_tag",
+        )
+        .unwrap();
+        assert_eq!(
+            serde_json::to_value(field).unwrap(),
+            serde_json::json!("guild_tag")
+        );
     }
 
     #[test]
