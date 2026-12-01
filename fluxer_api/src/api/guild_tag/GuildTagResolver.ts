@@ -17,6 +17,7 @@ import {createGuildID, createUserID} from '@app/api/BrandedTypes';
 import {guildTagsAvailable} from '@app/api/guild_tag/GuildTagAvailability';
 import {mapUserGuildTag} from '@app/api/guild_tag/GuildTagMappers';
 import {GuildTagRepository} from '@app/api/guild_tag/GuildTagRepository';
+import {Logger} from '@app/api/Logger';
 import type {GuildTagRecord} from '@app/api/models/Guild';
 import {isHiddenPartial} from '@app/api/user/ProfileVisibility';
 import {
@@ -151,14 +152,28 @@ async function loadTags(keys: Array<string>): Promise<Map<string, GuildTagRecord
 	return values;
 }
 
-/**
- * The tag each of these users wears, by user id; users who wear none (or whose community has no tag now) are left
- * out. Empty when the instance has community tags off for everyone.
- */
-export async function resolveWornTags(userIds: Iterable<string | UserID>): Promise<Map<string, UserGuildTagResponse>> {
+/** Failures are logged at most once a minute, with a count and never an id, so an outage does not flood the log. */
+const WARN_INTERVAL_MS = 60_000;
+let lastWarnAt = Number.NEGATIVE_INFINITY;
+let suppressedFailures = 0;
+
+function warnFailure(error: unknown): void {
+	const now = clock();
+	if (now - lastWarnAt < WARN_INTERVAL_MS) {
+		suppressedFailures++;
+		return;
+	}
+	const suppressed = suppressedFailures;
+	lastWarnAt = now;
+	suppressedFailures = 0;
+	Logger.warn(
+		{error: error instanceof Error ? error.message : String(error), suppressed},
+		'Could not resolve community tags; user objects are sent without them',
+	);
+}
+
+async function resolveOrThrow(keys: Array<string>): Promise<Map<string, UserGuildTagResponse>> {
 	const result = new Map<string, UserGuildTagResponse>();
-	const keys = [...new Set(Array.from(userIds, (id) => id.toString()))].filter((key) => /^\d{1,20}$/.test(key));
-	if (keys.length === 0 || !guildTagsAvailable()) return result;
 	const worn = await wornByUser.getMany(keys, loadWorn);
 	const guildKeys = new Set<string>();
 	for (const guildId of worn.values()) if (guildId !== null && guildId !== undefined) guildKeys.add(guildId.toString());
@@ -172,9 +187,27 @@ export async function resolveWornTags(userIds: Iterable<string | UserID>): Promi
 	return result;
 }
 
-/** The tag the user wears now, or null. */
-export async function resolveWornTag(userId: UserID): Promise<UserGuildTagResponse | null> {
-	return (await resolveWornTags([userId])).get(userId.toString()) ?? null;
+/**
+ * The tag each of these users wears, by user id, or null when the tags could not be resolved: a failing read is
+ * never thrown to the caller (it is logged, rate-limited and without ids, and nothing is cached). Users who wear none
+ * (or whose community has no tag now) are left out. Empty when the instance has community tags off for everyone.
+ */
+async function tryResolveWornTags(
+	userIds: Iterable<string | UserID>,
+): Promise<Map<string, UserGuildTagResponse> | null> {
+	try {
+		const keys = [...new Set(Array.from(userIds, (id) => id.toString()))].filter((key) => /^\d{1,20}$/.test(key));
+		if (keys.length === 0 || !guildTagsAvailable()) return new Map();
+		return await resolveOrThrow(keys);
+	} catch (error) {
+		warnFailure(error);
+		return null;
+	}
+}
+
+/** `tryResolveWornTags`, with a failure answered as "no tags" (the `tag` key is then left out). Never rejects. */
+export async function resolveWornTags(userIds: Iterable<string | UserID>): Promise<Map<string, UserGuildTagResponse>> {
+	return (await tryResolveWornTags(userIds)) ?? new Map();
 }
 
 /** Whether this partial should never show a tag: a deleted account, or a hidden profile's pseudonym. */
@@ -225,6 +258,8 @@ export function forgetGuildTag(guildId: GuildID): void {
 export function clearGuildTagCachesForTesting(): void {
 	wornByUser.clear();
 	tagByGuild.clear();
+	lastWarnAt = Number.NEGATIVE_INFINITY;
+	suppressedFailures = 0;
 }
 
 export function setGuildTagClockForTesting(next: (() => number) | null): void {
@@ -232,12 +267,14 @@ export function setGuildTagClockForTesting(next: (() => number) | null): void {
 }
 
 /**
- * The current user's own object with `tag` always set (object or null): `GET /users/@me`, READY's user and
- * `USER_UPDATE`. Unchanged when the instance has community tags off for everyone.
+ * The current user's own object with `tag` set (object or null): `GET /users/@me`, READY's user and `USER_UPDATE`.
+ * Unchanged when the instance has community tags off for everyone, and when the tag could not be resolved: the key
+ * is then left out (never null), so a client keeps the tag it holds. Never rejects.
  */
-export async function withOwnGuildTag<T extends {id: string}>(response: T, userId: UserID): Promise<T> {
-	if (!guildTagsAvailable()) return response;
-	return {...response, tag: await resolveWornTag(userId)};
+export async function withOwnGuildTag<T extends object>(response: T, userId: UserID): Promise<T> {
+	const tags = await tryResolveWornTags([userId]);
+	if (tags === null || !guildTagsAvailable()) return response;
+	return {...response, tag: tags.get(userId.toString()) ?? null};
 }
 
 interface MessageUsers {

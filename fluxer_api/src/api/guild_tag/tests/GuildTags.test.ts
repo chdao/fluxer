@@ -647,6 +647,88 @@ describe('Community tags', () => {
 		expect(session.data.user?.tag).toEqual(expectedTag());
 	});
 
+	// A failed tag lookup never breaks its caller.
+
+	/** Makes every read of the tag tables fail, as a database outage would; answers the undo. */
+	function failTagReads() {
+		const failure = () => Promise.reject(new Error('tag storage unavailable'));
+		const spies = [
+			vi.spyOn(GuildTagRepository.prototype, 'getManyWorn').mockImplementation(failure),
+			vi.spyOn(GuildTagRepository.prototype, 'getManyGuildTags').mockImplementation(failure),
+			vi.spyOn(GuildTagRepository.prototype, 'getWorn').mockImplementation(failure),
+		];
+		return () => {
+			for (const spy of spies) spy.mockRestore();
+		};
+	}
+
+	function tagWarnings() {
+		return logs.entries.filter((entry) => entry.level === 'warn' && /community tag/i.test(entry.message ?? ''));
+	}
+
+	test('a_failed_tag_read_answers_no_tag_on_every_path_and_is_not_cached', async () => {
+		await wearing();
+		const message = await sendMessage(harness, world.wearer.token, world.other.system_channel_id!, 'before');
+		clearGuildTagCachesForTesting();
+		const warningsBefore = tagWarnings().length;
+		const restore = failTagReads();
+		const dispatches = spyDispatches();
+		try {
+			// 1. Message fetch.
+			const listed = await getMessages(harness, world.viewer.token, world.other.system_channel_id!);
+			expect(listed.find((entry) => entry.id === message.id)?.author).not.toHaveProperty('tag');
+			// 2. Message send: answered, and stored once (a client retrying a 500 would post it twice).
+			const sent = await sendMessage(harness, world.wearer.token, world.other.system_channel_id!, 'during');
+			expect(sent.author).not.toHaveProperty('tag');
+			const after = await getMessages(harness, world.viewer.token, world.other.system_channel_id!);
+			expect(after.filter((entry) => entry.content === 'during')).toHaveLength(1);
+			const created = dispatches().find((dispatch) => dispatch.event === 'MESSAGE_CREATE');
+			expect((created?.data as unknown as MessageResponse | undefined)?.author).not.toHaveProperty('tag');
+			// 3. The own user: the key is left out (not null), so a client keeps the tag it holds.
+			const me = await createBuilder<Record<string, unknown>>(harness, world.wearer.token)
+				.get('/users/@me')
+				.expect(HTTP_STATUS.OK)
+				.execute();
+			expect(me).not.toHaveProperty('tag');
+			// 4. Member fetch.
+			const member = await createBuilder<GuildMemberResponse>(harness, world.viewer.token)
+				.get(`/guilds/${world.other.id}/members/${world.wearer.userId}`)
+				.expect(HTTP_STATUS.OK)
+				.execute();
+			expect(member.user).not.toHaveProperty('tag');
+			// 5. READY's session data: its user has no tag key.
+			const session = await createBuilder<{data: SessionData}>(harness, '')
+				.post('/test/rpc-session-init')
+				.body({type: 'session', token: world.wearer.token, version: 1, ip: '127.0.0.1'})
+				.expect(200)
+				.execute();
+			expect(session.data.user).toBeDefined();
+			expect(session.data.user).not.toHaveProperty('tag');
+			// 6. USER_UPDATE: sent, without a tag key.
+			await createBuilder(harness, world.wearer.token)
+				.patch('/users/@me')
+				.body({global_name: 'Renamed'})
+				.expect(HTTP_STATUS.OK)
+				.execute();
+			const userUpdates = dispatches().filter((dispatch) => dispatch.event === 'USER_UPDATE');
+			expect(userUpdates.length).toBeGreaterThan(0);
+			for (const update of userUpdates) expect(update.data).not.toHaveProperty('tag');
+		} finally {
+			restore();
+		}
+		// Logged, rate-limited (one line for the whole outage), and naming no user or community.
+		const warnings = tagWarnings().slice(warningsBefore);
+		expect(warnings).toHaveLength(1);
+		const text = JSON.stringify(warnings[0]);
+		for (const id of [world.wearer.userId, world.viewer.userId, world.guild.id, world.other.id]) {
+			expect(text).not.toContain(id);
+		}
+		// The failure was not cached: the next read shows the tag again.
+		expect(await memberTag()).toEqual(expectedTag());
+		const me = await createBuilder<{tag?: unknown}>(harness, world.wearer.token).get('/users/@me').execute();
+		expect(me.tag).toEqual(expectedTag());
+	});
+
 	// Edits and removals reach wearers.
 
 	test('guild_edit_changes_what_wearers_show_and_sends_one_event', async () => {
