@@ -83,7 +83,7 @@ A user who wears a tag carries `tag` in these places; a user who wears none has 
 
 The current user's own object ([Get current user](/http-api/users/#get-current-user), READY's `user`, [User Update](/gateway/events/#user-update)) always carries `tag`, an object or null. Other routes that answer the current user's object (Modify current user and the like) leave it out: keep the one you hold.
 
-A [Presence Update](/gateway/events/#presence-update)'s `user` is partial: apply its `tag` only when the key is there (null means it was taken off).
+A [Presence Update](/gateway/events/#presence-update)'s `user` never carries `tag: null`. When it is a whole user (it carries `username`), read it as any other user object: `tag` there means worn, no `tag` means none. When it carries only `id` (an offline presence, a thread member's presence), it says nothing about the tag: keep the one held.
 
 Routes not listed here (OAuth2 user info, an invite's `inviter`, a webhook's `user`, admin routes) never carry `tag`. Don't read its absence there as "wears none".
 
@@ -92,7 +92,7 @@ Routes not listed here (OAuth2 user info, an invite's `inviter`, a webhook's `us
 - A guild sets, edits or removes its tag: one [Guild Tag Update](/gateway/events/#guild-tag-update) to the guild (every session of every member, passive sessions included), with a Guild Update carrying the new `tag`. There is no event per wearer.
 - **Render from the guild when you hold it.** When you hold the guild object of a user's `tag.guild_id` (you are a member of that guild), show that user's tag from the guild's `tag` (text and badge; nothing when it is null) rather than from the user object, and apply Guild Tag Update the same way. The gateway keeps member copies built when a guild was loaded, so a user object can still carry the text from before an edit; the guild object is always current. Only for a guild you don't hold do you show the text and badge carried on the user object.
 - A user puts on, changes or takes off their tag: User Update to their own sessions, a Presence Update with `user.tag` to those who receive their presence, and a Guild Member Update in each guild they are in, exactly as an avatar change.
-- A user loses their tag (they left or were removed from the guild, the guild removed its tag or was deleted, an admin cleared it): the same three events, with `tag: null` on User Update and Presence Update and no `tag` on the member's user. For a removal or deletion they come from a background walk over the guild's wearers, 100 at a time, after its Guild Tag Update has already told the guild's members.
+- A user loses their tag (they left or were removed from the guild, the guild removed its tag or was deleted, an admin cleared it): the same three events, with `tag: null` on User Update and no `tag` on the Presence Update's user or the member's user. For a removal or deletion they come from a background walk over the guild's wearers, 100 at a time, after its Guild Tag Update has already told the guild's members.
 - Users who are not members of the tag's guild receive no Guild Tag Update. After an edit (not a removal) they see the new text when they next receive the wearer's user object built by the API, and the [tag card](#get-guild-tag-card) is always current.
 
 Another API process may serve the previous tag for up to 30 seconds after a change (each process caches resolved tags that long).

@@ -64,7 +64,9 @@ DM `recipients`, relationships, and user profiles (`GET /users/{u}/profile`'s `u
 The current user's own object (`GET /users/@me`, READY's `user`, `USER_UPDATE`) carries `tag` ALWAYS, as an object or
 `null`. Other routes that answer the current user's object (`PATCH /users/@me`...) leave it out: keep the one held.
 
-`PRESENCE_UPDATE`'s `user` is partial: apply `tag` only when the key is there (`null` = taken off).
+`PRESENCE_UPDATE`'s `user` never carries `"tag": null`. When it is a whole user (it has `username`), read it as any
+other user object: `tag` present = worn, no `tag` key = none. When it has only `id` (an offline presence, a thread
+member's presence), it says nothing about the tag: keep the one held.
 
 Routes not listed (OAuth2 user info, invite `inviter`, webhook `user`, admin routes) never carry `tag`; do not read its
 absence there as "none".
@@ -112,7 +114,7 @@ dropped. The community's audit log records sets and removals as `GUILD_UPDATE` e
   Only when you do not hold that guild do you show the text and badge from the user object.
 - A user who puts on, changes or takes off their tag, or loses it (left the community, the community removed its tag
   or was deleted, an admin cleared it): `USER_UPDATE` to their own sessions (`tag` object or `null`), a
-  `PRESENCE_UPDATE` with `user.tag` to those who receive their presence, and a `GUILD_MEMBER_UPDATE` in each community
+  `PRESENCE_UPDATE` to those who receive their presence (whole `user`: `tag` when worn, no key when none), and a `GUILD_MEMBER_UPDATE` in each community
   they are in (exactly as an avatar change). For a removal or deletion these come from a background walk over the
   community's wearers, 100 at a time.
 - Viewers who are not members of the tag's community receive no `GUILD_TAG_UPDATE`: after an EDIT (not a removal) they

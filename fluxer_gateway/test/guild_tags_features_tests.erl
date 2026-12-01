@@ -104,6 +104,20 @@ presence_payload_carries_the_tag_test() ->
     Payload = presence_payload:build(User, <<"online">>, false, false, null, []),
     ?assertEqual(maps:get(<<"tag">>, User), maps:get(<<"tag">>, maps:get(<<"user">>, Payload))).
 
+presence_payload_leaves_out_a_null_or_absent_tag_test() ->
+    %% A user who wears no tag: their presence's user has no `tag` key (absent = none on a whole
+    %% user), never `"tag": null`, whichever way the user data says so.
+    User = fixture("user_with_tag.json"),
+    lists:foreach(
+        fun(Data) ->
+            Payload = presence_payload:build(Data, <<"online">>, false, false, null, []),
+            PresenceUser = maps:get(<<"user">>, Payload),
+            ?assertNot(maps:is_key(<<"tag">>, PresenceUser)),
+            ?assertEqual(maps:get(<<"username">>, User), maps:get(<<"username">>, PresenceUser))
+        end,
+        [User#{<<"tag">> => null}, maps:remove(<<"tag">>, User)]
+    ).
+
 a_tag_change_is_a_user_data_change_test() ->
     User = fixture("user_with_tag.json"),
     Without = maps:remove(<<"tag">>, User),
