@@ -5,6 +5,7 @@ import {createEmojiID, createStickerID, type GuildID, type UserID} from '@app/ap
 import {mapGuildEmojiToResponse, mapGuildStickerToResponse} from '@app/api/guild/GuildModel';
 import type {GuildRepository} from '@app/api/guild/repositories/GuildRepository';
 import {ExpressionAssetPurger} from '@app/api/guild/services/content/ExpressionAssetPurger';
+import {onGuildTagEmojiDeleted} from '@app/api/guild_tag/GuildTagHooks';
 import type {IAssetDeletionQueue} from '@app/api/infrastructure/IAssetDeletionQueue';
 import type {IGatewayService} from '@app/api/infrastructure/IGatewayService';
 import type {GuildNSFWLevelValue} from '@fluxer/constants/src/GuildConstants';
@@ -82,6 +83,7 @@ export class AdminAssetPurgeService {
 			}
 			await guildRepository.deleteEmoji(emoji.guildId, emojiId);
 			await this.dispatchGuildEmojisUpdate(emoji.guildId);
+			await onGuildTagEmojiDeleted(emoji.guildId, emojiId);
 			await this.assetPurger.purgeEmoji(idString);
 			const guildNsfwLevel = await this.getGuildNsfwLevel(emoji.guildId);
 			await this.deps.auditService.createAuditLog({

@@ -398,4 +398,19 @@ export const GuildAdminAuditCases: ReadonlyArray<AdminAuditCoverageCase> = [
 			};
 		},
 	},
+	{
+		method: 'POST',
+		route: '/admin/guild-tags/reconciles',
+		async prepare() {
+			return {
+				request: {path: '/admin/guild-tags/reconciles'},
+				expected: {
+					action: 'reconcile_guild_tags',
+					targetType: 'guild',
+					targetId: '0',
+					metadata: {},
+				},
+			};
+		},
+	},
 ];

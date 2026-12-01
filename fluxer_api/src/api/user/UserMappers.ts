@@ -2,6 +2,7 @@
 
 import {createGuildID, type UserID} from '@app/api/BrandedTypes';
 import {Config} from '@app/api/Config';
+import {forgetWornGuild, withOwnGuildTag} from '@app/api/guild_tag/GuildTagResolver';
 import {stripAvatarForUser, stripBannerForUser} from '@app/api/infrastructure/AssetEntitlementUtils';
 import type {IGatewayService} from '@app/api/infrastructure/IGatewayService';
 import {resolveEffectiveUserTraits} from '@app/api/limits/EffectiveUserTraits';
@@ -482,9 +483,21 @@ export function mapWebAuthnCredentialToResponse(
 	};
 }
 
+/**
+ * The one way to send a USER_UPDATE: every sender goes through here (a test scans for others). `extra` adds fields
+ * of the private user that the mapper does not build (the Operator Pass fields).
+ */
 export async function dispatchUserUpdate(
 	gateway: Pick<IGatewayService, 'dispatchPresence'>,
 	user: User,
+	extra: Partial<UserPrivateResponse> = {},
 ): Promise<void> {
-	await gateway.dispatchPresence({userId: user.id, event: 'USER_UPDATE', data: mapUserToPrivateResponse(user)});
+	// With the worn community tag (object or null): the gateway replaces its copy of the user with this payload and
+	// publishes it to presences and every community's member copy, so a USER_UPDATE without the key took the tag off
+	// everywhere others see it. Null while the profile is hidden or restricted, since the gateway publishes this user
+	// to others. The key is left out only when the tag could not be read; the gateway then keeps the one it holds.
+	// The user may have just changed (hidden their profile, confirmed their email): this process reads them again.
+	forgetWornGuild(user.id);
+	const data = await withOwnGuildTag({...mapUserToPrivateResponse(user), ...extra}, user, {forOthers: true});
+	await gateway.dispatchPresence({userId: user.id, event: 'USER_UPDATE', data});
 }

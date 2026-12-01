@@ -15,7 +15,7 @@ import {
 } from '@app/api/infrastructure/UsersServiceClient';
 import type {User} from '@app/api/models/User';
 import {AppAttestKeyLookup, AppAttestKeys} from '@app/api/Tables';
-import {mapUserToPrivateResponse} from '@app/api/user/UserMappers';
+import {dispatchUserUpdate} from '@app/api/user/UserMappers';
 import {lookupGeoip} from '@app/api/utils/IpUtils';
 import {type AppAttestChallengePurpose, AttestedAgeFloors} from '@fluxer/constants/src/AgeRangeConstants';
 import {FeatureNotAvailableSelfHostedError} from '@fluxer/errors/src/domains/core/FeatureNotAvailableSelfHostedError';
@@ -236,11 +236,7 @@ async function saveAttestedAge(
 ): Promise<User> {
 	const updated = await ctx.services.users.patchUpsert(user.id, patch, user.toRow());
 	if (user.attestedAgeFloor !== updated.attestedAgeFloor) {
-		await ctx.services.gateway.dispatchPresence({
-			userId: user.id,
-			event: 'USER_UPDATE',
-			data: mapUserToPrivateResponse(updated),
-		});
+		await dispatchUserUpdate(ctx.services.gateway, updated);
 	}
 	return updated;
 }

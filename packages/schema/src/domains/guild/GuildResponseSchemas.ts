@@ -12,6 +12,7 @@ import {CustomBadgeIdListResponse} from '@fluxer/schema/src/domains/admin/AdminB
 import {ChannelResponse} from '@fluxer/schema/src/domains/channel/ChannelSchemas';
 import {GuildEmojiResponse, GuildStickerResponse} from '@fluxer/schema/src/domains/guild/GuildEmojiSchemas';
 import {GuildRoleResponse} from '@fluxer/schema/src/domains/guild/GuildRoleSchemas';
+import {GuildTagResponse} from '@fluxer/schema/src/domains/guild/GuildTagSchemas';
 import {
 	ContentWarningLevelSchema,
 	DefaultMessageNotificationsSchema,
@@ -212,7 +213,12 @@ export const GuildResponse = z.object({
 		.min(0)
 		.optional()
 		.describe(
-			'Name banner display flags: bit 0 (1) HIDE_PERSONAL_NAMEPLATES, members show their community or instance banner choice instead of a personal banner; bit 1 (2) is reserved; bit 2 (4) HIDE_FLAGS, members carry no flag banner here. Sent as 0 when no flag is set (absent only from servers without the field, which means 0). Keep the bits you do not know when you send it back',
+			'Name banner display flags: bit 0 (1) HIDE_PERSONAL_NAMEPLATES, members show their community or instance banner choice instead of a personal banner; bit 1 (2) is reserved; bit 2 (4) HIDE_FLAGS, members carry no flag banner here; bit 3 (8) HIDE_OTHER_TAGS, clients hide the tags of other communities here (the server strips nothing). Sent as 0 when no flag is set (absent only from servers without the field, which means 0). Keep the bits you do not know when you send it back',
+		),
+	tag: GuildTagResponse.nullable()
+		.optional()
+		.describe(
+			"The community's tag (community tags), or null when it has none. Always sent by servers with features.guild_tags",
 		),
 	permissions: PermissionStringType.optional().describe('The current user permissions in this guild when available'),
 	roles: z.array(GuildRoleResponse).optional().describe('Roles in the guild from gateway state'),
@@ -313,6 +319,7 @@ export interface Guild {
 	readonly disabled_operations?: number;
 	readonly message_history_cutoff?: string | null;
 	readonly nameplate_flags?: number;
+	readonly tag?: GuildTagResponse | null;
 	readonly joined_at?: string;
 	readonly unavailable?: boolean;
 	readonly visiting?: boolean;

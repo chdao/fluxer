@@ -82,6 +82,7 @@
 	"enforcement.profile_field.global_name": "nome visualizzato",
 	"enforcement.profile_field.personal_nameplate": "",
 	"enforcement.profile_field.flag_banner": "",
+	"enforcement.profile_field.guild_tag": "",
 	"enforcement.profile_field.pronouns": "pronomi",
 	"enforcement.redress.out_of_court": "Se ti trovi nell'UE, puoi anche sottoporre questa decisione a un organismo certificato di risoluzione extragiudiziale delle controversie. La Commissione europea pubblica un [elenco di questi organismi]({url}).",
 	"enforcement.redress.regulator_and_court": "Puoi anche presentare un reclamo al coordinatore dei servizi digitali del tuo paese dell'UE o rivolgerti a un tribunale.",

@@ -18,6 +18,7 @@ import batchGuildAuditLogMessageDeletes from '@app/api/worker/tasks/BatchGuildAu
 import bulkDeleteSelfMessagesImmediate from '@app/api/worker/tasks/BulkDeleteSelfMessagesImmediate';
 import bulkDeleteUserMessages from '@app/api/worker/tasks/BulkDeleteUserMessages';
 import clearAuthenticatedReporterEmails from '@app/api/worker/tasks/ClearAuthenticatedReporterEmails';
+import clearGuildTagWearers from '@app/api/worker/tasks/ClearGuildTagWearers';
 import clearNameplateWearers from '@app/api/worker/tasks/ClearNameplateWearers';
 import closePaymentDisputeAccounts from '@app/api/worker/tasks/ClosePaymentDisputeAccounts';
 import countBulkMessageDeletionTargets from '@app/api/worker/tasks/CountBulkMessageDeletionTargets';
@@ -131,6 +132,7 @@ export const workerTasks: Record<WorkerTaskName, WorkerTaskHandler> = {
 	bulkUpdateUserFlags: bulkUpdateUserFlags,
 	clearAuthenticatedReporterEmails,
 	clearNameplateWearers,
+	clearGuildTagWearers,
 	backfillNameplateStills,
 	refreshGameIcon,
 	refreshDueGameIcons,

@@ -116,6 +116,7 @@ const LANE_CONFIG = {
 			'backfillHiddenProfileBadges',
 			'syncDiscoveryIndex',
 			'clearNameplateWearers',
+			'clearGuildTagWearers',
 			'applyCosmeticsEverywhere',
 			'refreshGameIcon',
 			'refreshDueGameIcons',

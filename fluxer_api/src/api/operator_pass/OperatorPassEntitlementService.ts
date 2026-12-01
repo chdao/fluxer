@@ -16,7 +16,7 @@ import {
 	isOperatorPassTimestampHidden,
 } from '@app/api/user/profile_badges/PremiumBadgeMasking';
 import type {UserRepository} from '@app/api/user/repositories/UserRepository';
-import {mapUserToPrivateResponse} from '@app/api/user/UserMappers';
+import {dispatchUserUpdate} from '@app/api/user/UserMappers';
 import {
 	OPERATOR_PASS_SOURCES,
 	type OperatorPassSource,
@@ -97,11 +97,11 @@ export async function dispatchOperatorPassUserUpdate(
 			loadOperatorPassEntitlementState(deps.repository, userId),
 		]);
 		if (!user) return;
-		const data = {
-			...mapUserToPrivateResponse(user),
-			...operatorPassPrivateFields(user, resolveOperatorPassHolder(state)),
-		};
-		await deps.gatewayService.dispatchPresence({userId, event: 'USER_UPDATE', data});
+		await dispatchUserUpdate(
+			deps.gatewayService,
+			user,
+			operatorPassPrivateFields(user, resolveOperatorPassHolder(state)),
+		);
 	} catch (error) {
 		Logger.warn({userId, error}, 'Failed to dispatch the Operator Pass user update');
 	}

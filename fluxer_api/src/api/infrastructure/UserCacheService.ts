@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import type {UserID} from '@app/api/BrandedTypes';
+import {withWornTags} from '@app/api/guild_tag/GuildTagResolver';
 import type {IUsersServiceClient} from '@app/api/infrastructure/UsersServiceClient';
 import {Logger} from '@app/api/Logger';
 import type {RequestCache} from '@app/api/middleware/RequestCacheMiddleware';
@@ -19,12 +20,18 @@ interface UserPartialResponseResolutionOptions {
 	timeStep?: UserPartialResponseTimingRecorder;
 }
 
+/**
+ * The partials this service answered with the worn community tag resolved (community tags): a partial put in a
+ * request cache by one of the synchronous setters below has none yet, and is resolved on its next read.
+ */
+const tagResolved = new WeakSet<UserPartialResponse>();
+
 export class UserCacheService {
 	constructor(private usersServiceClient: IUsersServiceClient) {}
 
 	async getUserPartialResponse(userId: UserID, requestCache: RequestCache): Promise<UserPartialResponse> {
 		const cached = requestCache.userPartials.get(userId);
-		if (cached) {
+		if (cached && tagResolved.has(cached)) {
 			return cached;
 		}
 		const partials = await this.getUserPartialResponses([userId], requestCache);
@@ -48,10 +55,12 @@ export class UserCacheService {
 		const results = new Map<UserID, UserPartialResponse>();
 		const missingFromRequestCache: Array<UserID> = [];
 		const seenMissing = new Set<UserID>();
+		const toResolve = new Map<UserID, UserPartialResponse>();
 		for (const userId of userIds) {
 			const cached = requestCache.userPartials.get(userId);
 			if (cached) {
-				results.set(userId, cached);
+				if (tagResolved.has(cached)) results.set(userId, cached);
+				else toResolve.set(userId, cached);
 				continue;
 			}
 			if (!seenMissing.has(userId)) {
@@ -59,23 +68,23 @@ export class UserCacheService {
 				missingFromRequestCache.push(userId);
 			}
 		}
-		if (missingFromRequestCache.length === 0) {
+		if (missingFromRequestCache.length > 0) {
+			const servicePartials = await timeStep('users_service_request', async () =>
+				this.usersServiceClient.getUserPartialResponses(missingFromRequestCache),
+			);
+			for (const [userId, partial] of servicePartials) toResolve.set(userId, partial);
+			for (const userId of missingFromRequestCache) {
+				if (!toResolve.has(userId)) toResolve.set(userId, this.createDeletedUserPartialFallback(userId));
+			}
+		}
+		if (toResolve.size === 0) {
 			return results;
 		}
-		const servicePartials = await timeStep('users_service_request', async () =>
-			this.usersServiceClient.getUserPartialResponses(missingFromRequestCache),
-		);
-		for (const [userId, partial] of servicePartials) {
+		// The users service knows nothing of community tags: the worn tag is resolved here, for the whole batch at once.
+		for (const [userId, partial] of await withWornTags(toResolve)) {
+			tagResolved.add(partial);
 			results.set(userId, partial);
 			requestCache.userPartials.set(userId, partial);
-		}
-		for (const userId of missingFromRequestCache) {
-			if (results.has(userId)) {
-				continue;
-			}
-			const deleted = this.createDeletedUserPartialFallback(userId);
-			results.set(userId, deleted);
-			requestCache.userPartials.set(userId, deleted);
 		}
 		return results;
 	}

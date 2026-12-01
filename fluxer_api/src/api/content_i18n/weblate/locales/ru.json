@@ -82,6 +82,7 @@
 	"enforcement.profile_field.global_name": "отображаемое имя",
 	"enforcement.profile_field.personal_nameplate": "",
 	"enforcement.profile_field.flag_banner": "",
+	"enforcement.profile_field.guild_tag": "",
 	"enforcement.profile_field.pronouns": "местоимения",
 	"enforcement.redress.out_of_court": "Если ты находишься в ЕС, ты также можешь передать спор по этому решению в сертифицированный орган внесудебного разрешения споров. Европейская комиссия ведёт [список таких органов]({url}).",
 	"enforcement.redress.regulator_and_court": "Ты также можешь подать жалобу координатору цифровых услуг в своей стране ЕС или обратиться в суд.",

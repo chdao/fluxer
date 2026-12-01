@@ -4,6 +4,7 @@ import {AdminAuditReadActions} from '@app/api/admin/AdminAuditActions';
 import {recordAdminRead, recordAdminWrite} from '@app/api/admin/AdminAuditRecorder';
 import {createGuildID} from '@app/api/BrandedTypes';
 import {enforcementActor} from '@app/api/enforcement/EnforcementActor';
+import {enqueueGuildTagJob} from '@app/api/guild_tag/GuildTagService';
 import {requireAdminACL, requireAnyAdminACL, requireGrantedAdminACLs} from '@app/api/middleware/AdminMiddleware';
 import {RateLimitMiddleware} from '@app/api/middleware/RateLimitMiddleware';
 import {OpenAPI} from '@app/api/middleware/ResponseTypeMiddleware';
@@ -633,6 +634,31 @@ export function GuildAdminController(app: HonoApp) {
 					auditLogReason,
 				),
 			);
+		},
+	);
+	app.post(
+		'/admin/guild-tags/reconciles',
+		RateLimitMiddleware(AdminRateLimitConfigs.ADMIN_GUILD_MODIFY),
+		requireAdminACL(AdminACLs.GUILD_UPDATE_SETTINGS),
+		OpenAPI({
+			operationId: 'create_admin_guild_tag_reconcile',
+			summary: 'Reconcile community tag wearers',
+			description:
+				"Starts a reconcile of community tag wearers: a background job walks every user's worn community tag and, for each community named, clears the tag of every wearer who is no longer a member (all of them when the community has no tag or is gone). Run it after a rollback of the community tags release, or whenever a member who left still shows a tag. Answers at once; the walks are recorded on the community tag ledger, so a walk lost to a restart runs again from the per-minute cron. Safe to run again. Logged to audit log. Requires GUILD_UPDATE_SETTINGS permission.",
+			responseSchema: SuccessResponse,
+			statusCode: 200,
+			security: 'adminApiKey',
+			tags: 'Admin',
+		}),
+		async (ctx) => {
+			await enqueueGuildTagJob({kind: 'reconcile_all'});
+			await recordAdminWrite(ctx, {
+				targetType: 'guild',
+				targetId: 0n,
+				action: 'reconcile_guild_tags',
+				metadata: {},
+			});
+			return ctx.json({success: true} satisfies SuccessResponse);
 		},
 	);
 }

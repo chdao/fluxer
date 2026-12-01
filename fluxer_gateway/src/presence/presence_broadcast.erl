@@ -9,6 +9,8 @@
     dispatch_global_presence/3,
     dispatch_to_all_sessions/3,
     publish_user_update_to_bus/3,
+    user_update_bus_payload/1,
+    user_update_presence/2,
     is_last_published_visible/1,
     cache_if_visible/2,
     current_visible_presence/1,
@@ -102,12 +104,25 @@ publish_user_update_to_bus(UserId, UserData, State) ->
     LastPublished = maps:get(last_published_presence, State, undefined),
     case is_last_published_visible(LastPublished) of
         true ->
-            NormalizedUserData = user_utils:normalize_user(UserData),
-            Payload = #{<<"user">> => NormalizedUserData, <<"user_update">> => true},
-            presence_bus:publish(UserId, Payload);
+            presence_bus:publish(UserId, user_update_bus_payload(UserData));
         false ->
             ok
     end.
+
+%% The user_update the presence publishes on the bus, between gateway processes only. It keeps
+%% the API's `"tag": null` ("taken off"): a community compares it with its member copy, where an
+%% absent key means "unchanged". Every edge that hands it to a client (the PRESENCE_UPDATE and
+%% presence cache in user_update_presence/2, guild member copies) leaves the null out.
+-spec user_update_bus_payload(map()) -> map().
+user_update_bus_payload(UserData) ->
+    User = user_utils:normalize_user(UserData),
+    %% A restricted profile shows no tag: say "taken off" so member copies drop the one they hold.
+    BusUser =
+        case user_utils:profile_restricted(UserData) of
+            true -> User#{<<"tag">> => null};
+            false -> User
+        end,
+    #{<<"user">> => BusUser, <<"user_update">> => true}.
 
 -spec is_last_published_visible(map() | undefined) -> boolean().
 is_last_published_visible(undefined) -> false;
@@ -198,16 +213,22 @@ dispatch_foreign_presence(TargetId, Payload, State) ->
 
 -spec dispatch_global_user_update(user_id(), map(), state()) -> {noreply, state()}.
 dispatch_global_user_update(TargetId, Payload, State) ->
-    NewUserData = maps:get(<<"user">>, Payload, #{}),
     case presence_cache_safe:get(TargetId) of
         {ok, CachedPresence} ->
-            MergedPresence = CachedPresence#{<<"user">> => NewUserData},
+            MergedPresence = user_update_presence(CachedPresence, Payload),
             presence_cache:put(TargetId, MergedPresence),
             dispatch_to_sessions(MergedPresence, State),
             {noreply, State};
         _ ->
             {noreply, State}
     end.
+
+%% The cached presence with the user replaced by a user_update's user. A `"tag": null` (from a
+%% node before charles/fluxer-native#1530's fix) is left out here too.
+-spec user_update_presence(map(), map()) -> map().
+user_update_presence(CachedPresence, Payload) ->
+    NewUserData = map_utils:ensure_map(maps:get(<<"user">>, Payload, #{})),
+    CachedPresence#{<<"user">> => user_utils:without_null_tag(NewUserData)}.
 
 -spec dispatch_to_sessions(map(), state()) -> ok.
 dispatch_to_sessions(Payload, State) ->

@@ -245,6 +245,7 @@ The values [Clear user profile fields](#clear-user-profile-fields) accepts.
 | global_name | Display name |
 | personal_nameplate | Every [personal name banner](#admin-personal-name-banner-object) of the account |
 | flag_banner | The account's [flag banner](/http-api/member-cosmetics/#flag-banners) in every guild it is a member of |
+| guild_tag | The [community tag](/http-api/guild-tags/) the account wears |
 
 ## Relationship categories
 
@@ -756,7 +757,7 @@ Clears [profile fields](#profile-fields) and returns the account. You need `user
 | 200 | response body | The fields were cleared |
 | 400 | [error response](/admin-api/#error-response) | `INVALID_FORM_BODY` with a [decision validation code](/admin-api/enforcement/#validation) |
 
-Fluxer sends [User Update](/gateway/events/#user-update) when a field other than `personal_nameplate` or `flag_banner` was cleared, and [Guild Member Update](/gateway/events/#guild-member-update) when `avatar` or `global_name` changed, and in each guild where `flag_banner` took a flag off.
+Fluxer sends [User Update](/gateway/events/#user-update) when a field other than `personal_nameplate` or `flag_banner` was cleared, and [Guild Member Update](/gateway/events/#guild-member-update) when `avatar` or `global_name` changed, and in each guild where `flag_banner` took a flag off. Clearing `guild_tag` sends a User Update and a Guild Member Update in each of the account's guilds when a tag was worn.
 
 ### Removing personal name banners
 
@@ -776,6 +777,14 @@ The removal doesn't stop the account from uploading a new banner. To stop that:
 To stop the account from putting one on again, give it the trait `no_flag_banners`: its saves that set a flag are refused with `403` `MISSING_PERMISSIONS`. The trait alone doesn't hide a flag already worn; clear `flag_banner` for that. To turn flag banners off for everyone, set `feature_flag_banners` to 0 in every limit rule that names it: saves with a flag are refused, member objects built from then on carry no flag, discovery reports `features.flag_banners: false` and READY leaves `flag_banners` out of `gateway_features`. As for personal banners, no event is sent for the limit change itself.
 
 Deleting an account needs nothing more: a flag banner is a column of the member row, so it goes with each membership the deletion removes.
+
+### Removing community tags
+
+`guild_tag` takes off the [community tag](/http-api/guild-tags/) the account wears, before the response, through the account's own clear: a [User Update](/gateway/events/#user-update) (with `tag: null`) and a [Guild Member Update](/gateway/events/#guild-member-update) in each guild it is a member of, as when the account takes it off itself. Clearing it when none is worn changes nothing. Under the `enforcement` basis the evidence is `<guild id>:<tag text>`, and the notice calls the field "community tag". The `clear_fields` audit entry lists it like the other fields.
+
+To stop the account from putting one on again, give it the trait `no_guild_tag`: its `PUT /users/@me/guild-tag` with a guild is refused with `403` `MISSING_PERMISSIONS` (taking one off still works). The trait alone doesn't take off a tag already worn; clear `guild_tag` for that. To turn community tags off for everyone, set `feature_guild_tags` to 0 in every limit rule that names it: putting one on is refused, user objects built from then on carry no `tag`, discovery reports `features.guild_tags: false` and READY leaves `guild_tags` out of `gateway_features`. No event is sent for the limit change itself. A guild's own tag is cleared on the guild (`fields: ["tag"]` in [Update guild](/admin-api/guilds/)).
+
+Deleting an account needs nothing more: each membership the deletion removes takes off a tag worn from that guild.
 
 The rate limit is 100 requests per minute, on the `admin:user:modify` bucket.
 
@@ -872,7 +881,7 @@ The rate limit is 100 requests per minute, on the `admin:user:modify` bucket.
 
 Replaces the account's traits and returns the account. You need `user:update:traits`. Traits are lowercase labels that [limit rules](/admin-api/instance/#limit-rule-object) can filter on.
 
-Two traits are also checked by the server itself: `no_personal_nameplates` stops the account from uploading, replacing or wearing a [personal name banner](/http-api/member-cosmetics/#personal-name-banners) (see [Removing personal name banners](#removing-personal-name-banners)), and `no_flag_banners` stops it from putting on a [flag banner](/http-api/member-cosmetics/#flag-banners) (see [Removing flag banners](#removing-flag-banners)).
+Three traits are also checked by the server itself: `no_personal_nameplates` stops the account from uploading, replacing or wearing a [personal name banner](/http-api/member-cosmetics/#personal-name-banners) (see [Removing personal name banners](#removing-personal-name-banners)), `no_flag_banners` stops it from putting on a [flag banner](/http-api/member-cosmetics/#flag-banners) (see [Removing flag banners](#removing-flag-banners)), and `no_guild_tag` stops it from putting on a [community tag](/http-api/guild-tags/) (see [Removing community tags](#removing-community-tags)).
 
 ### JSON body
 

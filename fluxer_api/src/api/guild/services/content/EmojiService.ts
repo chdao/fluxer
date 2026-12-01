@@ -7,6 +7,7 @@ import type {GuildRepository} from '@app/api/guild/repositories/GuildRepository'
 import type {ContentHelpers} from '@app/api/guild/services/content/ContentHelpers';
 import type {ExpressionAssetPurger} from '@app/api/guild/services/content/ExpressionAssetPurger';
 import {getLocalizedBulkCreateError, resolveGuildLimit} from '@app/api/guild/services/content/ExpressionHelpers';
+import {onGuildTagEmojiDeleted} from '@app/api/guild_tag/GuildTagHooks';
 import type {AvatarService} from '@app/api/infrastructure/AvatarService';
 import type {IGatewayService} from '@app/api/infrastructure/IGatewayService';
 import type {ISnowflakeService} from '@app/api/infrastructure/ISnowflakeService';
@@ -241,6 +242,7 @@ export class EmojiService {
 		await this.guildRepository.deleteEmoji(guildId, emojiId);
 		const updatedEmojis = allEmojis.filter((e) => e.id !== emojiId);
 		await this.dispatchGuildEmojisUpdate({guildId, emojis: updatedEmojis});
+		await onGuildTagEmojiDeleted(guildId, emojiId);
 		if (purge) {
 			await this.assetPurger.purgeEmoji(emoji.id.toString());
 		}

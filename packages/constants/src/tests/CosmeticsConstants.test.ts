@@ -79,9 +79,14 @@ describe('personal name banner constants', () => {
 	});
 
 	it('nameplate_flags_constants', () => {
-		expect(NAMEPLATE_FLAGS).toEqual({HIDE_PERSONAL_NAMEPLATES: 1, HIDE_EXTERNAL_NAMEPLATES: 2, HIDE_FLAGS: 4});
-		// Bits 0 and 2; bit 1 stays reserved for #1494.
-		expect(NAMEPLATE_FLAGS_SUPPORTED).toBe(5);
+		expect(NAMEPLATE_FLAGS).toEqual({
+			HIDE_PERSONAL_NAMEPLATES: 1,
+			HIDE_EXTERNAL_NAMEPLATES: 2,
+			HIDE_FLAGS: 4,
+			HIDE_OTHER_TAGS: 8,
+		});
+		// Bits 0, 2 and 3 (community tags); bit 1 stays reserved for #1494.
+		expect(NAMEPLATE_FLAGS_SUPPORTED).toBe(13);
 		expect(NAMEPLATE_FLAGS_SUPPORTED & NAMEPLATE_FLAGS.HIDE_EXTERNAL_NAMEPLATES).toBe(0);
 	});
 

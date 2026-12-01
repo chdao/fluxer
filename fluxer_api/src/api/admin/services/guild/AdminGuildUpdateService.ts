@@ -21,6 +21,7 @@ import {emitGuildFeaturesChanged} from '@app/api/infrastructure/activity/GuildEv
 import type {EntityAssetService, PreparedAssetUpload} from '@app/api/infrastructure/EntityAssetService';
 import type {CustomBadgeCatalog} from '@app/api/instance/custom_badges/CustomBadgeCatalog';
 import {Logger} from '@app/api/Logger';
+import {getGuildTagService} from '@app/api/middleware/ServiceSingletons';
 import {DiscoveryApplicationStatus} from '@fluxer/constants/src/DiscoveryConstants';
 import {GuildFeatures} from '@fluxer/constants/src/GuildConstants';
 import {InputValidationError} from '@fluxer/errors/src/domains/core/InputValidationError';
@@ -212,6 +213,7 @@ export class AdminGuildUpdateService {
 			embed_splash: {previousHash: guild.embedSplashHash, patchField: 'embed_splash_hash'},
 		} as const;
 		for (const field of data.fields) {
+			if (field === 'tag') continue;
 			const {previousHash, patchField} = imageFields[field];
 			const prepared = await entityAssetService.prepareAssetUpload({
 				assetType: field,
@@ -237,6 +239,10 @@ export class AdminGuildUpdateService {
 			);
 		}
 		await updatePropagator.dispatchGuildUpdate(guildId, updatedGuild);
+		if (data.fields.includes('tag')) {
+			// After the GUILD_UPDATE above: the removal sends its own, with the tag gone, and GUILD_TAG_UPDATE.
+			await getGuildTagService().clearGuildTagAsAdmin(guildId);
+		}
 		await auditService.createAuditLog({
 			adminUserId,
 			targetType: 'guild',

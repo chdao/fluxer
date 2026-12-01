@@ -249,6 +249,23 @@ export const GuildRateLimitConfigs = {
 		bucket: 'user:personal_nameplate:list',
 		config: {limit: 30, windowMs: ms('10 seconds')},
 	} as RouteRateLimitConfig,
+	GUILD_TAG_UPDATE: {
+		bucket: 'guild:tag:update::guild_id',
+		config: {limit: 10, windowMs: ms('60 seconds')},
+	} as RouteRateLimitConfig,
+	GUILD_TAG_WEAR: {
+		bucket: 'user:guild_tag:wear',
+		// Each change sends a member update in every community the user is in.
+		config: {limit: 10, windowMs: ms('60 seconds')},
+	} as RouteRateLimitConfig,
+	GUILD_TAG_GET: {
+		bucket: 'user:guild_tag:get',
+		config: {limit: 30, windowMs: ms('10 seconds')},
+	} as RouteRateLimitConfig,
+	GUILD_TAG_CARD: {
+		bucket: 'guild_tags:card',
+		config: {limit: 30, windowMs: ms('10 seconds')},
+	} as RouteRateLimitConfig,
 	MY_GUILD_COSMETICS_GET: {
 		bucket: 'guild:member_cosmetics:get',
 		config: {limit: 30, windowMs: ms('10 seconds')},

@@ -8,6 +8,7 @@ import {dispatchChannelEvent} from '@app/api/channel/services/ChannelGatewayDisp
 import {ensureTextChannel, isOperationDisabled} from '@app/api/channel/services/message/MessageHelpers';
 import {assertThreadInteractionAllowed} from '@app/api/channel/services/thread/ThreadInteractionGuards';
 import type {GuildRepository} from '@app/api/guild/repositories/GuildRepository';
+import {decorateInPlace} from '@app/api/guild_tag/GuildTagResolver';
 import type {IGatewayService} from '@app/api/infrastructure/IGatewayService';
 import type {LimitConfigService} from '@app/api/limits/LimitConfigService';
 import {createLimitMatchContext} from '@app/api/limits/LimitMatchContextBuilder';
@@ -157,8 +158,11 @@ export class MessageReactionService {
 			const user = usersById.get(reaction.userId.toString());
 			return user ? [user] : [];
 		});
+		const partials = orderedUsers.map((user) => mapUserToPartialResponse(user));
+		// Fresh objects for this answer: each user carries the community tag they wear.
+		await decorateInPlace(partials);
 		return {
-			users: orderedUsers.map((user) => mapUserToPartialResponse(user)),
+			users: partials,
 			has_more: hasMore,
 			next_after: nextAfter,
 		};

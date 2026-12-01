@@ -295,6 +295,12 @@ export const InstanceFeaturesSchema = z
 			.describe(
 				'Whether the instance supports flag banners: members may wear a country or region flag (the flag field of the member cosmetics routes), which clients draw themselves. Missing means false',
 			),
+		guild_tags: z
+			.boolean()
+			.optional()
+			.describe(
+				'Whether the instance supports community tags: a community may set a short tag that its members may wear after their name (the /guilds/{guild_id}/tag, /users/@me/guild-tag and /guild-tags routes, and tag on users and guilds). Missing means false',
+			),
 		soundboard: z
 			.boolean()
 			.optional()

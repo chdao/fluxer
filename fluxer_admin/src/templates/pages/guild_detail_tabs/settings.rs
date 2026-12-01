@@ -203,6 +203,16 @@ pub fn settings_tab(
                                 checked: false,
                                 enabled: true,
                             }.render())
+                            (Checkbox {
+                                name: "fields[]",
+                                value: "tag",
+                                label: "Community tag",
+                                checked: false,
+                                enabled: true,
+                            }.render())
+                        }
+                        p class="text-xs text-neutral-500" {
+                            "Community tag removes the community's tag; every member wearing it loses it, and                              everyone stops seeing it at once. Clearing it when there is none changes nothing."
                         }
                         (form_actions(html! {
                             (submit_button("Clear Selected Fields"))
@@ -316,5 +326,42 @@ fn readonly_field(label: &str, value: &str) -> Markup {
             dt class="text-sm font-medium text-neutral-700" { (label) }
             dd class="text-sm text-neutral-900" { (value) }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::templates::pages::cosmetics::tests::config;
+
+    fn guild() -> GuildDetailInfo {
+        serde_json::from_value(serde_json::json!({
+            "id": "1530000000000000001", "owner_id": "7", "owner_username": null,
+            "owner_global_name": null, "owner_discriminator": null, "name": "Cube Club",
+            "vanity_url_code": null, "icon": null, "banner": null, "splash": null,
+            "embed_splash": null
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn clear_guild_fields_offers_the_community_tag() {
+        let acls = vec!["*".to_owned()];
+        let page = settings_tab(&config(), &guild(), "csrf-token", &acls, false).into_string();
+        assert!(page.contains("Clear Guild Fields"));
+        assert!(page.contains(r#"name="fields[]" value="tag""#) || page.contains(r#"value="tag""#));
+        assert!(page.contains("Community tag"));
+        assert!(page.contains("?action=clear_fields&amp;tab=settings"));
+    }
+
+    #[test]
+    fn the_tag_field_passes_through_clear_guild_fields() {
+        // `clear_guild_fields` sends each ticked box through the generated request enum.
+        let field =
+            crate::api::generated::types::UpdateGuildRequestFieldsItem::try_from("tag").unwrap();
+        assert_eq!(
+            serde_json::to_value(field).unwrap(),
+            serde_json::json!("tag")
+        );
     }
 }

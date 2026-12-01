@@ -12,6 +12,7 @@ import {
 } from '@app/api/database/CassandraQueryExecution';
 import {Db} from '@app/api/database/CassandraTypes';
 import type {InviteRow} from '@app/api/database/types/ChannelTypes';
+import {onGuildTagInviteDeleted} from '@app/api/guild_tag/GuildTagHooks';
 import {Invite} from '@app/api/models/Invite';
 import {Invites, InvitesByChannel, InvitesByGuild} from '@app/api/Tables';
 import {InviteTypes} from '@fluxer/constants/src/ChannelConstants';
@@ -247,5 +248,6 @@ export class InviteRepository {
 			batch.addPrepared(InvitesByChannel.deleteByPk({channel_id: invite.channelId, code}));
 		}
 		await batch.execute();
+		if (invite.guildId) await onGuildTagInviteDeleted(invite.guildId, invite.code);
 	}
 }

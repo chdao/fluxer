@@ -17,7 +17,7 @@
 build(UserData, Status, Mobile, Afk, CustomStatus, Activities) ->
     StatusBin = ensure_status_binary(Status),
     #{
-        <<"user">> => user_utils:normalize_user(UserData),
+        <<"user">> => presence_user(UserData),
         <<"status">> => StatusBin,
         <<"mobile">> => Mobile,
         <<"afk">> => Afk,
@@ -28,6 +28,12 @@ build(UserData, Status, Mobile, Afk, CustomStatus, Activities) ->
             StatusBin, user_utils:profile_restricted(UserData), Activities
         )
     }.
+
+%% The presence's user: a whole user object, so a community tag (charles/fluxer-native#1530) is
+%% there only when worn; a `null` tag (the session's own user data says "none" so) is left out.
+-spec presence_user(map()) -> map().
+presence_user(UserData) ->
+    user_utils:normalize_user_for_others(UserData).
 
 -spec visible_custom_status(map(), term()) -> term().
 visible_custom_status(UserData, CustomStatus) ->

@@ -102,6 +102,7 @@ guild_event_map() ->
         <<"GUILD_SOUNDBOARD_SOUND_DELETE">> => guild_soundboard_sound_delete,
         <<"GUILD_SOUNDBOARD_SOUND_UPDATE">> => guild_soundboard_sound_update,
         <<"GUILD_STICKERS_UPDATE">> => guild_stickers_update,
+        <<"GUILD_TAG_UPDATE">> => guild_tag_update,
         <<"GUILD_UPDATE">> => guild_update
     }.
 

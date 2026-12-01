@@ -3,6 +3,7 @@
 import {Config} from '@app/api/Config';
 import {type MemberCosmeticsGuild, resolveMemberCosmetics} from '@app/api/cosmetics/MemberCosmeticsView';
 import {mapGuildFeatures} from '@app/api/guild/GuildFeatureUtils';
+import {mapGuildTagToResponse} from '@app/api/guild_tag/GuildTagMappers';
 import {
 	stripGuildBannerForFeatures,
 	stripGuildIconForFeatures,
@@ -87,6 +88,8 @@ export function mapGuildToGuildResponse(
 		// Always sent, 0 included: the gateway (and a client) merges a GUILD_UPDATE into the guild it holds, so a key
 		// left out at 0 would keep a cleared flag set there. Every stored bit is sent, the unused ones included.
 		nameplate_flags: guild.nameplateFlags,
+		// Always sent, null included, for the same reason (community tags).
+		tag: mapGuildTagToResponse(guild.tag),
 	};
 }
 

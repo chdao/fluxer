@@ -9,6 +9,7 @@
     hash_token/1,
     parse_status/1,
     check_user_data_differs/2,
+    check_member_user_differs/2,
     parse_iso8601_to_unix_ms/1
 ]).
 
@@ -117,6 +118,20 @@ check_user_data_differs(CurrentUserData, NewUserData) ->
         end,
         CheckedFields
     ).
+
+%% Like check_user_data_differs/2, for a member's (or any whole) user held by a community: its
+%% missing `tag` means none, so an update saying `"tag": null` is no change for a user who wore
+%% none, and still a change for one who wore a tag (charles/fluxer-native#1530).
+-spec check_member_user_differs(map(), map()) -> boolean().
+check_member_user_differs(CurrentUserData, NewUserData) when is_map(CurrentUserData) ->
+    Current =
+        case maps:is_key(<<"tag">>, CurrentUserData) of
+            true -> CurrentUserData;
+            false -> CurrentUserData#{<<"tag">> => null}
+        end,
+    check_user_data_differs(Current, NewUserData);
+check_member_user_differs(CurrentUserData, NewUserData) ->
+    check_user_data_differs(CurrentUserData, NewUserData).
 
 -spec user_field_differs(binary(), map(), map()) -> boolean().
 user_field_differs(Field, CurrentUserData, NewUserData) ->

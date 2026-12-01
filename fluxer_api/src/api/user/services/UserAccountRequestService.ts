@@ -5,6 +5,7 @@ import {requireSudoMode, type SudoVerificationResult} from '@app/api/auth/servic
 import {createChannelID, createGuildID, type UserID} from '@app/api/BrandedTypes';
 import {mapConnectionsToResponse} from '@app/api/connection/ConnectionMappers';
 import type {ThreadViewer} from '@app/api/experiment/ChannelThreadsGate';
+import {withOwnGuildTag} from '@app/api/guild_tag/GuildTagResolver';
 import {emitActivity} from '@app/api/infrastructure/activity/ActivityEvents';
 import {isBlockedEmailDomain} from '@app/api/infrastructure/activity/SharedLists';
 import type {IGatewayService} from '@app/api/infrastructure/IGatewayService';
@@ -66,6 +67,7 @@ import type {
 	UserUpdateWithVerificationRequest,
 } from '@fluxer/schema/src/domains/user/UserRequestSchemas';
 import type {
+	UserPartialResponse,
 	UserPrivateResponse,
 	UserProfileFullResponse,
 	UserUpdateResponse,
@@ -161,7 +163,10 @@ export class UserAccountRequestService {
 		}
 		const user = params.user;
 		if (user) {
-			return this.withOperatorPassFields(user, mapUserToPrivateResponse(user));
+			return this.withOperatorPassFields(
+				user,
+				await withOwnGuildTag(mapUserToPrivateResponse(user), user, {forOthers: false}),
+			);
 		}
 		throw new UnauthorizedError();
 	}
@@ -439,9 +444,7 @@ export class UserAccountRequestService {
 			? buildOwnProfileBadges(badgeInput).filter((badge) => badge.hidden).length
 			: undefined;
 		return {
-			user:
-				params.requestCache.userPartials.get(profileUser.id) ??
-				this.userCacheService.setUserPartialResponseFromUserInRequestCache(profileUser, params.requestCache),
+			user: await this.profileUserPartial(profileUser, params.requestCache),
 			user_profile: userProfile,
 			guild_member: profile.guildMember ?? undefined,
 			guild_member_profile: guildMemberProfile ?? undefined,
@@ -457,6 +460,17 @@ export class UserAccountRequestService {
 			timezone_offset: timezoneOffset,
 			profile_limited: restrictProfile ? true : undefined,
 		};
+	}
+
+	/**
+	 * The profile's user, built from the account in hand as before, then read back through the cache so that it
+	 * carries the community tag it wears.
+	 */
+	private async profileUserPartial(profileUser: User, requestCache: RequestCache): Promise<UserPartialResponse> {
+		if (!requestCache.userPartials.has(profileUser.id)) {
+			this.userCacheService.setUserPartialResponseFromUserInRequestCache(profileUser, requestCache);
+		}
+		return this.userCacheService.getUserPartialResponse(profileUser.id, requestCache);
 	}
 
 	private async operatorPassWallQuote(user: User, holder: OperatorPassHolder | null): Promise<string | null> {

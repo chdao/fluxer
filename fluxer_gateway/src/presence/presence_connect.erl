@@ -111,7 +111,7 @@ publish_offline_on_terminate(UserId, State) ->
     LastPublished = maps:get(last_published_presence, State, undefined),
     case presence_broadcast:is_last_published_visible(LastPublished) of
         true ->
-            UserData = user_utils:normalize_user(maps:get(user_data, State, #{})),
+            UserData = user_utils:normalize_user_for_others(maps:get(user_data, State, #{})),
             Payload = #{
                 <<"user">> => UserData,
                 <<"status">> => <<"offline">>,

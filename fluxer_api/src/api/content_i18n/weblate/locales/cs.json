@@ -82,6 +82,7 @@
 	"enforcement.profile_field.global_name": "zobrazované jméno",
 	"enforcement.profile_field.personal_nameplate": "",
 	"enforcement.profile_field.flag_banner": "",
+	"enforcement.profile_field.guild_tag": "",
 	"enforcement.profile_field.pronouns": "zájmena",
 	"enforcement.redress.out_of_court": "Pokud se nacházíte v EU, můžete toto rozhodnutí také předložit certifikovanému subjektu pro mimosoudní řešení sporů. Evropská komise vede [seznam těchto subjektů]({url}).",
 	"enforcement.redress.regulator_and_court": "Můžete také podat stížnost koordinátorovi digitálních služeb ve své zemi EU nebo se obrátit na soud.",

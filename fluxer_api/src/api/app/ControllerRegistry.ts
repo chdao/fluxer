@@ -27,6 +27,7 @@ import {GatewayController} from '@app/api/gateway/GatewayController';
 import {GeolocationController} from '@app/api/geolocation/GeolocationController';
 import {GifController} from '@app/api/gif/GifController';
 import {GuildController} from '@app/api/guild/controllers/index';
+import {GuildTagController} from '@app/api/guild_tag/GuildTagController';
 import {InstanceController} from '@app/api/instance/InstanceController';
 import {InviteController} from '@app/api/invite/InviteController';
 import {OAuth2ApplicationsController} from '@app/api/oauth/OAuth2ApplicationsController';
@@ -78,6 +79,7 @@ export function registerControllers(routes: HonoApp, config: APIConfig): void {
 	ReportController(routes);
 	GuildController(routes);
 	CosmeticsController(routes);
+	GuildTagController(routes);
 	PersonalNameplateController(routes);
 	GameIconController(routes);
 	SearchController(routes);

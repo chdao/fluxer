@@ -1,0 +1,205 @@
+---
+# SPDX-License-Identifier: AGPL-3.0-or-later
+title: Community tags
+description: A short tag and badge a guild sets, which its members may wear after their name everywhere.
+---
+
+import RouteHeader from '@/components/RouteHeader.astro';
+
+A guild may set a **tag**: a short text of 1 to 4 letters or digits, with an optional **badge** (an emoji). A member of that guild may choose to **wear** its tag. A worn tag is shown after the user's name wherever their name is shown with their identity: member lists, message headers, voice rows, profiles, DMs, in every guild. A user wears at most one tag, chosen by them; leaving the guild, or the guild removing its tag, takes it off.
+
+Check `features.guild_tags` in [instance discovery](/http-api/instance/#instance-features-object), or `guild_tags` in the READY [`gateway_features`](/gateway/events/#ready-object), before you call any route on this page. An instance that doesn't list it doesn't have these routes, and a client ignores a `tag` key on users and guilds. A client sends a tag request, and reads `tag`, only after its current connection's READY listed `guild_tags` (a RESUMED keeps the READY it resumes).
+
+The wire shapes, with fixtures shared with clients, are summarised in `packages/constants/fixtures/guild_tags/README.md`.
+
+## Privacy
+
+- **Wearing a tag reveals membership.** Everyone who can see the user (in any guild, in DMs, in friend lists) sees which guild's tag they wear, so they learn that the user is a member of that guild.
+- **Setting a tag makes the guild visible to the instance.** Any logged-in user of the instance can read the guild's name, icon, tag and, if set, its tag invite code through the [tag card](#get-guild-tag-card), as long as the guild has a tag and is available. Nothing else about the guild is shown there.
+
+## Tag text rule
+
+The text is normalised to Unicode NFKC (so full-width `ＣＵＢＥ` is stored as `CUBE` and a decomposed `É` is composed); case is kept and nothing is trimmed. After normalisation it must be:
+
+1. 1 to 4 graphemes (user-perceived characters, Unicode extended grapheme clusters);
+2. each grapheme a letter or number of any script (general category L* or N*), optionally followed by letters, numbers or non-spacing or spacing marks (Mn, Mc: combining accents, vowel signs), at most 5 code points and at most 3 marks per grapheme;
+3. no enclosing mark (keycaps such as `1⃣`, circles such as `A⃝`) and no combining overlay that strikes or slashes a letter (U+0334 to U+0338, U+20D2 to U+20F0);
+4. free of every control (Cc), format (Cf), surrogate, private-use and unassigned code point, and of every default-ignorable code point (zero-width space, zero-width joiner, bidi controls and overrides, variation selectors, soft hyphen, Hangul fillers).
+
+So spaces, punctuation (`a.b`, `a_b`), symbols and every emoji are refused, and so is a mark with no letter before it. The request may send at most 64 UTF-16 code units. Tags are not unique: two guilds may have the same text.
+
+Whether a code point is unassigned depends on the Unicode version of the runtime that checks it, so a client's check is only a hint: the server's answer is final.
+
+Accepted: `CUBE`, `ab`, `東京`, `Ω1`, `ÉTÉ` (3 graphemes), `A`, `ABCD`. Refused: an empty text, `ABCDE` (5 graphemes), a space, `a b`, `😀`, `a.b`, `a` + zero-width joiner + `b`, a zero-width space, a right-to-left override, a combining mark alone, control characters. The rule is `validateGuildTagText` in `packages/constants/src/GuildTagConstants.ts`, and its table is `packages/constants/fixtures/guild_tags/text_validation.json`.
+
+## Tag badge object
+
+| Field | Type | Description |
+| --- | --- | --- |
+| emoji_id? | snowflake | One of the guild's own [custom emoji](/http-api/guild-emojis/); absent for a Unicode emoji |
+| emoji_name? | string | The custom emoji's name, or, without `emoji_id`, the Unicode emoji itself |
+| animated? | boolean | Whether the custom emoji is animated. Clients show the badge still |
+
+A badge with `emoji_id` is a custom emoji; without it, `emoji_name` is a single Unicode emoji. When the custom emoji is deleted later, the tag keeps its text and loses its badge (`badge: null`).
+
+## Guild tag object
+
+| Field | Type | Description |
+| --- | --- | --- |
+| text | string | The tag text, as stored (see [Tag text rule](#tag-text-rule)) |
+| badge | ?[tag badge](#tag-badge-object) object | The badge, or null |
+| invite_code? | string | An invite of the guild that never expires and has no use limit, offered as "Join" on the tag card. Absent when none is set |
+
+The [guild object](/http-api/guilds/#guild-object) carries `tag`, a guild tag object or null, always sent (null included) because the gateway and clients merge a [Guild Update](/gateway/events/#guild-update) into the guild they hold. Only members receive the guild object, so `invite_code` is visible to members. When the invite is deleted later, the tag loses its `invite_code`.
+
+```json
+{"text": "CUBE", "badge": {"emoji_id": "1530000000000000100", "emoji_name": "cube", "animated": false}, "invite_code": "cubehq"}
+```
+
+## User tag object
+
+| Field | Type | Description |
+| --- | --- | --- |
+| guild_id | snowflake | The guild whose tag the user wears |
+| text | string | That guild's current tag text |
+| badge | ?[tag badge](#tag-badge-object) object | That guild's current badge, or null |
+
+The [partial user object](/http-api/users/#partial-user-object) of a user who wears a tag carries it as `tag`. The text and badge are the guild's **current** tag, resolved when the user object is built: nothing is copied per user, so a guild that edits its tag changes what all its wearers show. A guild that removes its tag and later sets one again starts afresh: its earlier wearers wear nothing until they choose the new tag. A guild that is unavailable (withheld by an enforcement, or its deletion pending) shows its tag on no one.
+
+```json
+{"id": "1530000000000000010", "username": "ada", "discriminator": "0001", "global_name": "Ada", "avatar": null, "avatar_color": null, "flags": 0,
+ "tag": {"guild_id": "1530000000000000001", "text": "CUBE", "badge": {"emoji_id": "1530000000000000100", "emoji_name": "cube", "animated": false}}}
+```
+
+### Where users carry `tag`
+
+A user who wears a tag carries `tag` in these places; a user who wears none has no `tag` key there (absent means none):
+
+- guild member objects: the member routes, [member search](/http-api/guild-member-search/), Guild Member Add and Guild Member Update, READY's guild members and users, member list and member chunk events, voice states' members;
+- messages: `author`, `mentions` and `referenced_message` on every message route, Message Create and Message Update;
+- reaction user lists;
+- DM and group DM `recipients`, and relationships;
+- user profiles (`GET /users/{user_id}/profile`'s `user`).
+
+The current user's own object ([Get current user](/http-api/users/#get-current-user), READY's `user`, [User Update](/gateway/events/#user-update)) carries `tag`, an object or null, with two exceptions. While the user's profile is hidden or restricted, READY's `user` and User Update carry null, because the gateway publishes them to others; Get current user and [Get my guild tag](#get-my-guild-tag) still answer the choice. When the server could not read tags (a storage failure), the key is left out of these three, never null: keep the one you hold. Other routes that answer the current user's object (Modify current user and the like) leave it out: keep the one you hold.
+
+A user whose profile is hidden or restricted, or whose account is deleted, carries no `tag` on any user object others receive. On those, a storage failure also looks like no tag.
+
+A [Presence Update](/gateway/events/#presence-update)'s `user` never carries `tag: null`. When it is a whole user (it carries `username`), read it as any other user object: `tag` there means worn, no `tag` means none. When it carries only `id` (an offline presence, a thread member's presence), it says nothing about the tag: keep the one held.
+
+Routes not listed here (OAuth2 user info, an invite's `inviter`, a webhook's `user`, admin routes) never carry `tag`. Don't read its absence there as "wears none".
+
+## How changes reach clients
+
+- A guild sets, edits or removes its tag: one [Guild Tag Update](/gateway/events/#guild-tag-update) to the guild (every session of every member, passive sessions included), with a Guild Update carrying the new `tag`. There is no event per wearer.
+- **Render from the guild when you hold it.** When you hold the guild object of a user's `tag.guild_id` (you are a member of that guild), show that user's tag from the guild's `tag` (text and badge; nothing when it is null) rather than from the user object, and apply Guild Tag Update the same way. The gateway keeps member copies built when a guild was loaded, so a user object can still carry the text from before an edit; the guild object is always current. Only for a guild you don't hold do you show the text and badge carried on the user object.
+- A user puts on, changes or takes off their tag: User Update to their own sessions, a Presence Update to those who receive their presence (its whole `user` carries `tag` when worn, none when not), and a Guild Member Update in each guild they are in, exactly as an avatar change.
+- A user loses their tag (they left or were removed from the guild, the guild removed its tag or was deleted, an admin cleared it): the same three events, with `tag: null` on User Update and no `tag` on the Presence Update's user or the member's user. For a removal or deletion they come from a background walk over the guild's wearers, 100 at a time, after its Guild Tag Update has already told the guild's members.
+- Users who are not members of the tag's guild receive no Guild Tag Update. After an edit (not a removal) they see the new text when they next receive the wearer's user object built by the API, and the [tag card](#get-guild-tag-card) is always current.
+
+Another API process may serve the previous tag for up to 30 seconds after a change (each process caches resolved tags that long).
+
+## Hide other guilds' tags
+
+Bit 3 of the guild's [`nameplate_flags`](/http-api/guilds/#name-banner-flags) (value 8, `HIDE_OTHER_TAGS`) asks clients to hide, inside this guild (its member list, its messages, its voice rows), every tag whose `guild_id` is not this guild. The guild's own tag is still shown there. Set it with [Modify guild](/http-api/guilds/#modify-guild) and a `nameplate_flags_mask` that contains 8; a request without a mask still sets bit 0 only.
+
+**Clients enforce this bit; the server strips nothing.** A user object is shared across contexts: READY sends each user once for all guilds, a User Update or Presence Update changes the single copy a client holds, and the gateway caches members per guild. The server cannot remove `tag` per guild reliably, so it sends `tag` everywhere and the guild object carries the bit.
+
+## Rate limits
+
+| Route | Limit | Bucket |
+| --- | --- | --- |
+| Set and Delete guild tag | 10 requests per 60 seconds per guild; on top, 6 sets and removals per guild per 10 minutes, shared by everyone who manages it | `guild:tag:update::guild_id` |
+| Wear a guild tag | 10 requests per 60 seconds | `user:guild_tag:wear` |
+| Get my guild tag | 30 requests per 10 seconds | `user:guild_tag:get` |
+| Get guild tag card | 30 requests per 10 seconds | `guild_tags:card` |
+
+## Set guild tag
+
+<RouteHeader method="PUT" path="/v1/guilds/{guild_id}/tag" auditReason />
+
+Sets the guild's whole tag (a tag already set is replaced) and returns the [guild tag object](#guild-tag-object). You need [MANAGE_GUILD](/http-api/permissions/).
+
+### JSON body
+
+| Field | Type | Description |
+| --- | --- | --- |
+| text | string | The tag text (see [Tag text rule](#tag-text-rule)) |
+| badge? | ?object | `{"emoji_id": snowflake}`, one of this guild's custom emoji, or `{"emoji_name": string}`, a single Unicode emoji; null or absent for none |
+| invite_code? | ?string | An invite of this guild that never expires and has no use limit; null or absent for none |
+
+### Response
+
+| Status | Body | Condition |
+| --- | --- | --- |
+| 200 | [guild tag](#guild-tag-object) object | The tag was set |
+| 400 | error | `INVALID_FORM_BODY`: `text` `INVALID_FORMAT` (against the rule); `badge` `INVALID_FORMAT` (both `emoji_id` and `emoji_name`; an empty object is read as no badge); `badge.emoji_id` `CUSTOM_EMOJI_NOT_FOUND` (not a custom emoji of this guild); `badge.emoji_name` `NOT_A_VALID_UNICODE_EMOJI`; `invite_code` `INVALID_FORMAT` (not an invite of this guild, or it expires or has a use limit) |
+| 403 | error | `MISSING_PERMISSIONS` |
+| 429 | error | `RATE_LIMITED` |
+
+Fluxer sends Guild Update and [Guild Tag Update](/gateway/events/#guild-tag-update) to the guild, and records a `GUILD_UPDATE` audit log entry whose changes are the keys among `tag_text`, `tag_badge_emoji_id`, `tag_badge_emoji_name` and `tag_invite_code` that changed. Sending the tag the guild already has changes nothing and sends nothing.
+
+## Delete guild tag
+
+<RouteHeader method="DELETE" path="/v1/guilds/{guild_id}/tag" auditReason />
+
+Removes the guild's tag. You need MANAGE_GUILD. Answers `204` also when the guild had no tag (then nothing is sent or recorded). Fluxer sends Guild Update and Guild Tag Update (`tag: null`) to the guild, records a `GUILD_UPDATE` audit entry, and takes the tag off every wearer in the background.
+
+## Wear a guild tag
+
+<RouteHeader method="PUT" path="/v1/users/@me/guild-tag" />
+
+Chooses the guild whose tag the current user wears, or none.
+
+### JSON body
+
+| Field | Type | Description |
+| --- | --- | --- |
+| guild_id | ?snowflake | A guild you are a member of that has a tag, or null to wear none |
+
+### Response
+
+| Status | Body | Condition |
+| --- | --- | --- |
+| 200 | `{"tag": ?user tag}` | The choice was saved; `tag` is the [user tag object](#user-tag-object) now worn, or null |
+| 400 | error | `INVALID_FORM_BODY`: `guild_id` `INVALID_FORMAT`, the guild has no tag |
+| 403 | error | `MISSING_PERMISSIONS`: putting a tag on while `feature_guild_tags` is 0 for you, or your account has the trait `no_guild_tag`. Taking a tag off is always allowed |
+| 404 | error | `UNKNOWN_GUILD`: no such guild, or you are not a member |
+| 429 | error | `RATE_LIMITED` |
+
+Choosing the tag already worn changes nothing and sends nothing.
+
+## Get my guild tag
+
+<RouteHeader method="GET" path="/v1/users/@me/guild-tag" />
+
+Returns `{"tag": ?user tag}`: the tag the current user wears now, or null.
+
+## Get guild tag card
+
+<RouteHeader method="GET" path="/v1/guild-tags/{guild_id}" />
+
+What any logged-in user may see of a guild that has a tag, for the card a client opens when a tag is clicked.
+
+### Response
+
+| Field | Type | Description |
+| --- | --- | --- |
+| guild_id | snowflake | The guild |
+| name | string | The guild's name |
+| icon | ?string | The guild's icon hash, as the [guild object](/http-api/guilds/#guild-object) answers it (an animated icon is answered still unless the guild has `ANIMATED_ICON`) |
+| tag | object | `text` and `badge` of the [guild tag](#guild-tag-object) |
+| invite_code? | string | The invite the guild offers on its card, when set |
+
+| Status | Body | Condition |
+| --- | --- | --- |
+| 200 | tag card | The guild has a tag |
+| 404 | error | `UNKNOWN_GUILD`: the same answer whether the guild doesn't exist, has no tag, or is unavailable (withheld by an enforcement, or its deletion pending) |
+| 429 | error | `RATE_LIMITED` |
+
+## When a tag is taken off
+
+- **The member leaves or is removed from the guild** (leave, kick, ban, account deletion): if they wore its tag, it is taken off shortly after, unless they are a member again by then.
+- **The guild removes its tag** or **is deleted**: every wearer's tag is taken off by a background walk over the guild's wearers, each with the events of a user taking it off. Members of the guild already dropped it on the Guild Tag Update; until the walk reaches a wearer, user objects the API builds carry no tag for that guild anyway, since the guild has none.
+- **An admin clears it**: the clear field `guild_tag` on an account, or clearing a guild's tag in the admin panel (see [Admin users](/admin-api/users/)).
+- **The feature is turned off**: with `feature_guild_tags` at 0 in every limit rule, discovery reports `features.guild_tags: false`, READY leaves `guild_tags` out, and user objects carry no `tag`. For one user, the trait `no_guild_tag` or the limit at 0 only stops them putting one on; an admin clears one already worn.

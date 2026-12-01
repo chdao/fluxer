@@ -62,15 +62,20 @@ export const PERSONAL_JOB_RETRY_MS = 900_000;
 export const PERSONAL_CRON_BATCH = 100;
 /**
  * The bits of a guild's `nameplate_flags`. Bit 1 is reserved for #1494 ("banners from other communities"); bit 2
- * hides flag banners (charles/fluxer-native#1528).
+ * hides flag banners (charles/fluxer-native#1528); bit 3 asks clients to hide other communities' tags inside this
+ * community (community tags, charles/fluxer-native#1530: a setting clients enforce, the server strips nothing).
  */
 export const NAMEPLATE_FLAGS = Object.freeze({
 	HIDE_PERSONAL_NAMEPLATES: 1,
 	HIDE_EXTERNAL_NAMEPLATES: 2,
 	HIDE_FLAGS: 4,
+	HIDE_OTHER_TAGS: 8,
 } as const);
 /** The bits a `PATCH /guilds/{g}` may set today; any other bit in a request is refused, stored ones are kept. */
-export const NAMEPLATE_FLAGS_SUPPORTED = NAMEPLATE_FLAGS.HIDE_PERSONAL_NAMEPLATES | NAMEPLATE_FLAGS.HIDE_FLAGS;
+export const NAMEPLATE_FLAGS_SUPPORTED =
+	NAMEPLATE_FLAGS.HIDE_PERSONAL_NAMEPLATES | NAMEPLATE_FLAGS.HIDE_FLAGS | NAMEPLATE_FLAGS.HIDE_OTHER_TAGS;
+/** The values `nameplate_flags_mask` may take: every non-empty subset of `NAMEPLATE_FLAGS_SUPPORTED`. */
+export const NAMEPLATE_FLAGS_MASKS = Object.freeze([1, 4, 5, 8, 9, 12, 13] as const);
 /**
  * How often a community may change its `nameplate_flags`: each flip re-sends every personal wearer (bit 0) or every
  * flag wearer (bit 2). One PATCH that changes both bits costs one.

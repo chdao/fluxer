@@ -82,6 +82,7 @@
 	"enforcement.profile_field.global_name": "डिस्प्ले नाम",
 	"enforcement.profile_field.personal_nameplate": "",
 	"enforcement.profile_field.flag_banner": "",
+	"enforcement.profile_field.guild_tag": "",
 	"enforcement.profile_field.pronouns": "सर्वनाम",
 	"enforcement.redress.out_of_court": "अगर आप EU में हैं, तो आप इस फैसले को अदालत के बाहर विवाद निपटाने वाली किसी प्रमाणित संस्था के पास भी भेज सकते हैं। यूरोपीय आयोग [इन संस्थाओं की सूची]({url}) रखता है।",
 	"enforcement.redress.regulator_and_court": "आप अपने EU देश के डिजिटल सेवा समन्वयक से शिकायत भी कर सकते हैं, या अदालत जा सकते हैं।",

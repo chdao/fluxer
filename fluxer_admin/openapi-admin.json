@@ -5076,6 +5076,59 @@
 				]
 			}
 		},
+		"/admin/guild-tags/reconciles": {
+			"post": {
+				"operationId": "create_admin_guild_tag_reconcile",
+				"summary": "Reconcile community tag wearers",
+				"tags": ["Admin"],
+				"responses": {
+					"200": {
+						"description": "Success",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/SuccessResponse"}}}
+					},
+					"400": {
+						"description": "Bad Request - The request was malformed or contained invalid data",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"401": {
+						"description": "Unauthorized - Authentication is required or the token is invalid",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"403": {
+						"description": "Forbidden - You do not have permission to perform this action",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"429": {
+						"description": "Too Many Requests - You are being rate limited",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/ThrottledError"}}},
+						"headers": {
+							"Retry-After": {
+								"description": "Number of seconds to wait before retrying (only on 429)",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Limit": {
+								"description": "The number of requests that can be made in the current window",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Remaining": {
+								"description": "The number of remaining requests that can be made",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Reset": {
+								"description": "Unix timestamp when the rate limit resets",
+								"schema": {"type": "integer"}
+							}
+						}
+					},
+					"500": {
+						"description": "Internal Server Error - An unexpected error occurred",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					}
+				},
+				"description": "Starts a reconcile of community tag wearers: a background job walks every user's worn community tag and, for each community named, clears the tag of every wearer who is no longer a member (all of them when the community has no tag or is gone). Run it after a rollback of the community tags release, or whenever a member who left still shows a tag. Answers at once; the walks are recorded on the community tag ledger, so a walk lost to a restart runs again from the per-minute cron. Safe to run again. Logged to audit log. Requires GUILD_UPDATE_SETTINGS permission.",
+				"security": [{"adminApiKey": []}]
+			}
+		},
 		"/admin/guilds": {
 			"get": {
 				"operationId": "list_admin_guilds",
@@ -15888,7 +15941,8 @@
 								"pronouns",
 								"global_name",
 								"personal_nameplate",
-								"flag_banner"
+								"flag_banner",
+								"guild_tag"
 							],
 							"x-enumDescriptions": [
 								"User profile avatar image",
@@ -15897,9 +15951,19 @@
 								"User pronouns",
 								"User display name",
 								"Personal name banners",
-								"Flag banner, in every community"
+								"Flag banner, in every community",
+								"The community tag the user wears"
 							],
-							"enum": ["avatar", "banner", "bio", "pronouns", "global_name", "personal_nameplate", "flag_banner"],
+							"enum": [
+								"avatar",
+								"banner",
+								"bio",
+								"pronouns",
+								"global_name",
+								"personal_nameplate",
+								"flag_banner",
+								"guild_tag"
+							],
 							"type": "string"
 						},
 						"description": "List of profile fields to clear"
@@ -18631,6 +18695,7 @@
 							"feature_game_icons",
 							"feature_global_expressions",
 							"feature_guild_create",
+							"feature_guild_tags",
 							"feature_higher_video_quality",
 							"feature_member_cosmetics",
 							"feature_per_guild_profiles",
@@ -20270,18 +20335,19 @@
 						"maxItems": 10,
 						"type": "array",
 						"items": {
-							"description": "Guild image field that can be cleared",
-							"x-enumNames": ["icon", "banner", "splash", "embed_splash"],
+							"description": "Guild image field (or the community tag) that can be cleared",
+							"x-enumNames": ["icon", "banner", "splash", "embed_splash", "tag"],
 							"x-enumDescriptions": [
 								"Guild icon image",
 								"Guild banner image",
 								"Guild invite splash image",
-								"Guild embedded invite splash image"
+								"Guild embedded invite splash image",
+								"Community tag: removed, and taken off every member who wears it"
 							],
-							"enum": ["icon", "banner", "splash", "embed_splash"],
+							"enum": ["icon", "banner", "splash", "embed_splash", "tag"],
 							"type": "string"
 						},
-						"description": "List of guild image fields to clear"
+						"description": "List of guild image fields (and tag) to clear"
 					}
 				}
 			},
@@ -24285,6 +24351,11 @@
 					"mention_flags": {
 						"description": "The user's account-wide reply mention preference. Omitted when the user has no preference set (treated as NO_PREFERENCE).",
 						"allOf": [{"$ref": "#/components/schemas/MentionReplyPreferences"}]
+					},
+					"tag": {
+						"description": "The community tag the user wears (community tags), resolved from the community's current tag. Absent (or null) when none; on the current user's own object (GET /users/@me, READY, USER_UPDATE) always sent, null included. Only on instances with features.guild_tags",
+						"nullable": true,
+						"allOf": [{"$ref": "#/components/schemas/UserGuildTagResponse"}]
 					}
 				},
 				"required": ["id", "username", "discriminator", "global_name", "avatar", "avatar_color", "flags"],
@@ -24375,6 +24446,24 @@
 					"The first message of a thread, pointing at its source"
 				]
 			},
+			"UserGuildTagResponse": {
+				"type": "object",
+				"properties": {
+					"guild_id": {
+						"description": "The community whose tag the user wears",
+						"allOf": [{"$ref": "#/components/schemas/SnowflakeStringType"}]
+					},
+					"text": {"type": "string", "description": "The community's current tag text"},
+					"badge": {
+						"nullable": true,
+						"description": "The community's current tag badge, or null",
+						"allOf": [{"$ref": "#/components/schemas/GuildTagBadgeResponse"}]
+					}
+				},
+				"required": ["guild_id", "text", "badge"],
+				"additionalProperties": false,
+				"description": "The community tag a user wears, resolved from the community's current tag"
+			},
 			"MentionReplyPreferences": {
 				"description": "Reply mention preference",
 				"type": "integer",
@@ -24405,6 +24494,22 @@
 					},
 					{"name": "SPAMMER", "value": "64", "description": "User is flagged as a spammer"}
 				]
+			},
+			"GuildTagBadgeResponse": {
+				"type": "object",
+				"properties": {
+					"emoji_id": {
+						"description": "The custom emoji's ID, when the badge is one of the community's own custom emoji",
+						"allOf": [{"$ref": "#/components/schemas/SnowflakeStringType"}]
+					},
+					"emoji_name": {
+						"description": "The custom emoji's name, or the Unicode emoji itself when there is no emoji_id",
+						"type": "string"
+					},
+					"animated": {"description": "Whether the custom emoji is animated (clients show it still)", "type": "boolean"}
+				},
+				"additionalProperties": false,
+				"description": "A tag badge: one of the community’s custom emoji (emoji_id), or a Unicode emoji (emoji_name alone)"
 			},
 			"MessageAttachmentFlags": {
 				"type": "integer",

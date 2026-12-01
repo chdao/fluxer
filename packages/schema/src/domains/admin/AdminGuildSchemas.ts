@@ -139,12 +139,13 @@ const GuildImageFieldEnum = createNamedStringLiteralUnion(
 		['banner', 'banner', 'Guild banner image'],
 		['splash', 'splash', 'Guild invite splash image'],
 		['embed_splash', 'embed_splash', 'Guild embedded invite splash image'],
+		['tag', 'tag', 'Community tag: removed, and taken off every member who wears it'],
 	],
-	'Guild image field that can be cleared',
+	'Guild image field (or the community tag) that can be cleared',
 );
 export const ClearGuildFieldsRequest = z.object({
 	guild_id: SnowflakeType.describe('ID of the guild to clear fields for'),
-	fields: z.array(GuildImageFieldEnum).max(10).describe('List of guild image fields to clear'),
+	fields: z.array(GuildImageFieldEnum).max(10).describe('List of guild image fields (and tag) to clear'),
 });
 
 export type ClearGuildFieldsRequest = z.infer<typeof ClearGuildFieldsRequest>;

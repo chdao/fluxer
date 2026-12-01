@@ -82,6 +82,7 @@
 	"enforcement.profile_field.global_name": "שם לתצוגה",
 	"enforcement.profile_field.personal_nameplate": "",
 	"enforcement.profile_field.flag_banner": "",
+	"enforcement.profile_field.guild_tag": "",
 	"enforcement.profile_field.pronouns": "כינויי גוף",
 	"enforcement.redress.out_of_court": "אם אתם באיחוד האירופי, אפשר גם להפנות את ההחלטה הזו לגוף מוסמך ליישוב סכסוכים מחוץ לבית המשפט. הנציבות האירופית מנהלת [רשימה של הגופים האלה]({url}).",
 	"enforcement.redress.regulator_and_court": "אפשר גם להגיש תלונה לרכז השירותים הדיגיטליים במדינה שלכם באיחוד האירופי, או לפנות לבית המשפט.",
