@@ -20,19 +20,38 @@ export async function onGuildTagMemberRemoved(guildId: GuildID, userId: UserID):
 }
 
 /**
- * A community is being deleted: when it has a tag, its removal walk is recorded on the ledger and queued, so every
- * wearer's choice is cleared (their user objects already show no tag once its row is gone).
+ * A community with a tag is about to be deleted: its removal walk is recorded on the ledger first, so that a deletion
+ * interrupted after its row is gone is still walked (the cron queues the entry again). Answers the entry's time, or
+ * null when there is nothing to record or recording failed (logged; the walk is still queued afterwards).
  */
-export async function onGuildTagGuildDeleted(guildId: GuildID, hadTag: boolean): Promise<void> {
-	if (!hadTag) return;
+export async function onGuildTagGuildDeleting(guildId: GuildID, hadTag: boolean): Promise<number | null> {
+	if (!hadTag) return null;
 	try {
-		const [{getKVClient}, {GuildTagLedger, tagGoneEntry}, {enqueueGuildTagJob}] = await Promise.all([
+		const [{getKVClient}, {GuildTagLedger, tagGoneEntry}] = await Promise.all([
 			import('@app/api/middleware/ServiceRegistry'),
 			import('@app/api/guild_tag/GuildTagLedger'),
-			import('@app/api/guild_tag/GuildTagService'),
 		]);
-		const ledgerAt = await new GuildTagLedger(getKVClient()).add(tagGoneEntry(guildId));
-		await enqueueGuildTagJob({kind: 'tag_gone', guildId, ledgerAt});
+		return await new GuildTagLedger(getKVClient()).add(tagGoneEntry(guildId));
+	} catch (error) {
+		Logger.error({error, guildId: guildId.toString()}, 'Failed to record clearing the tag wearers of a community');
+		return null;
+	}
+}
+
+/**
+ * A community that had a tag is deleted, its row gone: its removal walk is queued now, so that it finds no community
+ * (no tag) and clears every wearer's choice. Queued earlier, a free worker would run it while the community still had
+ * its tag, and stop. Their user objects show no tag from the moment the row is gone.
+ */
+export async function onGuildTagGuildDeleted(
+	guildId: GuildID,
+	hadTag: boolean,
+	ledgerAt: number | null,
+): Promise<void> {
+	if (!hadTag) return;
+	try {
+		const {enqueueGuildTagJob} = await import('@app/api/guild_tag/GuildTagService');
+		await enqueueGuildTagJob({kind: 'tag_gone', guildId, ...(ledgerAt === null ? {} : {ledgerAt})});
 	} catch (error) {
 		Logger.error(
 			{error, guildId: guildId.toString()},

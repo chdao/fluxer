@@ -38,7 +38,11 @@ import {
 	bumpGuildVisitorViewGeneration,
 	touchesGuildVisitorView,
 } from '@app/api/guild/visits/GuildVisitorViewGeneration';
-import {onGuildTagGuildDeleted, onGuildTagMemberRemoved} from '@app/api/guild_tag/GuildTagHooks';
+import {
+	onGuildTagGuildDeleted,
+	onGuildTagGuildDeleting,
+	onGuildTagMemberRemoved,
+} from '@app/api/guild_tag/GuildTagHooks';
 import type {RequestCache} from '@app/api/middleware/RequestCacheMiddleware';
 import {Guild} from '@app/api/models/Guild';
 import {GuildAuditLog} from '@app/api/models/GuildAuditLog';
@@ -857,8 +861,10 @@ export class GuildRepository {
 			return;
 		}
 		const actualOwnerId = ownerId ?? guild.ownerId;
-		// Its tag wearers are cleared by a walk over its own wearer index (community tags).
-		await onGuildTagGuildDeleted(guildId, guild.tag !== null);
+		// Its tag wearers are cleared by a walk over its own wearer index (community tags): recorded now, queued once
+		// the row is gone, so that the walk never finds the community still there with its tag.
+		const hadTag = guild.tag !== null;
+		const tagLedgerAt = await onGuildTagGuildDeleting(guildId, hadTag);
 		const [members, roles, emojis] = await Promise.all([
 			this.listMembers(guildId),
 			this.listRoles(guildId),
@@ -879,6 +885,7 @@ export class GuildRepository {
 		}
 		await this.deleteAllBansForGuild(guildId);
 		await this.deleteGuildRow(guildId, actualOwnerId);
+		await onGuildTagGuildDeleted(guildId, hadTag, tagLedgerAt);
 	}
 
 	/**

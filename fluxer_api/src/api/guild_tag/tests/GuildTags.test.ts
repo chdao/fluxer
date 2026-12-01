@@ -861,11 +861,20 @@ describe('Community tags', () => {
 
 	test('guild_deletion_clears_wearers', async () => {
 		await wearing();
+		// The walk runs the moment it is queued, as a free worker would: it must find the community gone.
+		const inline = new SyncTaskWorkerService({[CLEAR_GUILD_TAG_WEARERS_TASK]: clearGuildTagWearers});
+		const queued = vi.spyOn(inline, 'addJob');
+		setInjectedWorkerService(inline);
 		await guilds.delete(createGuildID(BigInt(world.guild.id)));
-		expect(tagJobs('tag_gone')).toHaveLength(1);
-		await drain();
+		expect(
+			queued.mock.calls.filter(
+				([task, payload]) => task === CLEAR_GUILD_TAG_WEARERS_TASK && payload.kind === 'tag_gone',
+			),
+		).toHaveLength(1);
+		expect(await guilds.findUnique(createGuildID(BigInt(world.guild.id)))).toBeNull();
 		expect(await storedWorn()).toBeNull();
 		expect(await indexed()).toEqual([]);
+		expect(await harness.kvProvider.zrangebyscore(GUILD_TAG_JOBS_KEY, '-inf', '+inf')).toEqual([]);
 	});
 
 	// The tag card.
