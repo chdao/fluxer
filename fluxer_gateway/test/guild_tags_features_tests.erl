@@ -160,6 +160,21 @@ a_message_author_with_a_null_tag_takes_the_tag_off_member_copies_test() ->
     MemberUpdate = receive_member_update(),
     ?assertNot(maps:is_key(<<"tag">>, maps:get(<<"user">>, MemberUpdate))).
 
+a_user_update_without_the_tag_key_keeps_the_held_tag_test() ->
+    %% The API leaves `tag` out of a USER_UPDATE only when it could not read tags ("keep the tag
+    %% you hold"). The presence replaces its user data with each USER_UPDATE: it keeps the held
+    %% tag, or the wearer's presence and member copies would lose it. A null still takes it off.
+    User = fixture("user_with_tag.json"),
+    State = #{user_id => ?USER_ID, user_data => User, last_published_presence => undefined},
+    Renamed = (maps:remove(<<"tag">>, User))#{<<"global_name">> => <<"Ada L">>},
+    Kept = maps:get(user_data, presence_update:handle_user_update_event(Renamed, State)),
+    ?assertEqual(maps:get(<<"tag">>, User), maps:get(<<"tag">>, Kept)),
+    ?assertEqual(<<"Ada L">>, maps:get(<<"global_name">>, Kept)),
+    Off = maps:get(
+        user_data, presence_update:handle_user_update_event(User#{<<"tag">> => null}, State)
+    ),
+    ?assertEqual(null, maps:get(<<"tag">>, Off)).
+
 a_restricted_profile_shows_no_tag_test() ->
     %% The API sends null for a hidden or restricted profile; a restricted user's data that still
     %% carries a tag (an API pod from before) loses it here too, in members and presences alike.

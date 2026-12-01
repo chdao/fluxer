@@ -153,8 +153,9 @@ normalize_user_settings_status(offline) -> invisible;
 normalize_user_settings_status(_) -> undefined.
 
 -spec handle_user_update_event(map(), state()) -> state().
-handle_user_update_event(Data, State) ->
+handle_user_update_event(Data0, State) ->
     CurrentUserData = maps:get(user_data, State, #{}),
+    Data = keep_held_tag(Data0, CurrentUserData),
     RestrictionChanged =
         user_utils:profile_restricted(CurrentUserData) =/= user_utils:profile_restricted(Data),
     case utils:check_user_data_differs(CurrentUserData, Data) of
@@ -166,6 +167,16 @@ handle_user_update_event(Data, State) ->
             apply_user_data(true, Data, State);
         false ->
             State
+    end.
+
+%% A USER_UPDATE replaces the held user data. The API leaves `tag` out only when it could not
+%% read tags, meaning "keep the tag you hold" (charles/fluxer-native#1530); dropping it here
+%% would take the tag off the wearer's presence and every community's member copy.
+-spec keep_held_tag(map(), map()) -> map().
+keep_held_tag(Data, CurrentUserData) ->
+    case {maps:is_key(<<"tag">>, Data), maps:find(<<"tag">>, CurrentUserData)} of
+        {false, {ok, Tag}} -> Data#{<<"tag">> => Tag};
+        _ -> Data
     end.
 
 -spec apply_user_data(boolean(), map(), state()) -> state().
