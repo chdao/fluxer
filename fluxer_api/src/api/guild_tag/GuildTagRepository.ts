@@ -37,6 +37,7 @@ const GUILD_TAG_COLUMNS = [
 	'tag_badge_emoji_name',
 	'tag_badge_animated',
 	'tag_invite_code',
+	'tag_generation',
 	'features',
 ] as const;
 const GET_MANY_GUILD_TAGS = Guilds.select({
@@ -108,12 +109,20 @@ export class GuildTagRepository {
 	 * Records that the user wears `guildId`'s tag: their row, the new community's index row, and (when they wore
 	 * another one) the old community's index row deleted, in one logged batch.
 	 */
-	async wear(userId: UserID, guildId: GuildID, previous: GuildID | null, wornAt: Date): Promise<void> {
+	async wear(
+		userId: UserID,
+		guildId: GuildID,
+		generation: bigint,
+		previous: GuildID | null,
+		wornAt: Date,
+	): Promise<void> {
 		const batch = new BatchBuilder();
 		if (previous !== null && previous !== guildId) {
 			batch.addPrepared(GuildTagWearers.deleteByPk({guild_id: previous, user_id: userId}));
 		}
-		batch.addPrepared(UserGuildTags.upsertAll({user_id: userId, guild_id: guildId, worn_at: wornAt}));
+		batch.addPrepared(
+			UserGuildTags.upsertAll({user_id: userId, guild_id: guildId, worn_at: wornAt, tag_generation: generation}),
+		);
 		batch.addPrepared(GuildTagWearers.upsertAll({guild_id: guildId, user_id: userId}));
 		await batch.execute();
 	}

@@ -800,6 +800,38 @@ describe('Community tags', () => {
 		}
 	});
 
+	test('a_tag_removed_and_set_again_is_not_worn_by_the_old_wearers', async () => {
+		await wearing();
+		await deleteTag().expect(HTTP_STATUS.NO_CONTENT).execute();
+		await resetEdits();
+		// Set again before the removal walk ran: the old wearers did not choose the new tag.
+		await setTag({text: 'NEW'}).expect(HTTP_STATUS.OK).execute();
+		clearGuildTagCachesForTesting();
+		expect(await memberTag()).toBeUndefined();
+		const me = await createBuilder<{tag?: unknown}>(harness, world.wearer.token).get('/users/@me').execute();
+		expect(me.tag).toBeNull();
+		const mine = await createBuilder<GuildTagWearResponse>(harness, world.wearer.token)
+			.get('/users/@me/guild-tag')
+			.execute();
+		expect(mine).toEqual({tag: null});
+		const session = await createBuilder<{data: SessionData}>(harness, '')
+			.post('/test/rpc-session-init')
+			.body({type: 'session', token: world.wearer.token, version: 1, ip: '127.0.0.1'})
+			.expect(200)
+			.execute();
+		expect(session.data.user?.tag).toBeNull();
+		// The walk then clears the old choice, though the community has a tag again.
+		await drain();
+		expect(await storedWorn()).toBeNull();
+		expect(await indexed()).toEqual([]);
+		// Choosing the new tag wears it; an edit afterwards keeps it worn.
+		const worn = await wear(world.guild.id).expect(HTTP_STATUS.OK).execute();
+		expect(worn.tag).toEqual(expectedTag('NEW', null));
+		await setTag({text: 'NEWR'}).expect(HTTP_STATUS.OK).execute();
+		clearGuildTagCachesForTesting();
+		expect(await memberTag()).toEqual(expectedTag('NEWR', null));
+	});
+
 	test('a_lost_removal_walk_is_queued_again_by_the_cron', async () => {
 		await wearing();
 		await deleteTag().expect(HTTP_STATUS.NO_CONTENT).execute();

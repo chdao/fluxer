@@ -64,7 +64,7 @@ The [guild object](/http-api/guilds/#guild-object) carries `tag`, a guild tag ob
 | text | string | That guild's current tag text |
 | badge | ?[tag badge](#tag-badge-object) object | That guild's current badge, or null |
 
-The [partial user object](/http-api/users/#partial-user-object) of a user who wears a tag carries it as `tag`. The text and badge are the guild's **current** tag, resolved when the user object is built: nothing is copied per user, so a guild that edits its tag changes what all its wearers show.
+The [partial user object](/http-api/users/#partial-user-object) of a user who wears a tag carries it as `tag`. The text and badge are the guild's **current** tag, resolved when the user object is built: nothing is copied per user, so a guild that edits its tag changes what all its wearers show. A guild that removes its tag and later sets one again starts afresh: its earlier wearers wear nothing until they choose the new tag. A guild that is unavailable (withheld by an enforcement, or its deletion pending) shows its tag on no one.
 
 ```json
 {"id": "1530000000000000010", "username": "ada", "discriminator": "0001", "global_name": "Ada", "avatar": null, "avatar_color": null, "flags": 0,

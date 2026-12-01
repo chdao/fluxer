@@ -51,7 +51,9 @@ So spaces, punctuation, symbols and every emoji are refused, and a mark alone is
   guild object, so `invite_code` is visible to members.
 - **User tag** (on users): `tag: {"guild_id", "text", "badge": Badge|null}` (`user_with_tag.json`,
   `member_with_tag.json`). The text and badge are the community's CURRENT tag, resolved when the user object is built;
-  nothing is copied per user. A user whose community is unavailable (see the tag card below) carries no `tag`.
+  nothing is copied per user. A user whose community is unavailable (see the tag card below) carries no `tag`. An edit of the tag keeps its wearers; a tag
+  removed and then set again does not: its earlier wearers wear nothing until they choose it again (their own
+  `USER_UPDATE` and member updates follow from the removal walk).
 
 ## Where users carry `tag`
 

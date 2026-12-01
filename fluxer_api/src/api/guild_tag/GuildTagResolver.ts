@@ -155,14 +155,22 @@ export class TtlCache<V> {
 	}
 }
 
+/** The community a user wears, with the generation of its tag they put on. */
+interface Worn {
+	guildId: GuildID;
+	generation: bigint;
+}
+
 const repository = new GuildTagRepository();
-const wornByUser = new TtlCache<GuildID | null>(GUILD_TAG_WORN_CACHE_MAX, GUILD_TAG_CACHE_TTL_MS);
+const wornByUser = new TtlCache<Worn | null>(GUILD_TAG_WORN_CACHE_MAX, GUILD_TAG_CACHE_TTL_MS);
 const tagByGuild = new TtlCache<GuildTagRecord | null>(GUILD_TAG_CACHE_MAX, GUILD_TAG_CACHE_TTL_MS);
 
-async function loadWorn(keys: Array<string>): Promise<Map<string, GuildID | null>> {
+async function loadWorn(keys: Array<string>): Promise<Map<string, Worn | null>> {
 	const rows = await repository.getManyWorn(keys.map((key) => createUserID(BigInt(key))));
-	const values = new Map<string, GuildID | null>(keys.map((key) => [key, null]));
-	for (const row of rows) values.set(row.user_id.toString(), row.guild_id);
+	const values = new Map<string, Worn | null>(keys.map((key) => [key, null]));
+	for (const row of rows) {
+		values.set(row.user_id.toString(), {guildId: row.guild_id, generation: row.tag_generation ?? 0n});
+	}
 	return values;
 }
 
@@ -197,13 +205,14 @@ async function resolveOrThrow(keys: Array<string>): Promise<Map<string, UserGuil
 	const result = new Map<string, UserGuildTagResponse>();
 	const worn = await wornByUser.getMany(keys, loadWorn);
 	const guildKeys = new Set<string>();
-	for (const guildId of worn.values()) if (guildId !== null && guildId !== undefined) guildKeys.add(guildId.toString());
+	for (const entry of worn.values()) if (entry) guildKeys.add(entry.guildId.toString());
 	if (guildKeys.size === 0) return result;
 	const tags = await tagByGuild.getMany(guildKeys, loadTags);
-	for (const [userKey, guildId] of worn) {
-		if (guildId === null || guildId === undefined) continue;
-		const tag = tags.get(guildId.toString());
-		if (tag) result.set(userKey, mapUserGuildTag(guildId, tag));
+	for (const [userKey, entry] of worn) {
+		if (!entry) continue;
+		const tag = tags.get(entry.guildId.toString());
+		// A tag removed and set again is a new generation: the old wearers do not wear it.
+		if (tag && tag.generation === entry.generation) result.set(userKey, mapUserGuildTag(entry.guildId, tag));
 	}
 	return result;
 }
@@ -267,8 +276,8 @@ export async function decorateInPlace(users: Array<UserPartialResponse>): Promis
 }
 
 /** After a user's choice changed in this process: serve the new one at once. */
-export function primeWornGuild(userId: UserID, guildId: GuildID | null): void {
-	wornByUser.prime(userId.toString(), guildId);
+export function primeWornGuild(userId: UserID, worn: Worn | null): void {
+	wornByUser.prime(userId.toString(), worn);
 }
 
 /** After a community's tag changed in this process: read it again on next use. */
