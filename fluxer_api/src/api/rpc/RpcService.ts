@@ -1193,8 +1193,9 @@ export class RpcService {
 					)
 				: [];
 		// READY's user carries the community tag the user wears (object or null), as GET /users/@me does.
-		// Left out when it could not be resolved: a client keeps the tag it holds.
-		const ownGuildTag = await withOwnGuildTag({}, user.id);
+		// Left out when it could not be resolved (a client keeps the tag it holds); null while the profile is hidden or
+		// restricted, since the gateway publishes this user to others.
+		const ownGuildTag = await withOwnGuildTag({}, user, {forOthers: true});
 		const responseBuildSteps: RpcTimingSteps = {};
 		const responseBuildStartedAtNs = startRpcTiming();
 		const responsePayload = {

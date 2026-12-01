@@ -23,7 +23,12 @@ import {clearGuildTagCachesForTesting} from '@app/api/guild_tag/GuildTagResolver
 import {CLEAR_GUILD_TAG_WEARERS_TASK} from '@app/api/guild_tag/GuildTagService';
 import {createDMChannel, ensureSessionStarted, getMessages, sendMessage} from '@app/api/message/tests/MessageTestUtils';
 import {getGatewayService, setInjectedWorkerService} from '@app/api/middleware/ServiceRegistry';
-import {getAdminRepository, getRateLimitService} from '@app/api/middleware/ServiceSingletons';
+import {
+	getAdminRepository,
+	getInstanceConfigRepository,
+	getRateLimitService,
+	getUserRepository,
+} from '@app/api/middleware/ServiceSingletons';
 import {type ApiTestHarness, createApiTestHarness} from '@app/api/test/ApiTestHarness';
 import {setLimitOverride} from '@app/api/test/LimitTestUtils';
 import {NoopWorkerService} from '@app/api/test/NoopWorkerService';
@@ -33,12 +38,14 @@ import {createBuilder, createBuilderWithoutAuth} from '@app/api/test/TestRequest
 import clearGuildTagWearers from '@app/api/worker/tasks/ClearGuildTagWearers';
 import clearNameplateWearers from '@app/api/worker/tasks/ClearNameplateWearers';
 import {settlePersonalNameplates} from '@app/api/worker/tasks/SettlePersonalNameplates';
+import {InteractionTierModes} from '@fluxer/constants/src/AccountConfigConstants';
 import {AdminACLs} from '@fluxer/constants/src/AdminACLs';
 import {APIErrorCodes} from '@fluxer/constants/src/ApiErrorCodes';
 import {AuditLogActionType} from '@fluxer/constants/src/AuditLogActionType';
 import {NAMEPLATE_FLAGS} from '@fluxer/constants/src/CosmeticsConstants';
 import {GuildFeatures} from '@fluxer/constants/src/GuildConstants';
 import {GUILD_TAG_EDITS, GUILD_TAG_JOB_RETRY_MS} from '@fluxer/constants/src/GuildTagConstants';
+import {UserFlags} from '@fluxer/constants/src/UserConstants';
 import {UserTraits} from '@fluxer/constants/src/UserTraitConstants';
 import type {LimitConfigSnapshot} from '@fluxer/limits/src/LimitTypes';
 import type {GuildAuditLogListResponse} from '@fluxer/schema/src/domains/guild/GuildAuditLogSchemas';
@@ -728,6 +735,110 @@ describe('Community tags', () => {
 		expect(await memberTag()).toEqual(expectedTag());
 		const me = await createBuilder<{tag?: unknown}>(harness, world.wearer.token).get('/users/@me').execute();
 		expect(me.tag).toEqual(expectedTag());
+	});
+
+	// Hidden and restricted profiles.
+
+	/**
+	 * What others, READY and USER_UPDATE show of the wearer's tag, and what the wearer sees of their own. `message` is
+	 * one the wearer sent earlier (a restricted account cannot send one).
+	 */
+	async function tagEverywhere(message: MessageResponse) {
+		const member = await memberTag();
+		const listed = await getMessages(harness, world.viewer.token, world.other.system_channel_id!);
+		const profile = await createBuilder<{user: UserPartialResponse}>(harness, world.viewer.token)
+			.get(`/users/${world.wearer.userId}/profile`)
+			.execute();
+		const session = await createBuilder<{data: SessionData}>(harness, '')
+			.post('/test/rpc-session-init')
+			.body({type: 'session', token: world.wearer.token, version: 1, ip: '127.0.0.1'})
+			.expect(200)
+			.execute();
+		const dispatches = spyDispatches();
+		await createBuilder(harness, world.wearer.token)
+			.patch('/users/@me')
+			.body({pronouns: 'they/them'})
+			.expect(HTTP_STATUS.OK)
+			.execute();
+		const userUpdate = dispatches().find((dispatch) => dispatch.event === 'USER_UPDATE');
+		const me = await createBuilder<{tag?: unknown}>(harness, world.wearer.token).get('/users/@me').execute();
+		const mine = await createBuilder<GuildTagWearResponse>(harness, world.wearer.token)
+			.get('/users/@me/guild-tag')
+			.execute();
+		return {
+			member,
+			author: listed.find((entry) => entry.id === message.id)?.author.tag,
+			profile: profile.user.tag,
+			ready: session.data.user?.tag,
+			userUpdate: userUpdate?.data.tag,
+			me: me.tag,
+			mine: mine.tag,
+		};
+	}
+
+	/** Changes the wearer's account through the test harness, then lets every cache read it again. */
+	async function changeWearer(change: {flags?: (flags: bigint) => bigint; emailVerified?: boolean}) {
+		const users = getUserRepository();
+		const user = await users.findUnique(createUserID(BigInt(world.wearer.userId)));
+		if (change.flags) {
+			await createBuilder(harness, '')
+				.patch(`/test/users/${world.wearer.userId}/flags`)
+				.body({flags: change.flags(user!.flags).toString()})
+				.expect(HTTP_STATUS.OK)
+				.execute();
+		}
+		if (change.emailVerified !== undefined) {
+			await users.patchUpsert(user!.id, {email_verified: change.emailVerified}, user!.toRow());
+		}
+		await createBuilder(harness, '').post('/test/cache-clear').body({}).expect(HTTP_STATUS.OK).execute();
+		clearGuildTagCachesForTesting();
+	}
+
+	test('a_hidden_profile_shows_no_tag_to_others_on_any_path', async () => {
+		await wearing();
+		const message = await sendMessage(harness, world.wearer.token, world.other.system_channel_id!, 'seen?');
+		await changeWearer({flags: (flags) => flags | UserFlags.PROFILE_HIDDEN});
+		expect(await tagEverywhere(message)).toEqual({
+			member: undefined,
+			author: undefined,
+			profile: undefined,
+			// READY and USER_UPDATE are published to others (presences): null.
+			ready: null,
+			userUpdate: null,
+			// The wearer's own reads still answer their choice.
+			me: expectedTag(),
+			mine: expectedTag(),
+		});
+		await changeWearer({flags: (flags) => flags & ~UserFlags.PROFILE_HIDDEN});
+		expect(await tagEverywhere(message)).toEqual({
+			member: expectedTag(),
+			author: expectedTag(),
+			profile: expectedTag(),
+			ready: expectedTag(),
+			userUpdate: expectedTag(),
+			me: expectedTag(),
+			mine: expectedTag(),
+		});
+	});
+
+	test('a_restricted_profile_shows_no_tag_to_others_on_any_path', async () => {
+		await wearing();
+		const message = await sendMessage(harness, world.wearer.token, world.other.system_channel_id!, 'seen?');
+		await getInstanceConfigRepository().updateAccountsConfig({interaction_tier: InteractionTierModes.ENFORCED});
+		try {
+			await changeWearer({emailVerified: false});
+			expect(await tagEverywhere(message)).toEqual({
+				member: undefined,
+				author: undefined,
+				profile: undefined,
+				ready: null,
+				userUpdate: null,
+				me: expectedTag(),
+				mine: expectedTag(),
+			});
+		} finally {
+			await getInstanceConfigRepository().updateAccountsConfig({interaction_tier: InteractionTierModes.LEGACY});
+		}
 	});
 
 	// Edits and removals reach wearers.

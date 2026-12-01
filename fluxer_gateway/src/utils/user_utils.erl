@@ -29,7 +29,8 @@ normalize_user(User) when is_map(User) ->
         partial_user_fields()
     ),
     case profile_restricted(User) of
-        true -> Normalized#{<<"global_name">> => null, <<"avatar">> => null};
+        %% A restricted profile shows no display name, avatar or community tag to others.
+        true -> maps:remove(<<"tag">>, Normalized#{<<"global_name">> => null, <<"avatar">> => null});
         false -> Normalized
     end;
 normalize_user(_) ->

@@ -63,8 +63,17 @@ members and users, member list and member chunk events, voice states' members), 
 `referenced_message` (every message route and `MESSAGE_CREATE`/`MESSAGE_UPDATE`), reaction user lists, DM and group
 DM `recipients`, relationships, and user profiles (`GET /users/{u}/profile`'s `user`).
 
-The current user's own object (`GET /users/@me`, READY's `user`, `USER_UPDATE`) carries `tag` ALWAYS, as an object or
-`null`. Other routes that answer the current user's object (`PATCH /users/@me`...) leave it out: keep the one held.
+The current user's own object (`GET /users/@me`, READY's `user`, `USER_UPDATE`) carries `tag` as an object or `null`
+(`null` = none). Two exceptions:
+- READY's `user` and `USER_UPDATE` carry `null` while the user's profile is hidden or restricted (the gateway publishes
+  them to others): others see no tag then. `GET /users/@me` and `GET /users/@me/guild-tag` still answer the user's
+  choice, so a settings screen reads those.
+- When the server could not read tags (a storage failure), the key is LEFT OUT on these three (never `null`): keep the
+  tag held. On every other user object a failure looks like "none" (no key).
+Other routes that answer the current user's object (`PATCH /users/@me`...) leave it out: keep the one held.
+
+A user whose profile is hidden or restricted, or whose account is deleted, carries no `tag` on any user object others
+receive (members, messages, profiles, DMs, relationships, presences).
 
 `PRESENCE_UPDATE`'s `user` never carries `"tag": null`. When it is a whole user (it has `username`), read it as any
 other user object: `tag` present = worn, no `tag` key = none. When it has only `id` (an offline presence, a thread

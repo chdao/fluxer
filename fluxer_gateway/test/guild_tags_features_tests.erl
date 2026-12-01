@@ -118,6 +118,14 @@ presence_payload_leaves_out_a_null_or_absent_tag_test() ->
         [User#{<<"tag">> => null}, maps:remove(<<"tag">>, User)]
     ).
 
+a_restricted_profile_shows_no_tag_test() ->
+    %% The API sends null for a hidden or restricted profile; a restricted user's data that still
+    %% carries a tag (an API pod from before) loses it here too, in members and presences alike.
+    User = (fixture("user_with_tag.json"))#{<<"profile_restricted">> => true},
+    ?assertNot(maps:is_key(<<"tag">>, user_utils:normalize_user(User))),
+    Payload = presence_payload:build(User, <<"online">>, false, false, null, []),
+    ?assertNot(maps:is_key(<<"tag">>, maps:get(<<"user">>, Payload))).
+
 a_tag_change_is_a_user_data_change_test() ->
     User = fixture("user_with_tag.json"),
     Without = maps:remove(<<"tag">>, User),

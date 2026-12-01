@@ -21,6 +21,7 @@ import {mapGuildToGuildResponse} from '@app/api/guild/GuildModel';
 import type {GuildRepository} from '@app/api/guild/repositories/GuildRepository';
 import type {GuildMemberRoleWriteLocks} from '@app/api/guild/services/member/GuildMemberRoleWriteLock';
 import {userMayWearGuildTag} from '@app/api/guild_tag/GuildTagAvailability';
+import {tagVisibleToOthers} from '@app/api/guild_tag/GuildTagEligibility';
 import {GuildTagLedger, reconcileEntry, tagGoneEntry, walkEntry} from '@app/api/guild_tag/GuildTagLedger';
 import {
 	mapGuildTagBadge,
@@ -212,7 +213,7 @@ export class GuildTagService {
 			const current = await this.deps.tags.getWorn(user.id);
 			if (current && wears(current, guildId, tag)) return false;
 			await this.deps.tags.wear(user.id, guildId, tag.generation, current?.guild_id ?? null, new Date());
-			primeWornGuild(user.id, {guildId, generation: tag.generation});
+			primeWornGuild(user.id, {guildId, generation: tag.generation, visible: tagVisibleToOthers(user)});
 			return true;
 		});
 		// A leave that ran between the membership check and the write found nothing to clear: check once more.

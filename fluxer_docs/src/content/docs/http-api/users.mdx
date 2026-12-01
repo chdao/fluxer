@@ -28,7 +28,7 @@ The public account object inside messages, relationships, guild members and appl
 | system? | boolean | Whether the account is a Fluxer system account, omitted when false |
 | flags | integer | [Public user flags](#public-user-flags) |
 | mention_flags? | integer | [Reply mention preference](#reply-mention-preferences), omitted when there is none |
-| tag? | [user tag](/http-api/guild-tags/#user-tag-object) object | The [community tag](/http-api/guild-tags/) the user wears, resolved from the guild's current tag; omitted when none. See [where users carry it](/http-api/guild-tags/#where-users-carry-tag). On the current user's own object it is always sent, null included |
+| tag? | [user tag](/http-api/guild-tags/#user-tag-object) object | The [community tag](/http-api/guild-tags/) the user wears, resolved from the guild's current tag; omitted when none. See [where users carry it](/http-api/guild-tags/#where-users-carry-tag). On the current user's own object it is sent, null included, except that READY's user and User Update send null while the profile is hidden or restricted, and leave it out when tags could not be read. Never sent for a hidden or restricted profile to others |
 
 <sup>1</sup> An animated avatar hash starts with `a_`
 

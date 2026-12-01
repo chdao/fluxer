@@ -15,10 +15,12 @@
 import type {GuildID, UserID} from '@app/api/BrandedTypes';
 import {createGuildID, createUserID} from '@app/api/BrandedTypes';
 import {guildTagsAvailable} from '@app/api/guild_tag/GuildTagAvailability';
+import {tagVisibleToOthers} from '@app/api/guild_tag/GuildTagEligibility';
 import {mapUserGuildTag} from '@app/api/guild_tag/GuildTagMappers';
 import {GuildTagRepository} from '@app/api/guild_tag/GuildTagRepository';
 import {Logger} from '@app/api/Logger';
 import type {GuildTagRecord} from '@app/api/models/Guild';
+import type {User} from '@app/api/models/User';
 import {isHiddenPartial} from '@app/api/user/ProfileVisibility';
 import {
 	GUILD_TAG_CACHE_MAX,
@@ -155,21 +157,31 @@ export class TtlCache<V> {
 	}
 }
 
-/** The community a user wears, with the generation of its tag they put on. */
+/**
+ * The community a user wears, with the generation of its tag they put on, and whether others may see it (not while
+ * their profile is hidden or restricted: `tagVisibleToOthers`).
+ */
 interface Worn {
 	guildId: GuildID;
 	generation: bigint;
+	visible: boolean;
 }
 
 const repository = new GuildTagRepository();
 const wornByUser = new TtlCache<Worn | null>(GUILD_TAG_WORN_CACHE_MAX, GUILD_TAG_CACHE_TTL_MS);
 const tagByGuild = new TtlCache<GuildTagRecord | null>(GUILD_TAG_CACHE_MAX, GUILD_TAG_CACHE_TTL_MS);
 
+/** The choices of these users, with whether others may see each (one batched user read, for the wearers only). */
 async function loadWorn(keys: Array<string>): Promise<Map<string, Worn | null>> {
 	const rows = await repository.getManyWorn(keys.map((key) => createUserID(BigInt(key))));
 	const values = new Map<string, Worn | null>(keys.map((key) => [key, null]));
+	if (rows.length === 0) return values;
+	const {getUserRepository} = await import('@app/api/middleware/ServiceSingletons');
+	const users = await getUserRepository().listUsers(rows.map((row) => row.user_id));
+	const visible = new Set(users.filter(tagVisibleToOthers).map((user) => user.id.toString()));
 	for (const row of rows) {
-		values.set(row.user_id.toString(), {guildId: row.guild_id, generation: row.tag_generation ?? 0n});
+		const key = row.user_id.toString();
+		values.set(key, {guildId: row.guild_id, generation: row.tag_generation ?? 0n, visible: visible.has(key)});
 	}
 	return values;
 }
@@ -201,9 +213,10 @@ function warnFailure(error: unknown): void {
 	);
 }
 
-async function resolveOrThrow(keys: Array<string>): Promise<Map<string, UserGuildTagResponse>> {
+async function resolveOrThrow(keys: Array<string>, forOthers: boolean): Promise<Map<string, UserGuildTagResponse>> {
 	const result = new Map<string, UserGuildTagResponse>();
 	const worn = await wornByUser.getMany(keys, loadWorn);
+	for (const [key, entry] of worn) if (entry && forOthers && !entry.visible) worn.set(key, null);
 	const guildKeys = new Set<string>();
 	for (const entry of worn.values()) if (entry) guildKeys.add(entry.guildId.toString());
 	if (guildKeys.size === 0) return result;
@@ -224,11 +237,12 @@ async function resolveOrThrow(keys: Array<string>): Promise<Map<string, UserGuil
  */
 async function tryResolveWornTags(
 	userIds: Iterable<string | UserID>,
+	forOthers = true,
 ): Promise<Map<string, UserGuildTagResponse> | null> {
 	try {
 		const keys = [...new Set(Array.from(userIds, (id) => id.toString()))].filter((key) => /^\d{1,20}$/.test(key));
 		if (keys.length === 0 || !guildTagsAvailable()) return new Map();
-		return await resolveOrThrow(keys);
+		return await resolveOrThrow(keys, forOthers);
 	} catch (error) {
 		warnFailure(error);
 		return null;
@@ -280,6 +294,11 @@ export function primeWornGuild(userId: UserID, worn: Worn | null): void {
 	wornByUser.prime(userId.toString(), worn);
 }
 
+/** After a user changed in this process (their profile may now be hidden or restricted): read them again. */
+export function forgetWornGuild(userId: UserID): void {
+	wornByUser.forget(userId.toString());
+}
+
 /** After a community's tag changed in this process: read it again on next use. */
 export function forgetGuildTag(guildId: GuildID): void {
 	tagByGuild.forget(guildId.toString());
@@ -301,10 +320,15 @@ export function setGuildTagClockForTesting(next: (() => number) | null): void {
  * Unchanged when the instance has community tags off for everyone, and when the tag could not be resolved: the key
  * is then left out (never null), so a client keeps the tag it holds. Never rejects.
  */
-export async function withOwnGuildTag<T extends object>(response: T, userId: UserID): Promise<T> {
-	const tags = await tryResolveWornTags([userId]);
+export async function withOwnGuildTag<T extends object>(
+	response: T,
+	user: User,
+	options: {forOthers: boolean},
+): Promise<T> {
+	const tags = await tryResolveWornTags([user.id], false);
 	if (tags === null || !guildTagsAvailable()) return response;
-	return {...response, tag: tags.get(userId.toString()) ?? null};
+	if (options.forOthers && !tagVisibleToOthers(user)) return {...response, tag: null};
+	return {...response, tag: tags.get(user.id.toString()) ?? null};
 }
 
 interface MessageUsers {
