@@ -66,11 +66,6 @@ export interface GuildRow {
 	tag_badge_emoji_name?: string | null;
 	tag_badge_animated?: boolean | null;
 	tag_invite_code?: string | null;
-	/**
-	 * When the tag was set from none (milliseconds), kept across edits: a wearer row names it, so a tag removed and set
-	 * again never re-applies to the old wearers.
-	 */
-	tag_generation?: bigint | null;
 	version: number;
 }
 
@@ -119,7 +114,6 @@ export const GUILD_COLUMNS = [
 	'tag_badge_emoji_name',
 	'tag_badge_animated',
 	'tag_invite_code',
-	'tag_generation',
 	'version',
 ] as const satisfies ReadonlyArray<keyof GuildRow>;
 

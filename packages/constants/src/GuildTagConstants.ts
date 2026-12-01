@@ -125,9 +125,5 @@ export const GUILD_TAG_CACHE_MAX = 10_000;
 export const GUILD_TAG_WORN_CACHE_MAX = 100_000;
 /** A tag job still in the ledger this long after it was queued is queued again by the per-minute cron. */
 export const GUILD_TAG_JOB_RETRY_MS = 900_000;
-/** How often each community with a tag has its wearers reconciled with its members, by the per-minute cron. */
-export const GUILD_TAG_RECONCILE_EVERY_MS = 86_400_000;
-/** The most communities the per-minute cron queues for their periodic reconcile in one run. */
-export const GUILD_TAG_RECONCILE_PER_RUN = 5;
 /** Wearers cleared per page of a removal walk, and ledger entries the cron takes per run. */
 export const GUILD_TAG_BATCH = 100;

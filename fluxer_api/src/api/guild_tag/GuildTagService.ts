@@ -20,16 +20,15 @@ import {mapGuildToGuildResponse} from '@app/api/guild/GuildModel';
 import type {GuildRepository} from '@app/api/guild/repositories/GuildRepository';
 import type {GuildMemberRoleWriteLocks} from '@app/api/guild/services/member/GuildMemberRoleWriteLock';
 import {userMayWearGuildTag} from '@app/api/guild_tag/GuildTagAvailability';
-import {type GuildTagLedger, reconcileEntry, tagGoneEntry} from '@app/api/guild_tag/GuildTagLedger';
+import {type GuildTagLedger, tagGoneEntry} from '@app/api/guild_tag/GuildTagLedger';
 import {
 	mapGuildTagBadge,
 	mapGuildTagCard,
 	mapGuildTagToResponse,
 	mapUserGuildTag,
 } from '@app/api/guild_tag/GuildTagMappers';
-import {type GuildTagRepository, isGuildUnavailable} from '@app/api/guild_tag/GuildTagRepository';
-import type {UserGuildTagRow} from '@app/api/database/types/GuildTagTypes';
-import {forgetGuildTag, forgetWornGuild} from '@app/api/guild_tag/GuildTagResolver';
+import type {GuildTagRepository} from '@app/api/guild_tag/GuildTagRepository';
+import {forgetGuildTag, primeWornGuild} from '@app/api/guild_tag/GuildTagResolver';
 import type {IGatewayService} from '@app/api/infrastructure/IGatewayService';
 import type {UserCacheService} from '@app/api/infrastructure/UserCacheService';
 import type {InviteRepository} from '@app/api/invite/InviteRepository';
@@ -65,16 +64,10 @@ export const CLEAR_GUILD_TAG_WEARERS_TASK = 'clearGuildTagWearers';
  * A clearing job (worker task `clearGuildTagWearers`):
  * - `tag_gone`: the community removed its tag or was deleted; every wearer in its index is cleared. On the ledger.
  * - `wearer_left`: a member who wears the community's tag left or was removed; cleared unless a member again.
- * - `reconcile`: every wearer of the community who is no longer a member (or wears an older generation of its tag)
- *   is cleared. On the ledger: the repair for a lost `wearer_left`, and the cron's periodic pass.
  */
 export type GuildTagJob =
 	| {kind: 'tag_gone'; guildId: bigint; ledgerAt?: number}
-	| {kind: 'reconcile'; guildId: bigint; ledgerAt?: number}
 	| {kind: 'wearer_left'; guildId: bigint; userId: bigint};
-
-/** What a walk did with one wearer-index row. */
-type WalkOutcome = 'cleared' | 'kept' | 'not_wearing';
 
 export interface GuildTagJobResult {
 	pages: number;
@@ -91,7 +84,7 @@ export interface GuildTagServiceDeps {
 	auditLog: Pick<GuildAuditLogService, 'record' | 'computeChanges'>;
 	rateLimit: Pick<IRateLimitService, 'checkLimit'>;
 	locks: GuildMemberRoleWriteLocks;
-	ledger: Pick<GuildTagLedger, 'add' | 'done' | 'addIfAbsent' | 'markTagged' | 'unmarkTagged'>;
+	ledger: Pick<GuildTagLedger, 'add' | 'done'>;
 	queueJob(job: GuildTagJob): Promise<void>;
 }
 
@@ -117,15 +110,6 @@ function tagUpdatePayload(guildId: GuildID, tag: GuildTagRecord | null): Record<
 	return {guild_id: guildId.toString(), tag: tag ? {text: tag.text, badge: mapGuildTagBadge(tag)} : null};
 }
 
-let lastGeneration = 0n;
-
-/** A new tag generation: the time in milliseconds, above every one this process made before. */
-function newGeneration(): bigint {
-	const now = BigInt(Date.now());
-	lastGeneration = now > lastGeneration ? now : lastGeneration + 1n;
-	return lastGeneration;
-}
-
 function userLockKey(userId: UserID): string {
 	return `guild_tag:user:${userId}`;
 }
@@ -144,14 +128,10 @@ export class GuildTagService {
 		await this.requireManageGuild(userId, guildId);
 		const guild = await this.deps.guilds.findUnique(guildId);
 		if (!guild) throw new UnknownGuildError();
-		const validated = await this.validate(guildId, body);
-		// An edit keeps the generation (its wearers keep it); a tag set from none starts a new one, so wearers of a
-		// removed tag never wear the new one without choosing it.
-		const next: GuildTagRecord = {...validated, generation: guild.tag?.generation ?? newGeneration()};
+		const next = await this.validate(guildId, body);
 		if (sameTag(guild.tag, next)) return mapGuildTagToResponse(next)!;
 		await this.takeEdit(guildId);
 		const updated = await this.writeTag(guild, next);
-		if (!guild.tag) await this.markTagged(guildId);
 		await this.announce(updated);
 		await this.audit(guildId, userId, guild.tag, next, params.auditLogReason);
 		return mapGuildTagToResponse(next)!;
@@ -177,9 +157,6 @@ export class GuildTagService {
 	async removeTag(guild: Guild): Promise<void> {
 		const ledgerAt = await this.deps.ledger.add(tagGoneEntry(guild.id));
 		const updated = await this.writeTag(guild, null);
-		await this.deps.ledger.unmarkTagged(guild.id).catch((error: unknown) => {
-			Logger.error({error, guildId: guild.id.toString()}, 'Failed to take a community off the tagged set');
-		});
 		try {
 			await this.deps.queueJob({kind: 'tag_gone', guildId: guild.id, ledgerAt});
 		} catch (error) {
@@ -203,17 +180,16 @@ export class GuildTagService {
 		const guild = await this.deps.guilds.findUnique(guildId);
 		if (!guild) throw new UnknownGuildError();
 		if (!guild.tag) throw InputValidationError.fromCode('guild_id', ValidationErrorCodes.INVALID_FORMAT);
-		const generation = guild.tag.generation;
 		const changed = await withCosmeticsLock(this.deps.locks, userLockKey(user.id), async () => {
 			const current = await this.deps.tags.getWorn(user.id);
-			if (current?.guild_id === guildId && (current.tag_generation ?? 0n) === generation) return false;
-			await this.deps.tags.wear(user.id, guildId, generation, current?.guild_id ?? null, new Date());
-			forgetWornGuild(user.id);
+			if (current?.guild_id === guildId) return false;
+			await this.deps.tags.wear(user.id, guildId, current?.guild_id ?? null, new Date());
+			primeWornGuild(user.id, guildId);
 			return true;
 		});
 		// A leave that ran between the membership check and the write found nothing to clear: check once more.
 		if (changed && !(await this.deps.guilds.getMember(guildId, user.id))) {
-			await this.clearWorn(user.id, (worn) => worn.guild_id === guildId);
+			await this.clearWorn(user.id, (worn) => worn === guildId);
 			throw new UnknownGuildError();
 		}
 		if (changed) await this.propagateChoice(user);
@@ -228,8 +204,7 @@ export class GuildTagService {
 	/** `GET /guild-tags/{g}`: the tag card, or `UNKNOWN_GUILD` both for no such community and for one without a tag. */
 	async getCard(guildId: GuildID): Promise<GuildTagCardResponse> {
 		const guild = await this.deps.guilds.findUnique(guildId);
-		// Withheld like other public guild data while the community is unavailable (an enforcement): the same 404.
-		if (!guild?.tag || isGuildUnavailable(guild.features)) throw new UnknownGuildError();
+		if (!guild?.tag) throw new UnknownGuildError();
 		return mapGuildTagCard(guild, guild.tag);
 	}
 
@@ -237,31 +212,18 @@ export class GuildTagService {
 	 * Takes the user's tag off when `matches` the community they wear (an admin clear, a leave walk, their own
 	 * `null`), under their lock, and tells them and those who see them. Answers whether one was taken off.
 	 */
-	async clearWorn(userId: UserID, matches: (worn: UserGuildTagRow) => boolean): Promise<boolean> {
-		return (await this.clearMatching(userId, matches)).outcome === 'cleared';
-	}
-
-	/**
-	 * `clearWorn`, answering what it found: `cleared`, `kept` (a choice that does not match), or `not_wearing` (no
-	 * choice). `kept` also hands back the choice.
-	 */
-	private async clearMatching(
-		userId: UserID,
-		matches: (worn: UserGuildTagRow) => boolean,
-	): Promise<{outcome: WalkOutcome; worn: UserGuildTagRow | null}> {
-		const found = await withCosmeticsLock(this.deps.locks, userLockKey(userId), async () => {
+	async clearWorn(userId: UserID, matches: (worn: GuildID) => boolean): Promise<boolean> {
+		const cleared = await withCosmeticsLock(this.deps.locks, userLockKey(userId), async () => {
 			const current = await this.deps.tags.getWorn(userId);
-			if (!current) return {outcome: 'not_wearing' as const, worn: null};
-			if (!matches(current)) return {outcome: 'kept' as const, worn: current};
+			if (!current || !matches(current.guild_id)) return false;
 			await this.deps.tags.clear(userId, current.guild_id);
-			forgetWornGuild(userId);
-			return {outcome: 'cleared' as const, worn: current};
+			primeWornGuild(userId, null);
+			return true;
 		});
-		if (found.outcome === 'cleared') {
-			const user = await this.deps.users.findUnique(userId);
-			if (user) await this.propagateChoice(user);
-		}
-		return found;
+		if (!cleared) return false;
+		const user = await this.deps.users.findUnique(userId);
+		if (user) await this.propagateChoice(user);
+		return true;
 	}
 
 	/**
@@ -305,57 +267,30 @@ export class GuildTagService {
 			const userId = createUserID(job.userId);
 			// Back in the community before the job ran: they may keep wearing its tag.
 			if (await this.deps.guilds.getMember(guildId, userId)) return {pages: 0, cleared: 0};
-			const cleared = await this.clearWorn(userId, (worn) => worn.guild_id === guildId);
+			const cleared = await this.clearWorn(userId, (worn) => worn === guildId);
 			return {pages: 1, cleared: cleared ? 1 : 0};
 		}
-		const result = await this.walk(guildId, job.kind);
-		await this.deps.ledger.done(
-			job.kind === 'tag_gone' ? tagGoneEntry(guildId) : reconcileEntry(guildId),
-			job.ledgerAt,
-		);
-		return result;
-	}
-
-	/**
-	 * Walks the community's wearer index once, a page at a time, and clears each wearer whose choice should go:
-	 * - every walk: the community has no tag now (removed, or the community is deleted: no row is no tag), or the
-	 *   wearer's choice names an older generation of it (removed, then set again);
-	 * - `reconcile` also: the wearer is no longer a member (one member read per wearer).
-	 * Each wearer is cleared as their own clear (USER_UPDATE and a member update in each of their communities, so the
-	 * gateway's copies drop it too). An index row whose user wears another community (or none) is deleted.
-	 */
-	private async walk(guildId: GuildID, kind: 'tag_gone' | 'reconcile'): Promise<GuildTagJobResult> {
 		const result: GuildTagJobResult = {pages: 0, cleared: 0};
 		let after: UserID | undefined;
 		for (;;) {
+			// A community that set a tag again before (or while) this ran keeps its remaining wearers.
+			const guild = await this.deps.guilds.findUnique(guildId);
+			if (guild?.tag) break;
 			const rows = await this.deps.tags.listWearers(guildId, after);
 			if (rows.length === 0) break;
 			result.pages++;
-			const current = (await this.deps.guilds.findUnique(guildId))?.tag ?? null;
 			for (const row of rows) {
-				const member = kind === 'reconcile' ? await this.deps.guilds.getMember(guildId, row.user_id) : true;
-				const {outcome, worn} = await this.clearMatching(
-					row.user_id,
-					(choice) =>
-						choice.guild_id === guildId &&
-						(current === null || (choice.tag_generation ?? 0n) !== current.generation || !member),
-				);
-				if (outcome === 'cleared') result.cleared++;
-				// No choice, or a choice of another community: this community's index row is stale.
-				else if (worn === null || worn.guild_id !== guildId) await this.deps.tags.removeStaleWearer(guildId, row.user_id);
+				// Each wearer as their own clear: USER_UPDATE and a member update in each of their communities, so the
+				// gateway's member copies drop the tag too (bounded: one page of wearers at a time).
+				const cleared = await this.clearWorn(row.user_id, (worn) => worn === guildId);
+				if (cleared) result.cleared++;
+				else await this.deps.tags.removeStaleWearer(guildId, row.user_id);
 			}
 			if (rows.length < GUILD_TAG_BATCH) break;
 			after = rows[rows.length - 1]!.user_id;
 		}
+		await this.deps.ledger.done(tagGoneEntry(guildId), job.ledgerAt);
 		return result;
-	}
-
-	private async markTagged(guildId: GuildID): Promise<void> {
-		try {
-			await this.deps.ledger.markTagged(guildId);
-		} catch (error) {
-			Logger.error({error, guildId: guildId.toString()}, 'Failed to put a community on the tagged set');
-		}
 	}
 
 	private async dropReference(
@@ -407,7 +342,7 @@ export class GuildTagService {
 			if (!permanent) throw InputValidationError.fromCode('invite_code', ValidationErrorCodes.INVALID_FORMAT);
 			inviteCode = invite.code;
 		}
-		return {text: text.text, badgeEmojiId, badgeEmojiName, badgeAnimated, inviteCode, generation: 0n};
+		return {text: text.text, badgeEmojiId, badgeEmojiName, badgeAnimated, inviteCode};
 	}
 
 	private async writeTag(guild: Guild, next: GuildTagRecord | null): Promise<Guild> {
