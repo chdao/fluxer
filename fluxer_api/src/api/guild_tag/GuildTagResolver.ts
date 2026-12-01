@@ -325,9 +325,11 @@ export async function withOwnGuildTag<T extends object>(
 	user: User,
 	options: {forOthers: boolean},
 ): Promise<T> {
-	const tags = await tryResolveWornTags([user.id], false);
-	if (tags === null || !guildTagsAvailable()) return response;
+	if (!guildTagsAvailable()) return response;
+	// Decided before the read: a hidden profile shows no tag even while tags cannot be read.
 	if (options.forOthers && !tagVisibleToOthers(user)) return {...response, tag: null};
+	const tags = await tryResolveWornTags([user.id], false);
+	if (tags === null) return response;
 	return {...response, tag: tags.get(user.id.toString()) ?? null};
 }
 

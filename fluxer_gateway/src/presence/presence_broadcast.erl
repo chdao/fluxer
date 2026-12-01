@@ -115,7 +115,14 @@ publish_user_update_to_bus(UserId, UserData, State) ->
 %% presence cache in user_update_presence/2, guild member copies) leaves the null out.
 -spec user_update_bus_payload(map()) -> map().
 user_update_bus_payload(UserData) ->
-    #{<<"user">> => user_utils:normalize_user(UserData), <<"user_update">> => true}.
+    User = user_utils:normalize_user(UserData),
+    %% A restricted profile shows no tag: say "taken off" so member copies drop the one they hold.
+    BusUser =
+        case user_utils:profile_restricted(UserData) of
+            true -> User#{<<"tag">> => null};
+            false -> User
+        end,
+    #{<<"user">> => BusUser, <<"user_update">> => true}.
 
 -spec is_last_published_visible(map() | undefined) -> boolean().
 is_last_published_visible(undefined) -> false;

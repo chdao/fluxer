@@ -164,6 +164,8 @@ handle_user_update_event(Data0, State) ->
             presence_broadcast:publish_user_update_to_bus(UserId, Data, State),
             apply_user_data(RestrictionChanged, Data, State);
         false when RestrictionChanged ->
+            %% Nothing else changed, but communities must still drop (or get back) the tag.
+            presence_broadcast:publish_user_update_to_bus(maps:get(user_id, State), Data, State),
             apply_user_data(true, Data, State);
         false ->
             State

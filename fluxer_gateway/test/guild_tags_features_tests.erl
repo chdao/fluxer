@@ -183,6 +183,20 @@ a_restricted_profile_shows_no_tag_test() ->
     Payload = presence_payload:build(User, <<"online">>, false, false, null, []),
     ?assertNot(maps:is_key(<<"tag">>, maps:get(<<"user">>, Payload))).
 
+a_restricted_profile_takes_the_tag_off_on_the_bus_test() ->
+    %% normalize_user leaves a restricted user's tag out, and an absent key means "unchanged" to
+    %% a community: the bus must say null so member copies drop the tag they hold.
+    User = (fixture("user_with_tag.json"))#{<<"profile_restricted">> => true},
+    Payload = presence_broadcast:user_update_bus_payload(User),
+    ?assertEqual(null, maps:get(<<"tag">>, maps:get(<<"user">>, Payload))),
+    Held = user_utils:normalize_user_for_others(fixture("user_with_tag.json")),
+    ?assert(utils:check_member_user_differs(Held, maps:get(<<"user">>, Payload))).
+
+a_user_as_others_receive_it_never_has_a_null_tag_test() ->
+    %% The offline PRESENCE_UPDATE at session end builds its user this way.
+    User = (fixture("user_with_tag.json"))#{<<"tag">> => null},
+    ?assertNot(maps:is_key(<<"tag">>, user_utils:normalize_user_for_others(User))).
+
 a_tag_change_is_a_user_data_change_test() ->
     User = fixture("user_with_tag.json"),
     Without = maps:remove(<<"tag">>, User),
