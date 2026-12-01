@@ -6,10 +6,12 @@
  * Wire contract and fixtures: `packages/constants/fixtures/guild_tags/`.
  */
 
-import {readFileSync} from 'node:fs';
+import {readdirSync, readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
+import {confirmEmailOwnership} from '@app/api/auth/EmailOwnership';
 import {createTestAccount, setUserACLs, type TestAccount} from '@app/api/auth/tests/AuthTestUtils';
 import {createGuildID, createUserID} from '@app/api/BrandedTypes';
+import {createApiContext} from '@app/api/CreateApiContext';
 import {CLEAR_NAMEPLATE_WEARERS_TASK} from '@app/api/cosmetics/CosmeticsCleanup';
 import {PersonalLogAudit} from '@app/api/cosmetics/tests/PersonalLogAudit';
 import {getPngDataUrl} from '@app/api/emoji/tests/EmojiTestUtils';
@@ -29,17 +31,21 @@ import {
 	getRateLimitService,
 	getUserRepository,
 } from '@app/api/middleware/ServiceSingletons';
+import {dispatchOperatorPassUserUpdate} from '@app/api/operator_pass/OperatorPassEntitlementService';
+import {OperatorPassRepository} from '@app/api/operator_pass/OperatorPassRepository';
 import {type ApiTestHarness, createApiTestHarness} from '@app/api/test/ApiTestHarness';
 import {setLimitOverride} from '@app/api/test/LimitTestUtils';
 import {NoopWorkerService} from '@app/api/test/NoopWorkerService';
 import {SyncTaskWorkerService} from '@app/api/test/SyncTaskWorkerService';
 import {HTTP_STATUS} from '@app/api/test/TestConstants';
 import {createBuilder, createBuilderWithoutAuth} from '@app/api/test/TestRequestBuilder';
+import {removeAttestedAge} from '@app/api/user/AgeRange';
 import clearGuildTagWearers from '@app/api/worker/tasks/ClearGuildTagWearers';
 import clearNameplateWearers from '@app/api/worker/tasks/ClearNameplateWearers';
 import {settlePersonalNameplates} from '@app/api/worker/tasks/SettlePersonalNameplates';
 import {InteractionTierModes} from '@fluxer/constants/src/AccountConfigConstants';
 import {AdminACLs} from '@fluxer/constants/src/AdminACLs';
+import {AttestedAgeFloors} from '@fluxer/constants/src/AgeRangeConstants';
 import {APIErrorCodes} from '@fluxer/constants/src/ApiErrorCodes';
 import {AuditLogActionType} from '@fluxer/constants/src/AuditLogActionType';
 import {NAMEPLATE_FLAGS} from '@fluxer/constants/src/CosmeticsConstants';
@@ -839,6 +845,60 @@ describe('Community tags', () => {
 		} finally {
 			await getInstanceConfigRepository().updateAccountsConfig({interaction_tier: InteractionTierModes.LEGACY});
 		}
+	});
+
+	test('every_user_update_dispatcher_carries_the_worn_tag', async () => {
+		// The gateway replaces its copy of the user with a USER_UPDATE: one without the key took the tag off the
+		// wearer's presence and member copies. Confirming an email, an attested age, a date of birth, an account claim
+		// and an Operator Pass change each send one.
+		await wearing();
+		const users = getUserRepository();
+		const wearerId = createUserID(BigInt(world.wearer.userId));
+		const ctx = createApiContext();
+		const userUpdates = async (action: () => Promise<unknown>) => {
+			const dispatches = spyDispatches();
+			await action();
+			return dispatches().filter(
+				(dispatch) => dispatch.event === 'USER_UPDATE' && dispatch.userId === world.wearer.userId,
+			);
+		};
+
+		const unverified = await users.findUnique(wearerId);
+		const stale = await users.patchUpsert(wearerId, {email_verified: false}, unverified!.toRow());
+		const confirmed = await userUpdates(() => confirmEmailOwnership(ctx, stale));
+		expect(confirmed).toHaveLength(1);
+		expect(confirmed[0]!.data.tag).toEqual(expectedTag());
+
+		const current = await users.findUnique(wearerId);
+		const attested = await users.patchUpsert(
+			wearerId,
+			{attested_age_floor: AttestedAgeFloors.ADULT, age_attested_at: new Date()},
+			current!.toRow(),
+		);
+		const removed = await userUpdates(() => removeAttestedAge(ctx, attested));
+		expect(removed).toHaveLength(1);
+		expect(removed[0]!.data.tag).toEqual(expectedTag());
+
+		const pass = await userUpdates(() =>
+			dispatchOperatorPassUserUpdate(
+				{repository: new OperatorPassRepository(), userRepository: users, gatewayService: getGatewayService()},
+				wearerId,
+			),
+		);
+		expect(pass).toHaveLength(1);
+		expect(pass[0]!.data.tag).toEqual(expectedTag());
+		expect(pass[0]!.data).toHaveProperty('operator_pass_since');
+	});
+
+	test('every_user_update_goes_through_the_tag_aware_dispatcher', () => {
+		// A USER_UPDATE built anywhere else would leave `tag` out (see the test above): the date of birth and account
+		// claim paths need a whole sign-up flow, so this scan holds every sender to UserMappers.dispatchUserUpdate.
+		const root = resolve(__dirname, '../../..');
+		const offenders = readdirSync(root, {recursive: true, encoding: 'utf8'})
+			.filter((path) => path.endsWith('.ts') && !/(^|\/)tests?\/|\.test\.ts$/.test(path))
+			.filter((path) => !path.endsWith('api/user/UserMappers.ts'))
+			.filter((path) => /event:\s*'USER_UPDATE'/.test(readFileSync(resolve(root, path), 'utf8')));
+		expect(offenders).toEqual([]);
 	});
 
 	// Edits and removals reach wearers.

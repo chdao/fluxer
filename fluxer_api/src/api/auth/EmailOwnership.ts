@@ -2,7 +2,7 @@
 
 import type {ApiContext} from '@app/api/ApiContext';
 import type {User} from '@app/api/models/User';
-import {mapUserToPrivateResponse} from '@app/api/user/UserMappers';
+import {dispatchUserUpdate} from '@app/api/user/UserMappers';
 
 type OwnershipContext = Pick<ApiContext, 'services'>;
 
@@ -13,10 +13,6 @@ export async function confirmEmailOwnership(ctx: OwnershipContext, user: User): 
 		{email_verified: true, email_bounced: false},
 		user.toRow(),
 	);
-	await ctx.services.gateway.dispatchPresence({
-		userId: updated.id,
-		event: 'USER_UPDATE',
-		data: mapUserToPrivateResponse(updated),
-	});
+	await dispatchUserUpdate(ctx.services.gateway, updated);
 	return updated;
 }

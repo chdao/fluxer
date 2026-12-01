@@ -22,7 +22,7 @@ import {getCachedAccountIdentityMode} from '@app/api/instance/AccountIdentityMod
 import {getEffectiveVerificationBasis, getEmailDeliveryState} from '@app/api/instance/AccountsConfigCache';
 import type {User} from '@app/api/models/User';
 import {getAccountTier, getLocalCredential} from '@app/api/user/AccountTier';
-import {mapUserToPrivateResponse} from '@app/api/user/UserMappers';
+import {dispatchUserUpdate, mapUserToPrivateResponse} from '@app/api/user/UserMappers';
 import {hashPassword} from '@app/api/utils/PasswordUtils';
 import {
 	ClaimAccountNextSteps,
@@ -60,14 +60,6 @@ interface VerificationCodeRecord {
 
 function verificationKey(user: User): string {
 	return `user:email_verification:${user.id}`;
-}
-
-async function dispatchUserUpdate(ctx: ApiContext, user: User): Promise<void> {
-	await ctx.services.gateway.dispatchPresence({
-		userId: user.id,
-		event: 'USER_UPDATE',
-		data: mapUserToPrivateResponse(user),
-	});
 }
 
 async function sendCode(
@@ -160,7 +152,7 @@ export async function claimAccount(
 		user.toRow(),
 	);
 	const delivery = await sendCode(ctx, {user: updated, email, request, clientIp});
-	await dispatchUserUpdate(ctx, updated);
+	await dispatchUserUpdate(ctx.services.gateway, updated);
 	emitClaimed(updated, password !== undefined);
 	emitCodeSent(updated.id.toString(), 'claim', email);
 	return {next_step: ClaimAccountNextSteps.CONFIRM_EMAIL, user: mapUserToPrivateResponse(updated), ...delivery};
@@ -185,7 +177,7 @@ async function completeClaim(
 	params: {user: User; patch: Partial<UserRow>; withPassword: boolean},
 ): Promise<ClaimAccountResponse> {
 	const updated = await ctx.services.users.patchUpsert(params.user.id, params.patch, params.user.toRow());
-	await dispatchUserUpdate(ctx, updated);
+	await dispatchUserUpdate(ctx.services.gateway, updated);
 	emitClaimed(updated, params.withPassword);
 	return {next_step: ClaimAccountNextSteps.NONE, user: mapUserToPrivateResponse(updated)};
 }

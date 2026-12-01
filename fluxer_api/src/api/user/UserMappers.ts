@@ -483,15 +483,21 @@ export function mapWebAuthnCredentialToResponse(
 	};
 }
 
+/**
+ * The one way to send a USER_UPDATE: every sender goes through here (a test scans for others). `extra` adds fields
+ * of the private user that the mapper does not build (the Operator Pass fields).
+ */
 export async function dispatchUserUpdate(
 	gateway: Pick<IGatewayService, 'dispatchPresence'>,
 	user: User,
+	extra: Partial<UserPrivateResponse> = {},
 ): Promise<void> {
-	// With the worn community tag (object or null), so the gateway's copy of the user and its presence subscribers
-	// keep it: a USER_UPDATE without the key would leave a stale tag in the presence it publishes.
-	// Null while the profile is hidden or restricted: the gateway publishes this user to others (presences).
-	// The user may have just changed (hidden their profile): this process reads their choice again.
+	// With the worn community tag (object or null): the gateway replaces its copy of the user with this payload and
+	// publishes it to presences and every community's member copy, so a USER_UPDATE without the key took the tag off
+	// everywhere others see it. Null while the profile is hidden or restricted, since the gateway publishes this user
+	// to others. The key is left out only when the tag could not be read; the gateway then keeps the one it holds.
+	// The user may have just changed (hidden their profile, confirmed their email): this process reads them again.
 	forgetWornGuild(user.id);
-	const data = await withOwnGuildTag(mapUserToPrivateResponse(user), user, {forOthers: true});
+	const data = await withOwnGuildTag({...mapUserToPrivateResponse(user), ...extra}, user, {forOthers: true});
 	await gateway.dispatchPresence({userId: user.id, event: 'USER_UPDATE', data});
 }

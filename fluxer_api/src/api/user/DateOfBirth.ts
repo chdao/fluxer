@@ -14,7 +14,7 @@ import {scheduleSystemDeletion} from '@app/api/user/AccountCleanup';
 import type {TierContext} from '@app/api/user/AccountTier';
 import {executeEntries, type GuildEntryDeps, takePendingEntries} from '@app/api/user/GuildEntry';
 import {reserveDerivedUsername, type UsernameReservation} from '@app/api/user/UniqueUsernames';
-import {mapUserSettingsToResponse, mapUserToPrivateResponse} from '@app/api/user/UserMappers';
+import {dispatchUserUpdate, mapUserSettingsToResponse, mapUserToPrivateResponse} from '@app/api/user/UserMappers';
 import {USERNAME_MODE_DISCRIMINATOR} from '@app/api/user/UserTag';
 import {BELOW_MINIMUM_AGE_TRAIT, DOB_DEFERRED_TRAIT} from '@app/api/user/UserTraits';
 import {calculateAge, canUserAccessNsfwContent, parseDateOfBirth} from '@app/api/utils/AgeUtils';
@@ -192,11 +192,7 @@ export async function setDateOfBirth(
 			data: mapUserSettingsToResponse({settings: saved}),
 		});
 	}
-	await ctx.services.gateway.dispatchPresence({
-		userId: user.id,
-		event: 'USER_UPDATE',
-		data: mapUserToPrivateResponse(updated),
-	});
+	await dispatchUserUpdate(ctx.services.gateway, updated);
 	for (const guildId of await ctx.services.users.getUserGuildIds(user.id)) {
 		await ctx.services.gateway.joinGuild({userId: user.id, guildId});
 	}
