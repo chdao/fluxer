@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import type {GuildID, UserID} from '@app/api/BrandedTypes';
-import {BatchBuilder, fetchMany, fetchOne} from '@app/api/database/CassandraQueryExecution';
+import {BatchBuilder, fetchMany, fetchOne, fetchPage} from '@app/api/database/CassandraQueryExecution';
 import type {GuildTagWearerRow, UserGuildTagRow} from '@app/api/database/types/GuildTagTypes';
 import type {GuildRow} from '@app/api/database/types/GuildTypes';
 import {type GuildTagRecord, guildTagFromRow} from '@app/api/models/Guild';
@@ -13,6 +13,7 @@ const READ_CHUNK = 100;
 
 const GET_WORN = UserGuildTags.select({where: UserGuildTags.where.eq('user_id'), limit: 1});
 const GET_MANY_WORN = UserGuildTags.select({where: UserGuildTags.where.in('user_id', 'user_ids')});
+const SCAN_WORN = UserGuildTags.select({columns: ['user_id', 'guild_id']});
 const GUILD_TAG_COLUMNS = [
 	'guild_id',
 	'tag_text',
@@ -46,6 +47,18 @@ function chunks<T>(values: ReadonlyArray<T>): Array<Array<T>> {
 export class GuildTagRepository {
 	async getWorn(userId: UserID): Promise<UserGuildTagRow | null> {
 		return fetchOne<UserGuildTagRow>(GET_WORN.bind({user_id: userId}));
+	}
+
+	/**
+	 * One page of a walk over every user's choice (a full table scan: the operator's reconcile only). Answers the page
+	 * and the state to read the next one with, null after the last.
+	 */
+	async scanWorn(
+		pageSize: number,
+		pageState: string | null,
+	): Promise<{rows: Array<Pick<UserGuildTagRow, 'user_id' | 'guild_id'>>; pageState: string | null}> {
+		const page = await fetchPage<UserGuildTagRow>(SCAN_WORN.bind({}), undefined, {pageSize, pageState});
+		return {rows: page.rows, pageState: page.pageState};
 	}
 
 	/** The rows of these users who wear a tag, in no particular order; one key read per 100 ids. */

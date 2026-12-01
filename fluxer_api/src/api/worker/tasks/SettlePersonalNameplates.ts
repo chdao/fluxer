@@ -30,7 +30,7 @@ import type {IKVProvider} from '@pkgs/kv_client/src/IKVProvider';
 import type {WorkerTaskHandler} from '@pkgs/worker/src/contracts/WorkerTask';
 
 export interface PersonalSettleDeps {
-	kv: Pick<IKVProvider, 'zadd' | 'zrem' | 'zrangebyscore'>;
+	kv: Pick<IKVProvider, 'zadd' | 'zrem' | 'zrangebyscore' | 'zscore'>;
 	clock: () => number;
 	slots: Pick<PersonalNameplateRepository, 'listSlots'>;
 	nameplates: Pick<NameplateRepository, 'getById'>;
@@ -54,7 +54,7 @@ export interface PersonalSettleResult {
 	retiredKept: number;
 	/** Jobs still on the ledger at their due time, queued again. */
 	requeued: number;
-	/** Community tag removal walks still on their ledger (`guild_tag:jobs`) at their due time, queued again. */
+	/** Community tag walks still on their ledger (`guild_tag:jobs`) at their due time, queued again. */
 	guildTagsRequeued: number;
 }
 
@@ -82,8 +82,8 @@ function defaultDeps(): PersonalSettleDeps {
  *    this runs and under the owner's slot lock, neither the banner's available by-id row nor its slot names that
  *    digest; else it is kept;
  * 3. the ledger: each job still there at its due time is queued again, due again `PERSONAL_JOB_RETRY_MS` later;
- * 4. the community tag ledger (`guild_tag:jobs`, community tags): each removal walk still there at its due time is
- *    queued again, due again `GUILD_TAG_JOB_RETRY_MS` later.
+ * 4. the community tag ledger (`guild_tag:jobs`, community tags): each walk (`tag_gone` or `reconcile`) still there
+ *    at its due time is queued again, due again `GUILD_TAG_JOB_RETRY_MS` later.
  *
  * This is the only code that deletes a personal picture.
  */
@@ -107,8 +107,8 @@ export async function settlePersonalNameplates(
 		retirement.requeueOverdue(now, PERSONAL_CRON_BATCH, (job) => deps.queueJob(job)),
 	);
 	const guildTagsRequeued = await pass('guild_tags', 0, () =>
-		new GuildTagLedger(deps.kv, deps.clock).requeueOverdue(now, GUILD_TAG_BATCH, (guildId, ledgerAt) =>
-			deps.queueGuildTagJob({kind: 'tag_gone', guildId, ledgerAt}),
+		new GuildTagLedger(deps.kv, deps.clock).requeueOverdue(now, GUILD_TAG_BATCH, ({kind, guildId}, ledgerAt) =>
+			deps.queueGuildTagJob({kind, guildId, ledgerAt}),
 		),
 	);
 	return {settled, retiredDeleted: retired.deleted, retiredKept: retired.kept, requeued, guildTagsRequeued};

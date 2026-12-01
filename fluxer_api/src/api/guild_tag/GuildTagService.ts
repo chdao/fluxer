@@ -20,7 +20,7 @@ import {mapGuildToGuildResponse} from '@app/api/guild/GuildModel';
 import type {GuildRepository} from '@app/api/guild/repositories/GuildRepository';
 import type {GuildMemberRoleWriteLocks} from '@app/api/guild/services/member/GuildMemberRoleWriteLock';
 import {userMayWearGuildTag} from '@app/api/guild_tag/GuildTagAvailability';
-import {type GuildTagLedger, tagGoneEntry} from '@app/api/guild_tag/GuildTagLedger';
+import {GuildTagLedger, reconcileEntry, tagGoneEntry, walkEntry} from '@app/api/guild_tag/GuildTagLedger';
 import {
 	mapGuildTagBadge,
 	mapGuildTagCard,
@@ -64,10 +64,19 @@ export const CLEAR_GUILD_TAG_WEARERS_TASK = 'clearGuildTagWearers';
  * A clearing job (worker task `clearGuildTagWearers`):
  * - `tag_gone`: the community removed its tag or was deleted; every wearer in its index is cleared. On the ledger.
  * - `wearer_left`: a member who wears the community's tag left or was removed; cleared unless a member again.
+ * - `reconcile`: every wearer in the community's index who is no longer a member is cleared (all of them when the
+ *   community has no tag, or is gone). On the ledger: the repair for a lost `wearer_left`.
+ * - `reconcile_all`: the operator's action; a `reconcile` (recorded on the ledger) for every community a user's
+ *   choice names, found by walking every choice.
  */
 export type GuildTagJob =
 	| {kind: 'tag_gone'; guildId: bigint; ledgerAt?: number}
-	| {kind: 'wearer_left'; guildId: bigint; userId: bigint};
+	| {kind: 'reconcile'; guildId: bigint; ledgerAt?: number}
+	| {kind: 'wearer_left'; guildId: bigint; userId: bigint}
+	| {kind: 'reconcile_all'};
+
+/** Choices read per page by `reconcile_all`. */
+const RECONCILE_ALL_PAGE = 1000;
 
 export interface GuildTagJobResult {
 	pages: number;
@@ -84,7 +93,7 @@ export interface GuildTagServiceDeps {
 	auditLog: Pick<GuildAuditLogService, 'record' | 'computeChanges'>;
 	rateLimit: Pick<IRateLimitService, 'checkLimit'>;
 	locks: GuildMemberRoleWriteLocks;
-	ledger: Pick<GuildTagLedger, 'add' | 'done'>;
+	ledger: Pick<GuildTagLedger, 'add' | 'addIfAbsent' | 'done'>;
 	queueJob(job: GuildTagJob): Promise<void>;
 }
 
@@ -262,6 +271,7 @@ export class GuildTagService {
 
 	/** Runs one clearing job. Idempotent: a redelivery walks what is left. */
 	async runJob(job: GuildTagJob): Promise<GuildTagJobResult> {
+		if (job.kind === 'reconcile_all') return this.reconcileAll();
 		const guildId = createGuildID(job.guildId);
 		if (job.kind === 'wearer_left') {
 			const userId = createUserID(job.userId);
@@ -270,18 +280,32 @@ export class GuildTagService {
 			const cleared = await this.clearWorn(userId, (worn) => worn === guildId);
 			return {pages: 1, cleared: cleared ? 1 : 0};
 		}
+		const result = await this.walk(guildId, job.kind);
+		await this.deps.ledger.done(walkEntry(job.kind, guildId), job.ledgerAt);
+		return result;
+	}
+
+	/**
+	 * Walks the community's wearer index once, a page at a time, clearing each wearer whose choice should go, each as
+	 * their own clear (USER_UPDATE and a member update in each of their communities, so the gateway's member copies
+	 * drop the tag too; bounded: one page of wearers at a time):
+	 * - `tag_gone`: every wearer, unless the community has a tag again (a missing community has none);
+	 * - `reconcile`: every wearer who is no longer a member (one member read per wearer), or all of them when the
+	 *   community has no tag.
+	 * An index row whose user wears another community, or none, is deleted.
+	 */
+	private async walk(guildId: GuildID, kind: 'tag_gone' | 'reconcile'): Promise<GuildTagJobResult> {
 		const result: GuildTagJobResult = {pages: 0, cleared: 0};
 		let after: UserID | undefined;
 		for (;;) {
+			const tagged = (await this.deps.guilds.findUnique(guildId))?.tag != null;
 			// A community that set a tag again before (or while) this ran keeps its remaining wearers.
-			const guild = await this.deps.guilds.findUnique(guildId);
-			if (guild?.tag) break;
+			if (kind === 'tag_gone' && tagged) break;
 			const rows = await this.deps.tags.listWearers(guildId, after);
 			if (rows.length === 0) break;
 			result.pages++;
 			for (const row of rows) {
-				// Each wearer as their own clear: USER_UPDATE and a member update in each of their communities, so the
-				// gateway's member copies drop the tag too (bounded: one page of wearers at a time).
+				if (tagged && (await this.deps.guilds.getMember(guildId, row.user_id))) continue;
 				const cleared = await this.clearWorn(row.user_id, (worn) => worn === guildId);
 				if (cleared) result.cleared++;
 				else await this.deps.tags.removeStaleWearer(guildId, row.user_id);
@@ -289,8 +313,35 @@ export class GuildTagService {
 			if (rows.length < GUILD_TAG_BATCH) break;
 			after = rows[rows.length - 1]!.user_id;
 		}
-		await this.deps.ledger.done(tagGoneEntry(guildId), job.ledgerAt);
 		return result;
+	}
+
+	/**
+	 * The operator's reconcile: walks every user's choice a page at a time, and records and queues a `reconcile` walk
+	 * for each community they name. A walk that cannot be queued stays on the ledger, for the cron.
+	 */
+	private async reconcileAll(): Promise<GuildTagJobResult> {
+		const guildIds = new Set<bigint>();
+		let pages = 0;
+		let pageState: string | null = null;
+		do {
+			const page = await this.deps.tags.scanWorn(RECONCILE_ALL_PAGE, pageState);
+			pages++;
+			for (const row of page.rows) guildIds.add(row.guild_id);
+			pageState = page.pageState;
+		} while (pageState !== null);
+		for (const guildId of guildIds) {
+			const ledgerAt = await this.deps.ledger.add(reconcileEntry(guildId));
+			try {
+				await this.deps.queueJob({kind: 'reconcile', guildId, ledgerAt});
+			} catch (error) {
+				Logger.error(
+					{error, guildId: guildId.toString()},
+					'Failed to queue a community tag reconcile; the ledger queues it again',
+				);
+			}
+		}
+		return {pages, cleared: 0};
 	}
 
 	private async dropReference(
@@ -442,7 +493,9 @@ export async function enqueueGuildTagJob(job: GuildTagJob): Promise<void> {
 
 /**
  * Called when a membership is deleted (leave, kick, ban, account deletion): if the user wears this community's tag, a
- * `wearer_left` job takes it off. One key read. Never throws, and never logs the user with the community.
+ * `wearer_left` job takes it off, and the community's `reconcile` walk is recorded on the ledger (when not there
+ * already; no user id) so that the cron repairs a lost job. One key read. Never throws, and never logs the user with
+ * the community.
  */
 export async function enqueueGuildTagClearForRemovedMember(
 	tags: Pick<GuildTagRepository, 'getWorn'>,
@@ -452,6 +505,12 @@ export async function enqueueGuildTagClearForRemovedMember(
 	try {
 		const worn = await tags.getWorn(userId);
 		if (worn?.guild_id !== guildId) return;
+		try {
+			const {getKVClient} = await import('@app/api/middleware/ServiceRegistry');
+			await new GuildTagLedger(getKVClient()).addIfAbsent(reconcileEntry(guildId));
+		} catch (error) {
+			Logger.error({error}, 'Failed to record a community tag reconcile for a member who left');
+		}
 		await enqueueGuildTagJob({kind: 'wearer_left', guildId, userId});
 	} catch (error) {
 		Logger.error({error}, 'Failed to queue taking a community tag off a member who left');

@@ -5076,6 +5076,59 @@
 				]
 			}
 		},
+		"/admin/guild-tags/reconciles": {
+			"post": {
+				"operationId": "create_admin_guild_tag_reconcile",
+				"summary": "Reconcile community tag wearers",
+				"tags": ["Admin"],
+				"responses": {
+					"200": {
+						"description": "Success",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/SuccessResponse"}}}
+					},
+					"400": {
+						"description": "Bad Request - The request was malformed or contained invalid data",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"401": {
+						"description": "Unauthorized - Authentication is required or the token is invalid",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"403": {
+						"description": "Forbidden - You do not have permission to perform this action",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"429": {
+						"description": "Too Many Requests - You are being rate limited",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/ThrottledError"}}},
+						"headers": {
+							"Retry-After": {
+								"description": "Number of seconds to wait before retrying (only on 429)",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Limit": {
+								"description": "The number of requests that can be made in the current window",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Remaining": {
+								"description": "The number of remaining requests that can be made",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Reset": {
+								"description": "Unix timestamp when the rate limit resets",
+								"schema": {"type": "integer"}
+							}
+						}
+					},
+					"500": {
+						"description": "Internal Server Error - An unexpected error occurred",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					}
+				},
+				"description": "Starts a reconcile of community tag wearers: a background job walks every user's worn community tag and, for each community named, clears the tag of every wearer who is no longer a member (all of them when the community has no tag or is gone). Run it after a rollback of the community tags release, or whenever a member who left still shows a tag. Answers at once; the walks are recorded on the community tag ledger, so a walk lost to a restart runs again from the per-minute cron. Safe to run again. Logged to audit log. Requires GUILD_UPDATE_SETTINGS permission.",
+				"security": [{"adminApiKey": []}]
+			}
+		},
 		"/admin/guilds": {
 			"get": {
 				"operationId": "list_admin_guilds",

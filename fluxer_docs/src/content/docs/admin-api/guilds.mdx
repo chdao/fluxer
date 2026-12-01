@@ -625,6 +625,26 @@ Loads a guild again from storage on the Gateway, which also starts a stopped gui
 
 The rate limit is 100 requests per minute, on the `admin:guild:modify` bucket.
 
+## Reconcile community tag wearers
+
+<RouteHeader method="POST" path="/v1/admin/guild-tags/reconciles" auditReason />
+
+Starts a background job that walks every user's worn [community tag](/http-api/guild-tags/) and, for each guild named, takes the tag off every wearer who is no longer a member (all of them when the guild has no tag or no longer exists), each with their own [User Update](/gateway/events/#user-update) and member updates. Run it after rolling the community tags release back and forward again: members who left while the old code ran keep the tag until then. Answers at once. Each guild's walk is recorded on the tag ledger, so one lost to a restart runs again within 15 minutes. Safe to run again. You need `guild:update:settings`. The admin audit log records `reconcile_guild_tags`.
+
+### Response body
+
+| Field | Type | Description |
+| --- | --- | --- |
+| success | boolean | Always true |
+
+### Response
+
+| Status | Body | Condition |
+| --- | --- | --- |
+| 200 | response body | The reconcile was queued |
+
+The rate limit is 100 requests per minute, on the `admin:guild:modify` bucket.
+
 ## Shut down guild
 
 <RouteHeader method="POST" path="/v1/admin/guilds/{guild_id}/shutdowns" auditReason />

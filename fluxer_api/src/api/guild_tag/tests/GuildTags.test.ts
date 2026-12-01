@@ -818,6 +818,78 @@ describe('Community tags', () => {
 		expect(queued).toEqual([{kind: 'tag_gone', guildId: BigInt(world.guild.id), ledgerAt: expect.any(Number)}]);
 	});
 
+	/** Deletes a membership as code without community tags does (an old API pod, a rollback): no hook runs. */
+	async function removeMembershipSilently(member: TestAccount, guild = world.guild) {
+		const rows = guilds as unknown as {deleteMemberRows(guildId: bigint, userId: bigint): Promise<void>};
+		await rows.deleteMemberRows(createGuildID(BigInt(guild.id)), createUserID(BigInt(member.userId)));
+	}
+
+	test('a_lost_wearer_left_job_is_repaired_by_the_reconcile_walk', async () => {
+		await wearing();
+		const stays = await account();
+		await join(world.guild, stays);
+		await wear(world.guild.id, stays).expect(HTTP_STATUS.OK).execute();
+		await leaveGuild(harness, world.wearer.token, world.guild.id);
+		// A guild-only entry, never a user id; the wearer_left job is lost.
+		expect(await harness.kvProvider.zrangebyscore(GUILD_TAG_JOBS_KEY, '-inf', '+inf')).toEqual([
+			`reconcile:${world.guild.id}`,
+		]);
+		worker.clear();
+		const queued: Array<unknown> = [];
+		const late = await settlePersonalNameplates({
+			clock: () => Date.now() + GUILD_TAG_JOB_RETRY_MS + 1_000,
+			queueGuildTagJob: async (job) => void queued.push(job),
+		});
+		expect(late.guildTagsRequeued).toBe(1);
+		expect(queued).toEqual([{kind: 'reconcile', guildId: BigInt(world.guild.id), ledgerAt: expect.any(Number)}]);
+		expect(await storedWorn()).toBe(world.guild.id);
+		const ledgerAt = (queued[0] as {ledgerAt: number}).ledgerAt;
+		await clearGuildTagWearers({kind: 'reconcile', guildId: world.guild.id, ledgerAt: String(ledgerAt)}, {
+			logger: {info: () => {}},
+		} as never);
+		// The member who left is cleared; the member who stays keeps it; the entry is gone.
+		expect(await storedWorn()).toBeNull();
+		expect(await storedWorn(stays)).toBe(world.guild.id);
+		expect(await indexed()).toEqual([stays.userId]);
+		expect(await harness.kvProvider.zrangebyscore(GUILD_TAG_JOBS_KEY, '-inf', '+inf')).toEqual([]);
+	});
+
+	test('operator_reconcile_clears_every_tagged_communitys_departed_wearers', async () => {
+		await wearing();
+		await setTag({text: 'OTHR'}, world.other).expect(HTTP_STATUS.OK).execute();
+		await wear(world.other.id, world.viewer).expect(HTTP_STATUS.OK).execute();
+		const stays = await account();
+		await join(world.guild, stays);
+		await wear(world.guild.id, stays).expect(HTTP_STATUS.OK).execute();
+		// Memberships removed while old code ran: nothing was queued or recorded.
+		await removeMembershipSilently(world.wearer, world.guild);
+		await removeMembershipSilently(world.viewer, world.other);
+		expect(tagJobs()).toEqual([]);
+		expect(await harness.kvProvider.zrangebyscore(GUILD_TAG_JOBS_KEY, '-inf', '+inf')).toEqual([]);
+		const unprivileged = await createStaff(harness, [AdminACLs.GUILD_LOOKUP]);
+		await createBuilder(harness, unprivileged.token)
+			.post('/admin/guild-tags/reconciles')
+			.header('X-Audit-Log-Reason', INTERNAL_NOTE)
+			.body({})
+			.expect(HTTP_STATUS.FORBIDDEN)
+			.execute();
+		const staff = await createStaff(harness, [AdminACLs.GUILD_UPDATE_SETTINGS]);
+		const answer = await createBuilder<{success: boolean}>(harness, staff.token)
+			.post('/admin/guild-tags/reconciles')
+			.header('X-Audit-Log-Reason', INTERNAL_NOTE)
+			.body({})
+			.expect(HTTP_STATUS.OK)
+			.execute();
+		expect(answer).toEqual({success: true});
+		await drain();
+		expect(await storedWorn(world.wearer)).toBeNull();
+		expect(await storedWorn(world.viewer)).toBeNull();
+		expect(await storedWorn(stays)).toBe(world.guild.id);
+		expect(await indexed(world.guild)).toEqual([stays.userId]);
+		expect(await indexed(world.other)).toEqual([]);
+		expect(await harness.kvProvider.zrangebyscore(GUILD_TAG_JOBS_KEY, '-inf', '+inf')).toEqual([]);
+	});
+
 	test('leaving_kick_and_ban_take_the_tag_off', async () => {
 		await setTag({text: 'CUBE'}).expect(HTTP_STATUS.OK).execute();
 		const kicked = await account();
