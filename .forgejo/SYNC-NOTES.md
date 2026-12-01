@@ -419,7 +419,7 @@ keep the fork's hunks:
   `fixtures/guild_tags/text_validation.json`); `NAMEPLATE_FLAGS.HIDE_OTHER_TAGS = 8`,
   `NAMEPLATE_FLAGS_SUPPORTED = 13`, `NAMEPLATE_FLAGS_MASKS`.
 - **Storage**: columns `guilds.tag_text`, `tag_badge_emoji_id`, `tag_badge_emoji_name`,
-  `tag_badge_animated`, `tag_invite_code` (in `GuildTypes.ts`, `models/Guild.ts`, the full-row
+  `tag_badge_animated`, `tag_invite_code`, `tag_generation` (and `user_guild_tags.tag_generation`) (in `GuildTypes.ts`, `models/Guild.ts`, the full-row
   insert in `GuildOperationsService.createGuild` and `cassandra_target_schema.json`); tables
   `user_guild_tags ((user_id))` and `guild_tag_wearers ((guild_id), user_id)`. **Merge guild row
   writers by hand**: a full-row insert must name the tag columns.
@@ -429,12 +429,16 @@ keep the fork's hunks:
   `dispatchUserUpdate` and the RPC session data. **If upstream adds a path that builds partial
   users, decorate it.** `tag` on `UserPartialResponse`, `tag` on `GuildResponse`
   (`mapGuildToGuildResponse`, always sent).
+- **Visibility**: `GuildTagEligibility.tagVisibleToOthers` mirrors who `mapUserToPartialResponse`
+  hides or restricts. **If upstream changes those rules, change it too.**
+- **Admin route** `POST /admin/guild-tags/reconciles` (`GuildAdminController`).
 - **Events**: `GUILD_TAG_UPDATE` (API `GatewayDispatchEvent`, gateway `event_atoms`,
   `session_passive` bypass); worker task `clearGuildTagWearers` (lane config and registry); the
   ledger `guild_tag:jobs` drained by a pass in `settlePersonalNameplates`.
 - **Hooks**: `GuildRepository.deleteMember` and `.delete`, `InviteRepository.delete`,
   `EmojiService.deleteEmoji`, `AdminAssetPurgeService` (`GuildTagHooks.ts`).
-- **Gateway**: `tag` in `user_utils:partial_user_fields/0` (with `normalize_tag/1`) and in
+- **Gateway**: `tag` in `user_utils:partial_user_fields/0` (with `normalize_tag/1`, dropped for
+  `profile_restricted`), `presence_payload:presence_user/1` (no `tag: null` on presences) and in
   `session_manager_shard_drain:build_user_data/1`; `guild_tags` in
   `session_ready_dispatch:opt_in_gateway_features/0`; the API's `ENABLED_GATEWAY_FEATURES`.
 - **Admin**: clear field `guild_tag` (users, with `enforcement.profile_field.guild_tag` in the 43

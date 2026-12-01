@@ -12,10 +12,15 @@ non-expiring invite for its tag card. A member may **wear** one community's tag;
 their name everywhere their user object is shown (members, messages, DMs, friends, profiles,
 voice, READY).
 
-The worn tag is stored per user (`user_guild_tags`, the community id only) with a wearer index per
-community (`guild_tag_wearers`); the text and badge are read from the community's row every time a
-user object is built, through two per-process caches (30 s). So an edit of the tag changes what
-every wearer shows, with one `GUILD_TAG_UPDATE` to the community and no event per wearer.
+The worn tag is stored per user (`user_guild_tags`, the community id and the generation of its tag)
+with a wearer index per community (`guild_tag_wearers`); the text and badge are read from the
+community's row every time a user object is built, through two per-process caches (30 s). So an
+edit of the tag changes what every wearer shows, with one `GUILD_TAG_UPDATE` to the community and
+no event per wearer. A tag removed and set again is a new generation: its earlier wearers wear
+nothing until they choose it again. A user whose profile is hidden or restricted shows no tag to
+others; a community that is unavailable (enforcement, or deletion pending) shows its tag on no one
+and its tag card answers 404. A failed tag read never fails a request: the user objects go out
+without tags, and the API logs one warning a minute (`Could not resolve community tags`, no ids).
 
 `nameplate_flags` bit 3 (8, `HIDE_OTHER_TAGS`) is a community setting **clients enforce**: the
 server keeps `tag` on user objects everywhere (user objects are shared across communities, so it
@@ -37,8 +42,8 @@ logged-in user of the instance (`GET /guild-tags/{g}`). No log line names a user
 
 | Image | Changes | Needed? |
 | --- | --- | --- |
-| api (also runs the worker) | routes `PUT`/`DELETE /guilds/{g}/tag` (`MANAGE_GUILD`; 6 sets or removals per community per 10 minutes, plus the route bucket `guild:tag:update::guild_id` 10/min; audited as `GUILD_UPDATE` with keys `tag_text`, `tag_badge_emoji_id`, `tag_badge_emoji_name`, `tag_invite_code`), `PUT`/`GET /users/@me/guild-tag`, `GET /guild-tags/{g}`; `tag` on the guild object (always, null included) and on user objects (members, messages, reactions, DMs, relationships, profiles, the own user, READY's session data); the dispatches `GUILD_TAG_UPDATE` (to the community) and, on a wear, `USER_UPDATE` + a member update per community; `nameplate_flags_mask` accepts 8, 9, 12, 13; the limit key `feature_guild_tags`, the trait `no_guild_tag`; `features.guild_tags` in discovery and `guild_tags` in the session data's `enabled_gateway_features` (and `disabled_gateway_features` when off for everyone); admin clear fields `guild_tag` (users) and `tag` (guilds). Worker: the task `clearGuildTagWearers` (kinds `tag_gone`, a walk over a community's wearer index, and `wearer_left`) and a pass in the existing per-minute cron `settlePersonalNameplates` over the new ledger `guild_tag:jobs` | yes |
-| gateway | `tag` on users passes through every path that normalises users (`user_utils`: members, presences, READY's users, DM recipients, the session's own user; the user-update comparison sees a tag change); `GUILD_TAG_UPDATE` is a known event that passive sessions receive; READY lists `guild_tags` when the API opts in | yes |
+| api (also runs the worker) | admin route `POST /admin/guild-tags/reconciles` (`guild:update:settings`, audited `reconcile_guild_tags`; see 7); routes `PUT`/`DELETE /guilds/{g}/tag` (`MANAGE_GUILD`; 6 sets or removals per community per 10 minutes, plus the route bucket `guild:tag:update::guild_id` 10/min; audited as `GUILD_UPDATE` with keys `tag_text`, `tag_badge_emoji_id`, `tag_badge_emoji_name`, `tag_invite_code`), `PUT`/`GET /users/@me/guild-tag`, `GET /guild-tags/{g}`; `tag` on the guild object (always, null included) and on user objects (members, messages, reactions, DMs, relationships, profiles, the own user, READY's session data); the dispatches `GUILD_TAG_UPDATE` (to the community) and, on a wear, `USER_UPDATE` + a member update per community; `nameplate_flags_mask` accepts 8, 9, 12, 13; the limit key `feature_guild_tags`, the trait `no_guild_tag`; `features.guild_tags` in discovery and `guild_tags` in the session data's `enabled_gateway_features` (and `disabled_gateway_features` when off for everyone); admin clear fields `guild_tag` (users) and `tag` (guilds). Worker: the task `clearGuildTagWearers` (kinds `tag_gone`, a walk over a community's wearer index; `reconcile`, the same walk clearing wearers who are no longer members; `wearer_left`; `reconcile_all`, the operator's reconcile) and a pass in the existing per-minute cron `settlePersonalNameplates` over the new ledger `guild_tag:jobs` | yes |
+| gateway | `tag` on users passes through every path that normalises users (`user_utils`: members, presences, READY's users, DM recipients, the session's own user; the user-update comparison sees a tag change); a presence never carries `tag: null` (no key = none), and a user marked `profile_restricted` carries no tag; `GUILD_TAG_UPDATE` is a known event that passive sessions receive; READY lists `guild_tags` when the API opts in | yes |
 | admin | "Community tag" among the user's clear fields and the guild's "Clear Guild Fields"; regenerated `openapi-admin.json` | yes, for the panel controls |
 | media-proxy | nothing | no behaviour change |
 | app-proxy-self-hosted | nothing | no behaviour change |
@@ -113,29 +118,33 @@ hand, roll in this order: **worker, then api (all pods), then gateway, then admi
 gateway advertises `guild_tags` only once a new API opts in; the panel's new fields need the new
 API.
 
-**Avoid setting or removing community tags, and leaving communities whose tag you wear, until the
-worker and api rollouts have finished.** No client offers the feature before READY lists
-`guild_tags`, which takes a new API behind a new gateway, so in practice this only concerns your
-own tests.
+**No tag edits (set, change, remove) and no leaving of test communities whose tag you wear until
+the worker and api rollouts have both finished.** An old worker terminates the tag jobs a new API
+queues, and an old API pod queues none (see the table). No client offers the feature before READY
+lists `guild_tags`, which takes a new API behind a new gateway, so in practice this only concerns
+your own tests. If you did anyway, run the reconcile of section 7 once everything has rolled.
 
 | While these run together | What happens | Why it is fine |
 | --- | --- | --- |
-| new API, old worker | the old worker does not know the task `clearGuildTagWearers`: it terminates the job (`Unknown task type`). A `tag_gone` walk stays on the ledger `guild_tag:jobs`, and a **new** worker's cron queues it again 15 minutes after it was recorded; a `wearer_left` job is **lost**: that user keeps wearing the tag of a community they left until they change it or an admin clears `guild_tag` | the API resolves the tag from the community's row, so a removed tag is shown nowhere anyway; a lost `wearer_left` is a member who left showing the tag, fixable from the panel. Roll the worker first to avoid both. The old worker's cron never reads `guild_tag:jobs` |
+| new API, old worker | the old worker does not know the task `clearGuildTagWearers`: it terminates the job (`Unknown task type`). Walks (`tag_gone:<guild>`, and `reconcile:<guild>` recorded when a wearer leaves) stay on the ledger `guild_tag:jobs`, and a **new** worker's cron queues them again 15 minutes after they were recorded; the `reconcile` walk then clears the member who left, so a lost `wearer_left` is repaired too | the API resolves the tag from the community's row, so a removed tag is shown nowhere anyway; a member who left shows the tag for at most about 15 minutes after the new worker is up. Roll the worker first to avoid both. The old worker's cron never reads `guild_tag:jobs` |
 | old API, new worker | the old API queues no tag jobs | nothing new is asked of old code |
 | new API, **old gateway** | the old gateway **strips `tag` from every user object it normalises** (its `user_utils:partial_user_fields/0` is a fixed whitelist): member lists, member events, presences, READY's users, DM recipients, the session's own user. Message events, which it does not normalise, keep `tag`. READY has no `guild_tags` (its opt-in list is fixed). `GUILD_TAG_UPDATE` is an unknown name there (no atom): not checked whether it reaches active sessions; passive sessions in large communities do not get it | new clients do not show tags over a connection whose READY lacks `guild_tags`, and ignore the key |
 | old API, new gateway | the session data has no opt-in, so READY does not list `guild_tags`; no user or guild carries `tag` | no client is told about a feature the API lacks |
-| old and new API pods side by side | an old pod builds users without `tag` and guilds without `tag` (the gateway keeps the guild's last `tag`: a `GUILD_UPDATE` merges, and an absent key is kept); an old pod answers 404 to the tag routes, refuses `nameplate_flags_mask` 8/9/12/13 with `INVALID_FORM_BODY` (and reads a mask-less PATCH as bit 0 only, as the new code does); a member leaving through an old pod queues no `wearer_left` (same outcome as a lost job above); an old pod's full guild row writes keep the tag columns (the key-value backend merges a row's columns) | visible only while it rolls, and only to clients whose READY listed `guild_tags` |
+| old and new API pods side by side | an old pod builds users without `tag` and guilds without `tag` (the gateway keeps the guild's last `tag`: a `GUILD_UPDATE` merges, and an absent key is kept); an old pod answers 404 to the tag routes, refuses `nameplate_flags_mask` 8/9/12/13 with `INVALID_FORM_BODY` (and reads a mask-less PATCH as bit 0 only, as the new code does); a member leaving through an old pod queues no `wearer_left` and records no `reconcile` (nothing repairs it by itself: run the reconcile of section 7 after the roll); an old pod's full guild row writes keep the tag columns (the key-value backend merges a row's columns) | visible only while it rolls, and only to clients whose READY listed `guild_tags` |
 | new admin panel, old API | the clear fields "Community tag" answer `INVALID_FORM_BODY` | harmless |
 
 ## 4. Database and Valkey
 
 Production runs the **Postgres key-value backend** (`FLUXER_DATABASE_BACKEND=postgres`): **no
 schema step and no DDL**. New logical tables, created by their first write: `user_guild_tags`
-(one row per user wearing a tag, keyed by user id: the community id and when it was put on) and
-`guild_tag_wearers` (one partition per community, one row per wearer). New columns on the
-`guilds` rows: `tag_text`, `tag_badge_emoji_id`, `tag_badge_emoji_name`, `tag_badge_animated`,
-`tag_invite_code`; rows written before read as "no tag". Valkey: the sorted set `guild_tag:jobs`
-(entries `tag_gone:<guild id>`, no user id) and the rate-limit keys `guild_tag_edits:<guild id>`.
+(one row per user wearing a tag, keyed by user id: the community id, when it was put on and the
+tag's generation `tag_generation`) and `guild_tag_wearers` (one partition per community, one row
+per wearer). New columns on the `guilds` rows: `tag_text`, `tag_badge_emoji_id`,
+`tag_badge_emoji_name`, `tag_badge_animated`, `tag_invite_code`, `tag_generation` (when the tag was
+set from none, in milliseconds; kept across edits); rows written before read as "no tag", and a
+missing generation reads as 0 on both sides. Valkey: the sorted set `guild_tag:jobs` (entries
+`tag_gone:<guild id>` and `reconcile:<guild id>`, never a user id) and the rate-limit keys
+`guild_tag_edits:<guild id>`.
 
 ## 5. Check the feature
 
@@ -195,7 +204,21 @@ Only once every `rollout status` has reported `successfully rolled out`.
 ## 7. Rollback
 
 Re-pin the previous tag (`scripts/pin-images.sh <old tag>`, or copy the step 2 backup's yaml back)
-and `kubectl apply -f k8s/50-core.yaml`. Nothing is needed beforehand. Then:
+and `kubectl apply -f k8s/50-core.yaml`. Nothing is needed beforehand.
+
+**What a rollback loses** (nothing stored is deleted; these are the repairs the old code does not
+make while it runs):
+
+- Members who leave a community while the old code runs keep its tag as their choice (old code
+  queues no `wearer_left` and records no `reconcile`).
+- Communities deleted while the old code runs: their wearers keep a choice naming a community that
+  no longer exists (it shows nothing, since there is no row; the choice and index rows stay).
+- The tag columns, `user_guild_tags`, `guild_tag_wearers` and the `guild_tag:jobs` ledger stay as
+  they were; walks on the ledger wait for the roll forward.
+- While rolled back: no `tag` on any payload, the tag routes answer 404, the admin clear fields
+  `guild_tag` / `tag` and the reconcile route do not exist.
+
+Then:
 
 - **Old API:** user and guild objects lose `tag`; the tag routes answer 404; discovery and READY no
   longer offer the feature. The guild columns, `user_guild_tags` and `guild_tag_wearers` stay
@@ -206,9 +229,26 @@ and `kubectl apply -f k8s/50-core.yaml`. Nothing is needed beforehand. Then:
 - **Old worker:** a queued `clearGuildTagWearers` job is terminated (unknown task); the
   `guild_tag:jobs` ledger stays in Valkey, harmless, and is drained by the next roll forward.
 - **Old gateway:** strips `tag` from users (see the table above).
-- **Roll forward** shows every stored choice again. Members who left a community while the old
-  code ran keep its tag until they change it or an admin clears it (the old code queued no
-  `wearer_left`).
+- **Roll forward** shows every stored choice again, and the cron drains what waited on the ledger.
+  **Then run the reconcile once** (as an admin with `guild:update:settings`, from the admin API;
+  the admin panel has no button for it):
+
+  ```sh
+  # The API base is discovery's endpoints.api (derived as <scheme>://<host>/api; not checked
+  # against your live instance by the agent that wrote this).
+  API=$(curl -s https://fluxer.forked.io/.well-known/fluxer | python3 -c 'import json,sys;print(json.load(sys.stdin)["endpoints"]["api"])')
+  read -rs ADMIN_KEY   # an Admin API key with guild:update:settings; not echoed, not in history
+  curl -s -X POST "$API/v1/admin/guild-tags/reconciles" \
+    -H "Authorization: Admin $ADMIN_KEY" -H 'X-Audit-Log-Reason: reconcile after rollback'
+  unset ADMIN_KEY
+  ```
+
+  It answers `{"success": true}` at once; a background job walks every stored choice and, for each
+  community named, clears every wearer who is no longer a member (all of them when the community has
+  no tag or no longer exists). Check it ran: `kubectl -n fluxer logs deploy/worker --since=10m |
+  grep 'Cleared community tag wearers' | grep reconcile`, and the ledger
+  (`valkey-cli zrange guild_tag:jobs 0 -1`) empties within a few minutes. Safe to run again; also
+  the fix for any member who still shows the tag of a community they left.
 
 Restore the step 2 dump only if the old code misbehaves on rows the new code wrote (not expected).
 
