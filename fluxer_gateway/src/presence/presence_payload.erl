@@ -33,10 +33,7 @@ build(UserData, Status, Mobile, Afk, CustomStatus, Activities) ->
 %% there only when worn; a `null` tag (the session's own user data says "none" so) is left out.
 -spec presence_user(map()) -> map().
 presence_user(UserData) ->
-    case user_utils:normalize_user(UserData) of
-        #{<<"tag">> := null} = User -> maps:remove(<<"tag">>, User);
-        User -> User
-    end.
+    user_utils:normalize_user_for_others(UserData).
 
 -spec visible_custom_status(map(), term()) -> term().
 visible_custom_status(UserData, CustomStatus) ->

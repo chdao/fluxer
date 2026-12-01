@@ -383,11 +383,14 @@ handle_user_data_update(UserId, UserData, State) ->
 apply_user_data_update(UserId, UserData, Member, State) ->
     CurrentUserData = maps:get(<<"user">>, Member, #{}),
     NormalizedUserData = user_utils:normalize_user(UserData),
-    case utils:check_user_data_differs(CurrentUserData, NormalizedUserData) of
+    case utils:check_member_user_differs(CurrentUserData, NormalizedUserData) of
         false ->
             State;
         true ->
-            UpdatedMember = Member#{<<"user">> => NormalizedUserData},
+            %% A member's user is a whole user: no `tag` key when none is worn, never null.
+            UpdatedMember = Member#{
+                <<"user">> => user_utils:without_null_tag(NormalizedUserData)
+            },
             Data = map_utils:ensure_map(map_utils:get_safe(State, data, #{})),
             UpdatedData = guild_data_index_members:put_member(UpdatedMember, Data),
             UpdatedState = State#{data => UpdatedData},

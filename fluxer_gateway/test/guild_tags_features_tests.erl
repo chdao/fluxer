@@ -118,6 +118,48 @@ presence_payload_leaves_out_a_null_or_absent_tag_test() ->
         [User#{<<"tag">> => null}, maps:remove(<<"tag">>, User)]
     ).
 
+a_user_update_presence_leaves_out_a_null_tag_test() ->
+    %% The API's USER_UPDATE says `"tag": null` for a user who wears none (or whose profile is
+    %% hidden or restricted). The bus between gateway processes keeps that null, so communities
+    %% see the tag taken off; the PRESENCE_UPDATE (and the presence it caches) has no `tag` key.
+    User = fixture("user_with_tag.json"),
+    Cached = presence_payload:build(User, <<"online">>, false, false, null, []),
+    Payload = presence_broadcast:user_update_bus_payload(User#{<<"tag">> => null}),
+    ?assertEqual(null, maps:get(<<"tag">>, maps:get(<<"user">>, Payload))),
+    Merged = presence_broadcast:user_update_presence(Cached, Payload),
+    ?assertNot(maps:is_key(<<"tag">>, maps:get(<<"user">>, Merged))),
+    ?assertEqual(<<"online">>, maps:get(<<"status">>, Merged)).
+
+a_user_update_with_a_null_tag_takes_the_tag_off_member_copies_test() ->
+    %% A community's member copy of a user who took their tag off: the GUILD_MEMBER_UPDATE and the
+    %% stored member have no `tag` key (absent = none), never `"tag": null`.
+    User = fixture("user_with_tag.json"),
+    UserId = binary_to_integer(maps:get(<<"id">>, User)),
+    State = member_state(User),
+    Payload = #{<<"user">> => User#{<<"tag">> => null}, <<"user_update">> => true},
+    {noreply, NewState} = guild_presence:handle_bus_presence(UserId, Payload, State),
+    Stored = guild_permissions_check:find_member_by_user_id(UserId, NewState),
+    ?assertNot(maps:is_key(<<"tag">>, maps:get(<<"user">>, Stored))),
+    MemberUpdate = receive_member_update(),
+    ?assertNot(maps:is_key(<<"tag">>, maps:get(<<"user">>, MemberUpdate))),
+    ?assertEqual(
+        maps:get(<<"username">>, User), maps:get(<<"username">>, maps:get(<<"user">>, MemberUpdate))
+    ),
+    %% Another `"tag": null` for the now bare member is no change: no member update.
+    {noreply, _} = guild_presence:handle_bus_presence(UserId, Payload, NewState),
+    ?assertEqual(none, receive_member_update_or_none()).
+
+a_message_author_with_a_null_tag_takes_the_tag_off_member_copies_test() ->
+    User = fixture("user_with_tag.json"),
+    UserId = binary_to_integer(maps:get(<<"id">>, User)),
+    State = member_state(User),
+    Message = #{<<"author">> => User#{<<"tag">> => null}},
+    NewState = guild_user_data:maybe_update_cached_user_data(message_create, Message, State),
+    Stored = guild_permissions_check:find_member_by_user_id(UserId, NewState),
+    ?assertNot(maps:is_key(<<"tag">>, maps:get(<<"user">>, Stored))),
+    MemberUpdate = receive_member_update(),
+    ?assertNot(maps:is_key(<<"tag">>, maps:get(<<"user">>, MemberUpdate))).
+
 a_restricted_profile_shows_no_tag_test() ->
     %% The API sends null for a hidden or restricted profile; a restricted user's data that still
     %% carries a tag (an API pod from before) loses it here too, in members and presences alike.
@@ -179,6 +221,30 @@ passive_session_receives_guild_tag_update_test() ->
     Event = event_atoms:normalize(<<"GUILD_TAG_UPDATE">>),
     Data = fixture("guild_tag_update_event.json"),
     ?assert(session_passive:should_receive_event(Event, Data, ?GUILD_ID, Session, LargeGuild)).
+
+member_state(User) ->
+    Member = #{
+        <<"user">> => User, <<"roles">> => [], <<"joined_at">> => <<"2026-01-01T00:00:00Z">>
+    },
+    Data = guild_data_index_members:put_member(Member, #{<<"members">> => #{}}),
+    #{
+        id => ?GUILD_ID,
+        data => Data,
+        member_list_subscriptions => guild_member_list_subs:new(),
+        sessions => #{}
+    }.
+
+receive_member_update_or_none() ->
+    receive
+        {'$gen_cast', {dispatch, #{event := guild_member_update}}} -> got_one
+    after 0 -> none
+    end.
+
+receive_member_update() ->
+    receive
+        {'$gen_cast', {dispatch, #{event := guild_member_update, data := Data}}} -> Data
+    after 0 -> error(no_guild_member_update)
+    end.
 
 ready_state(Ready) ->
     #{
