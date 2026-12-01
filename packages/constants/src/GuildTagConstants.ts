@@ -53,6 +53,7 @@ const MARK = /^[\p{Mn}\p{Mc}]$/u;
  * Marks refused although they are Mn or Mc: enclosing marks and the combining overlays that strike or slash a letter
  * (U+0334-U+0338, U+20D2-U+20F0, which also holds the enclosing keycap and circle marks).
  */
+// biome-ignore lint/suspicious/noMisleadingCharacterClass: ranges of combining marks, matched one code point at a time on purpose
 const OVERLAY_OR_ENCLOSING = /[\p{Me}\u0334-\u0338\u20D2-\u20F0]/u;
 
 let segmenter: Intl.Segmenter | null = null;
