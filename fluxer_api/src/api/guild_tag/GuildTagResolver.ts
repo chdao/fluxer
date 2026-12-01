@@ -31,11 +31,14 @@ import type {UserPartialResponse} from '@fluxer/schema/src/domains/user/UserResp
 
 let clock: () => number = Date.now;
 
-class TtlCache<V> {
+/**
+ * A per-process cache with a TTL and least-recently-used eviction, whose misses are read in batches. Reads of a key
+ * already in flight are shared; a prime or forget during a read marks that read stale, so its answer is handed to its
+ * callers but never cached over the newer state. Nothing is kept per key beyond its entry and its read in flight.
+ */
+export class TtlCache<V> {
 	private readonly entries = new Map<string, {value: V; expiresAt: number}>();
-	/** Bumped by every prime and forget of a key: a read that started under an older generation is not cached. */
-	private readonly generations = new Map<string, number>();
-	private readonly inFlight = new Map<string, Promise<V>>();
+	private readonly inFlight = new Map<string, {read: Promise<V>; stale: boolean}>();
 
 	constructor(
 		private readonly max: number,
@@ -65,31 +68,36 @@ class TtlCache<V> {
 	}
 
 	prime(key: string, value: V): void {
-		this.bump(key);
+		this.markStale(key);
 		this.set(key, value);
 	}
 
 	forget(key: string): void {
-		this.bump(key);
+		this.markStale(key);
 		this.entries.delete(key);
 	}
 
 	clear(): void {
 		this.entries.clear();
-		this.generations.clear();
 		this.inFlight.clear();
+	}
+
+	/** How many keys this cache keeps anything for (tests: nothing grows for the life of the process). */
+	trackedKeys(): number {
+		return new Set([...this.entries.keys(), ...this.inFlight.keys()]).size;
 	}
 
 	/**
 	 * The values of `keys`: cached ones at once, the others read together with `load` (keys already being read by
-	 * another caller share that read). `load` answers a value for every key it is given.
+	 * another caller share that read). `load` answers a value for every key it is given. Rejects when a read it needs
+	 * fails; a failure is never cached, and never left as an unhandled rejection for another caller.
 	 */
 	async getMany(
 		keys: Iterable<string>,
 		load: (keys: Array<string>) => Promise<Map<string, V>>,
 	): Promise<Map<string, V>> {
 		const result = new Map<string, V>();
-		const waiting: Array<Promise<void>> = [];
+		const shared: Array<Promise<void>> = [];
 		const missing: Array<string> = [];
 		for (const key of new Set(keys)) {
 			const hit = this.peek(key);
@@ -99,37 +107,50 @@ class TtlCache<V> {
 			}
 			const pending = this.inFlight.get(key);
 			if (pending) {
-				waiting.push(pending.then((value) => void result.set(key, value)));
+				shared.push(pending.read.then((value) => void result.set(key, value)));
 				continue;
 			}
 			missing.push(key);
 		}
+		// Settled handlers attached at once: a shared read that fails is never an unhandled rejection, whatever happens
+		// to this caller's own read.
+		const sharedDone = Promise.allSettled(shared);
 		if (missing.length > 0) {
-			const started = new Map(missing.map((key) => [key, this.generations.get(key) ?? 0]));
 			const read = load(missing);
+			const mine = new Map<string, {read: Promise<V>; stale: boolean}>();
 			for (const key of missing) {
 				const one = read.then((values) => values.get(key) as V);
-				// A failed read is answered to its callers below; the shared copy must not raise an unhandled rejection.
+				// Its failure is answered to this caller below, and to sharers through their settled handlers.
 				one.catch(() => {});
-				this.inFlight.set(key, one);
+				const entry = {read: one, stale: false};
+				mine.set(key, entry);
+				this.inFlight.set(key, entry);
 			}
 			try {
 				const values = await read;
 				for (const key of missing) {
 					const value = values.get(key) as V;
 					result.set(key, value);
-					if ((this.generations.get(key) ?? 0) === started.get(key)) this.set(key, value);
+					if (!mine.get(key)!.stale) this.set(key, value);
 				}
 			} finally {
-				for (const key of missing) this.inFlight.delete(key);
+				// Only this caller's own reads: a newer read of the same key (after a forget) stays shared.
+				for (const key of missing) {
+					if (this.inFlight.get(key) === mine.get(key)) this.inFlight.delete(key);
+				}
 			}
 		}
-		await Promise.all(waiting);
+		for (const outcome of await sharedDone) {
+			if (outcome.status === 'rejected') throw outcome.reason;
+		}
 		return result;
 	}
 
-	private bump(key: string): void {
-		this.generations.set(key, (this.generations.get(key) ?? 0) + 1);
+	/** A prime or forget: a read of the key in flight is not cached, and is no longer shared. */
+	private markStale(key: string): void {
+		const reading = this.inFlight.get(key);
+		if (!reading) return;
+		reading.stale = true;
 		this.inFlight.delete(key);
 	}
 }
