@@ -6,7 +6,23 @@ import type {GuildTagWearerRow, UserGuildTagRow} from '@app/api/database/types/G
 import type {GuildRow} from '@app/api/database/types/GuildTypes';
 import {type GuildTagRecord, guildTagFromRow} from '@app/api/models/Guild';
 import {Guilds, GuildTagWearers, UserGuildTags} from '@app/api/Tables';
+import {GuildFeatures} from '@fluxer/constants/src/GuildConstants';
 import {GUILD_TAG_BATCH} from '@fluxer/constants/src/GuildTagConstants';
+
+const UNAVAILABLE_FEATURES: ReadonlySet<string> = new Set([
+	GuildFeatures.UNAVAILABLE_FOR_EVERYONE,
+	GuildFeatures.UNAVAILABLE_FOR_EVERYONE_BUT_STAFF,
+	GuildFeatures.UNAVAILABLE_HIDDEN,
+]);
+
+/**
+ * A community withheld from everyone (an enforcement: `UNAVAILABLE_FOR_EVERYONE`, `UNAVAILABLE_FOR_EVERYONE_BUT_STAFF`)
+ * or hidden while its deletion is pending (`UNAVAILABLE_HIDDEN`): its tag is shown nowhere, and its tag card is 404.
+ */
+export function isGuildUnavailable(features: Iterable<string> | null | undefined): boolean {
+	for (const feature of features ?? []) if (UNAVAILABLE_FEATURES.has(feature)) return true;
+	return false;
+}
 
 /** The most ids one `IN (...)` read names; a longer list is read in chunks of this size. */
 const READ_CHUNK = 100;
@@ -21,6 +37,7 @@ const GUILD_TAG_COLUMNS = [
 	'tag_badge_emoji_name',
 	'tag_badge_animated',
 	'tag_invite_code',
+	'features',
 ] as const;
 const GET_MANY_GUILD_TAGS = Guilds.select({
 	columns: GUILD_TAG_COLUMNS,
@@ -70,7 +87,10 @@ export class GuildTagRepository {
 		return pages.flat();
 	}
 
-	/** The tags of these communities by id; a community without a row or without a tag is answered null. */
+	/**
+	 * The tags of these communities by id, as shown on users: null for a community without a row, without a tag, or
+	 * unavailable (`isGuildUnavailable`).
+	 */
 	async getManyGuildTags(guildIds: ReadonlyArray<GuildID>): Promise<Map<GuildID, GuildTagRecord | null>> {
 		const unique = [...new Set(guildIds)];
 		const pages = await Promise.all(
@@ -78,7 +98,8 @@ export class GuildTagRepository {
 		);
 		const result = new Map<GuildID, GuildTagRecord | null>(unique.map((id) => [id, null]));
 		for (const row of pages.flat()) {
-			if (row.guild_id !== undefined) result.set(row.guild_id, guildTagFromRow(row));
+			if (row.guild_id === undefined) continue;
+			result.set(row.guild_id, isGuildUnavailable(row.features) ? null : guildTagFromRow(row));
 		}
 		return result;
 	}

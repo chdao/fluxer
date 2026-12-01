@@ -8668,7 +8668,7 @@
 						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
 					}
 				},
-				"description": "What any logged-in user may see of a community that has a tag: its name, icon, tag and, when set, the invite it offers. UNKNOWN_GUILD both when there is no such community and when it has no tag.",
+				"description": "What any logged-in user may see of a community that has a tag: its name, icon (answered as the guild object answers it), tag and, when set, the invite it offers. UNKNOWN_GUILD, the same answer, when there is no such community, when it has no tag, and when it is unavailable (withheld by an enforcement, or its deletion pending).",
 				"security": [{"botToken": []}, {"sessionToken": []}],
 				"parameters": [
 					{

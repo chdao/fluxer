@@ -15,7 +15,7 @@ The wire shapes, with fixtures shared with clients, are summarised in `packages/
 ## Privacy
 
 - **Wearing a tag reveals membership.** Everyone who can see the user (in any guild, in DMs, in friend lists) sees which guild's tag they wear, so they learn that the user is a member of that guild.
-- **Setting a tag makes the guild visible to the instance.** Any logged-in user of the instance can read the guild's name, icon, tag and, if set, its tag invite code through the [tag card](#get-guild-tag-card), as long as the guild has a tag. Nothing else about the guild is shown there.
+- **Setting a tag makes the guild visible to the instance.** Any logged-in user of the instance can read the guild's name, icon, tag and, if set, its tag invite code through the [tag card](#get-guild-tag-card), as long as the guild has a tag and is available. Nothing else about the guild is shown there.
 
 ## Tag text rule
 
@@ -185,14 +185,14 @@ What any logged-in user may see of a guild that has a tag, for the card a client
 | --- | --- | --- |
 | guild_id | snowflake | The guild |
 | name | string | The guild's name |
-| icon | ?string | The guild's icon hash |
+| icon | ?string | The guild's icon hash, as the [guild object](/http-api/guilds/#guild-object) answers it (an animated icon is answered still unless the guild has `ANIMATED_ICON`) |
 | tag | object | `text` and `badge` of the [guild tag](#guild-tag-object) |
 | invite_code? | string | The invite the guild offers on its card, when set |
 
 | Status | Body | Condition |
 | --- | --- | --- |
 | 200 | tag card | The guild has a tag |
-| 404 | error | `UNKNOWN_GUILD`: the same answer whether the guild doesn't exist or has no tag |
+| 404 | error | `UNKNOWN_GUILD`: the same answer whether the guild doesn't exist, has no tag, or is unavailable (withheld by an enforcement, or its deletion pending) |
 | 429 | error | `RATE_LIMITED` |
 
 ## When a tag is taken off

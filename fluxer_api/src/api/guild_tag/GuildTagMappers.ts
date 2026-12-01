@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import type {GuildID} from '@app/api/BrandedTypes';
+import {stripGuildIconForFeatures} from '@app/api/infrastructure/AssetEntitlementUtils';
 import type {GuildTagRecord} from '@app/api/models/Guild';
 import type {
 	GuildTagBadgeResponse,
@@ -35,15 +36,15 @@ export function mapUserGuildTag(guildId: GuildID, tag: GuildTagRecord): UserGuil
 	return {guild_id: guildId.toString(), text: tag.text, badge: mapGuildTagBadge(tag)};
 }
 
-/** The tag card: what any logged-in user sees of a community with a tag. */
+/** The tag card: what any logged-in user sees of a community with a tag. The icon follows the guild object's rule. */
 export function mapGuildTagCard(
-	guild: {id: GuildID; name: string; iconHash: string | null},
+	guild: {id: GuildID; name: string; iconHash: string | null; features: ReadonlySet<string>},
 	tag: GuildTagRecord,
 ): GuildTagCardResponse {
 	return {
 		guild_id: guild.id.toString(),
 		name: guild.name,
-		icon: guild.iconHash,
+		icon: stripGuildIconForFeatures(guild.iconHash, guild.features),
 		tag: {text: tag.text, badge: mapGuildTagBadge(tag)},
 		...(tag.inviteCode ? {invite_code: tag.inviteCode} : {}),
 	};

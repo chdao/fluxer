@@ -51,7 +51,7 @@ So spaces, punctuation, symbols and every emoji are refused, and a mark alone is
   guild object, so `invite_code` is visible to members.
 - **User tag** (on users): `tag: {"guild_id", "text", "badge": Badge|null}` (`user_with_tag.json`,
   `member_with_tag.json`). The text and badge are the community's CURRENT tag, resolved when the user object is built;
-  nothing is copied per user.
+  nothing is copied per user. A user whose community is unavailable (see the tag card below) carries no `tag`.
 
 ## Where users carry `tag`
 
@@ -89,8 +89,11 @@ Errors:
 - `PUT /users/@me/guild-tag`: not a member of `guild_id` (or no such community) -> `404 UNKNOWN_GUILD`; the community
   has no tag -> `400 INVALID_FORM_BODY`, `guild_id: INVALID_FORMAT`; the feature off for the user or the trait
   `no_guild_tag` -> `403 MISSING_PERMISSIONS` (only when putting one on). Route rate limit `429`.
-- `GET /guild-tags/{g}`: no such community, or no tag -> `404 UNKNOWN_GUILD` (the same answer: nothing tells them
-  apart). Route rate limit `429`.
+- `GET /guild-tags/{g}`: no such community, no tag, or a community that is unavailable (guild features
+  `UNAVAILABLE_FOR_EVERYONE`, `UNAVAILABLE_FOR_EVERYONE_BUT_STAFF` or `UNAVAILABLE_HIDDEN`: an enforcement, or a deletion
+  pending) -> `404 UNKNOWN_GUILD` (the same answer: nothing tells them apart). Route rate limit `429`. The card's `icon`
+  follows the guild object's rule (an animated hash `a_...` is answered without its `a_` unless the community has
+  `ANIMATED_ICON`).
 
 A badge whose custom emoji is deleted later is dropped (`badge: null`). An `invite_code` whose invite is deleted later is
 dropped. The community's audit log records sets and removals as `GUILD_UPDATE` entries with the changed keys among

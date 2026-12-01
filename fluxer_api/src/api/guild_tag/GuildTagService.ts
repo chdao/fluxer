@@ -27,7 +27,7 @@ import {
 	mapGuildTagToResponse,
 	mapUserGuildTag,
 } from '@app/api/guild_tag/GuildTagMappers';
-import type {GuildTagRepository} from '@app/api/guild_tag/GuildTagRepository';
+import {type GuildTagRepository, isGuildUnavailable} from '@app/api/guild_tag/GuildTagRepository';
 import {forgetGuildTag, primeWornGuild} from '@app/api/guild_tag/GuildTagResolver';
 import type {IGatewayService} from '@app/api/infrastructure/IGatewayService';
 import type {UserCacheService} from '@app/api/infrastructure/UserCacheService';
@@ -210,10 +210,13 @@ export class GuildTagService {
 		return {tag: await this.readWornFresh(userId)};
 	}
 
-	/** `GET /guild-tags/{g}`: the tag card, or `UNKNOWN_GUILD` both for no such community and for one without a tag. */
+	/**
+	 * `GET /guild-tags/{g}`: the tag card, or `UNKNOWN_GUILD` for no such community, one without a tag, and one that is
+	 * unavailable (an enforcement, or its deletion pending): the same answer, so nothing tells them apart.
+	 */
 	async getCard(guildId: GuildID): Promise<GuildTagCardResponse> {
 		const guild = await this.deps.guilds.findUnique(guildId);
-		if (!guild?.tag) throw new UnknownGuildError();
+		if (!guild?.tag || isGuildUnavailable(guild.features)) throw new UnknownGuildError();
 		return mapGuildTagCard(guild, guild.tag);
 	}
 

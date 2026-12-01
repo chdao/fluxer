@@ -123,7 +123,7 @@ export function GuildTagController(app: HonoApp) {
 			operationId: 'get_guild_tag_card',
 			summary: 'Get guild tag card',
 			description:
-				'What any logged-in user may see of a community that has a tag: its name, icon, tag and, when set, the invite it offers. UNKNOWN_GUILD both when there is no such community and when it has no tag.',
+				'What any logged-in user may see of a community that has a tag: its name, icon (answered as the guild object answers it), tag and, when set, the invite it offers. UNKNOWN_GUILD, the same answer, when there is no such community, when it has no tag, and when it is unavailable (withheld by an enforcement, or its deletion pending).',
 			responseSchema: GuildTagCardResponse,
 			statusCode: 200,
 			security: ['botToken', 'bearerToken', 'sessionToken'],

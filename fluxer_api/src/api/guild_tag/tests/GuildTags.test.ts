@@ -37,6 +37,7 @@ import {AdminACLs} from '@fluxer/constants/src/AdminACLs';
 import {APIErrorCodes} from '@fluxer/constants/src/ApiErrorCodes';
 import {AuditLogActionType} from '@fluxer/constants/src/AuditLogActionType';
 import {NAMEPLATE_FLAGS} from '@fluxer/constants/src/CosmeticsConstants';
+import {GuildFeatures} from '@fluxer/constants/src/GuildConstants';
 import {GUILD_TAG_EDITS, GUILD_TAG_JOB_RETRY_MS} from '@fluxer/constants/src/GuildTagConstants';
 import {UserTraits} from '@fluxer/constants/src/UserTraitConstants';
 import type {LimitConfigSnapshot} from '@fluxer/limits/src/LimitTypes';
@@ -995,6 +996,47 @@ describe('Community tags', () => {
 			.header(ENABLE_RATE_LIMITS, 'true')
 			.expect(429)
 			.execute();
+	});
+
+	test('tag_card_follows_the_guild_icon_rule_and_hides_unavailable_communities', async () => {
+		await wearing();
+		const stranger = await account();
+		const guildId = createGuildID(BigInt(world.guild.id));
+		const card = () =>
+			createBuilder<GuildTagCardResponse>(harness, stranger.token).get(`/guild-tags/${world.guild.id}`).executeRaw();
+		const withFeatures = async (features: Array<string>) => {
+			const before = await guilds.findUnique(guildId);
+			await guilds.upsertPartial(guildId, {features: new Set(features)}, before!.toRow());
+			clearGuildTagCachesForTesting();
+		};
+		// An animated icon without ANIMATED_ICON is answered still, as the guild object answers it.
+		await withFeatures([]);
+		const current = await guilds.findUnique(guildId);
+		await guilds.upsertPartial(guildId, {icon_hash: 'a_icon1530'}, current!.toRow());
+		const guildObject = await createBuilder<GuildResponse>(harness, world.wearer.token)
+			.get(`/guilds/${world.guild.id}`)
+			.execute();
+		const still = await card();
+		expect(still.response.status).toBe(HTTP_STATUS.OK);
+		expect((still.json as unknown as GuildTagCardResponse).icon).toBe(guildObject.icon);
+		expect((still.json as unknown as GuildTagCardResponse).icon).toBe('icon1530');
+		await withFeatures([GuildFeatures.ANIMATED_ICON]);
+		expect(((await card()).json as unknown as GuildTagCardResponse).icon).toBe('a_icon1530');
+		// A community withheld by an enforcement (or pending deletion): the same 404 as no tag, and no tag on users.
+		for (const feature of [
+			GuildFeatures.UNAVAILABLE_FOR_EVERYONE,
+			GuildFeatures.UNAVAILABLE_FOR_EVERYONE_BUT_STAFF,
+			GuildFeatures.UNAVAILABLE_HIDDEN,
+		]) {
+			await withFeatures([feature]);
+			const hidden = await card();
+			expect(hidden.response.status, feature).toBe(HTTP_STATUS.NOT_FOUND);
+			expect(hidden.json, feature).toEqual(expect.objectContaining({code: APIErrorCodes.UNKNOWN_GUILD}));
+			expect(await memberTag(), feature).toBeUndefined();
+		}
+		await withFeatures([]);
+		expect((await card()).response.status).toBe(HTTP_STATUS.OK);
+		expect(await memberTag()).toEqual(expectedTag());
 	});
 
 	// The community switch.
