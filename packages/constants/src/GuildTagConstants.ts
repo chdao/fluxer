@@ -124,6 +124,12 @@ export const GUILD_TAG_CACHE_TTL_MS = 30_000;
 export const GUILD_TAG_CACHE_MAX = 10_000;
 /** The most users' worn communities one process caches (least recently used dropped first). */
 export const GUILD_TAG_WORN_CACHE_MAX = 100_000;
+/**
+ * How long after an edit its walk runs (`tag_edit`, which sends each wearer their own updates): past every process's
+ * tag cache, so the user objects it sends are the last word over any an API process built meanwhile from the previous
+ * tag. Edits within this time walk the wearers once (an earlier edit's job finds a later one recorded).
+ */
+export const GUILD_TAG_EDIT_WALK_DELAY_MS = GUILD_TAG_CACHE_TTL_MS + 5_000;
 /** A tag job still in the ledger this long after it was queued is queued again by the per-minute cron. */
 export const GUILD_TAG_JOB_RETRY_MS = 900_000;
 /** Wearers cleared per page of a removal walk, and ledger entries the cron takes per run. */

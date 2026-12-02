@@ -16,6 +16,7 @@ const LedgerScore = z
 const GuildTagJobPayload = z.discriminatedUnion('kind', [
 	z.object({kind: z.literal('tag_gone'), guildId: Snowflake, ledgerAt: LedgerScore.optional()}),
 	z.object({kind: z.literal('reconcile'), guildId: Snowflake, ledgerAt: LedgerScore.optional()}),
+	z.object({kind: z.literal('tag_edit'), guildId: Snowflake, ledgerAt: LedgerScore.optional()}),
 	z.object({kind: z.literal('wearer_left'), guildId: Snowflake, userId: Snowflake}),
 	z.object({kind: z.literal('reconcile_all')}),
 ]);

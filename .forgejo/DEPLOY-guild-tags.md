@@ -259,11 +259,58 @@ Restore the step 2 dump only if the old code misbehaves on rows the new code wro
   once.
 - **Staleness:** another API process may serve the previous tag for up to 30 s after a change.
   Clients that are members of the tag's community render from the guild object (always current).
-  Viewers outside it see an edited text when they next receive the wearer's user object built by
-  the API (a removal reaches them through each wearer's own updates).
-- **Bounds:** an edit sends one event to the community; a removal walks the community's wearer
-  index 100 at a time and sends each wearer's own updates (`USER_UPDATE` and one member update per
-  community they are in, as an avatar change), at most 6 sets or removals per community per 10
-  minutes. Nothing walks the instance's users.
+  Viewers outside it see an edit through the edit walk (see "Edits reach those outside the
+  community" below) and a removal through the removal walk: each wearer's own updates.
+- **Bounds:** an edit sends one event to the community, and when it changes what wearers show (text
+  or badge) one edit walk, about 35 s later; a removal walks the community's wearer index. Both
+  walks go 100 wearers at a time and send each wearer's own updates (`USER_UPDATE` and one member
+  update per community they are in, as an avatar change), at most 6 sets or removals per community
+  per 10 minutes. Nothing walks the instance's users.
 - **Account deletion** needs nothing new: the deletion removes each membership through
   `GuildRepository.deleteMember`, which queues the `wearer_left` job for a worn tag.
+
+## Edits reach those outside the community (branch `feat-guild-tag-broadcast`)
+
+A follow-up release, cut from `main` at `76f585427`. Before it, an **edit** of a tag (text or
+badge) reached only the community's members (`GUILD_TAG_UPDATE`); people outside it who see a
+wearer (another shared community, a DM, a friend) kept the old text until they next received that
+wearer's user object. Removals already reached them (the removal walk sends each wearer's updates).
+
+**What it does:** an edit that changes the text or the badge (a `PUT /guilds/{g}/tag`, or a badge
+dropped because its emoji was deleted; not an invite change, not a tag set from none) records
+`tag_edit:<guild id>` on the ledger `guild_tag:jobs` and queues a `clearGuildTagWearers` job of the
+new kind `tag_edit`, to run 35 s later (`GUILD_TAG_EDIT_WALK_DELAY_MS`: past the 30 s tag caches of
+every API process, so its user objects are the last word). The job walks the community's wearer
+index, 100 at a time, and for each wearer who still wears the current tag and whose profile others
+may see, sends exactly what a change of their own sends: `USER_UPDATE` (the gateway publishes it on
+the presence bus: a `PRESENCE_UPDATE` to friends, DM partners and communities when the wearer is
+online and not invisible, and each community's member copy) and a `GUILD_MEMBER_UPDATE` in each of
+their communities (which also refreshes the member copies of offline and invisible wearers). It
+clears nothing. A job whose `ledgerAt` is no longer the entry's score was overtaken by a later edit
+and walks nobody, so edits within 35 s are walked once. A lost job is queued again by the cron 15
+minutes after it was recorded, as the other walks are.
+
+**Privacy:** every event goes where that wearer's own profile change would go; nobody learns
+anything about a community or a wearer they could not already see. No log line names a user or a
+community (`Cleared community tag wearers` with `kind: tag_edit`, `pages`, `cleared: 0`, `told`).
+
+**Images:** api (with the worker) only. No gateway change (its tests gained one case pinning the
+behaviour the walk relies on), no DDL, no secret, no config variable, no manifest change. New Valkey
+ledger entries `tag_edit:<guild id>` in the existing `guild_tag:jobs`.
+
+**Order: worker, then api.** Mixed versions:
+
+| While these run together | What happens | Why it is fine |
+| --- | --- | --- |
+| new API, old worker | the old worker cannot parse the kind `tag_edit`: the job fails and is retried, then dead-lettered (error log lines); the old worker's cron drops the `tag_edit:` ledger entry as malformed (`Dropped a malformed community tag ledger entry`, a warning) | outsiders keep the old text until they next receive the wearer's user object, as before this release. Roll the worker first |
+| old API, new worker | the old API queues no edit walks | as before |
+| old and new API pods | an edit through an old pod queues no walk | as before, for that edit |
+
+**Check:** with two accounts in a shared community other than the tag's, edit the tag text; about
+35 s later the second account's member list shows the new text without a reconnect, and
+`kubectl -n fluxer logs deploy/worker --since=5m | grep 'Cleared community tag wearers' | grep
+tag_edit` shows the walk (`told` = the wearers told).
+
+**Rollback:** re-pin the previous api image. Queued `tag_edit` jobs then fail in the old worker
+(retried, dead-lettered) and its cron drops the `tag_edit:` ledger entries; nothing stored changes.
+Edits made while rolled back reach outsiders lazily again.

@@ -208,6 +208,26 @@ a_tag_change_is_a_user_data_change_test() ->
     %% A USER_UPDATE without the key (an old API) is no change of the tag.
     ?assertNot(utils:check_user_data_differs(User, Without)).
 
+an_edited_tag_on_the_bus_reaches_member_copies_and_presences_test() ->
+    %% The API's edit walk (charles/fluxer-native#1530) sends each wearer's presence a USER_UPDATE
+    %% with the community's new text: a community the wearer is in (the tag's or another) replaces
+    %% its member copy and sends a member update, and the PRESENCE_UPDATE others receive carries it.
+    User = fixture("user_with_tag.json"),
+    UserId = binary_to_integer(maps:get(<<"id">>, User)),
+    EditedTag = (maps:get(<<"tag">>, User))#{<<"text">> => <<"NEW">>, <<"badge">> => null},
+    Edited = User#{<<"tag">> => EditedTag},
+    Payload = presence_broadcast:user_update_bus_payload(Edited),
+    {noreply, NewState} = guild_presence:handle_bus_presence(UserId, Payload, member_state(User)),
+    Stored = guild_permissions_check:find_member_by_user_id(UserId, NewState),
+    ?assertEqual(EditedTag, maps:get(<<"tag">>, maps:get(<<"user">>, Stored))),
+    ?assertEqual(EditedTag, maps:get(<<"tag">>, maps:get(<<"user">>, receive_member_update()))),
+    %% The same edit again (the member update the API sends next to it) is no change.
+    {noreply, _} = guild_presence:handle_bus_presence(UserId, Payload, NewState),
+    ?assertEqual(none, receive_member_update_or_none()),
+    Cached = presence_payload:build(User, <<"online">>, false, false, null, []),
+    Merged = presence_broadcast:user_update_presence(Cached, Payload),
+    ?assertEqual(EditedTag, maps:get(<<"tag">>, maps:get(<<"user">>, Merged))).
+
 guild_object_tag_and_bit_3_pass_through_test() ->
     Guild = fixture("guild_with_tag.json"),
     #{<<"guild">> := Normalized} = guild_data_normalize:guild_data(#{<<"guild">> => Guild}),

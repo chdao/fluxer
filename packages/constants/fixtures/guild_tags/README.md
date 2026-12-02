@@ -117,7 +117,7 @@ dropped. The community's audit log records sets and removals as `GUILD_UPDATE` e
 - `GUILD_TAG_UPDATE` `{"guild_id", "tag": {"text", "badge"} | null}` (`guild_tag_update_event.json`,
   `guild_tag_update_removed_event.json`): ONE event, sent to the community (every session of every member, passive
   sessions included) when its tag is set, changed or removed, together with a `GUILD_UPDATE` whose guild carries the
-  new `tag`. There is no event per wearer.
+  new `tag`. The request sends no event per wearer (an edit's walk follows, below).
 - **Client rule (authoritative copy):** when you hold the guild object of a user's `tag.guild_id` (you are a member),
   render that user's tag from the guild's `tag` (`text`, `badge`; `null` = show nothing) rather than from the text and
   badge on the user object, and apply `GUILD_TAG_UPDATE` the same way. The gateway keeps member copies built when a
@@ -128,9 +128,16 @@ dropped. The community's audit log records sets and removals as `GUILD_UPDATE` e
   `PRESENCE_UPDATE` to those who receive their presence (whole `user`: `tag` when worn, no key when none), and a `GUILD_MEMBER_UPDATE` in each community
   they are in (exactly as an avatar change). For a removal or deletion these come from a background walk over the
   community's wearers, 100 at a time.
-- Viewers who are not members of the tag's community receive no `GUILD_TAG_UPDATE`: after an EDIT (not a removal) they
-  see the new text when they next receive the wearer's user object built by the API; the tag card
-  (`GET /guild-tags/{g}`) is always current.
+- Viewers who are not members of the tag's community receive no `GUILD_TAG_UPDATE`. After an EDIT of what wearers show
+  (the text or the badge; an `invite_code` change alone shows on the card only), a background walk over the
+  community's wearers, 100 at a time, starting about 35 s after the edit (once every API process has let the previous
+  tag go), sends each wearer who still wears it and whose profile others may see the same updates as a change of
+  their own: `USER_UPDATE` to their sessions, a `PRESENCE_UPDATE` (whole `user` with the new `tag`) to those who
+  receive their presence while they are online and not invisible, and a `GUILD_MEMBER_UPDATE` in each community they
+  are in. Edits within those 35 s are walked once, with the last text. So a viewer sees the new text through the user
+  objects it already gets for that wearer; nothing new reaches anyone who does not already see the wearer. A viewer
+  who holds the wearer only as a friend or a DM partner, while the wearer is offline or invisible, keeps the old text
+  until its next READY or the next user object. The tag card (`GET /guild-tags/{g}`) is always current.
 
 ## Community switch: hide other communities' tags (client-enforced)
 

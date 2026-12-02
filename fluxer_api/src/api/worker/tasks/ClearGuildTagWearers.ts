@@ -6,7 +6,8 @@ import type {WorkerTaskHandler} from '@pkgs/worker/src/contracts/WorkerTask';
 
 /**
  * Community tag clearing jobs (charles/fluxer-native#1530): a community removed its tag or was deleted (`tag_gone`,
- * a walk over its wearer index), or a wearer left it (`wearer_left`). Idempotent. The log line names the kind and the
+ * a walk over its wearer index), a wearer left it (`wearer_left`), or it edited what its wearers show (`tag_edit`, a
+ * walk that sends each wearer their own updates and clears nothing). Idempotent. The log line names the kind and the
  * counts only, never the user or the community: a `wearer_left` job pairs the two.
  */
 const clearGuildTagWearers: WorkerTaskHandler = async (payload, helpers) => {

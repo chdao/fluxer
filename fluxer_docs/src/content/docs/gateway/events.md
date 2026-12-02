@@ -470,7 +470,7 @@ A guild's [name banners](/http-api/member-cosmetics/) changed: one was created, 
 
 ### <span id="guild-tag-update"></span>GUILD_TAG_UPDATE
 
-A guild's [community tag](/http-api/guild-tags/) was set, edited or removed. One event per change, to every session of every member of the guild (passive sessions included), sent with a Guild Update whose guild carries the new `tag`. Apply it to every user you hold whose `tag.guild_id` is this guild: replace `text` and `badge`, or drop the tag when `tag` is null. Keep it for the rest of the session: a user object for this guild that arrives later with other text may come from an older cache, and the latest Guild Tag Update wins. There is no event per wearer. Only on connections whose READY listed `guild_tags`.
+A guild's [community tag](/http-api/guild-tags/) was set, edited or removed. One event per change, to every session of every member of the guild (passive sessions included), sent with a Guild Update whose guild carries the new `tag`. Apply it to every user you hold whose `tag.guild_id` is this guild: replace `text` and `badge`, or drop the tag when `tag` is null. Keep it for the rest of the session: a user object for this guild that arrives later with other text may come from an older cache, and the latest Guild Tag Update wins. There is no Guild Tag Update per wearer; after an edit of the text or badge, each wearer's own User, Presence and Guild Member Updates follow about 35 seconds later (for those outside the guild). Only on connections whose READY listed `guild_tags`.
 
 | Field | Type | Description |
 | --- | --- | --- |

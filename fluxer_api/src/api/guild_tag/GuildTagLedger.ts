@@ -9,6 +9,10 @@
  *   wearer leaves, next to that wearer's own `wearer_left` job, and for every community wearers name by the operator
  *   action `POST /admin/guild-tags/reconciles`: the repair for a `wearer_left` job that was lost, or never queued by
  *   old code.
+ * - `tag_edit:<guild id>`: the community edited what its wearers show (text or badge); each wearer still wearing it is
+ *   sent their own updates, so those who see them outside the community see the edit. Written (its score moved on)
+ *   at every such edit, before its job is queued: a job whose `ledgerAt` is no longer the entry's score was overtaken
+ *   by a later edit and walks nobody, so edits in quick succession walk the wearers once.
  * An entry is removed when its walk finishes. The per-minute cron queues again an entry still there at its due time
  * (`GUILD_TAG_JOB_RETRY_MS` after it was written), so a job lost to a redeploy, a crash or an old worker runs anyway.
  * No delayed job is used.
@@ -20,7 +24,7 @@ import type {IKVProvider} from '@pkgs/kv_client/src/IKVProvider';
 
 export const GUILD_TAG_JOBS_KEY = 'guild_tag:jobs';
 
-export type GuildTagWalk = 'tag_gone' | 'reconcile';
+export type GuildTagWalk = 'tag_gone' | 'reconcile' | 'tag_edit';
 export type GuildTagLedgerEntry = `${GuildTagWalk}:${string}`;
 
 export function tagGoneEntry(guildId: bigint): GuildTagLedgerEntry {
@@ -31,11 +35,15 @@ export function reconcileEntry(guildId: bigint): GuildTagLedgerEntry {
 	return `reconcile:${guildId}`;
 }
 
-export function walkEntry(kind: GuildTagWalk, guildId: bigint): GuildTagLedgerEntry {
-	return kind === 'tag_gone' ? tagGoneEntry(guildId) : reconcileEntry(guildId);
+export function tagEditEntry(guildId: bigint): GuildTagLedgerEntry {
+	return `tag_edit:${guildId}`;
 }
 
-const LEDGER_ENTRY = /^(tag_gone|reconcile):(\d{1,20})$/;
+export function walkEntry(kind: GuildTagWalk, guildId: bigint): GuildTagLedgerEntry {
+	return `${kind}:${guildId}`;
+}
+
+const LEDGER_ENTRY = /^(tag_gone|reconcile|tag_edit):(\d{1,20})$/;
 
 /** The walk and community a ledger entry names, or null for an entry this code does not know. */
 export function parseGuildTagLedgerEntry(entry: string): {kind: GuildTagWalk; guildId: bigint} | null {
@@ -66,6 +74,12 @@ export class GuildTagLedger {
 	async addIfAbsent(entry: GuildTagLedgerEntry): Promise<number | null> {
 		if ((await this.kv.zscore(GUILD_TAG_JOBS_KEY, entry)) !== null) return null;
 		return this.add(entry);
+	}
+
+	/** The entry's score (the `ledgerAt` of its latest copy), or null when it is not on the ledger. */
+	async score(entry: GuildTagLedgerEntry): Promise<number | null> {
+		const score = await this.kv.zscore(GUILD_TAG_JOBS_KEY, entry);
+		return score === null ? null : Number(score);
 	}
 
 	/** Removes a finished walk, unless a later copy was recorded since this one (its score moved on). */

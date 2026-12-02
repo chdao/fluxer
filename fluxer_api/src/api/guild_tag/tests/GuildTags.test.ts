@@ -19,10 +19,10 @@ import {createStaff, INTERNAL_NOTE} from '@app/api/enforcement/tests/Enforcement
 import {GuildRepository} from '@app/api/guild/repositories/GuildRepository';
 import {acceptInvite, createChannelInvite, createGuild, leaveGuild} from '@app/api/guild/tests/GuildTestUtils';
 import {guildTagsAvailable} from '@app/api/guild_tag/GuildTagAvailability';
-import {GUILD_TAG_JOBS_KEY} from '@app/api/guild_tag/GuildTagLedger';
+import {GUILD_TAG_JOBS_KEY, GuildTagLedger, tagEditEntry} from '@app/api/guild_tag/GuildTagLedger';
 import {GuildTagRepository} from '@app/api/guild_tag/GuildTagRepository';
 import {clearGuildTagCachesForTesting} from '@app/api/guild_tag/GuildTagResolver';
-import {CLEAR_GUILD_TAG_WEARERS_TASK} from '@app/api/guild_tag/GuildTagService';
+import {CLEAR_GUILD_TAG_WEARERS_TASK, enqueueGuildTagJob} from '@app/api/guild_tag/GuildTagService';
 import {createDMChannel, ensureSessionStarted, getMessages, sendMessage} from '@app/api/message/tests/MessageTestUtils';
 import {getGatewayService, setInjectedWorkerService} from '@app/api/middleware/ServiceRegistry';
 import {
@@ -31,6 +31,7 @@ import {
 	getRateLimitService,
 	getUserRepository,
 } from '@app/api/middleware/ServiceSingletons';
+import {guildTagToRow} from '@app/api/models/Guild';
 import {dispatchOperatorPassUserUpdate} from '@app/api/operator_pass/OperatorPassEntitlementService';
 import {OperatorPassRepository} from '@app/api/operator_pass/OperatorPassRepository';
 import {type ApiTestHarness, createApiTestHarness} from '@app/api/test/ApiTestHarness';
@@ -50,7 +51,7 @@ import {APIErrorCodes} from '@fluxer/constants/src/ApiErrorCodes';
 import {AuditLogActionType} from '@fluxer/constants/src/AuditLogActionType';
 import {NAMEPLATE_FLAGS} from '@fluxer/constants/src/CosmeticsConstants';
 import {GuildFeatures} from '@fluxer/constants/src/GuildConstants';
-import {GUILD_TAG_EDITS, GUILD_TAG_JOB_RETRY_MS} from '@fluxer/constants/src/GuildTagConstants';
+import {GUILD_TAG_CACHE_TTL_MS, GUILD_TAG_EDITS, GUILD_TAG_JOB_RETRY_MS} from '@fluxer/constants/src/GuildTagConstants';
 import {UserFlags} from '@fluxer/constants/src/UserConstants';
 import {UserTraits} from '@fluxer/constants/src/UserTraitConstants';
 import type {LimitConfigSnapshot} from '@fluxer/limits/src/LimitTypes';
@@ -923,12 +924,169 @@ describe('Community tags', () => {
 			Object.keys(fixture<Record<string, unknown>>('guild_tag_update_event.json')).sort(),
 		);
 		expect(sent.filter((dispatch) => dispatch.event === 'GUILD_UPDATE')).toHaveLength(1);
-		// No event per wearer.
+		// No event per wearer from the request itself: the edit walk sends them (below).
 		expect(
 			sent.filter((dispatch) => dispatch.event === 'GUILD_MEMBER_UPDATE' || dispatch.event === 'USER_UPDATE'),
 		).toEqual([]);
 		expect(await memberTag()).toEqual(expectedTag('NEW', {emoji_name: '\u{1F9CA}'}));
 		expect(await storedWorn()).toBe(world.guild.id);
+	});
+
+	// Edits reach those outside the community (who hold the wearer, not the guild).
+
+	async function ledger() {
+		return harness.kvProvider.zrangebyscore(GUILD_TAG_JOBS_KEY, '-inf', '+inf');
+	}
+
+	function byEvent(sent: Array<Dispatch>, event: string) {
+		return sent.filter((dispatch) => dispatch.event === event);
+	}
+
+	test('an_edit_reaches_those_outside_the_community_through_a_walk_of_its_wearers', async () => {
+		await wearing();
+		// A tag set from none is a new generation: nobody wears it yet, so nothing is walked.
+		expect(tagJobs('tag_edit')).toEqual([]);
+		const dispatches = spyDispatches();
+		const before = Date.now();
+		await setTag({text: 'NEW', badge: {emoji_name: '\u{1F9CA}'}})
+			.expect(HTTP_STATUS.OK)
+			.execute();
+		expect(tagJobs('tag_edit')).toEqual([{kind: 'tag_edit', guildId: world.guild.id, ledgerAt: expect.any(String)}]);
+		expect(await ledger()).toEqual([`tag_edit:${world.guild.id}`]);
+		// It runs once every API process's tag cache has let the previous tag go, so the user objects it sends are the
+		// last word over any built from a stale cache meanwhile (a message, a member list).
+		const queued = worker.recorded.find((job) => (job.payload as {kind?: string}).kind === 'tag_edit');
+		expect(queued?.runAt?.getTime()).toBeGreaterThanOrEqual(before + GUILD_TAG_CACHE_TTL_MS);
+		await drain();
+		const sent = dispatches();
+		const edited = expectedTag('NEW', {emoji_name: '\u{1F9CA}'});
+		// The wearer's own update: the gateway publishes it to everyone who receives their presence (friends, DM
+		// partners, every community they are in), exactly as a change of their own.
+		const userUpdates = byEvent(sent, 'USER_UPDATE');
+		expect(userUpdates.map((dispatch) => dispatch.userId)).toEqual([world.wearer.userId]);
+		expect(userUpdates[0]!.data.tag).toEqual(edited);
+		// And a member update in each of the wearer's communities, so the gateway's member copies of an offline or
+		// invisible wearer (whose presence publishes nothing) carry the new text too.
+		const memberUpdates = byEvent(sent, 'GUILD_MEMBER_UPDATE');
+		expect(memberUpdates.map((dispatch) => dispatch.guildId).sort()).toEqual([world.guild.id, world.other.id].sort());
+		for (const update of memberUpdates) {
+			expect((update.data as unknown as GuildMemberResponse).user.tag).toEqual(edited);
+		}
+		// Nothing else changes: the choice and the index stay, and the walk is off the ledger.
+		expect(await storedWorn()).toBe(world.guild.id);
+		expect(await indexed()).toEqual([world.wearer.userId]);
+		expect(await ledger()).toEqual([]);
+		expect(byEvent(sent, 'GUILD_TAG_UPDATE')).toHaveLength(1);
+	});
+
+	test('a_change_wearers_do_not_show_walks_nobody', async () => {
+		await wearing();
+		// Only the invite changes: wearers show the same text and badge.
+		const invite = await permanentInvite();
+		const dispatches = spyDispatches();
+		await setTag({text: 'CUBE', badge: {emoji_id: world.emoji.id}, invite_code: invite.code})
+			.expect(HTTP_STATUS.OK)
+			.execute();
+		// The invite deleted: the tag loses it, and still nothing wearers show changed.
+		await createBuilder(harness, world.owner.token)
+			.delete(`/invites/${invite.code}`)
+			.expect(HTTP_STATUS.NO_CONTENT)
+			.execute();
+		expect((await guilds.findUnique(createGuildID(BigInt(world.guild.id))))?.tag?.inviteCode).toBeNull();
+		expect(tagJobs('tag_edit')).toEqual([]);
+		expect(await ledger()).toEqual([]);
+		await drain();
+		expect(byEvent(dispatches(), 'USER_UPDATE')).toEqual([]);
+	});
+
+	test('a_dropped_badge_reaches_those_outside_the_community', async () => {
+		await wearing();
+		const dispatches = spyDispatches();
+		await createBuilder(harness, world.owner.token)
+			.delete(`/guilds/${world.guild.id}/emojis/${world.emoji.id}`)
+			.expect(HTTP_STATUS.NO_CONTENT)
+			.execute();
+		expect(tagJobs('tag_edit')).toHaveLength(1);
+		await drain();
+		const userUpdates = byEvent(dispatches(), 'USER_UPDATE');
+		expect(userUpdates.map((dispatch) => dispatch.userId)).toEqual([world.wearer.userId]);
+		expect(userUpdates[0]!.data.tag).toEqual(expectedTag('CUBE', null));
+	});
+
+	test('edits_in_quick_succession_walk_the_wearers_once_with_the_last_text', async () => {
+		await wearing();
+		const dispatches = spyDispatches();
+		await setTag({text: 'ONE'}).expect(HTTP_STATUS.OK).execute();
+		await setTag({text: 'TWO'}).expect(HTTP_STATUS.OK).execute();
+		expect(tagJobs('tag_edit')).toHaveLength(2);
+		expect(await ledger()).toEqual([`tag_edit:${world.guild.id}`]);
+		await drain();
+		// The first walk finds a later edit recorded and leaves the wearers to it.
+		const userUpdates = byEvent(dispatches(), 'USER_UPDATE');
+		expect(userUpdates).toHaveLength(1);
+		expect(userUpdates[0]!.data.tag).toEqual(expectedTag('TWO', null));
+		expect(await ledger()).toEqual([]);
+	});
+
+	test('an_edit_nobody_wears_sends_nothing_more', async () => {
+		await setTag({text: 'CUBE'}).expect(HTTP_STATUS.OK).execute();
+		const dispatches = spyDispatches();
+		await setTag({text: 'NEW'}).expect(HTTP_STATUS.OK).execute();
+		await drain();
+		const sent = dispatches();
+		expect(byEvent(sent, 'USER_UPDATE')).toEqual([]);
+		expect(byEvent(sent, 'GUILD_MEMBER_UPDATE')).toEqual([]);
+		expect(await ledger()).toEqual([]);
+	});
+
+	test('the_edit_walk_reads_the_tag_afresh_and_tells_only_those_who_wear_it', async () => {
+		await wearing();
+		// A second member who wore the tag of an earlier generation (removed and set again since): shows nothing, and
+		// is not told about the edit.
+		const former = await account();
+		await join(world.guild, former);
+		const guildId = createGuildID(BigInt(world.guild.id));
+		const current = (await guilds.findUnique(guildId))!;
+		await tags.wear(createUserID(BigInt(former.userId)), guildId, current.tag!.generation - 1n, null, new Date());
+		// This process caches the tag; another API process then edits it (forgetting only its own caches).
+		expect(await memberTag()).toEqual(expectedTag());
+		await guilds.upsertPartial(guildId, guildTagToRow({...current.tag!, text: 'NEW'}), current.toRow());
+		const ledgerAt = await new GuildTagLedger(harness.kvProvider).add(tagEditEntry(guildId));
+		await enqueueGuildTagJob({kind: 'tag_edit', guildId, ledgerAt});
+		const dispatches = spyDispatches();
+		await drain();
+		const userUpdates = byEvent(dispatches(), 'USER_UPDATE');
+		expect(userUpdates.map((dispatch) => dispatch.userId)).toEqual([world.wearer.userId]);
+		expect(userUpdates[0]!.data.tag).toEqual(expectedTag('NEW'));
+		// The edit walk takes nobody's choice off (the removal and reconcile walks do that).
+		expect(await storedWorn(former)).toBe(world.guild.id);
+		expect(await ledger()).toEqual([]);
+	});
+
+	test('the_edit_walk_skips_a_wearer_whose_tag_others_cannot_see', async () => {
+		await wearing();
+		await changeWearer({flags: (flags) => flags | UserFlags.PROFILE_HIDDEN});
+		const dispatches = spyDispatches();
+		await setTag({text: 'NEW'}).expect(HTTP_STATUS.OK).execute();
+		await drain();
+		// Others see no tag on a hidden profile, before and after the edit: nothing to tell them.
+		const sent = dispatches();
+		expect(byEvent(sent, 'USER_UPDATE')).toEqual([]);
+		expect(byEvent(sent, 'GUILD_MEMBER_UPDATE')).toEqual([]);
+		expect(await ledger()).toEqual([]);
+	});
+
+	test('a_lost_edit_walk_is_queued_again_by_the_cron', async () => {
+		await wearing();
+		await setTag({text: 'NEW'}).expect(HTTP_STATUS.OK).execute();
+		worker.recorded.length = 0;
+		const queued: Array<unknown> = [];
+		const late = await settlePersonalNameplates({
+			clock: () => Date.now() + GUILD_TAG_JOB_RETRY_MS + 1_000,
+			queueGuildTagJob: async (job) => void queued.push(job),
+		});
+		expect(late.guildTagsRequeued).toBe(1);
+		expect(queued).toEqual([{kind: 'tag_edit', guildId: BigInt(world.guild.id), ledgerAt: expect.any(Number)}]);
 	});
 
 	test('removing_the_tag_clears_wearers_with_a_bounded_job_and_a_consistent_index', async () => {

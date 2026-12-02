@@ -22,7 +22,7 @@ import type {GuildRepository} from '@app/api/guild/repositories/GuildRepository'
 import type {GuildMemberRoleWriteLocks} from '@app/api/guild/services/member/GuildMemberRoleWriteLock';
 import {userMayWearGuildTag} from '@app/api/guild_tag/GuildTagAvailability';
 import {tagVisibleToOthers} from '@app/api/guild_tag/GuildTagEligibility';
-import {GuildTagLedger, reconcileEntry, tagGoneEntry, walkEntry} from '@app/api/guild_tag/GuildTagLedger';
+import {GuildTagLedger, reconcileEntry, tagEditEntry, tagGoneEntry, walkEntry} from '@app/api/guild_tag/GuildTagLedger';
 import {
 	mapGuildTagBadge,
 	mapGuildTagCard,
@@ -44,7 +44,12 @@ import {dispatchUserUpdate} from '@app/api/user/UserMappers';
 import {requirePermission} from '@app/api/utils/PermissionUtils';
 import {AuditLogActionType} from '@fluxer/constants/src/AuditLogActionType';
 import {Permissions} from '@fluxer/constants/src/ChannelConstants';
-import {GUILD_TAG_BATCH, GUILD_TAG_EDITS, validateGuildTagText} from '@fluxer/constants/src/GuildTagConstants';
+import {
+	GUILD_TAG_BATCH,
+	GUILD_TAG_EDIT_WALK_DELAY_MS,
+	GUILD_TAG_EDITS,
+	validateGuildTagText,
+} from '@fluxer/constants/src/GuildTagConstants';
 import {ValidationErrorCodes} from '@fluxer/constants/src/ValidationErrorCodes';
 import {InputValidationError} from '@fluxer/errors/src/domains/core/InputValidationError';
 import {MissingPermissionsError} from '@fluxer/errors/src/domains/core/MissingPermissionsError';
@@ -68,12 +73,16 @@ export const CLEAR_GUILD_TAG_WEARERS_TASK = 'clearGuildTagWearers';
  * - `wearer_left`: a member who wears the community's tag left or was removed; cleared unless a member again.
  * - `reconcile`: every wearer in the community's index who is no longer a member is cleared (all of them when the
  *   community has no tag, or is gone). On the ledger: the repair for a lost `wearer_left`.
+ * - `tag_edit`: the community edited what its wearers show (text or badge); each wearer still wearing it is sent their
+ *   own updates, so those who see them outside the community (who hold no guild object to render from) see the edit.
+ *   Nobody's choice changes. On the ledger; a job overtaken by a later edit walks nobody.
  * - `reconcile_all`: the operator's action; a `reconcile` (recorded on the ledger) for every community a user's
  *   choice names, found by walking every choice.
  */
 export type GuildTagJob =
 	| {kind: 'tag_gone'; guildId: bigint; ledgerAt?: number}
 	| {kind: 'reconcile'; guildId: bigint; ledgerAt?: number}
+	| {kind: 'tag_edit'; guildId: bigint; ledgerAt?: number}
 	| {kind: 'wearer_left'; guildId: bigint; userId: bigint}
 	| {kind: 'reconcile_all'};
 
@@ -83,6 +92,8 @@ const RECONCILE_ALL_PAGE = 1000;
 export interface GuildTagJobResult {
 	pages: number;
 	cleared: number;
+	/** `tag_edit`: wearers sent their own updates. */
+	told?: number;
 }
 
 export interface GuildTagServiceDeps {
@@ -95,7 +106,7 @@ export interface GuildTagServiceDeps {
 	auditLog: Pick<GuildAuditLogService, 'record' | 'computeChanges'>;
 	rateLimit: Pick<IRateLimitService, 'checkLimit'>;
 	locks: GuildMemberRoleWriteLocks;
-	ledger: Pick<GuildTagLedger, 'add' | 'addIfAbsent' | 'done'>;
+	ledger: Pick<GuildTagLedger, 'add' | 'addIfAbsent' | 'done' | 'score'>;
 	queueJob(job: GuildTagJob): Promise<void>;
 }
 
@@ -107,6 +118,16 @@ function auditFields(tag: GuildTagRecord | null): Record<string, string | null> 
 		tag_badge_emoji_name: tag?.badgeEmojiName ?? null,
 		tag_invite_code: tag?.inviteCode ?? null,
 	};
+}
+
+/** Whether an edit changes what wearers show: the text or the badge (not the invite, which only the card shows). */
+function wearersSeeChange(previous: GuildTagRecord, next: GuildTagRecord): boolean {
+	return (
+		previous.text !== next.text ||
+		previous.badgeEmojiId !== next.badgeEmojiId ||
+		previous.badgeEmojiName !== next.badgeEmojiName ||
+		(previous.badgeEmojiId !== null && previous.badgeAnimated !== next.badgeAnimated)
+	);
 }
 
 function sameTag(left: GuildTagRecord | null, right: GuildTagRecord | null): boolean {
@@ -159,8 +180,10 @@ export class GuildTagService {
 		const next: GuildTagRecord = {...validated, generation: guild.tag?.generation ?? newGeneration()};
 		if (sameTag(guild.tag, next)) return mapGuildTagToResponse(next)!;
 		await this.takeEdit(guildId);
+		const ledgerAt = await this.recordEditWalk(guild.tag, next, guildId);
 		const updated = await this.writeTag(guild, next);
 		await this.announce(updated);
+		await this.queueEditWalk(guildId, ledgerAt);
 		await this.audit(guildId, userId, guild.tag, next, params.auditLogReason);
 		return mapGuildTagToResponse(next)!;
 	}
@@ -303,8 +326,52 @@ export class GuildTagService {
 			const cleared = await this.clearWorn(userId, (worn) => worn.guild_id === guildId);
 			return {pages: 1, cleared: cleared ? 1 : 0};
 		}
+		if (job.kind === 'tag_edit') {
+			const entry = walkEntry(job.kind, guildId);
+			// Overtaken by a later edit (its own job walks the wearers with the newest tag), or done by another copy.
+			if (job.ledgerAt !== undefined && (await this.deps.ledger.score(entry)) !== job.ledgerAt) {
+				return {pages: 0, cleared: 0, told: 0};
+			}
+			const result = await this.walkEdit(guildId);
+			await this.deps.ledger.done(entry, job.ledgerAt);
+			return result;
+		}
 		const result = await this.walk(guildId, job.kind);
 		await this.deps.ledger.done(walkEntry(job.kind, guildId), job.ledgerAt);
+		return result;
+	}
+
+	/**
+	 * The edit walk: each wearer in the community's index who still wears its current tag gets their own updates
+	 * (`USER_UPDATE`, which the gateway publishes to everyone who receives their presence, and a member update in each of
+	 * their communities, which also reaches the gateway's member copies of an offline or invisible wearer), exactly as
+	 * when they change their own tag. So only those who already see the wearer see the new text. Bounded: one page of
+	 * wearers at a time, the tag read again (fresh, past this process's cache) before each page; nobody's choice or
+	 * index row changes. Stops when the community has no tag any more (the removal walk tells the wearers then).
+	 */
+	private async walkEdit(guildId: GuildID): Promise<GuildTagJobResult> {
+		const result: Required<GuildTagJobResult> = {pages: 0, cleared: 0, told: 0};
+		let after: UserID | undefined;
+		for (;;) {
+			// The edit may have been made in another process: this one's cache could still hold the previous tag.
+			forgetGuildTag(guildId);
+			const tag = (await this.deps.guilds.findUnique(guildId))?.tag ?? null;
+			if (tag === null) break;
+			const rows = await this.deps.tags.listWearers(guildId, after);
+			if (rows.length === 0) break;
+			result.pages++;
+			for (const row of rows) {
+				const worn = await this.deps.tags.getWorn(row.user_id);
+				if (!worn || !wears(worn, guildId, tag)) continue;
+				const user = await this.deps.users.findUnique(row.user_id);
+				// A hidden or restricted profile shows others no tag, before the edit and after: nothing to tell.
+				if (!user || !tagVisibleToOthers(user)) continue;
+				await this.propagateChoice(user);
+				result.told++;
+			}
+			if (rows.length < GUILD_TAG_BATCH) break;
+			after = rows[rows.length - 1]!.user_id;
+		}
 		return result;
 	}
 
@@ -378,12 +445,42 @@ export class GuildTagService {
 		try {
 			const guild = await this.deps.guilds.findUnique(guildId);
 			if (!guild?.tag || !references(guild.tag)) return;
-			const updated = await this.writeTag(guild, drop(guild.tag));
+			const next = drop(guild.tag);
+			const ledgerAt = await this.recordEditWalk(guild.tag, next, guildId);
+			const updated = await this.writeTag(guild, next);
 			await this.announce(updated);
+			await this.queueEditWalk(guildId, ledgerAt);
 		} catch (error) {
 			Logger.error(
 				{error, guildId: guildId.toString()},
 				'Failed to drop a deleted emoji or invite from a community tag',
+			);
+		}
+	}
+
+	/**
+	 * Before an edit that changes what wearers show is written: records its walk on the ledger (moving the score on, so
+	 * an earlier edit's job still queued walks nobody). Answers the score, or null when no walk is needed (a tag set from
+	 * none is a new generation nobody wears yet; an invite change shows on the card only).
+	 */
+	private async recordEditWalk(
+		previous: GuildTagRecord | null,
+		next: GuildTagRecord,
+		guildId: GuildID,
+	): Promise<number | null> {
+		if (previous === null || !wearersSeeChange(previous, next)) return null;
+		return this.deps.ledger.add(tagEditEntry(guildId));
+	}
+
+	/** Queues the edit walk recorded by `recordEditWalk`; one that cannot be queued stays on the ledger, for the cron. */
+	private async queueEditWalk(guildId: GuildID, ledgerAt: number | null): Promise<void> {
+		if (ledgerAt === null) return;
+		try {
+			await this.deps.queueJob({kind: 'tag_edit', guildId, ledgerAt});
+		} catch (error) {
+			Logger.error(
+				{error, guildId: guildId.toString()},
+				'Failed to queue the community tag edit walk; the ledger queues it again',
 			);
 		}
 	}
@@ -514,13 +611,15 @@ export class GuildTagService {
 }
 
 /**
- * Queues a clearing job. No job key: every job is idempotent, and a key could drop a second leave after a rejoin.
+ * Queues a clearing job. No job key: every job is idempotent, and a key could drop a second leave after a rejoin. An
+ * edit walk runs `GUILD_TAG_EDIT_WALK_DELAY_MS` later, once every process's tag cache has let the previous tag go.
  */
 export async function enqueueGuildTagJob(job: GuildTagJob): Promise<void> {
 	const {getWorkerService} = await import('@app/api/middleware/ServiceRegistry');
 	const payload: Record<string, string> = {};
 	for (const [key, value] of Object.entries(job)) if (value !== undefined) payload[key] = String(value);
-	await getWorkerService().addJob(CLEAR_GUILD_TAG_WEARERS_TASK, payload);
+	const options = job.kind === 'tag_edit' ? {runAt: new Date(Date.now() + GUILD_TAG_EDIT_WALK_DELAY_MS)} : undefined;
+	await getWorkerService().addJob(CLEAR_GUILD_TAG_WEARERS_TASK, payload, options);
 }
 
 /**

@@ -82,8 +82,8 @@ function defaultDeps(): PersonalSettleDeps {
  *    this runs and under the owner's slot lock, neither the banner's available by-id row nor its slot names that
  *    digest; else it is kept;
  * 3. the ledger: each job still there at its due time is queued again, due again `PERSONAL_JOB_RETRY_MS` later;
- * 4. the community tag ledger (`guild_tag:jobs`, community tags): each walk (`tag_gone` or `reconcile`) still there
- *    at its due time is queued again, due again `GUILD_TAG_JOB_RETRY_MS` later.
+ * 4. the community tag ledger (`guild_tag:jobs`, community tags): each walk (`tag_gone`, `reconcile` or
+ *    `tag_edit`) still there at its due time is queued again, due again `GUILD_TAG_JOB_RETRY_MS` later.
  *
  * This is the only code that deletes a personal picture.
  */
