@@ -146,6 +146,7 @@ function buildDiscoveryStaticInput(
 			game_icons: gameIconsAvailable(),
 			personal_nameplates: personalNameplatesAvailable(),
 			flag_banners: flagBannersAvailable(),
+			nameplate_switches_external: memberCosmeticsAvailable(),
 			guild_tags: guildTagsAvailable(),
 			soundboard: true,
 			account_identity: runtime.accountIdentity.mode,

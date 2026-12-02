@@ -11,6 +11,7 @@ import {
 	type PersonalCosmeticsClearer,
 	type ResendOutcome,
 	type WornMatch,
+	wearsForeignCommunityBanner,
 } from '@app/api/cosmetics/CosmeticsCleanup';
 import type {CosmeticsDefaultRepository} from '@app/api/cosmetics/CosmeticsDefaultRepository';
 import {
@@ -1212,6 +1213,28 @@ export class CosmeticsService implements PersonalCosmeticsClearer {
 			const member = await this.members.guildRepository.getMember(guild, user);
 			if (!member) return 'not_member';
 			if (member.flagBanner == null) return 'not_worn';
+			const community = await this.members.guildRepository.findUnique(guild);
+			if (!community) return 'not_member';
+			await this.memberEvents.dispatchGuildMemberUpdate({guildId: guild, member, requestCache, guild: community});
+			return 'sent';
+		});
+	}
+
+	/**
+	 * The external banner display switch's member update (`external_display_changed`, #1541): as `resendFlagDisplay`,
+	 * for a member who still wears another community's banner here.
+	 */
+	async resendExternalDisplay(
+		guildId: bigint,
+		userId: bigint,
+		requestCache: RequestCache = createRequestCache(),
+	): Promise<FlagDisplayOutcome> {
+		const guild = createGuildID(guildId);
+		const user = createUserID(userId);
+		return withGuildMemberRoleWriteLock(this.members.locks, guild, user, async (): Promise<FlagDisplayOutcome> => {
+			const member = await this.members.guildRepository.getMember(guild, user);
+			if (!member) return 'not_member';
+			if (!wearsForeignCommunityBanner(member, guildId)) return 'not_worn';
 			const community = await this.members.guildRepository.findUnique(guild);
 			if (!community) return 'not_member';
 			await this.memberEvents.dispatchGuildMemberUpdate({guildId: guild, member, requestCache, guild: community});

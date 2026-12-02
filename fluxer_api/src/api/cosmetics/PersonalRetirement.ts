@@ -36,7 +36,9 @@ export type PersonalLedgerEntry =
 	| `replaced:${string}`
 	| `deleted:${string}`
 	| `display:${string}`
-	| `flag_display:${string}`;
+	| `flag_display:${string}`
+	| `external_display:${string}`
+	| `wear_elsewhere:${string}`;
 
 export const PersonalLedger = {
 	replaced: (nameplateId: bigint): PersonalLedgerEntry => `replaced:${nameplateId}`,
@@ -44,9 +46,13 @@ export const PersonalLedger = {
 	display: (guildId: bigint): PersonalLedgerEntry => `display:${guildId}`,
 	/** The flag banner display walk of a community (flag banners), on the same ledger. */
 	flagDisplay: (guildId: bigint): PersonalLedgerEntry => `flag_display:${guildId}`,
+	/** A community's "banners from other communities" display walk (`HIDE_EXTERNAL_NAMEPLATES`, #1541). */
+	externalDisplay: (guildId: bigint): PersonalLedgerEntry => `external_display:${guildId}`,
+	/** A community kept its banners inside it (`NO_WEAR_ELSEWHERE`, #1541): its banners come off elsewhere. */
+	wearElsewhere: (guildId: bigint): PersonalLedgerEntry => `wear_elsewhere:${guildId}`,
 } as const;
 
-const LEDGER_ENTRY = /^(replaced|deleted|display|flag_display):(\d{1,20})$/;
+const LEDGER_ENTRY = /^(replaced|deleted|display|flag_display|external_display|wear_elsewhere):(\d{1,20})$/;
 const RETIRED_KEY = /^nameplates\/(\d{1,20})\/([0-9a-f]{8})$/;
 const BANNER_ID = /^\d{1,20}$/;
 
@@ -62,6 +68,10 @@ export function parsePersonalLedgerEntry(entry: string): PersonalClearJob | null
 			return {kind: 'personal_deleted', nameplateId: id};
 		case 'flag_display':
 			return {kind: 'flag_display_changed', guildId: id};
+		case 'external_display':
+			return {kind: 'external_display_changed', guildId: id};
+		case 'wear_elsewhere':
+			return {kind: 'wear_elsewhere_disabled', guildId: id};
 		default:
 			return {kind: 'personal_display_changed', guildId: id};
 	}

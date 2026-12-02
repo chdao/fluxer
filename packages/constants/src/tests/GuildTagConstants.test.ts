@@ -64,8 +64,9 @@ describe('guild tag text', () => {
 describe('guild tag flags, limit and trait', () => {
 	it('hide_other_tags_is_bit_3_and_settable', () => {
 		expect(NAMEPLATE_FLAGS.HIDE_OTHER_TAGS).toBe(8);
-		expect(NAMEPLATE_FLAGS_SUPPORTED).toBe(1 | 4 | 8);
-		expect([...NAMEPLATE_FLAGS_MASKS]).toEqual([1, 4, 5, 8, 9, 12, 13]);
+		// Bits 1 and 4 joined with charles/fluxer-native#1541: every non-empty subset of the five bits.
+		expect(NAMEPLATE_FLAGS_SUPPORTED).toBe(1 | 2 | 4 | 8 | 16);
+		expect([...NAMEPLATE_FLAGS_MASKS]).toEqual(Array.from({length: 31}, (_, index) => index + 1));
 		for (const mask of NAMEPLATE_FLAGS_MASKS) expect(mask & ~NAMEPLATE_FLAGS_SUPPORTED).toBe(0);
 	});
 

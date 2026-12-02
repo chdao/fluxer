@@ -10,8 +10,9 @@ import type {WearerKey} from '@app/api/database/types/CosmeticsTypes';
 import type {GuildRepository} from '@app/api/guild/repositories/GuildRepository';
 import {Logger} from '@app/api/Logger';
 import {createRequestCache, type RequestCache} from '@app/api/middleware/RequestCacheMiddleware';
+import type {GuildMember} from '@app/api/models/GuildMember';
 import {mapWithConcurrency} from '@app/api/utils/ConcurrencyUtils';
-import {INSTANCE_SCOPE} from '@fluxer/constants/src/CosmeticsConstants';
+import {INSTANCE_SCOPE, NAMEPLATE_FLAGS} from '@fluxer/constants/src/CosmeticsConstants';
 import {z} from 'zod';
 
 /** The worker task that runs every clearing job. */
@@ -46,7 +47,17 @@ export type ClearJob =
 	 * A community changed whether it shows flag banners (`HIDE_FLAGS`, flag banners): the updates of its members who
 	 * wear one are sent again (no member write). On the same ledger as the personal jobs.
 	 */
-	| {kind: 'flag_display_changed'; guildId: bigint; ledgerAt?: number};
+	| {kind: 'flag_display_changed'; guildId: bigint; ledgerAt?: number}
+	/**
+	 * A community changed whether it shows banners of other communities (`HIDE_EXTERNAL_NAMEPLATES`, #1541): the
+	 * updates of its members who wear one are sent again (no member write). On the same ledger.
+	 */
+	| {kind: 'external_display_changed'; guildId: bigint; ledgerAt?: number}
+	/**
+	 * A community kept its banners inside it (`NO_WEAR_ELSEWHERE`, #1541): each of its banners comes off every
+	 * membership in another community. On the same ledger.
+	 */
+	| {kind: 'wear_elsewhere_disabled'; guildId: bigint; ledgerAt?: number};
 
 /**
  * The personal banner jobs. Their payloads carry a banner id or a community id, never a user (personal banners plan,
@@ -56,12 +67,29 @@ export type ClearJob =
  */
 export type PersonalClearJob = Extract<
 	ClearJob,
-	{kind: 'personal_replaced' | 'personal_deleted' | 'personal_display_changed' | 'flag_display_changed'}
+	{
+		kind:
+			| 'personal_replaced'
+			| 'personal_deleted'
+			| 'personal_display_changed'
+			| 'flag_display_changed'
+			| 'external_display_changed'
+			| 'wear_elsewhere_disabled';
+	}
 >;
 
 interface Membership {
 	guildId: bigint;
 	userId: bigint;
+}
+
+/** Whether the member wears, in community `guildId`, a banner of another community (not the instance's). */
+export function wearsForeignCommunityBanner(
+	member: Pick<GuildMember, 'nameplateId' | 'nameplateSourceGuildId'>,
+	guildId: bigint,
+): boolean {
+	const source = member.nameplateSourceGuildId;
+	return member.nameplateId != null && source != null && source !== INSTANCE_SCOPE && source !== guildId;
 }
 
 /** Which worn item a member write takes off, if the member still wears it. */
@@ -139,6 +167,12 @@ export interface PersonalCosmeticsClearer {
 	 * with the community's `HIDE_FLAGS` as it is at that moment, if it still wears a flag banner there.
 	 */
 	resendFlagDisplay(guildId: bigint, userId: bigint, requestCache?: RequestCache): Promise<FlagDisplayOutcome>;
+	/**
+	 * The external banner display switch's member update (`external_display_changed`): re-sends one membership's
+	 * member update, built with the community's switch as it is at that moment, if it still wears another community's
+	 * banner there. Optional: fakes in tests omit it.
+	 */
+	resendExternalDisplay?(guildId: bigint, userId: bigint, requestCache?: RequestCache): Promise<FlagDisplayOutcome>;
 	/** Whether the banner's slot is still being deleted (a late copy of a finished delete job finds it is not). */
 	personalDeletionPending(nameplateId: bigint): Promise<boolean>;
 	/** The end of a personal deletion: the picture retired, the slot emptied, both rows kept. Idempotent. */
@@ -160,7 +194,8 @@ export interface PersonalCleanupDeps {
 }
 
 export interface CosmeticsCleanupDeps {
-	nameplates: Pick<NameplateRepository, 'listWearers' | 'listWearersInGuild'>;
+	nameplates: Pick<NameplateRepository, 'listWearers' | 'listWearersInGuild'> &
+		Partial<Pick<NameplateRepository, 'listByGuild'>>;
 	fonts: Pick<CosmeticFontRepository, 'listWearers'>;
 	guildRepository: Pick<GuildRepository, 'getMember' | 'findUnique'>;
 	userGuildIds(userId: UserID): Promise<Array<GuildID>>;
@@ -196,6 +231,8 @@ const ClearJobPayload = z.discriminatedUnion('kind', [
 	z.object({kind: z.literal('personal_deleted'), nameplateId: Snowflake, ledgerAt: LedgerScore.optional()}),
 	z.object({kind: z.literal('personal_display_changed'), guildId: Snowflake, ledgerAt: LedgerScore.optional()}),
 	z.object({kind: z.literal('flag_display_changed'), guildId: Snowflake, ledgerAt: LedgerScore.optional()}),
+	z.object({kind: z.literal('external_display_changed'), guildId: Snowflake, ledgerAt: LedgerScore.optional()}),
+	z.object({kind: z.literal('wear_elsewhere_disabled'), guildId: Snowflake, ledgerAt: LedgerScore.optional()}),
 ]);
 
 /** The job as a worker payload: ids as decimal strings. */
@@ -290,6 +327,8 @@ export class CosmeticsCleanup {
 			case 'personal_deleted':
 			case 'personal_display_changed':
 			case 'flag_display_changed':
+			case 'external_display_changed':
+			case 'wear_elsewhere_disabled':
 				return this.runPersonal(job);
 		}
 	}
@@ -384,6 +423,38 @@ export class CosmeticsCleanup {
 				await personal.ledger.ledgerDone(PersonalLedger.flagDisplay(job.guildId), job.ledgerAt);
 				break;
 			}
+			case 'external_display_changed': {
+				// Every member row of the community, once, with a cursor, as the flag walk; only wearers of another
+				// community's banner are sent, each built with the switch as it is when sent.
+				const resend = personal.members.resendExternalDisplay?.bind(personal.members);
+				if (!resend) throw new Error('No external banner display resend');
+				const guildId = createGuildID(job.guildId);
+				result = {batches: 0, cleared: 0};
+				let after: UserID | undefined;
+				for (;;) {
+					const members = await personal.guildMembers.listMembersPaginated(guildId, CLEAR_BATCH_SIZE, after);
+					if (members.length === 0) break;
+					const wearers = members.filter((member) => wearsForeignCommunityBanner(member, job.guildId));
+					if (wearers.length > 0) {
+						result.batches++;
+						const memberships = wearers.map((member) => ({guildId: job.guildId, userId: BigInt(member.userId)}));
+						const requestCache = await this.batchCache(memberships);
+						const outcomes = await mapWithConcurrency(memberships, CLEAR_CONCURRENCY, (entry) =>
+							resend(entry.guildId, entry.userId, requestCache),
+						);
+						result.cleared += outcomes.filter((outcome) => outcome === 'sent').length;
+					}
+					if (members.length < CLEAR_BATCH_SIZE) break;
+					after = members[members.length - 1]!.userId;
+				}
+				await personal.ledger.ledgerDone(PersonalLedger.externalDisplay(job.guildId), job.ledgerAt);
+				break;
+			}
+			case 'wear_elsewhere_disabled': {
+				result = await this.clearWornElsewhere(job.guildId);
+				await personal.ledger.ledgerDone(PersonalLedger.wearElsewhere(job.guildId), job.ledgerAt);
+				break;
+			}
 		}
 		return result;
 	}
@@ -428,6 +499,34 @@ export class CosmeticsCleanup {
 			if (rows.length < CLEAR_BATCH_SIZE) break;
 			const last = rows[rows.length - 1]!;
 			after = {guild_id: last.guild_id, user_id: last.user_id};
+		}
+		return result;
+	}
+
+	/**
+	 * `wear_elsewhere_disabled`: each banner of the community (at most its `max_guild_nameplates`), its wearer index
+	 * walked once with a cursor, every membership in another community cleared. Nothing when the switch was turned
+	 * back off before the job ran (members may wear the banners elsewhere again).
+	 */
+	private async clearWornElsewhere(sourceGuildId: bigint): Promise<ClearResult> {
+		const result: ClearResult = {batches: 0, cleared: 0};
+		const source = await this.deps.guildRepository.findUnique(createGuildID(sourceGuildId));
+		if (!source || (source.nameplateFlags & NAMEPLATE_FLAGS.NO_WEAR_ELSEWHERE) === 0) return result;
+		const listByGuild = this.deps.nameplates.listByGuild?.bind(this.deps.nameplates);
+		if (!listByGuild) throw new Error('No community banner list');
+		for (const banner of await listByGuild(sourceGuildId)) {
+			const walked = await this.walkWith(
+				(after) => this.deps.nameplates.listWearers(banner.nameplate_id, after, CLEAR_BATCH_SIZE),
+				(memberships, requestCache) =>
+					this.clearBatch(
+						// Filtered here, never in the page: a short page would end the walk early.
+						memberships.filter((entry) => entry.guildId !== sourceGuildId),
+						{nameplateId: banner.nameplate_id},
+						requestCache,
+					),
+			);
+			result.batches += walked.batches;
+			result.cleared += walked.cleared;
 		}
 		return result;
 	}

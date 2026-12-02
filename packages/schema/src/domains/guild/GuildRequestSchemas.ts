@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import {NAMEPLATE_FLAGS_MASKS} from '@fluxer/constants/src/CosmeticsConstants';
 import {
 	CONTENT_WARNING_TEXT_MAX_LENGTH,
 	GuildMemberProfileFlags,
@@ -131,13 +132,15 @@ export const GuildUpdateRequest = z
 			.max(2_147_483_647)
 			.optional()
 			.describe(
-				'Name banner display flags: bit 0 (1) HIDE_PERSONAL_NAMEPLATES hides personal banners in the member list; bit 2 (4) HIDE_FLAGS hides flag banners; bit 3 (8) HIDE_OTHER_TAGS asks clients to hide the tags of other communities here. Only the bits named by nameplate_flags_mask are taken (bit 0 alone when the mask is absent); every other stored bit is kept. A bit set outside the mask is refused',
+				"Name banner display flags: bit 0 (1) HIDE_PERSONAL_NAMEPLATES hides personal banners in the member list; bit 1 (2) HIDE_EXTERNAL_NAMEPLATES hides banners of other communities worn here; bit 2 (4) HIDE_FLAGS hides flag banners; bit 3 (8) HIDE_OTHER_TAGS asks clients to hide the tags of other communities here; bit 4 (16) NO_WEAR_ELSEWHERE keeps this community's banners inside it (members may not wear them in other communities; setting it takes them off where they are worn elsewhere). Only the bits named by nameplate_flags_mask are taken (bit 0 alone when the mask is absent); every other stored bit is kept. A bit set outside the mask is refused",
 			),
 		nameplate_flags_mask: z
-			.union([z.literal(1), z.literal(4), z.literal(5), z.literal(8), z.literal(9), z.literal(12), z.literal(13)])
+			.number()
+			.int()
+			.refine((mask) => NAMEPLATE_FLAGS_MASKS.includes(mask))
 			.optional()
 			.describe(
-				'Which bits of nameplate_flags this request sets: a non-empty combination of 1 (bit 0), 4 (bit 2) and 8 (bit 3), so 1, 4, 5, 8, 9, 12 or 13. Only with nameplate_flags. Absent means 1, so a client that knows only bit 0 never changes bits 2 and 3',
+				'Which bits of nameplate_flags this request sets: a non-empty combination of 1 (bit 0), 2 (bit 1), 4 (bit 2), 8 (bit 3) and 16 (bit 4), so 1 to 31. Only with nameplate_flags. Absent means 1, so a client that knows only bit 0 never changes the others',
 			),
 	})
 	.partial()

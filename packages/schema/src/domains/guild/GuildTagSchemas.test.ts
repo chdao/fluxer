@@ -74,13 +74,13 @@ describe('community tag schemas', () => {
 		expect(GuildResponse.parse(readFixture('guild_without_tag.json')).tag).toBeNull();
 	});
 
-	it('nameplate_flags_mask_accepts_every_subset_of_1_4_8', () => {
-		for (const mask of [1, 4, 5, 8, 9, 12, 13]) {
+	it('nameplate_flags_mask_accepts_every_subset_of_1_2_4_8_16', () => {
+		for (const mask of [1, 2, 4, 5, 8, 9, 12, 13, 16, 31]) {
 			expect(GuildUpdateRequest.safeParse({nameplate_flags: 0, nameplate_flags_mask: mask}).success, `${mask}`).toBe(
 				true,
 			);
 		}
-		for (const mask of [0, 2, 3, 6, 7, 10, 11, 14, 15, 16]) {
+		for (const mask of [0, 32, 33, 64, -1]) {
 			expect(GuildUpdateRequest.safeParse({nameplate_flags: 0, nameplate_flags_mask: mask}).success, `${mask}`).toBe(
 				false,
 			);

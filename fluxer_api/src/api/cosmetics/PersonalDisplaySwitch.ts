@@ -2,6 +2,7 @@
 
 import type {GuildID} from '@app/api/BrandedTypes';
 import type {PersonalClearJob} from '@app/api/cosmetics/CosmeticsCleanup';
+import {forgetCachedNameplateSource} from '@app/api/cosmetics/MemberCosmeticsView';
 import {PersonalLedger, type PersonalRetirement} from '@app/api/cosmetics/PersonalRetirement';
 import {Logger} from '@app/api/Logger';
 import type {Guild} from '@app/api/models/Guild';
@@ -28,6 +29,10 @@ export interface DisplayWalks {
 	personal?: number;
 	/** Bit 2 (`HIDE_FLAGS`) changed: the `flag_display_changed` walk (flag banners). */
 	flags?: number;
+	/** Bit 1 (`HIDE_EXTERNAL_NAMEPLATES`) changed: the `external_display_changed` walk (#1541). */
+	external?: number;
+	/** Bit 4 (`NO_WEAR_ELSEWHERE`) was set: the `wear_elsewhere_disabled` walk (#1541). */
+	wearElsewhere?: number;
 }
 
 /**
@@ -100,6 +105,13 @@ export class PersonalDisplaySwitch {
 		if ((changed & NAMEPLATE_FLAGS.HIDE_FLAGS) !== 0) {
 			walks.flags = await this.deps.ledger.ledgerAdd(PersonalLedger.flagDisplay(guildId));
 		}
+		if ((changed & NAMEPLATE_FLAGS.HIDE_EXTERNAL_NAMEPLATES) !== 0) {
+			walks.external = await this.deps.ledger.ledgerAdd(PersonalLedger.externalDisplay(guildId));
+		}
+		// Only when set: cleared, nobody wears its banners elsewhere any more, and members may choose them again.
+		if ((changed & next & NAMEPLATE_FLAGS.NO_WEAR_ELSEWHERE) !== 0) {
+			walks.wearElsewhere = await this.deps.ledger.ledgerAdd(PersonalLedger.wearElsewhere(guildId));
+		}
 		return walks;
 	}
 
@@ -108,6 +120,8 @@ export class PersonalDisplaySwitch {
 	 * already saved, and a queue that failed is queued again by the cron from the ledger.
 	 */
 	async changed(guildId: GuildID, walks: DisplayWalks): Promise<void> {
+		// This process shows the community's banners elsewhere (or not) at once; others within `SOURCE_CACHE_TTL_MS`.
+		forgetCachedNameplateSource(guildId);
 		if (walks.personal !== undefined) {
 			try {
 				await this.deps.queueJob({kind: 'personal_display_changed', guildId, ledgerAt: walks.personal});
@@ -125,6 +139,26 @@ export class PersonalDisplaySwitch {
 				Logger.error(
 					{error, guildId: guildId.toString()},
 					'Failed to queue the flag banner display walk; the ledger queues it again',
+				);
+			}
+		}
+		if (walks.external !== undefined) {
+			try {
+				await this.deps.queueJob({kind: 'external_display_changed', guildId, ledgerAt: walks.external});
+			} catch (error) {
+				Logger.error(
+					{error, guildId: guildId.toString()},
+					'Failed to queue the external banner display walk; the ledger queues it again',
+				);
+			}
+		}
+		if (walks.wearElsewhere !== undefined) {
+			try {
+				await this.deps.queueJob({kind: 'wear_elsewhere_disabled', guildId, ledgerAt: walks.wearElsewhere});
+			} catch (error) {
+				Logger.error(
+					{error, guildId: guildId.toString()},
+					'Failed to queue the walk taking banners off other communities; the ledger queues it again',
 				);
 			}
 		}

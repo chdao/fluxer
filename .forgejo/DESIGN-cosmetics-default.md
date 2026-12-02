@@ -88,6 +88,29 @@ a banner.
 covers community banners) and the animation (`a_{hash}.webp?animated=true`) are the same objects and cache
 keys for every viewer in every community.
 
+## The two community switches (`nameplate_flags` bits 1 and 4)
+
+Both on the existing `nameplate_flags` field, set with `PATCH /guilds/{g}` and `nameplate_flags_mask` (guarded
+by `MANAGE_GUILD`, audited as `GUILD_UPDATE`, one of the community's 4 flips per 10 minutes, as bits 0, 2, 3).
+The mask now accepts every non-empty subset of the five bits (1 to 31); a request without a mask still sets
+bit 0 alone, so released clients never touch the new bits. Discovery advertises them as
+`features.nameplate_switches_external` (no gateway change, so no READY feature).
+
+| Bit | Name | Side | Default | Effect |
+|---|---|---|---|---|
+| 1 (2) | `HIDE_EXTERNAL_NAMEPLATES` | the community where it is **worn** | clear: shown | display-side: a banner of another community worn here is left out of member objects (fallback: none; a personal banner or flag shown here is unaffected; instance banners and this community's own banners always show). Changing it walks the community's member rows once (as the flag switch does) and re-sends the update of each member wearing a foreign community banner. Nothing is written, nothing is lost. |
+| 4 (16) | `NO_WEAR_ELSEWHERE` | the banner's **source** community | clear: members may wear its banners elsewhere (Charles asked for the feature) | wear rule: a wear outside the source is refused (`NAMEPLATE_BLOCKED_IN_GUILD`, "set everywhere" skips those communities and counts them in `skipped_count`, the default no longer follows into new communities). Hidden display-side at once everywhere outside the source (per-process source cache, 10 s). Setting it walks each of the community's banners (at most `max_guild_nameplates`) through its wearer index and clears every membership outside the source (member write + `GUILD_MEMBER_UPDATE`). Clearing it lets members choose them again; nothing comes back by itself. |
+
+Both walks are on the personal-banner job ledger (`external_display:{g}`, `wear_elsewhere:{g}`): recorded before
+the guild row is written, removed when the walk finished, re-queued by the per-minute cron otherwise. Bounded
+per page (`CLEAR_BATCH_SIZE`), cursor-based, idempotent. The wear-elsewhere walk does nothing if the switch was
+turned off again before it ran.
+
+Client placement (Flaxative): Community settings, Moderation, "Name banners", beside "Show personal banners"
+and "Show flag banners": **"Show banners from other communities"** (bit 1, inverted) and **"Members may wear
+this community's banners in other communities"** (bit 4, inverted), each shown only when the server
+advertises `nameplate_switches_external`, sending only its own bit in the mask.
+
 ## Races with the everywhere job
 
 The route now writes the default, **then** lists the user's communities a second time and adds any community
@@ -109,12 +132,21 @@ once is cheaper for an instance this size. Charles decides.
 
 ## Roll order, mixed versions, rollback
 
-Only the API image (which also runs the worker) changes; the gateway and the media proxy are untouched.
+Only the API image (which also runs the worker) changes; the gateway, the media proxy and the admin panel are
+untouched. Order: just roll the API (API and worker run from the same image).
 - The table is created at API start-up (additive). An old API process ignores it.
 - During the roll, a join served by an old process wears nothing (as today); one served by a new process
   wears the default. An everywhere request served by an old process writes no default (the user keeps the
   previous one, if any) and its job, run by either version, works as before (the job payload is unchanged).
 - Rollback: deploy the previous API image. The table stays and is ignored; nothing else is migrated.
-- OpenAPI: only the everywhere route's description changed (no schema change).
-- Client: nothing required. The everywhere answer is unchanged; the picker's "Use in all communities" now
-  also covers communities joined later.
+- During the roll, an old process refuses masks with bits 1 or 4 (`INVALID_FORM_BODY`, nothing written), ignores
+  bit 1 when building member objects and allows wears of a kept-inside banner; an old process's cron leaves the
+  two new ledger entries alone (it does not parse them) and a new process queues them. A new job delivered to
+  an old worker fails to parse and is retried later (the ledger keeps it). After the roll, everything converges.
+- Rollback: the stored bits stay but are ignored by the old code (a guild that set bit 4 lets its banners be
+  worn elsewhere again; bit 1 stops hiding). Re-deploying the fix applies them again with no data loss.
+- OpenAPI: the everywhere route's description; `nameplate_flags_mask` becomes an integer (1 to 31) instead of an
+  enum of seven values; `nameplate_flags` descriptions; `features.nameplate_switches_external`.
+- Client: nothing required for the default or for community banners (the everywhere answer is unchanged; the
+  picker already offers every community's banners). The two switches need the client change above, gated on
+  the discovery feature.

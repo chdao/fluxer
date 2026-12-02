@@ -290,7 +290,12 @@ function sourceShowsElsewhere(sourceGuildId: bigint): Promise<boolean> {
 	if (sourceCache.size >= SOURCE_CACHE_MAX_ENTRIES) sourceCache.clear();
 	const shown = import('@app/api/middleware/ServiceSingletons')
 		.then(({getGuildRepository}) => getGuildRepository().findUnique(createGuildID(sourceGuildId)))
-		.then((source) => source != null && !isGuildUnavailable(source.features))
+		.then(
+			(source) =>
+				source != null &&
+				!isGuildUnavailable(source.features) &&
+				(source.nameplateFlags & NAMEPLATE_FLAGS.NO_WEAR_ELSEWHERE) === 0,
+		)
 		.catch((error) => {
 			sourceCache.delete(key);
 			Logger.warn({error, guildId: key}, 'Failed to read the source community of a worn banner');
@@ -300,14 +305,31 @@ function sourceShowsElsewhere(sourceGuildId: bigint): Promise<boolean> {
 	return shown;
 }
 
-/** The member's `nameplate_id` slot as shown in its community, or null when it is hidden there. */
+/**
+ * The member's `nameplate_id` slot as shown in its community, or null when it is hidden there. A banner of another
+ * community (not the instance's, not this community's own) is hidden when this community does not show banners from
+ * other communities (`HIDE_EXTERNAL_NAMEPLATES`, the member's community read as for personal banners), and when its
+ * source no longer lets it show elsewhere (`sourceShowsElsewhere`). A failed read hides it; this never throws.
+ */
 async function resolveSlotNameplate(
 	member: GuildMember,
+	requestCache?: RequestCache,
+	guild?: MemberCosmeticsGuild,
 ): Promise<NonNullable<MemberCosmeticsResponse['nameplate']> | null> {
 	if (member.nameplateId == null || member.nameplateHash == null) return null;
 	const source = member.nameplateSourceGuildId;
 	const foreign = source != null && source !== INSTANCE_SCOPE && source !== BigInt(member.guildId);
-	if (foreign && !(await sourceShowsElsewhere(source))) return null;
+	if (foreign) {
+		try {
+			const community = guild ?? (await readCosmeticsGuild(member.guildId, requestCache));
+			if (!community) return null;
+			if ((community.nameplateFlags & NAMEPLATE_FLAGS.HIDE_EXTERNAL_NAMEPLATES) !== 0) return null;
+		} catch (error) {
+			Logger.warn({error, guildId: member.guildId.toString()}, 'Failed to read the community of a worn banner');
+			return null;
+		}
+		if (!(await sourceShowsElsewhere(source))) return null;
+	}
 	return {id: member.nameplateId.toString(), asset: member.nameplateHash};
 }
 
@@ -340,7 +362,7 @@ export async function resolveMemberCosmetics(
 	]);
 	// The flag never changes which banner is reported: `nameplate` is what it would be without one. A banner from
 	// another community shows only while that community lets it (`resolveSlotNameplate`).
-	const nameplate = personal ?? (hasNameplate ? await resolveSlotNameplate(member) : null);
+	const nameplate = personal ?? (hasNameplate ? await resolveSlotNameplate(member, requestCache, guild) : null);
 	if (!nameplate && !nameFont && !flag) return null;
 	const cosmetics: MemberCosmeticsResponse = {nameplate, name_font: nameFont};
 	if (flag) cosmetics.flag = flag;

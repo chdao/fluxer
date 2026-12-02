@@ -84,10 +84,11 @@ describe('personal name banner constants', () => {
 			HIDE_EXTERNAL_NAMEPLATES: 2,
 			HIDE_FLAGS: 4,
 			HIDE_OTHER_TAGS: 8,
+			NO_WEAR_ELSEWHERE: 16,
 		});
-		// Bits 0, 2 and 3 (community tags); bit 1 stays reserved for #1494.
-		expect(NAMEPLATE_FLAGS_SUPPORTED).toBe(13);
-		expect(NAMEPLATE_FLAGS_SUPPORTED & NAMEPLATE_FLAGS.HIDE_EXTERNAL_NAMEPLATES).toBe(0);
+		// Bits 0, 2 and 3 (community tags), and bits 1 and 4 (#1541: other communities' banners hidden here; this
+		// community's banners kept inside it).
+		expect(NAMEPLATE_FLAGS_SUPPORTED).toBe(31);
 	});
 
 	it('no_personal_nameplates_trait_exists', () => {

@@ -88,8 +88,20 @@ export class WearCheck {
 		return this.check(userId, choice, async (row) => {
 			// Step 3 and P4: the target community has not blocked it (read once for both banners).
 			target ??= this.guildRepository.findUnique(createGuildID(targetGuildId));
-			return (await target)?.nameplateBlocklist.has(row.nameplate_id) ?? false;
+			if ((await target)?.nameplateBlocklist.has(row.nameplate_id)) return true;
+			// Its source keeps its banners inside it (#1541): refused like a block outside the source.
+			return row.guild_id !== targetGuildId && (await this.keptInsideSource(row));
 		});
+	}
+
+	/**
+	 * Whether `row` is a community banner whose community keeps its banners inside it (`NO_WEAR_ELSEWHERE`, #1541),
+	 * so it may be worn only there. Never true for an instance or personal banner.
+	 */
+	private async keptInsideSource(row: NameplateByIdRow): Promise<boolean> {
+		if (row.guild_id === INSTANCE_SCOPE || row.guild_id === PERSONAL_SCOPE) return false;
+		const source = await this.guildRepository.findUnique(createGuildID(row.guild_id));
+		return source != null && (source.nameplateFlags & NAMEPLATE_FLAGS.NO_WEAR_ELSEWHERE) !== 0;
 	}
 
 	/**
@@ -110,9 +122,15 @@ export class WearCheck {
 			return {ok: true, outcome, guildIds: [...targetGuildIds], skippedGuildIds: [], hiddenGuildIds: []};
 		}
 		const targets = await this.guildRepository.listGuilds(targetGuildIds.map((id) => createGuildID(id)));
+		// A community banner kept inside its source (#1541) is skipped everywhere but there, like a block.
+		const keptInside = outcome.nameplate != null && (await this.keptInsideSource(outcome.nameplate));
 		const blocking = new Set(
 			targets
-				.filter((guild) => worn.some((row) => guild.nameplateBlocklist.has(row.nameplate_id)))
+				.filter(
+					(guild) =>
+						worn.some((row) => guild.nameplateBlocklist.has(row.nameplate_id)) ||
+						(keptInside && guild.id !== outcome.nameplate!.guild_id),
+				)
 				.map((guild) => guild.id),
 		);
 		const hiding = new Set(
