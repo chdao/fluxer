@@ -299,7 +299,7 @@ export const InstanceFeaturesSchema = z
 			.boolean()
 			.optional()
 			.describe(
-				'Whether a community may set bits 1 (HIDE_EXTERNAL_NAMEPLATES) and 4 (NO_WEAR_ELSEWHERE) of nameplate_flags through nameplate_flags_mask, and whether a "Use in all communities" choice is kept as the default for communities joined later. Missing means false',
+				'Whether a community may set bits 1 (HIDE_EXTERNAL_NAMEPLATES) and 4 (NO_WEAR_ELSEWHERE) of nameplate_flags through nameplate_flags_mask, and whether a "Use in all communities" choice is kept as the default for communities joined later. Missing means false. Clients send the two bits only once a live READY lists nameplate_switches_external',
 			),
 		guild_tags: z
 			.boolean()

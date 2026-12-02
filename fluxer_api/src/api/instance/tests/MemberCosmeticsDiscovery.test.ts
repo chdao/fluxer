@@ -112,6 +112,7 @@ describe('member cosmetics capability', () => {
 				'member_cosmetics',
 				'personal_nameplates',
 				'flag_banners',
+				'nameplate_switches_external',
 			]);
 		} finally {
 			await write(current.limit_config.rules);

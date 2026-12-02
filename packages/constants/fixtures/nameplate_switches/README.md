@@ -6,7 +6,9 @@ and the client.
 - `nameplate_flags` bit 1 (2) `HIDE_EXTERNAL_NAMEPLATES`: banners of other communities are not shown in this one.
 - `nameplate_flags` bit 4 (16) `NO_WEAR_ELSEWHERE`: this community's banners are not worn in other communities.
 - Both are set with `PATCH /guilds/{g}` and `nameplate_flags_mask` naming only the bits sent. Advertised by
-  discovery `features.nameplate_switches_external`.
+  discovery `features.nameplate_switches_external` and READY's `gateway_features` entry
+  `nameplate_switches_external` (an opt-in the API sends in `enabled_gateway_features`; off with member
+  cosmetics).
 
 | File | Body |
 |---|---|

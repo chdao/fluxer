@@ -94,7 +94,9 @@ Both on the existing `nameplate_flags` field, set with `PATCH /guilds/{g}` and `
 by `MANAGE_GUILD`, audited as `GUILD_UPDATE`, one of the community's 4 flips per 10 minutes, as bits 0, 2, 3).
 The mask now accepts every non-empty subset of the five bits (1 to 31); a request without a mask still sets
 bit 0 alone, so released clients never touch the new bits. Discovery advertises them as
-`features.nameplate_switches_external` (no gateway change, so no READY feature).
+`features.nameplate_switches_external`, and READY lists `nameplate_switches_external` (a new opt-in of the
+gateway, `session_ready_dispatch.erl`, sent by the API in `enabled_gateway_features` and turned off with member
+cosmetics), so the client can follow its rule of sending only on a live READY's answer.
 
 | Bit | Name | Side | Default | Effect |
 |---|---|---|---|---|
@@ -132,8 +134,10 @@ once is cheaper for an instance this size. Charles decides.
 
 ## Roll order, mixed versions, rollback
 
-Only the API image (which also runs the worker) changes; the gateway, the media proxy and the admin panel are
-untouched. Order: just roll the API (API and worker run from the same image).
+The API image (which also runs the worker) and the gateway image change (one READY opt-in); the media proxy
+and the admin panel are untouched. Order: API first, then gateway (any order is safe: the gateway lists the
+feature only when the API opts in, and an old gateway simply does not list it, so clients hide the two
+switches until both are rolled). Everything else in this branch works with the API alone.
 - The table is created at API start-up (additive). An old API process ignores it.
 - During the roll, a join served by an old process wears nothing (as today); one served by a new process
   wears the default. An everywhere request served by an old process writes no default (the user keeps the

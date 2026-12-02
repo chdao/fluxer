@@ -232,6 +232,8 @@ function disabledGatewayFeatures(user: User): {disabled_gateway_features?: Array
 	if (!flagBannersAvailable()) disabled.push('flag_banners');
 	// Per instance: a user at 0 still takes their tag off; putting one on says MISSING_PERMISSIONS.
 	if (!guildTagsAvailable()) disabled.push('guild_tags');
+	// The community banner switches (#1541) go with member cosmetics.
+	if (!memberCosmeticsAvailable()) disabled.push('nameplate_switches_external');
 	return disabled.length > 0 ? {disabled_gateway_features: disabled} : {};
 }
 
@@ -245,6 +247,7 @@ const ENABLED_GATEWAY_FEATURES: ReadonlyArray<string> = Object.freeze([
 	'personal_nameplates',
 	'flag_banners',
 	'guild_tags',
+	'nameplate_switches_external',
 ]);
 
 export class RpcService {
