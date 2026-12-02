@@ -314,4 +314,12 @@ describe("Community banner switches: hide other communities' banners, keep ours 
 			hidden_count: 0,
 		});
 	});
+	test('the_keep_inside_walk_does_nothing_when_the_switch_was_cleared_before_it_ran', async () => {
+		await everywhere({nameplate_id: SOURCE_BANNER.toString()});
+		await patchFlags(world.source, KEEP_INSIDE, KEEP_INSIDE).expect(HTTP_STATUS.OK).execute();
+		await patchFlags(world.source, 0, KEEP_INSIDE).expect(HTTP_STATUS.OK).execute();
+		await drain();
+		expect((await stored(world.home))?.nameplateId).toBe(SOURCE_BANNER);
+		expect((await payload(world.home)).cosmetics?.nameplate?.id).toBe(SOURCE_BANNER.toString());
+	});
 });

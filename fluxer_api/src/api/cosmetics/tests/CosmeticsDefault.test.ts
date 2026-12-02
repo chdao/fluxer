@@ -25,6 +25,7 @@ import {NoopWorkerService} from '@app/api/test/NoopWorkerService';
 import {SyncTaskWorkerService} from '@app/api/test/SyncTaskWorkerService';
 import {HTTP_STATUS} from '@app/api/test/TestConstants';
 import {createBuilder} from '@app/api/test/TestRequestBuilder';
+import {UserRepository} from '@app/api/user/repositories/UserRepository';
 import applyCosmeticsEverywhere from '@app/api/worker/tasks/ApplyCosmeticsEverywhere';
 import clearNameplateWearers from '@app/api/worker/tasks/ClearNameplateWearers';
 import {
@@ -526,5 +527,52 @@ describe('Cosmetics default: "Use in all communities" is a standing choice (#154
 		const left = await defaults.get(userId);
 		expect(left?.nameplate_id).toBeNull();
 		expect(left?.name_font_id).toBe(FONT_ID);
+	});
+	test('creating_a_community_from_a_template_wears_the_default', async () => {
+		await everywhere({nameplate_id: INSTANCE_BANNER.toString()});
+		const created = await createBuilder<GuildResponse>(harness, world.wearer.token)
+			.post('/guilds')
+			.body({
+				name: 'From A Template',
+				template: {
+					name: 'Template Source',
+					description: null,
+					verification_level: 0,
+					default_message_notifications: 0,
+					explicit_content_filter: 0,
+					system_channel_id: 2001,
+					afk_timeout: 300,
+					system_channel_flags: 0,
+					roles: [{id: 1, name: '@everyone', permissions: '0'}],
+					channels: [{id: 2001, type: 0, name: 'general', position: 0}],
+				},
+			})
+			.expect(HTTP_STATUS.OK)
+			.execute();
+		expect((await stored(created))?.nameplateId).toBe(INSTANCE_BANNER);
+	});
+
+	test('a_join_during_the_request_before_its_answer_is_written_by_the_job', async () => {
+		// The membership is made after the request listed the user's communities and before the default exists, so
+		// neither the join (no default yet) nor the first list covers it: only the second list does.
+		const later = await createGuild(harness, world.owner.token, 'Joined During The Request');
+		const original = UserRepository.prototype.getUserGuildIds;
+		let joined = false;
+		vi.spyOn(UserRepository.prototype, 'getUserGuildIds').mockImplementation(async function (
+			this: UserRepository,
+			...args: Parameters<UserRepository['getUserGuildIds']>
+		) {
+			const ids = await original.apply(this, args);
+			if (!joined) {
+				joined = true;
+				await join(later);
+			}
+			return ids;
+		});
+		const answer = await everywhere({nameplate_id: INSTANCE_BANNER.toString()});
+		expect(joined).toBe(true);
+		// Counted from the first list; the job covers the community joined meanwhile.
+		expect(answer.guild_count).toBe(2);
+		expect((await stored(later))?.nameplateId).toBe(INSTANCE_BANNER);
 	});
 });
