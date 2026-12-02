@@ -546,6 +546,12 @@ export class CosmeticsCleanup {
 			const memberships = slice.map((guildId) => ({guildId, userId}));
 			result.cleared += await this.clearBatch(memberships, {sourceGuildId}, await this.batchCache(memberships));
 		}
+		// And once more after the walk: a "set everywhere" whose wear check passed before the leave may have recorded
+		// the default again since the first clear (its job is refused everywhere: the source is left). Not when the
+		// user is back in the source by now, where a new choice of its banner is theirs to keep.
+		if (!(await this.deps.guildRepository.getMember(createGuildID(sourceGuildId), user))) {
+			await this.deps.members.clearDefault?.(user, {sourceGuildId});
+		}
 		return result;
 	}
 

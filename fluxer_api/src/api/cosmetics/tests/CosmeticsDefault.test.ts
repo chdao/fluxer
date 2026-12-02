@@ -5,6 +5,7 @@ import {createGuildID, createUserID} from '@app/api/BrandedTypes';
 import {CosmeticFontRepository} from '@app/api/cosmetics/CosmeticFontRepository';
 import {CosmeticsDefaultRepository} from '@app/api/cosmetics/CosmeticsDefaultRepository';
 import {APPLY_COSMETICS_EVERYWHERE_TASK} from '@app/api/cosmetics/CosmeticsEverywhere';
+import {CosmeticsService} from '@app/api/cosmetics/CosmeticsService';
 import {clearMemberCosmeticsCacheForTesting} from '@app/api/cosmetics/MemberCosmeticsView';
 import {NameplateRepository} from '@app/api/cosmetics/NameplateRepository';
 import {clearPersonalNameplateCacheForTesting} from '@app/api/cosmetics/PersonalNameplateCache';
@@ -495,5 +496,35 @@ describe('Cosmetics default: "Use in all communities" is a standing choice (#154
 		await guilds.upsertPartial(id, {features: before!.features}, during!.toRow());
 		clearMemberCosmeticsCacheForTesting();
 		expect((await payload(world.home)).cosmetics?.nameplate?.id).toBe(SOURCE_BANNER.toString());
+	});
+	test('a_set_everywhere_racing_the_leave_does_not_keep_the_banner_on_the_default', async () => {
+		await everywhere({nameplate_id: SOURCE_BANNER.toString(), name_font_id: FONT_ID.toString()});
+		const userId = BigInt(world.wearer.userId);
+		// A "set everywhere" whose wear check passed before the leave records the default again after the job's
+		// first clear, while the walk is running.
+		const original = CosmeticsService.prototype.clearWornCosmetics;
+		let raced = false;
+		vi.spyOn(CosmeticsService.prototype, 'clearWornCosmetics').mockImplementation(async function (
+			this: CosmeticsService,
+			...args: Parameters<CosmeticsService['clearWornCosmetics']>
+		) {
+			if (!raced) {
+				raced = true;
+				await defaults.put({
+					user_id: userId,
+					nameplate_id: SOURCE_BANNER,
+					nameplate_source_guild_id: BigInt(world.source.id),
+					name_font_id: FONT_ID,
+					updated_at: new Date(),
+				});
+			}
+			return original.apply(this, args);
+		});
+		await leaveGuild(harness, world.wearer.token, world.source.id);
+		await drain();
+		expect(raced).toBe(true);
+		const left = await defaults.get(userId);
+		expect(left?.nameplate_id).toBeNull();
+		expect(left?.name_font_id).toBe(FONT_ID);
 	});
 });
