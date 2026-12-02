@@ -254,7 +254,7 @@ Fluxer runs the checks of [Update my guild cosmetics](#update-my-guild-cosmetics
 
 | Status | Body | Condition |
 | --- | --- | --- |
-| 202 | `{guild_count: integer, skipped_count: integer, hidden_count: integer}` | The change was queued for `guild_count` guilds; `skipped_count` guilds block a chosen banner; `hidden_count` of the `guild_count` guilds don't show personal banners (0 unless you chose a personal banner) |
+| 202 | `{guild_count: integer, skipped_count: integer, hidden_count: integer}` | The change was queued for `guild_count` guilds; `skipped_count` guilds block a chosen banner; `hidden_count` of the `guild_count` guilds don't show the chosen banner: with a personal banner, those that hide personal banners; otherwise, with another guild's banner, those that hide banners of other guilds (0 for an instance banner) |
 | 403 | [error response](/http-api/#error-response) | `MISSING_PERMISSIONS` when `feature_member_cosmetics` or `member_cosmetics_everywhere_per_minute` is 0 |
 | 404 | [error response](/http-api/#error-response) | `UNKNOWN_NAMEPLATE` or `UNKNOWN_COSMETIC_FONT` |
 

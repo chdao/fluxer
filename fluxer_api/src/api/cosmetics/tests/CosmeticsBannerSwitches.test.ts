@@ -299,4 +299,19 @@ describe("Community banner switches: hide other communities' banners, keep ours 
 		await patchFlags(world.home, off.nameplate_flags, off.nameplate_flags_mask).expect(HTTP_STATUS.OK).execute();
 		expect(await storedFlags(world.home)).toBe(0);
 	});
+	test('everywhere_counts_communities_that_hide_the_foreign_banner_as_hidden', async () => {
+		// home hides banners from other communities; the source never hides its own; instance banners are never foreign.
+		await patchFlags(world.home, HIDE_EXTERNAL, HIDE_EXTERNAL).expect(HTTP_STATUS.OK).execute();
+		await drain();
+		expect(await everywhere({nameplate_id: SOURCE_BANNER.toString()})).toEqual({
+			guild_count: 2,
+			skipped_count: 0,
+			hidden_count: 1,
+		});
+		expect(await everywhere({nameplate_id: INSTANCE_BANNER.toString()})).toEqual({
+			guild_count: 2,
+			skipped_count: 0,
+			hidden_count: 0,
+		});
+	});
 });

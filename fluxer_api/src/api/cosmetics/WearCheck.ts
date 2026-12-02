@@ -55,7 +55,8 @@ export type WearOutcome =
 /**
  * The checked "set everywhere" choice: `guildIds` are the communities to write, `skippedGuildIds` the ones that
  * block a chosen banner, and `hiddenGuildIds` those of `guildIds` that do not display personal banners (only when
- * a personal banner is chosen): written, but showing the fallback there.
+ * a personal banner is chosen) or do not display banners of other communities (when another community's banner is
+ * chosen, #1541): written, but not shown there.
  */
 export type EverywhereOutcome =
 	| {
@@ -133,12 +134,20 @@ export class WearCheck {
 				)
 				.map((guild) => guild.id),
 		);
+		// Written but not shown there: the personal banner where personal banners are hidden, else a community banner
+		// where banners of other communities are hidden (#1541).
+		const foreign =
+			outcome.nameplate != null && outcome.nameplate.guild_id !== INSTANCE_SCOPE ? outcome.nameplate : null;
 		const hiding = new Set(
-			outcome.personal
-				? targets
-						.filter((guild) => (guild.nameplateFlags & NAMEPLATE_FLAGS.HIDE_PERSONAL_NAMEPLATES) !== 0)
-						.map((guild) => guild.id)
-				: [],
+			targets
+				.filter((guild) =>
+					outcome.personal
+						? (guild.nameplateFlags & NAMEPLATE_FLAGS.HIDE_PERSONAL_NAMEPLATES) !== 0
+						: foreign != null &&
+							guild.id !== foreign.guild_id &&
+							(guild.nameplateFlags & NAMEPLATE_FLAGS.HIDE_EXTERNAL_NAMEPLATES) !== 0,
+				)
+				.map((guild) => guild.id),
 		);
 		const guildIds = targetGuildIds.filter((id) => !blocking.has(createGuildID(id)));
 		return {
