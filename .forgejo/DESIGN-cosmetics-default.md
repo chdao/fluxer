@@ -37,7 +37,12 @@ cosmetics spec section 5.6, Q5; personal banners spec section 11), and a test pi
   leaving is a new row, so it wears the default again.
 - **Never refuses a join**: any failure is logged (ids only) and the join goes on with nothing worn.
 - **Cleared** by: "remove everywhere" (per field); account deletion (row deleted); an admin clearing the
-  user's flag everywhere (`clearFlagEverywhere`, so it is not put back on at the next join).
+  user's flag everywhere (`clearFlagEverywhere`, so it is not put back on at the next join); leaving, being
+  kicked or banned from a community banner's source (`source_left`, before the walk and once more after it,
+  so a "set everywhere" racing the leave cannot leave it on).
+- **The personal banner is kept by slot**, not by picture: a later re-upload to that slot (a new picture, same
+  slot) is what communities joined afterwards wear. Deleting it empties the slot, and nothing is worn.
+- **Exported** in the user's data harvest (`user.json` → `name_style_default`).
 - **Limits**: none new. Writing the default happens inside the existing rate-limited everywhere route; the
   join adds at most one row read and up to four wear checks (the community banner's adds a gateway membership
   call), no event.
@@ -76,7 +81,8 @@ So the screenshot's empty rows were #1541 itself: the community was joined after
   `isGuildUnavailable`): the banner is hidden **display-side** in every other community, and shows again when
   lifted, with no write. Read per source through a 10 s per-process cache (`SOURCE_CACHE_TTL_MS`), so a READY
   with many wearers of a few sources costs a few reads. No member update is re-sent when the enforcement
-  changes (as for tags): clients see it on their next member payload or reload.
+  changes (as for tags). Member objects already held in the gateway's guild processes keep the banner until that
+member is updated or the guild process restarts; READY and member lists built from them show it meanwhile.
 
 **Privacy.** A viewer outside the source receives `{id, asset}` only: no source id or name (tested). The
 media path `nameplates/{id}/{hash}` has no community id; another banner of the same community needs its id
@@ -144,13 +150,25 @@ switches until both are rolled). Everything else in this branch works with the A
   previous one, if any) and its job, run by either version, works as before (the job payload is unchanged).
 - Rollback: deploy the previous API image. The table stays and is ignored; nothing else is migrated.
 - During the roll, an old process refuses masks with bits 1 or 4 (`INVALID_FORM_BODY`, nothing written), ignores
-  bit 1 when building member objects and allows wears of a kept-inside banner; an old process's cron leaves the
-  two new ledger entries alone (it does not parse them) and a new process queues them. A new job delivered to
-  an old worker fails to parse and is retried later (the ledger keeps it). After the roll, everything converges.
+  bit 1 when building member objects and allows wears of a kept-inside banner. **An old cron DROPS** ledger
+  entries it cannot parse (`external_display:{g}`, `wear_elsewhere:{g}`: `requeueOverdue` removes a malformed
+  entry), and an old worker fails to parse the new job kinds (dead-letter). So **bits 1 and 4 must not be flipped
+  until the API/worker roll has finished.** No released client can flip them: the capability needs the new
+  gateway's READY, which rolls last; only a hand-made PATCH could.
 - Rollback: the stored bits stay but are ignored by the old code (a guild that set bit 4 lets its banners be
-  worn elsewhere again; bit 1 stops hiding). Re-deploying the fix applies them again with no data loss.
+  worn elsewhere again; bit 1 stops hiding). Wears of a bit-4 community's banners made while rolled back are
+  never walked after re-deploying (they are hidden display-side, not cleared); turning bit 4 off and on again
+  re-runs the walk.
+- **Stale defaults after a rollback and re-deploy:** a "set everywhere" (or "remove everywhere") handled by old
+  code does not touch `user_cosmetics_defaults`, so a default can name an older choice when the fix returns.
+  If that matters, wipe the table before re-deploying (everyone then simply presses "Use in all communities"
+  once more; nothing else reads it): on Postgres `DELETE FROM fluxer_kv WHERE table_name = 'user_cosmetics_defaults';`
+  (the KV table is `fluxer_kv` unless `FLUXER_POSTGRES_KV_TABLE` says otherwise), on Cassandra
+  `TRUNCATE user_cosmetics_defaults;`.
 - OpenAPI: the everywhere route's description; `nameplate_flags_mask` becomes an integer (1 to 31) instead of an
   enum of seven values; `nameplate_flags` descriptions; `features.nameplate_switches_external`.
-- Client: nothing required for the default or for community banners (the everywhere answer is unchanged; the
-  picker already offers every community's banners). The two switches need the client change above, gated on
-  the discovery feature.
+- Client: nothing required for the default or for community banners (the everywhere answer's shape is
+  unchanged; the picker already offers every community's banners). The two switches need the client change
+  above, gated on READY's `nameplate_switches_external`. `hidden_count` now also counts communities hiding a
+  chosen banner of another community; the client's line ("N don't show members' own banners; your banner below
+  shows there") was written for personal banners and reads wrong in that case (a follow-up client wording).
