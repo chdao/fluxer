@@ -42,6 +42,52 @@ cosmetics spec section 5.6, Q5; personal banners spec section 11), and a test pi
   join adds at most one row read and up to four wear checks (the community banner's adds a gateway membership
   call), no event.
 
+## Community banners worn in other communities
+
+Charles, 2026-12-02: "I want community banners to also be available instance-wide if I click 'apply
+everywhere'."
+
+**What happened before this branch: it already worked, except for communities joined later.** The member
+cosmetics spec made it a goal (G4: "a banner uploaded by a community can be worn in any community"):
+- Server: the wear check refuses a community banner only when the caller is not a member of its source
+  (`cosmetics/WearCheck.ts:168-176`, step 2); "set everywhere" writes it to every current community
+  (`checkWearEverywhere`, test `everywhere_null_removes_everywhere` wears `SOURCE_BANNER` in all five); the member
+  row keeps `nameplate_source_guild_id` server-side; the payload carries only `{id, asset}`
+  (`MemberCosmeticsView.ts`, `resolveMemberCosmetics`); leaving, being kicked or banned queues `source_left`
+  (`GuildRepository.ts:899` -> `CosmeticsCleanup.enqueueClearForRemovedMember`), deleting a banner or its
+  community queues `nameplate_deleted`, a target's blocklist queues `blocked`. All bounded wearer walks.
+- Client: the picker lists every community's banners (`fluxer-core/src/selectors/cosmetics.rs:302-360`, one
+  section per community in rail order) and "Use in all communities" sends whatever banner is shown
+  (`fluxer-ui/src/screens/main/cosmetics_picker.rs:917`, enabled by `can_use_everywhere`, line 1000). Rows
+  draw `nameplates/{id}/{hash}` from the payload, whatever its source.
+So the screenshot's empty rows were #1541 itself: the community was joined after the button was pressed.
+
+**Added here:**
+- The default may hold a community banner (with its source). On join the wear check re-checks membership of
+  the source, so it follows only while the user is in it.
+- Leaving, being kicked from or banned from the source (`source_left`) also takes the banner off the default,
+  before the walk, so a community joined during the walk does not put it back on, and re-joining the source
+  later does not resurrect it (the user picks it again). A wearer then shows nothing in that slot (their
+  personal banner or flag, if any, is unaffected; there is no "previous choice" to go back to).
+- A banner deleted by its community, an admin, or with its community: the existing walk clears every wearer;
+  the default keeps the id but the wear check refuses it at the next join (nothing to clean).
+- **Unavailable source** (an enforcement `UNAVAILABLE_FOR_EVERYONE[_BUT_STAFF]`, or `UNAVAILABLE_HIDDEN` while
+  its deletion is pending: the same rule as community tags, `guild_tag/GuildTagRepository.ts`
+  `isGuildUnavailable`): the banner is hidden **display-side** in every other community, and shows again when
+  lifted, with no write. Read per source through a 10 s per-process cache (`SOURCE_CACHE_TTL_MS`), so a READY
+  with many wearers of a few sources costs a few reads. No member update is re-sent when the enforcement
+  changes (as for tags): clients see it on their next member payload or reload.
+
+**Privacy.** A viewer outside the source receives `{id, asset}` only: no source id or name (tested). The
+media path `nameplates/{id}/{hash}` has no community id; another banner of the same community needs its id
+and its 32-bit picture hash, and the community's list (`GET /guilds/{g}/nameplates`) is members-only. The
+banner id is a snowflake (it encodes when it was uploaded). A community's own name or id is never exposed by
+a banner.
+
+**Media.** Unchanged and source-independent: the still (`{hash}.webp`, stored at upload; the stills backfill
+covers community banners) and the animation (`a_{hash}.webp?animated=true`) are the same objects and cache
+keys for every viewer in every community.
+
 ## Races with the everywhere job
 
 The route now writes the default, **then** lists the user's communities a second time and adds any community

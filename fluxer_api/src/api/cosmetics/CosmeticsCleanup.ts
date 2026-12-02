@@ -102,6 +102,11 @@ export interface MemberCosmeticsClearer {
 		requestCache?: RequestCache,
 	): Promise<ClearOutcome>;
 	finishNameplateDeletion(nameplateId: bigint): Promise<void>;
+	/**
+	 * Takes a community banner from `sourceGuildId` off the user's standing "Use in all communities" choice
+	 * (charles/fluxer-native#1541), so communities joined later do not wear it either. Optional: fakes in tests omit it.
+	 */
+	clearDefault?(userId: UserID, match: {sourceGuildId: bigint}): Promise<void>;
 }
 
 /** The personal banner side of the member writes (`CosmeticsService` in production). */
@@ -433,6 +438,8 @@ export class CosmeticsCleanup {
 		const user = createUserID(userId);
 		// Back in the source community before the job ran: they may wear its banners again.
 		if (await this.deps.guildRepository.getMember(createGuildID(sourceGuildId), user)) return result;
+		// The standing choice first: a community joined while this walk runs must not put the banner back on.
+		await this.deps.members.clearDefault?.(user, {sourceGuildId});
 		const guildIds = await this.deps.userGuildIds(user);
 		for (let start = 0; start < guildIds.length; start += CLEAR_BATCH_SIZE) {
 			const slice = guildIds.slice(start, start + CLEAR_BATCH_SIZE);

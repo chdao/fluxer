@@ -32,6 +32,7 @@ import {
 	NAMEPLATE_HEIGHT,
 	NAMEPLATE_WIDTH,
 } from '@fluxer/constants/src/CosmeticsConstants';
+import {GuildFeatures} from '@fluxer/constants/src/GuildConstants';
 import type {
 	CosmeticsEverywhereResponse,
 	PersonalNameplateResponse,
@@ -412,5 +413,87 @@ describe('Cosmetics default: "Use in all communities" is a standing choice (#154
 		const member = await stored(later);
 		expect(member).not.toBeNull();
 		expect(member?.nameplateId).toBeNull();
+	});
+	test('leaving_the_source_takes_its_banner_off_the_default_for_good', async () => {
+		await everywhere({nameplate_id: SOURCE_BANNER.toString(), name_font_id: FONT_ID.toString()});
+		expect((await stored(world.home))?.nameplateId).toBe(SOURCE_BANNER);
+		await leaveGuild(harness, world.wearer.token, world.source.id);
+		await drain();
+		// Off everywhere it was worn outside the source, and off the standing choice; the font stays.
+		expect((await stored(world.home))?.nameplateId).toBeNull();
+		const left = await defaults.get(BigInt(world.wearer.userId));
+		expect(left?.nameplate_id).toBeNull();
+		expect(left?.name_font_id).toBe(FONT_ID);
+		// Coming back to the source does not bring it back: the user chooses it again.
+		await join(world.source);
+		const later = await createGuild(harness, world.owner.token, 'Joined Later');
+		await join(later);
+		expect((await stored(later))?.nameplateId).toBeNull();
+		expect((await stored(later))?.nameFontId).toBe(FONT_ID);
+	});
+
+	test('being_kicked_from_the_source_takes_its_banner_off_the_default', async () => {
+		await everywhere({nameplate_id: SOURCE_BANNER.toString()});
+		await createBuilder(harness, world.owner.token)
+			.delete(`/guilds/${world.source.id}/members/${world.wearer.userId}`)
+			.expect(HTTP_STATUS.NO_CONTENT)
+			.execute();
+		await drain();
+		expect((await stored(world.home))?.nameplateId).toBeNull();
+		expect(await defaults.get(BigInt(world.wearer.userId))).toBeNull();
+	});
+
+	test('leaving_another_community_keeps_a_community_banner_default', async () => {
+		await everywhere({nameplate_id: SOURCE_BANNER.toString()});
+		await leaveGuild(harness, world.wearer.token, world.home.id);
+		await drain();
+		expect((await defaults.get(BigInt(world.wearer.userId)))?.nameplate_id).toBe(SOURCE_BANNER);
+	});
+
+	test('a_community_banner_deleted_by_its_community_is_not_worn_by_a_later_membership', async () => {
+		await everywhere({nameplate_id: SOURCE_BANNER.toString()});
+		await createBuilder(harness, world.owner.token)
+			.delete(`/guilds/${world.source.id}/nameplates/${SOURCE_BANNER}`)
+			.expect(HTTP_STATUS.NO_CONTENT)
+			.execute();
+		await drain();
+		expect((await stored(world.home))?.nameplateId).toBeNull();
+		const later = await createGuild(harness, world.owner.token, 'Joined Later');
+		await join(later);
+		expect((await stored(later))?.nameplateId).toBeNull();
+	});
+
+	test('a_viewer_outside_the_source_sees_the_image_only', async () => {
+		await everywhere({nameplate_id: SOURCE_BANNER.toString()});
+		const outsider = await account();
+		const later = await createGuild(harness, world.owner.token, 'Joined Later');
+		await join(later);
+		await join(later, outsider);
+		const seen = await payload(later, world.wearer, outsider);
+		expect(seen.cosmetics).toEqual({nameplate: {id: SOURCE_BANNER.toString(), asset: '1f2e3d4c'}, name_font: null});
+		expect(JSON.stringify(seen)).not.toContain(world.source.id);
+		// The source's banner list stays members-only.
+		await createBuilder(harness, outsider.token)
+			.get(`/guilds/${world.source.id}/nameplates`)
+			.expect(HTTP_STATUS.NOT_FOUND)
+			.execute();
+	});
+	test('a_source_made_unavailable_hides_its_banner_elsewhere_until_lifted', async () => {
+		await everywhere({nameplate_id: SOURCE_BANNER.toString()});
+		const id = createGuildID(BigInt(world.source.id));
+		const before = await guilds.findUnique(id);
+		await guilds.upsertPartial(
+			id,
+			{features: new Set([...before!.features, GuildFeatures.UNAVAILABLE_FOR_EVERYONE])},
+			before!.toRow(),
+		);
+		clearMemberCosmeticsCacheForTesting();
+		// Kept on the member row (nothing written), but shown nowhere outside the source.
+		expect((await stored(world.home))?.nameplateId).toBe(SOURCE_BANNER);
+		expect((await payload(world.home)).cosmetics?.nameplate ?? null).toBeNull();
+		const during = await guilds.findUnique(id);
+		await guilds.upsertPartial(id, {features: before!.features}, during!.toRow());
+		clearMemberCosmeticsCacheForTesting();
+		expect((await payload(world.home)).cosmetics?.nameplate?.id).toBe(SOURCE_BANNER.toString());
 	});
 });

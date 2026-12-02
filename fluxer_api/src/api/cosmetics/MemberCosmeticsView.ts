@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import {createUserID, type GuildID} from '@app/api/BrandedTypes';
+import {createGuildID, createUserID, type GuildID} from '@app/api/BrandedTypes';
 import {CosmeticFontRepository} from '@app/api/cosmetics/CosmeticFontRepository';
 import {FLAG_BANNERS_FEATURE_KEY, userMayWearFlagBanner} from '@app/api/cosmetics/FlagBannerAvailability';
 import {personalLimitMayBeBelow, personalNameplateLimit} from '@app/api/cosmetics/PersonalNameplateAvailability';
 import {getPersonalById} from '@app/api/cosmetics/PersonalNameplateCache';
 import type {CosmeticFontRow} from '@app/api/database/types/CosmeticsTypes';
+import {isGuildUnavailable} from '@app/api/guild_tag/GuildTagRepository';
 import {Logger} from '@app/api/Logger';
 import {
 	currentLimitSnapshot,
@@ -17,7 +18,12 @@ import type {RequestCache} from '@app/api/middleware/RequestCacheMiddleware';
 import type {Guild} from '@app/api/models/Guild';
 import type {GuildMember} from '@app/api/models/GuildMember';
 import type {User} from '@app/api/models/User';
-import {isFlagBannerCode, NAMEPLATE_FLAGS, PERSONAL_SCOPE} from '@fluxer/constants/src/CosmeticsConstants';
+import {
+	INSTANCE_SCOPE,
+	isFlagBannerCode,
+	NAMEPLATE_FLAGS,
+	PERSONAL_SCOPE,
+} from '@fluxer/constants/src/CosmeticsConstants';
 import type {LimitKey} from '@fluxer/constants/src/LimitConfigMetadata';
 import type {LimitConfigSnapshot} from '@fluxer/limits/src/LimitTypes';
 import type {MemberCosmeticsResponse} from '@fluxer/schema/src/domains/guild/GuildMemberSchemas';
@@ -34,9 +40,24 @@ const FONT_CACHE_MAX_ENTRIES = 256;
 const fontRepository = new CosmeticFontRepository();
 const fontCache = new Map<string, {expiresAt: number; row: Promise<CosmeticFontRow | null>}>();
 
+/**
+ * What a community banner worn in another community depends on in its source community, read at most this often
+ * per source (READY and member lists map many wearers of few sources).
+ */
+export const SOURCE_CACHE_TTL_MS = 10_000;
+const SOURCE_CACHE_MAX_ENTRIES = 1024;
+/** Whether a source community lets its banners show in other communities now (null: the community is gone). */
+const sourceCache = new Map<string, {expiresAt: number; shown: Promise<boolean>}>();
+
 /** Drops the cached font rows (tests, and admin font changes in this process). */
 export function clearMemberCosmeticsCacheForTesting(): void {
 	fontCache.clear();
+	sourceCache.clear();
+}
+
+/** Forgets what this process cached of a source community (its availability or switches just changed here). */
+export function forgetCachedNameplateSource(guildId: bigint): void {
+	sourceCache.delete(guildId.toString());
 }
 
 export function forgetCachedCosmeticFont(fontId: bigint): void {
@@ -256,6 +277,41 @@ async function resolvePersonalNameplate(
 }
 
 /**
+ * Whether a banner of community `sourceGuildId` may show in another community: the source still exists and is not
+ * unavailable (withheld by an enforcement, or its deletion pending: the same rule as community tags). Display-side,
+ * so lifting the enforcement shows it again with no write. Cached per source for `SOURCE_CACHE_TTL_MS`; a failed
+ * read hides the banner and logs the community only.
+ */
+function sourceShowsElsewhere(sourceGuildId: bigint): Promise<boolean> {
+	const key = sourceGuildId.toString();
+	const now = Date.now();
+	const cached = sourceCache.get(key);
+	if (cached && cached.expiresAt > now) return cached.shown;
+	if (sourceCache.size >= SOURCE_CACHE_MAX_ENTRIES) sourceCache.clear();
+	const shown = import('@app/api/middleware/ServiceSingletons')
+		.then(({getGuildRepository}) => getGuildRepository().findUnique(createGuildID(sourceGuildId)))
+		.then((source) => source != null && !isGuildUnavailable(source.features))
+		.catch((error) => {
+			sourceCache.delete(key);
+			Logger.warn({error, guildId: key}, 'Failed to read the source community of a worn banner');
+			return false;
+		});
+	sourceCache.set(key, {expiresAt: now + SOURCE_CACHE_TTL_MS, shown});
+	return shown;
+}
+
+/** The member's `nameplate_id` slot as shown in its community, or null when it is hidden there. */
+async function resolveSlotNameplate(
+	member: GuildMember,
+): Promise<NonNullable<MemberCosmeticsResponse['nameplate']> | null> {
+	if (member.nameplateId == null || member.nameplateHash == null) return null;
+	const source = member.nameplateSourceGuildId;
+	const foreign = source != null && source !== INSTANCE_SCOPE && source !== BigInt(member.guildId);
+	if (foreign && !(await sourceShowsElsewhere(source))) return null;
+	return {id: member.nameplateId.toString(), asset: member.nameplateHash};
+}
+
+/**
  * The `cosmetics` key of a member object (spec 5.5), or null to omit it: when the member wears nothing, when
  * the instance turned `feature_member_cosmetics` off for them, or when the worn font is gone. It carries the
  * banner id and hash and the font's id, hash, format and family, and never the banner's source community.
@@ -282,9 +338,9 @@ export async function resolveMemberCosmetics(
 		hasFont ? resolveFont(member) : null,
 		hasFlag ? resolveFlag(member, requestCache, guild) : null,
 	]);
-	// The flag never changes which banner is reported: `nameplate` is what it would be without one.
-	const nameplate =
-		personal ?? (hasNameplate ? {id: member.nameplateId!.toString(), asset: member.nameplateHash!} : null);
+	// The flag never changes which banner is reported: `nameplate` is what it would be without one. A banner from
+	// another community shows only while that community lets it (`resolveSlotNameplate`).
+	const nameplate = personal ?? (hasNameplate ? await resolveSlotNameplate(member) : null);
 	if (!nameplate && !nameFont && !flag) return null;
 	const cosmetics: MemberCosmeticsResponse = {nameplate, name_font: nameFont};
 	if (flag) cosmetics.flag = flag;
