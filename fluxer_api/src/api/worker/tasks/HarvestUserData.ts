@@ -31,6 +31,7 @@ import {
 	type SelfMessageEligibilityContext,
 	type SelfMessageFilter,
 } from '@app/api/channel/services/message/SelfMessageFilter';
+import {CosmeticsDefaultRepository} from '@app/api/cosmetics/CosmeticsDefaultRepository';
 import type {OperatorPassCertificateRow, OperatorPassUnitRow} from '@app/api/database/types/OperatorPassTypes';
 import {isTainted} from '@app/api/experiment/ChannelThreadsGate';
 import type {IStorageService} from '@app/api/infrastructure/IStorageService';
@@ -611,6 +612,7 @@ const harvestUserData: ArchiveTaskHandler = async (payload, helpers, attempt) =>
 		);
 		const threadMemberships = await collectThreadMemberships(channelRepository.threads, userId, guildIds);
 		const {branding} = await instanceConfigRepository.getAppPublicConfig();
+		const cosmeticsDefault = await new CosmeticsDefaultRepository().get(userId);
 		const userData = buildUserDataJson({
 			user,
 			userId,
@@ -648,6 +650,7 @@ const harvestUserData: ArchiveTaskHandler = async (payload, helpers, attempt) =>
 			pinnedDms,
 			authorizedIps,
 			activityData,
+			cosmeticsDefault,
 		});
 		const userDataJsonBuffer = createArchiveJsonBuffer(userData);
 		Logger.debug({userId, harvestId, elapsed: Date.now() - startTime}, 'Collected user metadata');
