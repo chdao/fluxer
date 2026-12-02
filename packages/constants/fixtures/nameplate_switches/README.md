@@ -15,3 +15,5 @@ and the client.
 | `patch_hide_external_request.json` | hide other communities' banners here |
 | `patch_keep_inside_request.json` | keep this community's banners inside it |
 | `patch_both_off_request.json` | both off (the defaults) in one request |
+| `discovery_features.json` | the discovery entry (only reported) |
+| `ready_gateway_features.json` | READY's list on a server with every cosmetics opt-in |

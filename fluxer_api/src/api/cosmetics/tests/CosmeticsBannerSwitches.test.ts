@@ -277,6 +277,13 @@ describe("Community banner switches: hide other communities' banners, keep ours 
 			.get('/.well-known/fluxer')
 			.execute();
 		expect(answer.features.nameplate_switches_external).toBe(true);
+		const shared = JSON.parse(
+			readFileSync(
+				resolve(__dirname, '../../../../../packages/constants/fixtures/nameplate_switches/discovery_features.json'),
+				'utf8',
+			),
+		) as Record<string, unknown>;
+		for (const [key, value] of Object.entries(shared)) expect(answer.features[key]).toBe(value);
 	});
 	test('the_shared_fixtures_are_accepted', async () => {
 		const fixture = (name: string) =>
