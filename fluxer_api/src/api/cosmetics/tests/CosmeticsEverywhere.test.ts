@@ -244,7 +244,9 @@ describe('Cosmetics set everywhere', () => {
 		expect(await wearers(SOURCE_BANNER)).toEqual([]);
 	});
 
-	test('everywhere_does_not_apply_to_guilds_joined_later', async () => {
+	test('everywhere_applies_to_guilds_joined_later', async () => {
+		// Changed by charles/fluxer-native#1541: "Use in all communities" is a standing choice, worn when the
+		// membership is made (spec Q5 overruled). The answer still counts the communities the user is in now.
 		const later = await createGuild(harness, world.owner.token, 'Joined Later');
 		const answer = await everywhere({nameplate_id: INSTANCE_BANNER.toString()}).expect(202).execute();
 		expect(answer).toEqual({guild_count: 5, skipped_count: 0, hidden_count: 0});
@@ -252,7 +254,7 @@ describe('Cosmetics set everywhere', () => {
 		await join(later, world.wearer);
 		await drain();
 		for (const guild of all()) expect(await wornNameplate(guild)).toBe(INSTANCE_BANNER.toString());
-		expect(await wornNameplate(later)).toBeNull();
+		expect(await wornNameplate(later)).toBe(INSTANCE_BANNER.toString());
 	});
 
 	test('everywhere_job_rechecks_each_guild_before_writing', async () => {

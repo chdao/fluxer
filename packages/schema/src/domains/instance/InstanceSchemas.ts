@@ -295,6 +295,12 @@ export const InstanceFeaturesSchema = z
 			.describe(
 				'Whether the instance supports flag banners: members may wear a country or region flag (the flag field of the member cosmetics routes), which clients draw themselves. Missing means false',
 			),
+		nameplate_switches_external: z
+			.boolean()
+			.optional()
+			.describe(
+				'Whether a community may set bits 1 (HIDE_EXTERNAL_NAMEPLATES) and 4 (NO_WEAR_ELSEWHERE) of nameplate_flags through nameplate_flags_mask, and whether a "Use in all communities" choice is kept as the default for communities joined later. Missing means false. Clients send the two bits only once a live READY lists nameplate_switches_external',
+			),
 		guild_tags: z
 			.boolean()
 			.optional()

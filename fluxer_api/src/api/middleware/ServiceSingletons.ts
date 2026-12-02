@@ -14,6 +14,7 @@ import type {APIConfig} from '@app/api/config/APIConfig';
 import {ConnectionRepository} from '@app/api/connection/ConnectionRepository';
 import {CosmeticFontRepository, cosmeticFontStorageKey} from '@app/api/cosmetics/CosmeticFontRepository';
 import {CosmeticsCleanup} from '@app/api/cosmetics/CosmeticsCleanup';
+import {CosmeticsDefaultRepository} from '@app/api/cosmetics/CosmeticsDefaultRepository';
 import {CosmeticsService} from '@app/api/cosmetics/CosmeticsService';
 import {forgetCachedCosmeticFont} from '@app/api/cosmetics/MemberCosmeticsView';
 import {NameplateImageService} from '@app/api/cosmetics/NameplateImageService';
@@ -496,6 +497,7 @@ export const getCosmeticsService = singleton(
 				rateLimit: getRateLimitService(),
 				personal: getPersonalNameplateRepository(),
 				personalRetirement: () => new PersonalRetirement(getKVClient()),
+				defaults: new CosmeticsDefaultRepository(),
 			},
 		),
 );

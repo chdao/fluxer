@@ -71,15 +71,16 @@ describe('flag banner requests', () => {
 });
 
 describe('nameplate_flags_mask', () => {
-	it('mask_is_a_subset_of_1_4_8', () => {
-		// 8 (HIDE_OTHER_TAGS) joined the settable bits with community tags (charles/fluxer-native#1530).
-		for (const mask of [1, 4, 5, 8, 9, 12, 13]) {
+	it('mask_is_a_subset_of_1_2_4_8_16', () => {
+		// 8 (HIDE_OTHER_TAGS) joined the settable bits with community tags (charles/fluxer-native#1530), 2 and 16 with
+		// charles/fluxer-native#1541.
+		for (const mask of [1, 2, 4, 5, 8, 9, 12, 13, 16, 31]) {
 			expect(GuildUpdateRequest.parse({nameplate_flags: 0, nameplate_flags_mask: mask}).nameplate_flags_mask).toBe(
 				mask,
 			);
 		}
 		expect(GuildUpdateRequest.parse({nameplate_flags: 1}).nameplate_flags_mask).toBeUndefined();
-		for (const mask of [0, 2, 3, 6, 7, 16, -1, 1.5, '4', null]) {
+		for (const mask of [0, 32, 48, -1, 1.5, '4', null]) {
 			const result = GuildUpdateRequest.safeParse({nameplate_flags: 0, nameplate_flags_mask: mask});
 			expect(result.success, String(mask)).toBe(false);
 			expect(result.error?.issues[0]?.path, String(mask)).toEqual(['nameplate_flags_mask']);

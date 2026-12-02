@@ -17,6 +17,7 @@ import {
 } from '@app/api/channel/services/ChannelFollowers';
 import type {ChannelService} from '@app/api/channel/services/ChannelService';
 import {getContentMessage} from '@app/api/content_i18n/ContentI18n';
+import {wearCosmeticsDefaultForNewMember} from '@app/api/cosmetics/CosmeticsDefaults';
 import type {DisplayWalks} from '@app/api/cosmetics/PersonalDisplaySwitch';
 import {BatchBuilder} from '@app/api/database/CassandraQueryExecution';
 import {Db, type DbOp} from '@app/api/database/CassandraTypes';
@@ -476,6 +477,9 @@ export class GuildOperationsService {
 		);
 		batch.addPrepared(GuildMembersByUserId.insert({user_id: user.id, guild_id: guildId}));
 		await batch.execute();
+		// The creator's standing "Use in all communities" choice (#1541), worn before the community starts, so its
+		// first state already carries it. Never refuses the creation.
+		await wearCosmeticsDefaultForNewMember(guildId, user.id);
 		await this.channelRepository.threads.ensureGuildMarker(guildId, {permsSeededAt: new Date()});
 		const guild = new Guild(guildData);
 		await emitGuildCreated(guild);

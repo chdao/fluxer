@@ -1256,7 +1256,7 @@ describe('Community tags', () => {
 		await patch({nameplate_flags: 9, nameplate_flags_mask: 9}).expect(HTTP_STATUS.OK).execute();
 		expect((await guilds.findUnique(createGuildID(BigInt(world.other.id))))?.nameplateFlags).toBe(9);
 		await expectInvalidPatch(patch({nameplate_flags: 8, nameplate_flags_mask: 1}), 'nameplate_flags');
-		await expectInvalidPatch(patch({nameplate_flags: 8, nameplate_flags_mask: 2}), 'nameplate_flags_mask');
+		await expectInvalidPatch(patch({nameplate_flags: 8, nameplate_flags_mask: 32}), 'nameplate_flags_mask');
 		await expectInvalidPatch(patch({nameplate_flags: 8}), 'nameplate_flags');
 		// Clients hide other communities' tags here; the server strips nothing.
 		expect(await memberTag()).toEqual(expectedTag());

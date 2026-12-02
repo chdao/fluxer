@@ -20700,7 +20700,7 @@
 						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
 					}
 				},
-				"description": "Apply a name banner, personal banner and/or name font to every guild you are currently a member of; guilds you join later are not affected. Guilds that block a chosen banner are skipped; guilds that do not display personal banners are written but show the name banner (hidden_count). A flag banner alone skips no guild. An omitted field is unchanged; null removes it everywhere. The changes are applied shortly after the response.",
+				"description": "Apply a name banner, personal banner and/or name font to every guild you are currently a member of, and keep it as your default: a guild you join or create later wears it too, each field checked there as a save would be (a field the guild refuses is left off). Choosing in one guild afterwards changes only that guild. Guilds that block a chosen banner are skipped; guilds that do not display personal banners are written but show the name banner (hidden_count). A flag banner alone skips no guild. An omitted field is unchanged; null removes it everywhere. The changes are applied shortly after the response.",
 				"security": [{"botToken": []}, {"sessionToken": []}],
 				"requestBody": {
 					"required": false,
@@ -33353,7 +33353,7 @@
 						]
 					},
 					"nameplate_flags": {
-						"description": "Name banner display flags: bit 0 (1) HIDE_PERSONAL_NAMEPLATES, members show their community or instance banner choice instead of a personal banner; bit 1 (2) is reserved; bit 2 (4) HIDE_FLAGS, members carry no flag banner here; bit 3 (8) HIDE_OTHER_TAGS, clients hide the tags of other communities here (the server strips nothing). Sent as 0 when no flag is set (absent only from servers without the field, which means 0). Keep the bits you do not know when you send it back",
+						"description": "Name banner display flags: bit 0 (1) HIDE_PERSONAL_NAMEPLATES, members show their community or instance banner choice instead of a personal banner; bit 1 (2) HIDE_EXTERNAL_NAMEPLATES, members carry no banner of another community here (an instance, own-community or personal banner still shows); bit 2 (4) HIDE_FLAGS, members carry no flag banner here; bit 3 (8) HIDE_OTHER_TAGS, clients hide the tags of other communities here (the server strips nothing); bit 4 (16) NO_WEAR_ELSEWHERE, the banners of this community are not worn in other communities. Sent as 0 when no flag is set (absent only from servers without the field, which means 0). Keep the bits you do not know when you send it back",
 						"type": "integer",
 						"minimum": 0,
 						"maximum": 9007199254740991
@@ -33859,7 +33859,7 @@
 						"type": "integer",
 						"minimum": 0,
 						"maximum": 9007199254740991,
-						"description": "How many of your communities do not display personal banners, so they show your community or instance banner choice instead"
+						"description": "How many of the written communities do not display the chosen banner: with a personal banner, those that hide personal banners (they show your community or instance banner choice instead); otherwise, with a banner of another community, those that hide banners of other communities"
 					}
 				},
 				"required": ["guild_count", "skipped_count", "hidden_count"],
@@ -38778,22 +38778,16 @@
 						]
 					},
 					"nameplate_flags": {
-						"description": "Name banner display flags: bit 0 (1) HIDE_PERSONAL_NAMEPLATES hides personal banners in the member list; bit 2 (4) HIDE_FLAGS hides flag banners; bit 3 (8) HIDE_OTHER_TAGS asks clients to hide the tags of other communities here. Only the bits named by nameplate_flags_mask are taken (bit 0 alone when the mask is absent); every other stored bit is kept. A bit set outside the mask is refused",
+						"description": "Name banner display flags: bit 0 (1) HIDE_PERSONAL_NAMEPLATES hides personal banners in the member list; bit 1 (2) HIDE_EXTERNAL_NAMEPLATES hides banners of other communities worn here; bit 2 (4) HIDE_FLAGS hides flag banners; bit 3 (8) HIDE_OTHER_TAGS asks clients to hide the tags of other communities here; bit 4 (16) NO_WEAR_ELSEWHERE keeps this community's banners inside it (members may not wear them in other communities; setting it takes them off where they are worn elsewhere). Only the bits named by nameplate_flags_mask are taken (bit 0 alone when the mask is absent); every other stored bit is kept. A bit set outside the mask is refused",
 						"type": "integer",
 						"minimum": 0,
 						"maximum": 2147483647
 					},
 					"nameplate_flags_mask": {
-						"description": "Which bits of nameplate_flags this request sets: a non-empty combination of 1 (bit 0), 4 (bit 2) and 8 (bit 3), so 1, 4, 5, 8, 9, 12 or 13. Only with nameplate_flags. Absent means 1, so a client that knows only bit 0 never changes bits 2 and 3",
-						"anyOf": [
-							{"type": "number", "const": 1},
-							{"type": "number", "const": 4},
-							{"type": "number", "const": 5},
-							{"type": "number", "const": 8},
-							{"type": "number", "const": 9},
-							{"type": "number", "const": 12},
-							{"type": "number", "const": 13}
-						]
+						"description": "Which bits of nameplate_flags this request sets: a non-empty combination of 1 (bit 0), 2 (bit 1), 4 (bit 2), 8 (bit 3) and 16 (bit 4), so 1 to 31. Only with nameplate_flags. Absent means 1, so a client that knows only bit 0 never changes the others",
+						"type": "integer",
+						"minimum": -9007199254740991,
+						"maximum": 9007199254740991
 					},
 					"password": {
 						"description": "Account password for sudo verification",
@@ -42548,6 +42542,10 @@
 					},
 					"flag_banners": {
 						"description": "Whether the instance supports flag banners: members may wear a country or region flag (the flag field of the member cosmetics routes), which clients draw themselves. Missing means false",
+						"type": "boolean"
+					},
+					"nameplate_switches_external": {
+						"description": "Whether a community may set bits 1 (HIDE_EXTERNAL_NAMEPLATES) and 4 (NO_WEAR_ELSEWHERE) of nameplate_flags through nameplate_flags_mask, and whether a \"Use in all communities\" choice is kept as the default for communities joined later. Missing means false. Clients send the two bits only once a live READY lists nameplate_switches_external",
 						"type": "boolean"
 					},
 					"guild_tags": {

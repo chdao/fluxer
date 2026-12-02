@@ -594,8 +594,9 @@ describe('Flag banners', () => {
 			await expectRefused(body, 'nameplate_flags');
 		}
 		for (const mask of [4, 1, 5]) await expectRefused({nameplate_flags_mask: mask}, 'nameplate_flags_mask');
-		// 8 (HIDE_OTHER_TAGS, community tags) and its combinations are valid masks since charles/fluxer-native#1530.
-		for (const mask of [0, 2, 3, 6, 7, 16, 10, -1]) {
+		// 8 (HIDE_OTHER_TAGS, community tags) and its combinations are valid masks since charles/fluxer-native#1530, and
+		// 2 and 16 (other communities' banners) since charles/fluxer-native#1541: every mask from 1 to 31.
+		for (const mask of [0, 32, 33, 64, -1]) {
 			await expectRefused({nameplate_flags: 0, nameplate_flags_mask: mask}, 'nameplate_flags_mask');
 		}
 		expect(await storedFlags()).toBe(2);

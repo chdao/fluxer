@@ -214,6 +214,7 @@ describe('personal nameplates capability', () => {
 				'member_cosmetics',
 				'personal_nameplates',
 				'flag_banners',
+				'nameplate_switches_external',
 			]);
 		});
 		await withLimits({max_personal_nameplates: 3}, async () => {
@@ -227,12 +228,14 @@ describe('personal nameplates capability', () => {
 			'personal_nameplates',
 			'flag_banners',
 			'guild_tags',
+			'nameplate_switches_external',
 		]);
 		await withLimits({max_personal_nameplates: 0, feature_member_cosmetics: 0, feature_game_icons: 0}, async () => {
 			expect((await sessionReady()).enabled_gateway_features).toEqual([
 				'personal_nameplates',
 				'flag_banners',
 				'guild_tags',
+				'nameplate_switches_external',
 			]);
 		});
 	});
@@ -253,7 +256,12 @@ describe('personal nameplates capability', () => {
 				expect((await discovery()).features.personal_nameplates).toBe(true);
 				const ready = await sessionReady(atZero);
 				expect(ready.disabled_gateway_features).toBeUndefined();
-				expect(ready.enabled_gateway_features).toEqual(['personal_nameplates', 'flag_banners', 'guild_tags']);
+				expect(ready.enabled_gateway_features).toEqual([
+					'personal_nameplates',
+					'flag_banners',
+					'guild_tags',
+					'nameplate_switches_external',
+				]);
 				expect((await sessionReady(withTrait)).disabled_gateway_features).toBeUndefined();
 			},
 			{name: 'personal', values: {max_personal_nameplates: 1}},

@@ -4,6 +4,7 @@ import type {GuildID, UserID} from '@app/api/BrandedTypes';
 import {Config} from '@app/api/Config';
 import {parseOAuthConnectionIdentifier} from '@app/api/connection/ConnectionProviders';
 import type {UserConnectionRow} from '@app/api/database/types/ConnectionTypes';
+import type {UserCosmeticsDefaultRow} from '@app/api/database/types/CosmeticsTypes';
 import type {
 	OperatorPassCertificateRow,
 	OperatorPassLabsMemberRow,
@@ -148,6 +149,8 @@ interface UserDataJsonParams {
 		last_active_at: Date | null;
 		last_active_ip: string | null;
 	};
+	/** The standing "Use in all communities" choice (charles/fluxer-native#1541), when the user has one. */
+	cosmeticsDefault?: UserCosmeticsDefaultRow | null;
 }
 
 function mapOperatorPassUnit(unit: OperatorPassUnitRow, events: Array<OperatorPassUnitEventRow>, userId: UserID) {
@@ -276,6 +279,7 @@ export function buildUserDataJson(params: UserDataJsonParams) {
 		pinnedDms,
 		authorizedIps,
 		activityData,
+		cosmeticsDefault,
 	} = params;
 	const responseFields = {
 		user: {
@@ -705,6 +709,23 @@ export function buildUserDataJson(params: UserDataJsonParams) {
 			channel_id: pin.channel_id.toString(),
 			sort_order: pin.sort_order,
 		})),
+		name_style_default: mapCosmeticsDefault(cosmeticsDefault ?? null),
 		...mapSecurityData({authorizedIps, activityData}),
+	};
+}
+
+/**
+ * The user's standing "Use in all communities" choice as exported: the banner (and its community, `0` for the
+ * instance's), the font, the personal banner slot and the flag, each null when not part of the choice; null without one.
+ */
+export function mapCosmeticsDefault(row: UserCosmeticsDefaultRow | null) {
+	if (!row) return null;
+	return {
+		nameplate_id: row.nameplate_id?.toString() ?? null,
+		nameplate_source_guild_id: row.nameplate_source_guild_id?.toString() ?? null,
+		name_font_id: row.name_font_id?.toString() ?? null,
+		personal_nameplate_slot: row.personal_slot ?? null,
+		flag: row.flag ?? null,
+		updated_at: row.updated_at.toISOString(),
 	};
 }

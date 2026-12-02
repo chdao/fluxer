@@ -264,7 +264,7 @@ export function CosmeticsController(app: HonoApp) {
 			operationId: 'update_my_cosmetics_everywhere',
 			summary: 'Use my name banner and font in all my guilds',
 			description:
-				'Apply a name banner, personal banner and/or name font to every guild you are currently a member of; guilds you join later are not affected. Guilds that block a chosen banner are skipped; guilds that do not display personal banners are written but show the name banner (hidden_count). A flag banner alone skips no guild. An omitted field is unchanged; null removes it everywhere. The changes are applied shortly after the response.',
+				'Apply a name banner, personal banner and/or name font to every guild you are currently a member of, and keep it as your default: a guild you join or create later wears it too, each field checked there as a save would be (a field the guild refuses is left off). Choosing in one guild afterwards changes only that guild. Guilds that block a chosen banner are skipped; guilds that do not display personal banners are written but show the name banner (hidden_count). A flag banner alone skips no guild. An omitted field is unchanged; null removes it everywhere. The changes are applied shortly after the response.',
 			requestSchema: MemberCosmeticsUpdateRequest,
 			responseSchema: CosmeticsEverywhereResponse,
 			statusCode: 202,

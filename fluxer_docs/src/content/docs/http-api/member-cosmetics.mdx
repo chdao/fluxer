@@ -246,7 +246,7 @@ Saves are limited by the instance limit `member_cosmetics_saves_per_minute` (def
 
 <RouteHeader method="PUT" path="/v1/users/@me/cosmetics/everywhere" bot />
 
-Applies a [member cosmetics update object](#member-cosmetics-update-object) to every guild you are a member of now. Guilds you join later keep their own choice. Guilds that block a chosen banner are skipped. Guilds that don't show personal banners are written, and show your `nameplate_id` choice there. A flag banner skips no guild: guilds that [hide flag banners](/http-api/guilds/#name-banner-flags) are written and counted in `guild_count`, and don't show it. A null value removes the item everywhere.
+Applies a [member cosmetics update object](#member-cosmetics-update-object) to every guild you are a member of now, and keeps it as your default: a guild you join or create later wears it too when you become a member (each field checked there as a save would be; a field the guild refuses, such as a banner it blocks or a banner of a guild you have left, is left off there). A choice made in one guild afterwards changes only that guild. A community banner leaves your default when you leave its guild, are removed or banned from it. Guilds that block a chosen banner are skipped. Guilds that don't show personal banners are written, and show your `nameplate_id` choice there. A flag banner skips no guild: guilds that [hide flag banners](/http-api/guilds/#name-banner-flags) are written and counted in `guild_count`, and don't show it. A null value removes the item everywhere.
 
 Fluxer runs the checks of [Update my guild cosmetics](#update-my-guild-cosmetics) and answers at once; a background job then writes each membership, checking each guild again first, and sends a [Guild Member Update](/gateway/events/#guild-member-update) in each guild where something changed.
 
@@ -254,7 +254,7 @@ Fluxer runs the checks of [Update my guild cosmetics](#update-my-guild-cosmetics
 
 | Status | Body | Condition |
 | --- | --- | --- |
-| 202 | `{guild_count: integer, skipped_count: integer, hidden_count: integer}` | The change was queued for `guild_count` guilds; `skipped_count` guilds block a chosen banner; `hidden_count` of the `guild_count` guilds don't show personal banners (0 unless you chose a personal banner) |
+| 202 | `{guild_count: integer, skipped_count: integer, hidden_count: integer}` | The change was queued for `guild_count` guilds; `skipped_count` guilds block a chosen banner; `hidden_count` of the `guild_count` guilds don't show the chosen banner: with a personal banner, those that hide personal banners; otherwise, with another guild's banner, those that hide banners of other guilds (0 for an instance banner) |
 | 403 | [error response](/http-api/#error-response) | `MISSING_PERMISSIONS` when `feature_member_cosmetics` or `member_cosmetics_everywhere_per_minute` is 0 |
 | 404 | [error response](/http-api/#error-response) | `UNKNOWN_NAMEPLATE` or `UNKNOWN_COSMETIC_FONT` |
 

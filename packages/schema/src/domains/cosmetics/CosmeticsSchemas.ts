@@ -166,7 +166,7 @@ export const CosmeticsEverywhereResponse = z.object({
 		.int()
 		.min(0)
 		.describe(
-			'How many of your communities do not display personal banners, so they show your community or instance banner choice instead',
+			'How many of the written communities do not display the chosen banner: with a personal banner, those that hide personal banners (they show your community or instance banner choice instead); otherwise, with a banner of another community, those that hide banners of other communities',
 		),
 });
 
