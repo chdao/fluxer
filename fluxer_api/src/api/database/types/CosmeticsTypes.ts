@@ -94,6 +94,35 @@ export const USER_NAMEPLATE_COLUMNS = [
 ] as const satisfies ReadonlyArray<keyof UserNameplateRow>;
 
 /**
+ * `user_cosmetics_defaults`, `PRIMARY KEY ((user_id))`: the user's standing "Use in all communities" choice
+ * (charles/fluxer-native#1541), worn in every community the user joins or creates afterwards. Each column is the
+ * last "set everywhere" value of its field, null when that field was never set everywhere or was taken off
+ * everywhere. The personal banner is named by its slot (the id is read from the slot when a membership is made),
+ * and a community banner keeps its source community so leaving it, or the community withdrawing its banners from
+ * other communities, can take the default off.
+ */
+export interface UserCosmeticsDefaultRow {
+	user_id: bigint;
+	nameplate_id?: bigint | null;
+	/** `INSTANCE_SCOPE` for an instance banner, else the banner's community. */
+	nameplate_source_guild_id?: bigint | null;
+	name_font_id?: bigint | null;
+	personal_slot?: number | null;
+	flag?: string | null;
+	updated_at: Date;
+}
+
+export const USER_COSMETICS_DEFAULT_COLUMNS = [
+	'user_id',
+	'nameplate_id',
+	'nameplate_source_guild_id',
+	'name_font_id',
+	'personal_slot',
+	'flag',
+	'updated_at',
+] as const satisfies ReadonlyArray<keyof UserCosmeticsDefaultRow>;
+
+/**
  * `guild_personal_nameplate_wearers`, `PRIMARY KEY ((guild_id), user_id)`: who wears a personal banner in a
  * community, so a display switch reaches each of them without scanning members.
  */

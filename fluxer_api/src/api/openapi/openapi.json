@@ -20700,7 +20700,7 @@
 						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
 					}
 				},
-				"description": "Apply a name banner, personal banner and/or name font to every guild you are currently a member of; guilds you join later are not affected. Guilds that block a chosen banner are skipped; guilds that do not display personal banners are written but show the name banner (hidden_count). A flag banner alone skips no guild. An omitted field is unchanged; null removes it everywhere. The changes are applied shortly after the response.",
+				"description": "Apply a name banner, personal banner and/or name font to every guild you are currently a member of, and keep it as your default: a guild you join or create later wears it too, each field checked there as a save would be (a field the guild refuses is left off). Choosing in one guild afterwards changes only that guild. Guilds that block a chosen banner are skipped; guilds that do not display personal banners are written but show the name banner (hidden_count). A flag banner alone skips no guild. An omitted field is unchanged; null removes it everywhere. The changes are applied shortly after the response.",
 				"security": [{"botToken": []}, {"sessionToken": []}],
 				"requestBody": {
 					"required": false,

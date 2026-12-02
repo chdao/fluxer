@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {createGuildID, createUserID, type GuildID, type UserID} from '@app/api/BrandedTypes';
+import {withRetryingLock} from '@app/api/channel/utils/RetryingLock';
 import type {CosmeticFontRepository} from '@app/api/cosmetics/CosmeticFontRepository';
 import {
 	type ClearOutcome,
@@ -11,6 +12,13 @@ import {
 	type ResendOutcome,
 	type WornMatch,
 } from '@app/api/cosmetics/CosmeticsCleanup';
+import type {CosmeticsDefaultRepository} from '@app/api/cosmetics/CosmeticsDefaultRepository';
+import {
+	cosmeticsDefaultLockKey,
+	type DefaultUpdate,
+	defaultIsEmpty,
+	mergeDefault,
+} from '@app/api/cosmetics/CosmeticsDefaults';
 import {
 	type ApplyEverywhereJob,
 	type ApplyEverywhereResult,
@@ -166,6 +174,8 @@ export interface MemberCosmeticsDeps {
 	>;
 	/** The retired pictures set, which only the checked cron deletes from (resolved at use: it lives in the KV). */
 	personalRetirement: () => Pick<PersonalRetirement, 'retirePicture'>;
+	/** The standing "Use in all communities" choice, worn in memberships made later (charles/fluxer-native#1541). */
+	defaults: Pick<CosmeticsDefaultRepository, 'get' | 'put' | 'delete'>;
 }
 
 /**
@@ -681,12 +691,29 @@ export class CosmeticsService implements PersonalCosmeticsClearer {
 		if (choice.nameFontId !== undefined) jobChoice.nameFontId = choice.nameFontId;
 		if (choice.personalNameplateId !== undefined) jobChoice.personalSlot = checked.outcome.personal?.slot ?? null;
 		if (choice.flag !== undefined) jobChoice.flag = true;
-		if (everywhereChoiceChanges(jobChoice) && checked.guildIds.length > 0) {
+		if (everywhereChoiceChanges(jobChoice)) {
 			const {flag: _marked, ...recorded} = jobChoice;
 			const record: EverywhereChoice = choice.flag !== undefined ? {...recorded, flag: choice.flag} : recorded;
-			const requestId = await this.snowflakeService.generate();
-			await recordEverywhereRequest(this.members.everywhere, userId, requestId, record);
-			await enqueueApplyEverywhere({requestId, userId, guildIds: checked.guildIds, choice: jobChoice});
+			// The standing choice (#1541), for communities joined or created from now on. Written before the communities
+			// are listed again below: a membership made meanwhile either reads this default when it is made, or is in
+			// that second list and so in this request's job.
+			await this.recordDefault(userId, {
+				...record,
+				...(choice.nameplateId !== undefined
+					? {nameplateSourceGuildId: checked.outcome.nameplate?.guild_id ?? null}
+					: {}),
+			});
+			const counted = new Set(guildIds.map((id) => id.toString()));
+			const joinedSince = (await this.members.userRepository.getUserGuildIds(userId)).filter(
+				(id) => !counted.has(id.toString()),
+			);
+			// A community joined since the first list is re-checked by the job like every other (blocklist included).
+			const jobGuildIds = [...checked.guildIds, ...joinedSince];
+			if (jobGuildIds.length > 0) {
+				const requestId = await this.snowflakeService.generate();
+				await recordEverywhereRequest(this.members.everywhere, userId, requestId, record);
+				await enqueueApplyEverywhere({requestId, userId, guildIds: jobGuildIds, choice: jobChoice});
+			}
 		}
 		return {
 			guild_count: checked.guildIds.length,
@@ -757,6 +784,99 @@ export class CosmeticsService implements PersonalCosmeticsClearer {
 			await this.memberEvents.dispatchGuildMemberUpdate({guildId: guild, member: result.member, requestCache});
 		}
 		return result.outcome;
+	}
+
+	/** Makes `update` part of the user's standing choice (see `CosmeticsDefaults`), under the user's default lock. */
+	private async recordDefault(userId: UserID, update: DefaultUpdate): Promise<void> {
+		await withRetryingLock(this.members.everywhere, cosmeticsDefaultLockKey(userId), async () => {
+			const previous = await this.members.defaults.get(userId);
+			const next = mergeDefault(userId, previous, update, new Date());
+			if (defaultIsEmpty(next)) {
+				if (previous) await this.members.defaults.delete(userId);
+				return;
+			}
+			await this.members.defaults.put(next);
+		});
+	}
+
+	/**
+	 * Takes fields off the user's standing choice: the flag (an admin took it off everywhere), or a community banner
+	 * whose source community the user left (`sourceGuildId`). Nothing when the default does not name them.
+	 */
+	async clearDefault(userId: UserID, match: {flag: true} | {sourceGuildId: bigint}): Promise<void> {
+		const current = await this.members.defaults.get(userId);
+		if (!current) return;
+		const update: DefaultUpdate = {};
+		if ('flag' in match && current.flag != null) update.flag = null;
+		if ('sourceGuildId' in match && current.nameplate_source_guild_id === match.sourceGuildId) {
+			update.nameplateId = null;
+		}
+		if (Object.keys(update).length === 0) return;
+		await withRetryingLock(this.members.everywhere, cosmeticsDefaultLockKey(userId), async () => {
+			const latest = await this.members.defaults.get(userId);
+			if (!latest) return;
+			// Read again under the lock: a "set everywhere" since the first read chose something else to keep.
+			if (update.nameplateId === null && latest.nameplate_source_guild_id !== current.nameplate_source_guild_id) {
+				delete update.nameplateId;
+			}
+			if (Object.keys(update).length === 0) return;
+			const next = mergeDefault(userId, latest, update, new Date());
+			if (defaultIsEmpty(next)) await this.members.defaults.delete(userId);
+			else await this.members.defaults.put(next);
+		});
+	}
+
+	/**
+	 * Wears the user's standing choice in a membership just made (#1541), before the membership is announced, and
+	 * answers the member as written, or null when nothing was worn (no default, every field refused there, or the
+	 * membership already gone). Each field is checked on its own with this community's wear check, so one refused
+	 * field (a blocked banner, a source community left, the flag feature off) leaves the others worn. Only fields the
+	 * member row does not already set are written: a choice made in the community is never overwritten. Dispatches
+	 * nothing: the caller's `GUILD_MEMBER_ADD` (or the new community's state) carries the result.
+	 */
+	async wearDefaultOnJoin(guildId: GuildID, userId: UserID): Promise<GuildMember | null> {
+		const stored = await this.members.defaults.get(userId);
+		if (!stored) return null;
+		const candidates: Array<CosmeticsChoice> = [];
+		if (stored.nameplate_id != null) candidates.push({nameplateId: stored.nameplate_id});
+		if (stored.name_font_id != null) candidates.push({nameFontId: stored.name_font_id});
+		if (stored.personal_slot != null) {
+			const personalId = await this.activePersonalId(userId, stored.personal_slot);
+			if (personalId != null) candidates.push({personalNameplateId: personalId});
+		}
+		if (stored.flag != null) candidates.push({flag: stored.flag});
+		const choice: CosmeticsChoice = {};
+		const checked: WearOutcome & {ok: true} = {ok: true};
+		for (const candidate of candidates) {
+			const outcome = await this.wearCheck.checkWear(userId, guildId, candidate);
+			if (!outcome.ok) continue;
+			Object.assign(choice, candidate);
+			const {ok: _ok, ...worn} = outcome;
+			Object.assign(checked, worn);
+		}
+		if (Object.keys(choice).length === 0) return null;
+		return withGuildMemberRoleWriteLock(this.members.locks, guildId, userId, async () => {
+			const current = await this.members.guildRepository.getMember(guildId, userId);
+			if (!current) return null;
+			// A field already set here (a choice made in the community) is left alone.
+			if (current.nameplateId != null) delete choice.nameplateId;
+			if (current.nameFontId != null) delete choice.nameFontId;
+			if (current.personalNameplateId != null) delete choice.personalNameplateId;
+			if (current.flagBanner != null) delete choice.flag;
+			if (Object.keys(choice).length === 0) return null;
+			// Checked again once the wearer index lists this membership, as every wear is (#1453).
+			const written = await this.writeLocked(guildId, userId, current, chosenColumns(choice, checked), async () => {
+				const again = await this.wearCheck.checkWear(userId, guildId, choice);
+				return again.ok;
+			});
+			if (written.gone || written.refused || !written.changed) return null;
+			return written.member;
+		});
+	}
+
+	/** Account deletion: the standing choice goes with the account. */
+	async deleteDefault(userId: UserID): Promise<void> {
+		await this.members.defaults.delete(userId);
 	}
 
 	/**
@@ -1105,6 +1225,8 @@ export class CosmeticsService implements PersonalCosmeticsClearer {
 	 * of the flag superseded there). Answers how many memberships it changed.
 	 */
 	async clearFlagEverywhere(userId: UserID): Promise<number> {
+		// The standing choice first, so a community joined while this runs does not put the flag back on.
+		await this.clearDefault(userId, {flag: true});
 		const guildIds = await this.members.userRepository.getUserGuildIds(userId);
 		const outcomes = await mapWithConcurrency(guildIds, EVERYWHERE_CONCURRENCY, async (guildId) => {
 			try {

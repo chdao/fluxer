@@ -1,0 +1,74 @@
+# "Use in all communities" as a standing choice (charles/fluxer-native#1541)
+
+Branch `fix-cosmetics-default`. Nothing here has been deployed by an agent.
+
+## Why the bug happened
+
+`PUT /users/@me/cosmetics/everywhere` (`CosmeticsService.setCosmeticsEverywhere`) checked the choice,
+answered `202 {guild_count, skipped_count, hidden_count}` and queued one `applyCosmeticsEverywhere` job
+carrying the community ids the user was in **at that moment** (`getUserGuildIds`). The job wrote each of
+those member rows and stopped. Nothing was stored about the user: no default existed, and nothing ran when a
+member row was created (`GuildMemberOperationsService.addUserToGuild`, which every join path goes through:
+invite, discovery, visits, OAuth bot add, admin add, single-community, operator labs; and
+`GuildOperationsService.createGuild`, plain or from a template). A new row was written with every cosmetics
+column null. This was a recorded decision ("Communities joined later do not inherit the choice", member
+cosmetics spec section 5.6, Q5; personal banners spec section 11), and a test pinned it
+(`everywhere_does_not_apply_to_guilds_joined_later`). Charles overruled it on 2026-12-02.
+
+## The default
+
+- **Stored** in `user_cosmetics_defaults` (one row per user, `PRIMARY KEY ((user_id))`): `nameplate_id`
+  (instance or community banner) with its `nameplate_source_guild_id`, `name_font_id`, `personal_slot` (the
+  slot, not the id, as the everywhere job does) and `flag`. A logical table on the Postgres KV backend; an
+  additive `CREATE TABLE IF NOT EXISTS` on Cassandra.
+- **Set only by "Use in all communities"** (the everywhere route): every field the request sets becomes that
+  field's default; `null` ("remove everywhere") clears that field's default; an omitted field keeps its
+  default. A row that ends up naming nothing is deleted. Saving in one community never changes the default.
+- **Worn when a member row is created**, before `GUILD_MEMBER_ADD` (join) or before the community starts
+  (creation), so the add event and the new community's first state already carry the cosmetics: other
+  clients' rows are right without a reload and no `GUILD_MEMBER_UPDATE` follows.
+- **Each field is checked on its own** with the ordinary wear check against the new community: a field it
+  refuses (banner blocked there, banner deleted, source community left, feature off for the user, the flag
+  trait, the personal slot emptied) is left off **there**, and the other fields are still worn. Display
+  switches stay display-side: a community that hides personal banners or flags gets the field written and
+  shows the fallback (as for any save).
+- **Never overwrites**: only at row creation, and only fields the new row does not already set. A later
+  choice in one community sticks; the default is never re-applied to existing memberships. Re-joining after
+  leaving is a new row, so it wears the default again.
+- **Never refuses a join**: any failure is logged (ids only) and the join goes on with nothing worn.
+- **Cleared** by: "remove everywhere" (per field); account deletion (row deleted); an admin clearing the
+  user's flag everywhere (`clearFlagEverywhere`, so it is not put back on at the next join).
+- **Limits**: none new. Writing the default happens inside the existing rate-limited everywhere route; the
+  join adds at most one row read and up to four wear checks (the community banner's adds a gateway membership
+  call), no event.
+
+## Races with the everywhere job
+
+The route now writes the default, **then** lists the user's communities a second time and adds any community
+joined since the first list to the job (re-checked by the job like every other). A membership made during the
+request therefore either reads the new default when it is created, or is in the job. The job's per-field
+"latest request" records and the per-community supersede records are unchanged, so a choice made in a
+community after the request still wins over the job. The default row itself is read and written under a
+per-user cache lock (`cosmetics:default:{user}:lock`).
+
+## Users who pressed "all communities" before this fix
+
+They have no row, so communities they join next show nothing until they press the button again (once).
+A backfill is possible but not built here: an operator route like `POST /admin/cosmetics/nameplate-stills/backfill`
+(chained worker jobs, a KV progress record, a lock, off unless triggered) that pages through users who wear
+any cosmetic and writes a default only for a field that is identical and non-null in **every** current
+membership (and, for a community banner, only while they are still in its source). Users with mixed choices
+get nothing. Proposed, not implemented: it needs a scan of every user's memberships, and pressing the button
+once is cheaper for an instance this size. Charles decides.
+
+## Roll order, mixed versions, rollback
+
+Only the API image (which also runs the worker) changes; the gateway and the media proxy are untouched.
+- The table is created at API start-up (additive). An old API process ignores it.
+- During the roll, a join served by an old process wears nothing (as today); one served by a new process
+  wears the default. An everywhere request served by an old process writes no default (the user keeps the
+  previous one, if any) and its job, run by either version, works as before (the job payload is unchanged).
+- Rollback: deploy the previous API image. The table stays and is ignored; nothing else is migrated.
+- OpenAPI: only the everywhere route's description changed (no schema change).
+- Client: nothing required. The everywhere answer is unchanged; the picker's "Use in all communities" now
+  also covers communities joined later.

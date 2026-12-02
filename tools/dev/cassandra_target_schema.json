@@ -7591,6 +7591,41 @@
 			"options": ""
 		},
 		{
+			"name": "user_cosmetics_defaults",
+			"columns": [
+				{
+					"name": "user_id",
+					"type": "bigint"
+				},
+				{
+					"name": "nameplate_id",
+					"type": "bigint"
+				},
+				{
+					"name": "nameplate_source_guild_id",
+					"type": "bigint"
+				},
+				{
+					"name": "name_font_id",
+					"type": "bigint"
+				},
+				{
+					"name": "personal_slot",
+					"type": "int"
+				},
+				{
+					"name": "flag",
+					"type": "text"
+				},
+				{
+					"name": "updated_at",
+					"type": "timestamp"
+				}
+			],
+			"primary_key": "((user_id))",
+			"options": ""
+		},
+		{
 			"name": "user_nameplates",
 			"columns": [
 				{

@@ -10,6 +10,7 @@ import {
 } from '@app/api/BrandedTypes';
 import type {ChannelService} from '@app/api/channel/services/ChannelService';
 import {assertMutableUserId, SYSTEM_USER_ID} from '@app/api/constants/Core';
+import {wearCosmeticsDefaultOnJoin} from '@app/api/cosmetics/CosmeticsDefaults';
 import type {GuildMemberRow} from '@app/api/database/types/GuildTypes';
 import type {UserGuildSettingsRow} from '@app/api/database/types/UserTypes';
 import type {GuildAuditLogService} from '@app/api/guild/GuildAuditLogService';
@@ -496,7 +497,7 @@ export class GuildMemberOperationsService {
 				? metadata.communication_disabled_until
 				: null;
 		const labsJoin = await resolveOperatorPassJoin(guildId, user, this.guildRepository, this.userRepository);
-		const guildMember = await this.guildRepository.upsertMember({
+		const createdMember = await this.guildRepository.upsertMember({
 			guild_id: guildId,
 			user_id: userId,
 			joined_at: new Date(),
@@ -526,6 +527,9 @@ export class GuildMemberOperationsService {
 			flag_banner: null,
 			version: 1,
 		});
+		// The member's standing "Use in all communities" choice (#1541), worn before GUILD_MEMBER_ADD so that event
+		// already carries it. Never refuses the join.
+		const guildMember = await wearCosmeticsDefaultOnJoin(createdMember);
 		const syncedGuild = await this.guildRepository.syncMemberCount(guildId);
 		if (visit) {
 			await endGuildVisit({userId, guildId, reason: GuildVisitEndReasons.JOINED, notify: false});

@@ -31,6 +31,7 @@ import type {OperatorPassServices} from '@app/api/middleware/OperatorPassService
 import {createRequestCache} from '@app/api/middleware/RequestCacheMiddleware';
 import {getBillingRepository} from '@app/api/middleware/ServiceRegistry';
 import {
+	getCosmeticsService,
 	getEnforcementDecisionRepository,
 	getInstanceConfigRepository,
 	getPersonalNameplateService,
@@ -503,6 +504,8 @@ export async function processUserDeletion(
 		Logger.error({error, userId}, 'Failed to delete personal name banners');
 		throw error;
 	}
+	// The standing "Use in all communities" choice (charles/fluxer-native#1541) goes with the account.
+	await getCosmeticsService().deleteDefault(userId);
 	Logger.debug({userId}, 'Deleting OAuth tokens');
 	await Promise.all([
 		oauth2TokenRepository.deleteAllAccessTokensForUser(userId),

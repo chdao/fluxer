@@ -146,7 +146,9 @@ import {
 	type NameplateByIdRow,
 	type NameplateRow,
 	type NameplateWearerRow,
+	USER_COSMETICS_DEFAULT_COLUMNS,
 	USER_NAMEPLATE_COLUMNS,
+	type UserCosmeticsDefaultRow,
 	type UserNameplateRow,
 } from '@app/api/database/types/CosmeticsTypes';
 import {CUSTOM_BADGE_COLUMNS, type CustomBadgeRow} from '@app/api/database/types/CustomBadgeTypes';
@@ -664,6 +666,11 @@ export const UserNameplates = defineTable<UserNameplateRow, 'user_id' | 'namepla
 	columns: USER_NAMEPLATE_COLUMNS,
 	primaryKey: ['user_id', 'nameplate_id'],
 	partitionKey: ['user_id'],
+});
+export const UserCosmeticsDefaults = defineTable<UserCosmeticsDefaultRow, 'user_id'>({
+	name: 'user_cosmetics_defaults',
+	columns: USER_COSMETICS_DEFAULT_COLUMNS,
+	primaryKey: ['user_id'],
 });
 export const GuildPersonalNameplateWearers = defineTable<GuildPersonalWearerRow, 'guild_id' | 'user_id', 'guild_id'>({
 	name: 'guild_personal_nameplate_wearers',
