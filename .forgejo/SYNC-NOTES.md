@@ -173,6 +173,10 @@ which vendors the OpenAPI document) rather than upstream's:
 - Regenerate `fluxer_api/src/api/openapi/openapi.json` and `fluxer_admin/openapi-admin.json`
   after the merge (never hand-merge them); `CosmeticsOpenApi.test.ts` checks every route is
   still there.
+- `fluxer_api/Dockerfile` installs `opentype-sanitizer` (pinned to the trixie version) in the
+  final stage for the font upload's `ots-sanitize` step (`FontSanitizer.ts`,
+  charles/fluxer-native#1495). Keep it when merging upstream's Dockerfile, and update the pin
+  when the base image moves to another Debian release (the build fails on a missing version).
 
 Deploying it: `.forgejo/DEPLOY-member-cosmetics.md`.
 

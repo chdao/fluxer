@@ -535,6 +535,7 @@ These are the values of `code` inside `errors`.
 | `FONT_MISSING_POSTSCRIPT_NAME` | Fonts must have a PostScript name (name ID 6) in a Unicode or Macintosh Roman encoding |
 | `FONT_MISSING_TABLE` | Fonts must have the cmap, head, hhea, hmtx, maxp, name, post and OS/2 tables |
 | `FONT_RESERVED_FAMILY` | This font's family name is reserved |
+| `FONT_SANITIZER_REJECTED` | The OpenType Sanitizer refused this font: a table or its glyph outlines are malformed |
 | `FONT_TABLE_BOUNDS` | A table in this font lies outside the file |
 | `FONT_TABLE_COUNT` | Fonts must have between 6 and 48 tables |
 | `FONT_TABLE_OVERLAP` | Tables in this font overlap |

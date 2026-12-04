@@ -816,6 +816,8 @@ export const ERROR_I18N_MESSAGES = {
 		'Fonts must have a PostScript name (name ID 6) in a Unicode or Macintosh Roman encoding.',
 	'cosmetics.font_missing_table': 'Fonts must have the cmap, head, hhea, hmtx, maxp, name, post and OS/2 tables.',
 	'cosmetics.font_reserved_family': "This font's family name is reserved.",
+	'cosmetics.font_sanitizer_rejected':
+		'The OpenType Sanitizer refused this font: a table or its glyph outlines are malformed.',
 	'cosmetics.font_table_bounds': 'A table in this font lies outside the file.',
 	'cosmetics.font_table_count': 'Fonts must have between 6 and 48 tables.',
 	'cosmetics.font_table_overlap': 'Tables in this font overlap.',

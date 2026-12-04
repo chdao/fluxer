@@ -328,6 +328,7 @@
 	"cosmetics.font_missing_postscript_name": "",
 	"cosmetics.font_missing_table": "",
 	"cosmetics.font_reserved_family": "",
+	"cosmetics.font_sanitizer_rejected": "",
 	"cosmetics.font_table_bounds": "",
 	"cosmetics.font_table_count": "",
 	"cosmetics.font_table_overlap": "",

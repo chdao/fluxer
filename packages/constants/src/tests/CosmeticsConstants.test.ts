@@ -226,6 +226,8 @@ describe('cosmetics error codes', () => {
 			'FONT_DUPLICATE_FAMILY',
 			'FONT_EMBEDDING_RESTRICTED',
 			'FONT_LICENCE_REQUIRED',
+			'FONT_MISSING_POSTSCRIPT_NAME',
+			'FONT_SANITIZER_REJECTED',
 		]) {
 			expect((ValidationErrorCodes as Record<string, string>)[code]).toBe(code);
 		}

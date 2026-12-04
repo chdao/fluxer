@@ -10,8 +10,14 @@ import {FONT_MAX_BYTES} from '@fluxer/constants/src/CosmeticsConstants';
 import type {ValidationErrorCode} from '@fluxer/constants/src/ValidationErrorCodes';
 import {ValidationErrorCodes} from '@fluxer/constants/src/ValidationErrorCodes';
 
-/** The validator's reasons: every `FONT_*` code but the licence one, which the route checks. */
-export type FontReasonCode = Exclude<Extract<ValidationErrorCode, `FONT_${string}`>, 'FONT_LICENCE_REQUIRED'>;
+/**
+ * The validator's reasons: every `FONT_*` code but the licence one, which the route checks, and the sanitiser one,
+ * which `FontSanitizer` decides.
+ */
+export type FontReasonCode = Exclude<
+	Extract<ValidationErrorCode, `FONT_${string}`>,
+	'FONT_LICENCE_REQUIRED' | 'FONT_SANITIZER_REJECTED'
+>;
 
 export type FontValidation =
 	| {ok: true; family: string; format: 'ttf' | 'otf'; numGlyphs: number}

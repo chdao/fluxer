@@ -104,6 +104,9 @@ Each failed rule is `INVALID_FORM_BODY` with one [validation code](/http-api/err
 | The family isn't `Fluxer Sans` or `Fluxer Mono` | `FONT_RESERVED_FAMILY` |
 | No other instance font has the family | `FONT_DUPLICATE_FAMILY` |
 | `OS/2.fsType` allows embedding (bit `0x0002` clear) | `FONT_EMBEDDING_RESTRICTED` |
+| The [OpenType Sanitizer](https://github.com/khaledhosny/ots) (`ots-sanitize`) accepts the file, outlines included | `FONT_SANITIZER_REJECTED` |
+
+A file that passes the other rules goes through the OpenType Sanitizer, the same check browsers run on web fonts. The instance stores the file it writes, which may differ from the upload (tables it can't check are dropped), so the font's `asset` hash is that of the stored file. The rules above are checked again on the stored file.
 
 ### Response
 

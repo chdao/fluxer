@@ -7,6 +7,7 @@ import {type CosmeticFontRepository, cosmeticFontStorageKey} from '@app/api/cosm
 import {enqueueClear} from '@app/api/cosmetics/CosmeticsCleanup';
 import {mapCosmeticFontToAdminResponse, mapNameplateToResponse} from '@app/api/cosmetics/CosmeticsMappers';
 import {type CosmeticsService, withNameplateCountLock} from '@app/api/cosmetics/CosmeticsService';
+import {sanitizeFont} from '@app/api/cosmetics/FontSanitizer';
 import {validateFont} from '@app/api/cosmetics/FontValidator';
 import {FONT_CACHE_TTL_MS, forgetCachedCosmeticFont} from '@app/api/cosmetics/MemberCosmeticsView';
 import type {NameplateImageService, PreparedNameplate} from '@app/api/cosmetics/NameplateImageService';
@@ -176,8 +177,9 @@ export class AdminCosmeticsService {
 
 	/**
 	 * Uploads an instance font: the licence fields are required, then the file goes through the sfnt validator
-	 * (spec 5.3) against every family the instance already has, and is stored verbatim at
-	 * `cosmetic-fonts/{font_id}/{hash}.{ttf|otf}`.
+	 * (spec 5.3) against every family the instance already has, then through the OpenType Sanitizer
+	 * (`FontSanitizer`, charles/fluxer-native#1495). The sanitised file is validated again, and it is what is stored,
+	 * at `cosmetic-fonts/{font_id}/{hash}.{ttf|otf}` (hash and size of the stored file).
 	 */
 	async createFont(body: CosmeticFontCreateRequest): Promise<AdminCosmeticFontResponse> {
 		const licence = requireLicenceFields(body);
@@ -186,11 +188,20 @@ export class AdminCosmeticsService {
 		if (existing.length >= MAX_INSTANCE_FONTS) {
 			throw new MaxInstanceFontsError(MAX_INSTANCE_FONTS);
 		}
-		const bytes = Buffer.from(body.file, 'base64');
-		const validation = validateFont(
-			bytes,
-			existing.map((row) => row.family),
-		);
+		const families = existing.map((row) => row.family);
+		const upload = Buffer.from(body.file, 'base64');
+		const checked = validateFont(upload, families);
+		if (!checked.ok) {
+			throw InputValidationError.fromCode('file', checked.reason);
+		}
+		const sanitized = await sanitizeFont(upload);
+		if (!sanitized.ok) {
+			Logger.info({detail: sanitized.detail}, 'ots-sanitize refused an uploaded font');
+			throw InputValidationError.fromCode('file', ValidationErrorCodes.FONT_SANITIZER_REJECTED);
+		}
+		// OTS rebuilds the file and drops tables it cannot vouch for, so the rules are checked on what is stored.
+		const bytes = sanitized.bytes;
+		const validation = validateFont(bytes, families);
 		if (!validation.ok) {
 			throw InputValidationError.fromCode('file', validation.reason);
 		}

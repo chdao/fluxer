@@ -236,7 +236,7 @@ export function CosmeticsAdminController(app: HonoApp) {
 			operationId: 'create_admin_cosmetic_font',
 			summary: 'Create instance name font',
 			description:
-				'Uploads a name font members may use for their name in member lists. The file must be a static TrueType or CFF OpenType font of at most 1 MiB with a family and a PostScript name; each refused rule is INVALID_FORM_BODY with a FONT_* code on file. licence, licence_url and attribution are required (FONT_LICENCE_REQUIRED). The file is stored verbatim. The instance holds at most 24 fonts (MAX_INSTANCE_FONTS). Creates audit log entry. Requires COSMETICS_CREATE permission.',
+				'Uploads a name font members may use for their name in member lists. The file must be a static TrueType or CFF OpenType font of at most 1 MiB with a family and a PostScript name; each refused rule is INVALID_FORM_BODY with a FONT_* code on file. licence, licence_url and attribution are required (FONT_LICENCE_REQUIRED). The file then goes through the OpenType Sanitizer (FONT_SANITIZER_REJECTED when it refuses it), and the sanitised file is what is stored. The instance holds at most 24 fonts (MAX_INSTANCE_FONTS). Creates audit log entry. Requires COSMETICS_CREATE permission.',
 			responseSchema: AdminCosmeticFontResponse,
 			statusCode: 200,
 			security: SECURITY,
