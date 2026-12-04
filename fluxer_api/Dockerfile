@@ -46,9 +46,14 @@ LABEL app.fluxer.build-version="${BUILD_VERSION}"
 
 WORKDIR /usr/src/app/fluxer_api
 
+# opentype-sanitizer: the ots-sanitize binary that every instance font upload goes through
+# (fluxer_api/src/api/cosmetics/FontSanitizer.ts). Pinned to the trixie package; a base image
+# bump that changes the Debian release needs this version updated too.
 RUN apt-get update && apt-get install -y --no-install-recommends \
-		ca-certificates && \
-	rm -rf /var/lib/apt/lists/*
+		ca-certificates \
+		opentype-sanitizer=8.2.1+dfsg-2 && \
+	rm -rf /var/lib/apt/lists/* && \
+	ots-sanitize --version
 
 COPY --from=deploy --chown=65532:65532 /out ./
 COPY --from=deploy --chown=65532:65532 /usr/src/app/fluxer_api/dist ./dist

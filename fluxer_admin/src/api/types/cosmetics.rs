@@ -229,6 +229,10 @@ pub const FONT_REFUSALS: &[(&str, &str)] = &[
         "Fonts must have a PostScript name (name ID 6) in a Unicode or Macintosh Roman encoding.",
     ),
     (
+        "FONT_SANITIZER_REJECTED",
+        "The OpenType Sanitizer refused this font: a table or its glyph outlines are malformed.",
+    ),
+    (
         "FONT_LICENCE_REQUIRED",
         "A licence, a licence URL and an attribution are required.",
     ),

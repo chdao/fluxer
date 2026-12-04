@@ -5,8 +5,9 @@ import {createAdminWithAcls} from '@app/api/admin/tests/AdminTestUtils';
 import {createTestAccount, setUserACLs, type TestAccount} from '@app/api/auth/tests/AuthTestUtils';
 import {Config} from '@app/api/Config';
 import {CosmeticFontRepository} from '@app/api/cosmetics/CosmeticFontRepository';
+import {setInjectedFontSanitizer} from '@app/api/cosmetics/FontSanitizer';
 import {NameplateRepository} from '@app/api/cosmetics/NameplateRepository';
-import {loadFixture} from '@app/api/cosmetics/tests/fonts/corpus';
+import {loadFixture, withTablePatched} from '@app/api/cosmetics/tests/fonts/corpus';
 import type {CosmeticFontRow, NameplateRow} from '@app/api/database/types/CosmeticsTypes';
 import {createGuild} from '@app/api/guild/tests/GuildTestUtils';
 import {ensureSessionStarted} from '@app/api/message/tests/MessageTestUtils';
@@ -523,6 +524,53 @@ describe('Admin cosmetics routes', () => {
 			[otf.id, 'Noto Sans CFF'],
 		]);
 		expect(listed[0]).not.toHaveProperty('available');
+	});
+
+	test('font_upload_stores_the_sanitised_file', async () => {
+		// Stands in for ots-sanitize's rebuilt file: a different file that still passes the rules.
+		const sanitised = withTablePatched(TTF, 'head', (data) => data.writeUInt32BE(0x12345678, 8));
+		const seen: Array<Buffer> = [];
+		setInjectedFontSanitizer(async (bytes) => {
+			seen.push(bytes);
+			return {ok: true, bytes: sanitised};
+		});
+		const font = await createFont().expect(HTTP_STATUS.OK).execute();
+		expect(seen).toHaveLength(1);
+		expect(seen[0]!.equals(TTF)).toBe(true);
+		expect(font).toMatchObject({family: 'Noto Sans', format: 'ttf', asset: md5Short(sanitised)});
+		const key = `cosmetic-fonts/${font.id}/${font.asset}.ttf`;
+		expect(Buffer.from(await harness.storageService.readObject(Config.s3.buckets.cdn, key)).equals(sanitised)).toBe(
+			true,
+		);
+		expect((await fonts.list())[0]).toMatchObject({size_bytes: sanitised.length, hash: md5Short(sanitised)});
+	});
+
+	test('font_refused_by_the_sanitiser_is_font_sanitizer_rejected', async () => {
+		let calls = 0;
+		setInjectedFontSanitizer(async () => {
+			calls++;
+			return {ok: false, detail: 'ERROR: glyf: bad outline'};
+		});
+		await expectValidation(createFont(), 'file', ValidationErrorCodes.FONT_SANITIZER_REJECTED);
+		expect(calls).toBe(1);
+		// The sfnt rules are checked first: a file they refuse never reaches the sanitiser.
+		const woff = Buffer.concat([Buffer.from('wOFF'), TTF.subarray(4)]);
+		await expectValidation(
+			createFont(fontBody({file: fontDataUri(woff)})),
+			'file',
+			ValidationErrorCodes.FONT_BAD_MAGIC,
+		);
+		expect(calls).toBe(1);
+		expect(await fonts.list()).toEqual([]);
+	});
+
+	test('sanitised_file_is_checked_against_the_rules_again', async () => {
+		setInjectedFontSanitizer(async (bytes) => ({
+			ok: true,
+			bytes: Buffer.concat([Buffer.from('wOFF'), bytes.subarray(4)]),
+		}));
+		await expectValidation(createFont(), 'file', ValidationErrorCodes.FONT_BAD_MAGIC);
+		expect(await fonts.list()).toEqual([]);
 	});
 
 	test('font_patch_changes_metadata_only', async () => {

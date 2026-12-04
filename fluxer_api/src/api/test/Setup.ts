@@ -6,6 +6,7 @@ import type {UserID} from '@app/api/BrandedTypes';
 import {buildAPIConfigFromMaster, initializeConfig} from '@app/api/Config';
 import {setInjectedMessageResponseDataService} from '@app/api/channel/services/message/MessageResponseDataService';
 import type {APIConfig} from '@app/api/config/APIConfig';
+import {type FontSanitizer, setInjectedFontSanitizer} from '@app/api/cosmetics/FontSanitizer';
 import {
 	resetCassandraQueryExecutorForTesting,
 	setCassandraQueryExecutorForTesting,
@@ -229,6 +230,14 @@ setInjectedSnowflakeService(new MockSnowflakeService({startTimestampMs: Date.now
 setInjectedUsersServiceClient(new RepositoryBackedUsersServiceClient());
 setInjectedMessageResponseDataService(new RepositoryBackedMessageResponseDataService());
 
+/**
+ * Font uploads skip ots-sanitize in tests (the binary is only in the API image): the file is stored as uploaded.
+ * `FontSanitizer.test.ts` runs the real binary when it is installed; a test may inject its own sanitiser, and
+ * this one is put back after each test.
+ */
+const passThroughFontSanitizer: FontSanitizer = async (bytes) => ({ok: true, bytes});
+setInjectedFontSanitizer(passThroughFontSanitizer);
+
 enableSearchTaskTracking();
 
 beforeAll(async () => {
@@ -242,6 +251,7 @@ afterEach(async () => {
 	resetCassandraQueryExecutorForTesting();
 	getInstanceConfigRepository().clearCacheForTesting();
 	server.resetHandlers();
+	setInjectedFontSanitizer(passThroughFontSanitizer);
 });
 
 afterAll(async () => {
