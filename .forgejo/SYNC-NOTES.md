@@ -452,6 +452,65 @@ keep the fork's hunks:
 
 Deploying it: `.forgejo/DEPLOY-guild-tags.md`.
 
+## Fork protocol: unread counts (re-check on every upstream sync)
+
+Unread counts (charles/fluxer-native, "Unread counts in the community rail"): the server counts, on
+demand, how many messages of a community channel are newer than the user's read marker (capped at
+100), on READY's read states for sessions that ask and through one route. No table, column, event or
+write on the message path. On every upstream merge, check that upstream has not taken any of these
+values, and that the upstream files below keep the fork's hunks:
+
+- **Identify flag bit 30**: `GatewayIdentifyFlags.UNREAD_COUNTS = 1 << 30`
+  (`packages/constants/src/GatewayConstants.ts`) and `?IDENTIFY_FLAG_UNREAD_COUNTS` (`16#40000000`)
+  in `session_manager_shard_drain.erl`. Upstream uses bits 1 to 3; bit 30 was picked far from them.
+  **If upstream ever assigns bit 30, move the fork's bit and the client's `IDENTIFY_FLAGS` together**:
+  Flaxative sets it on every server, so an upstream meaning for bit 30 would be switched on by it.
+- **Session RPC**: `unread_counts_capable` on the session request (`RpcSchemas.ts`), added by
+  `add_unread_counts_capable/2` around the request built in `build_session_rpc_request/2`
+  (`session_manager_shard_drain.erl`, split out of `do_fetch_rpc_data/2` for the eunit test), next to
+  `guild_visits_capable`. Read in `RpcService.handleRpcRequest` as `unreadCountsCapable`.
+- **Read state keys** `unread_count` (0..=100) and `unread_through` (snowflake string), optional, on
+  `ReadStateResponse` in `packages/schema/src/domains/gateway/GatewaySchemas.ts` and on the RPC copy
+  in `RpcSchemas.ts`; written by `mapReadStateResponse`'s optional second argument
+  (`ReadStateResponseMapper.ts`). **If upstream adds a key with either name, rename the fork's.**
+- **Route** `POST /read-states/unread-counts` (operation id `get_unread_counts`, tag `Read States`),
+  schemas `UnreadCountsRequest` / `UnreadCountsResponse` in `ChannelRequestSchemas.ts`, rate limit
+  `READ_STATE_UNREAD_COUNTS` (bucket `read_state:unread_counts`, 10 per 10 s) in
+  `MiscRateLimitConfig.ts`.
+- **Capability**: discovery `features.unread_counts` (`InstanceController.ts`, `InstanceSchemas.ts`);
+  `unread_counts` in `session_ready_dispatch:opt_in_gateway_features/0` (last) and in the API's
+  `ENABLED_GATEWAY_FEATURES` (`RpcService.ts`). It is an opt-in feature: a gateway lists it only when
+  the API behind it does, and no limit key turns it off.
+- **READY step** `count_unread` in `RpcService.handleSessionRequest` (started beside the rest of READY,
+  awaited before `map_read_states`, recorded with `timings.record`); `countUnreadForSession` never
+  rejects. **If upstream reshapes `handleSessionRequest` or the read state mapping, keep the step and the
+  mapping's second argument.**
+- **Repository methods** `MessageDataRepository.countMessagesAfter` and `getChannelStates`;
+  `ReadStateRepository.listReadStatesForChannels` / `ReadStateService.getReadStatesForChannels`. They
+  reuse the existing bucket and message statements with `columns: ['message_id']`. If upstream changes
+  the message bucket layout (`channel_message_buckets`, `makeBucket`) or `channel_state`, re-run
+  `UnreadCountQuery.test.ts` and `UnreadCountPostgresKvPlan.test.ts` (every statement must still be
+  planned without a scan by the Postgres KV planner).
+- **Authorisation** reuses `loadChannelMeta`, `THREAD_CHANNEL_TYPES` (`experiment/ChannelThreadsGate.ts`)
+  and the gateway's `getViewableChannels`. If upstream changes who may view a channel, nothing needs
+  to change here, but re-run `UnreadCountService.test.ts`, `UnreadCountRoute.test.ts` and
+  `UnreadCountReady.test.ts`.
+- Regenerate `fluxer_api/src/api/openapi/openapi.json` after the merge (never hand-merge it); the
+  client vendors the route's types.
+
+Upstream files the branch changes: `packages/constants/src/GatewayConstants.ts`,
+`packages/schema/src/domains/{gateway/GatewaySchemas.ts,channel/ChannelRequestSchemas.ts,instance/InstanceSchemas.ts,rpc/RpcSchemas.ts}`,
+`fluxer_api/src/api/{instance/InstanceController.ts,middleware/ServiceSingletons.ts,rate_limit_configs/MiscRateLimitConfig.ts,rpc/RpcService.ts}`,
+`fluxer_api/src/api/read_state/{ReadStateController.ts,ReadStateRepository.ts,ReadStateRequestService.ts,ReadStateResponseMapper.ts,ReadStateService.ts}`,
+`fluxer_api/src/api/channel/repositories/message/MessageDataRepository.ts`,
+`fluxer_gateway/src/session/{session_manager_shard_drain.erl,session_ready_dispatch.erl}`, the
+`fluxer_docs` pages `http-api/read-states.mdx`, `http-api/instance.mdx`, `gateway/commands.md`,
+`gateway/events.md`. Fork-only files: `packages/constants/src/UnreadCountConstants.ts`,
+`fluxer_api/src/api/read_state/UnreadCountService.ts`, the `UnreadCount*` tests,
+`fluxer_gateway/test/unread_counts_features_tests.erl`.
+
+Deploying it: `.forgejo/DEPLOY-unread-counts.md`.
+
 ## Rollback
 
 1. Before applying: dump Postgres (`backups/`, as in the README) — it holds every

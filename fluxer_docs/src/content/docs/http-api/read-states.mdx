@@ -1,7 +1,7 @@
 ---
 # SPDX-License-Identifier: AGPL-3.0-or-later
 title: Read states
-description: Per-channel read states and the routes that acknowledge them in bulk.
+description: Per-channel read states, the routes that acknowledge them in bulk, and unread counts.
 ---
 
 import RouteHeader from '@/components/RouteHeader.astro';
@@ -22,6 +22,8 @@ No HTTP route lists read states. You get them as `read_states` in the [Ready](/g
 | last_pin_timestamp | ?ISO8601 timestamp | The time of the last acknowledged pin |
 | version? | string | Always `0` |
 | flags? | integer | The [read state flags](#read-state-flags), only on threads, forum channels and media channels |
+| unread_count? | integer | The number of messages newer than `last_message_id` (0-100, `100` meaning 100 or more). Only in [Ready](/gateway/events/#ready), only on rows the server [counted](#unread-counts). Absent means "not counted", never `0` |
+| unread_through? | snowflake | How far the count reaches: every message up to this ID is in `unread_count` (the newer of the channel's newest message ID as stored and the newest message counted). Present with `unread_count` |
 
 ### Example
 
@@ -43,6 +45,19 @@ No HTTP route lists read states. You get them as `read_states` in the [Ready](/g
 | 1 &lt;&lt; 1 | IS_THREAD | The entry belongs to a thread |
 
 A session that doesn't declare the [`channel_threads` client capability](/http-api/threads/#client-capability) gets no read states for threads, forum channels or media channels.
+
+## Unread counts
+
+An instance that counts unread messages says so with `features.unread_counts` in [instance discovery](/http-api/instance/#instance-features-object) and lists `unread_counts` in the [Ready](/gateway/events/#ready-object) payload's `gateway_features`. A client relies only on the second: a connection whose Ready doesn't list it gets no counts, and the client sends no [Get unread counts](#get-unread-counts) request over it.
+
+A count is the number of stored messages of a guild channel newer than the account's read marker (`last_message_id`), whoever wrote them and whatever their type, capped at 100. The server never counts direct messages, group DMs, threads or categories, nor a channel the account can't view; it leaves such a channel out without saying why. The server looks at most 64 message buckets (about 21 months of a busy channel) past the marker; when it stops there short of 100, it answers `100`.
+
+The counts arrive two ways:
+
+- **In Ready.** A session that identifies with the [`UNREAD_COUNTS` session flag](/gateway/commands/#session-flags) gets `unread_count` and `unread_through` on some of its read states: the unread ones (the channel has a message newer than `last_message_id`) that aren't muted by the account's guild or channel settings, at most 100 of them, those with the newest messages first. Ready waits at most 1.5 seconds for counts and leaves out any it doesn't have by then. A read state without `unread_count` wasn't counted; it may still be unread. Bots get no counts.
+- **On demand,** with [Get unread counts](#get-unread-counts), for the channels Ready didn't count.
+
+After that, a client can keep a count current from the events it already receives; no event carries a count. A [Message Create](/gateway/events/#message-create) from someone else with an ID above `unread_through` adds one (up to 100), and one at or below `unread_through` is already in the count. A [Message Delete](/gateway/events/#message-delete) of a message above the marker and at or below `unread_through` takes one off, except from `100`, which is then no longer exact. A count belongs to the marker it was taken from: once a [Message ACK](/gateway/events/#message-ack) moves the marker, the channel is either read or needs a new count.
 
 ## Read state acknowledgement object
 
@@ -115,3 +130,55 @@ Marks each channel as read through `message_id` and sets its mention count to `0
 | 204 | empty | The acknowledgements were applied |
 
 The rate limit is 20 requests per 10 seconds, on the `read_state:ack_bulk` bucket.
+
+## Get unread counts
+
+<RouteHeader method="POST" path="/v1/read-states/unread-counts" />
+
+Counts, for each requested guild channel, the messages newer than your read marker, capped at 100. A channel that doesn't exist, that you can't view, a direct message, a group DM, a thread and a category are left out of the answer, all alike. Channels you have never read count from their first message. Nothing is written: no read state is created. Only offered when Ready's `gateway_features` lists `unread_counts` (see [Unread counts](#unread-counts)).
+
+### JSON body
+
+| Field | Type | Description |
+| --- | --- | --- |
+| channel_ids | array[snowflake] | The channels to count (1-100). A repeated ID is counted once |
+
+### Unread count object
+
+| Field | Type | Description |
+| --- | --- | --- |
+| channel_id | snowflake | The ID of the channel |
+| last_message_id | ?snowflake | Your read marker the count starts after, or `null` when you have no read state for the channel |
+| unread_count | integer | The number of messages newer than `last_message_id` (0-100, `100` meaning 100 or more) |
+| unread_through | ?snowflake | How far the count reaches: every message up to this ID is in `unread_count`; `null` for a channel without messages |
+
+### Response body
+
+| Field | Type | Description |
+| --- | --- | --- |
+| unread_counts | array[[unread count](#unread-count-object) object] | One entry per requested channel you may get a count for, in the order you sent them |
+
+### Example
+
+```json
+{
+  "unread_counts": [
+    {
+      "channel_id": "1501314428688998182",
+      "last_message_id": "1501320000000000000",
+      "unread_count": 12,
+      "unread_through": "1501329876543210000"
+    }
+  ]
+}
+```
+
+### Response
+
+| Status | Body | Condition |
+| --- | --- | --- |
+| 200 | response body | The counts were taken (the list may be empty) |
+| 400 | error | `channel_ids` is missing, empty, longer than 100 or holds something other than snowflakes |
+| 403 | error | The account is a bot |
+
+The rate limit is 10 requests per 10 seconds, on the `read_state:unread_counts` bucket.
