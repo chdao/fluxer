@@ -12,7 +12,8 @@ many messages are unread there; the server counts them.
 
 - **API:** `POST /read-states/unread-counts` (up to 100 channel ids; answers, per community channel
   whose messages the user could read, the messages newer than the user's read marker, capped at 100;
-  writes nothing; 10 requests per 10 s per user); `unread_count` and `unread_through` on READY's read
+  writes nothing; 10 requests per 10 s per user; answers within 2 s, leaving out the channels not
+  counted by then); `unread_count` and `unread_through` on READY's read
   states, only for a session that identified with bit 30 and is not a bot, at most 100 channels,
   within a 1.5 s budget; `features.unread_counts` in `/.well-known/fluxer`; `unread_counts` in the
   session data's `enabled_gateway_features`; the limit key `feature_unread_counts` (default 1), the
@@ -48,7 +49,9 @@ channel lacks Read Message History or the user may not open age-restricted chann
 user, one or two multi-key reads of channel rows; and per unread channel (at most 100) one
 bucket-list read and usually one range read of at most 100 message keys (`row_key` only on the
 Postgres key-value backend: no message body is read). READY waits for counts at most 1.5 s, and only
-when counting is slower than the rest of READY; whatever is not counted by then is left out.
+when counting is slower than the rest of READY; whatever is not counted by then is left out, and no
+further gateway call or count starts. The route has one overall deadline of 2 s
+(`UNREAD_COUNT_REQUEST_BUDGET_MS`), with the same rule.
 
 ## What changes, per image
 
@@ -203,9 +206,14 @@ API pod can still answer the route.
 **Nothing.** Production runs the Postgres key-value backend: no table, no column, no DDL, no
 migration, on Postgres KV or Cassandra. The count reads `channel_state`,
 `channel_message_buckets` and `messages` with statements the KV planner plans without a scan; the
-`messages` reads select `row_key` only, never `row_data` (the executor's key-only path for selects
-that ask for primary-key columns only; `UnreadCountPostgresKvPlan.test.ts` checks the SQL). It
-writes nothing. Valkey: one new rate-limit bucket, `read_state:unread_counts`. The limit key is
+count's two `messages` reads select `row_key` only, never `row_data`. That key-only path of the
+executor is **opt-in**: only a select built with `keyOnly: true` takes it, and only the unread
+count's two message-id reads (`fetchMessageIdsLatestDescQuery`, `fetchMessageIdsAfterDescQuery`) set
+it. Every other select, including the existing key-column reads (the bucket index on every message
+history fetch, the message deletion reads) and reads of tables whose columns are all key columns,
+sends exactly the SQL and statement name it sends on `origin/main`
+(`PostgresKvKeyOnlyOptIn.test.ts` compares them; `UnreadCountPostgresKvPlan.test.ts` checks the
+count's SQL). It writes nothing. Valkey: one new rate-limit bucket, `read_state:unread_counts`. The limit key is
 stored in the instance's limit configuration only if you change it (section 7).
 
 ## 6. Check the feature
@@ -319,3 +327,10 @@ With the review fixes (`uc-fix`): `tsc --noEmit` in `fluxer_api`, `packages/cons
 `packages/limits`; biome on the touched files; `pnpm openapi:generate` and `openapi:validate`; the
 `read_state`, `rpc`, `instance`, `database` and `channel/repositories/message` vitest suites. The
 gateway is unchanged by the fixes.
+
+With the second review fixes (`uc-fix2`: the key-only read made opt-in, the abort signal threaded into
+authorisation, the route's 2 s deadline): `tsc --noEmit` in `fluxer_api` and `packages/constants`;
+biome on the touched files; the `database`, `read_state`, `instance`, `rpc` and
+`channel/repositories/message` vitest suites (45 files, 351 tests). `PostgresKvKeyOnlyOptIn.test.ts`
+compares the SQL and statement names of representative existing selects with those recorded on
+`origin/main` `92fbde20e`; on the previous head `8fc1972d4` six of them differed (`_keys`).

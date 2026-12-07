@@ -106,7 +106,7 @@ export class UnreadCountService {
 		const channelIds = [...new Set(params.channelIds)].slice(0, UNREAD_COUNT_MAX_CHANNELS);
 		if (channelIds.length === 0 || signal?.aborted) return [];
 
-		const allowed = await this.authorise(userId, channelIds, params.guildIds, params.nsfwAllowed);
+		const allowed = await this.authorise(userId, channelIds, params.guildIds, params.nsfwAllowed, signal);
 		if (allowed.size === 0 || signal?.aborted) return [];
 		const order = channelIds.filter((channelId) => allowed.has(channelId));
 
@@ -137,6 +137,32 @@ export class UnreadCountService {
 	}
 
 	/**
+	 * The route's counts (spec §5.4): `countFor` under one overall deadline, `budgetMs`. Answers by then with the
+	 * counts finished by then, in the order of `channelIds`; the channels not counted by then are left out, and no
+	 * gateway call or count starts after it. Never rejects.
+	 */
+	async countForRequest(params: {
+		userId: UserID;
+		channelIds: ReadonlyArray<ChannelID>;
+		markers: ReadonlyMap<ChannelID, MessageID | null>;
+		nsfwAllowed: boolean;
+		budgetMs: number;
+	}): Promise<Array<UnreadCountEntry>> {
+		const {budgetMs, ...request} = params;
+		const counted = await withinBudget(
+			budgetMs,
+			async (signal, onEntry) => {
+				await this.countFor({...request, signal, onEntry});
+			},
+			'Unread count request failed; the channels not counted yet are left out',
+		);
+		return [...new Set(params.channelIds)].flatMap((channelId) => {
+			const entry = counted.get(channelId);
+			return entry ? [entry] : [];
+		});
+	}
+
+	/**
 	 * READY's counts (spec §6.4): of the session's read states, the unread rows (the channel's newest message is past
 	 * the marker) that can be counted, at most `UNREAD_COUNT_MAX_CHANNELS` of them with the newest activity,
 	 * authorised and counted. A row can be counted when it is not a thread, its channel belongs to one of the
@@ -152,25 +178,11 @@ export class UnreadCountService {
 		nsfwAllowed: boolean;
 		budgetMs: number;
 	}): Promise<Map<ChannelID, UnreadCountEntry>> {
-		const counted = new Map<ChannelID, UnreadCountEntry>();
-		const controller = new AbortController();
-		let timer: ReturnType<typeof setTimeout> | undefined;
-		const budget = new Promise<void>((resolve) => {
-			timer = setTimeout(resolve, params.budgetMs);
-		});
-		const work = this.countSessionRows(params, controller.signal, (entry) => {
-			counted.set(entry.channelId, entry);
-		}).catch((error) => {
-			Logger.warn({error}, 'Unread count for READY failed; READY goes without counts');
-		});
-		try {
-			await Promise.race([work, budget]);
-		} finally {
-			clearTimeout(timer);
-			controller.abort();
-		}
-		// A copy: counts that finish after the budget do not change the answer.
-		return new Map(counted);
+		return withinBudget(
+			params.budgetMs,
+			(signal, onEntry) => this.countSessionRows(params, signal, onEntry),
+			'Unread count for READY failed; READY goes without counts',
+		);
 	}
 
 	private async countSessionRows(
@@ -270,18 +282,20 @@ export class UnreadCountService {
 	/**
 	 * The channels of `channelIds` the user may get a count for, each with the id after which its messages may be
 	 * read: null when the user reads its whole history, else the last id before the community's message history
-	 * cutoff. Never throws.
+	 * cutoff. Never throws. Once `signal` is aborted no further lookup or gateway call starts, and the answer is
+	 * empty (the caller counts nothing after that).
 	 */
 	private async authorise(
 		userId: UserID,
 		channelIds: Array<ChannelID>,
 		knownGuildIds: ReadonlySet<GuildID> | undefined,
 		nsfwAllowed: boolean,
+		signal: AbortSignal | undefined,
 	): Promise<Map<ChannelID, MessageID | null>> {
 		const allowed = new Map<ChannelID, MessageID | null>();
 		const guildOf = new Map<ChannelID, GuildID>();
 		const typeOf = new Map<ChannelID, number>();
-		await runConcurrently(channelIds, META_CONCURRENCY, undefined, async (channelId) => {
+		await runConcurrently(channelIds, META_CONCURRENCY, signal, async (channelId) => {
 			try {
 				const meta = await loadChannelMeta(channelId);
 				if (!meta || meta.guildId === null) return;
@@ -292,7 +306,7 @@ export class UnreadCountService {
 				Logger.warn({channelId: channelId.toString(), error}, 'Unread count: channel meta failed');
 			}
 		});
-		if (guildOf.size === 0) return allowed;
+		if (guildOf.size === 0 || signal?.aborted) return allowed;
 
 		let memberOf: ReadonlySet<GuildID>;
 		try {
@@ -302,6 +316,7 @@ export class UnreadCountService {
 			return allowed;
 		}
 
+		if (signal?.aborted) return allowed;
 		const guildIds = [...new Set(guildOf.values())].filter((guildId) => memberOf.has(guildId));
 		const viewable = new Set<ChannelID>();
 		await Promise.all(
@@ -318,11 +333,11 @@ export class UnreadCountService {
 			const guildId = guildOf.get(channelId);
 			return guildId !== undefined && memberOf.has(guildId) && viewable.has(channelId);
 		});
-		if (visible.length === 0) return allowed;
+		if (visible.length === 0 || signal?.aborted) return allowed;
 
 		// Read Message History, per channel, from the gateway's in-memory permissions (what a message read asks).
 		const readsHistory = new Map<ChannelID, boolean>();
-		await runConcurrently(visible, META_CONCURRENCY, undefined, async (channelId) => {
+		await runConcurrently(visible, META_CONCURRENCY, signal, async (channelId) => {
 			const guildId = guildOf.get(channelId)!;
 			const permissions = await this.bounded(
 				'permissions',
@@ -333,6 +348,8 @@ export class UnreadCountService {
 			if ((permissions & Permissions.VIEW_CHANNEL) !== Permissions.VIEW_CHANNEL) return;
 			readsHistory.set(channelId, (permissions & READ_HISTORY) === READ_HISTORY);
 		});
+
+		if (signal?.aborted) return allowed;
 
 		// The community, once per community, when a channel lacks Read Message History (its history cutoff) or the
 		// user may not open age-restricted channels (its age restriction).
@@ -347,6 +364,7 @@ export class UnreadCountService {
 			}),
 		);
 
+		if (signal?.aborted) return allowed;
 		const ageRestricted = nsfwAllowed
 			? new Set<ChannelID>()
 			: await this.ageRestricted(
@@ -445,6 +463,36 @@ function historyFloor(cutoff: string | null): MessageID | null | undefined {
 		// Past the last snowflake time: nothing is readable yet.
 		return undefined;
 	}
+}
+
+/**
+ * Runs `work` with a signal that is aborted after `budgetMs`, and answers then (or sooner, when `work` is done)
+ * with the entries `work` reported by then. Never rejects: an error of `work` leaves out what it had not reported.
+ */
+async function withinBudget(
+	budgetMs: number,
+	work: (signal: AbortSignal, onEntry: (entry: UnreadCountEntry) => void) => Promise<void>,
+	failure: string,
+): Promise<Map<ChannelID, UnreadCountEntry>> {
+	const counted = new Map<ChannelID, UnreadCountEntry>();
+	const controller = new AbortController();
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const budget = new Promise<void>((resolve) => {
+		timer = setTimeout(resolve, budgetMs);
+	});
+	const running = work(controller.signal, (entry) => {
+		if (!controller.signal.aborted) counted.set(entry.channelId, entry);
+	}).catch((error) => {
+		Logger.warn({error}, failure);
+	});
+	try {
+		await Promise.race([running, budget]);
+	} finally {
+		clearTimeout(timer);
+		controller.abort();
+	}
+	// A copy: counts that finish after the budget do not change the answer.
+	return new Map(counted);
 }
 
 /** Runs `task` over `items`, at most `limit` at a time; starts nothing new once `signal` is aborted. */

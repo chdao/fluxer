@@ -205,6 +205,7 @@ WHERE ${pk.map((k) => `${k} = :${k}`).join(' AND ')};
 			where?: WhereExpr<Row> | ReadonlyArray<WhereExpr<Row>>;
 			orderBy?: OrderBy<Row>;
 			limit?: number;
+			keyOnly?: boolean;
 		} = {},
 	): QueryTemplate {
 		const limitParamName = typeof opts.limit === 'number' ? DEFAULT_LIMIT_PARAM_NAME : undefined;
@@ -217,15 +218,39 @@ WHERE ${pk.map((k) => `${k} = :${k}`).join(' AND ')};
 			limit: opts.limit,
 			columns: opts.columns ?? columns,
 		};
+		// The registry (looked up by CQL text) keeps the whole-row meta: only the bound query carries the opt-in.
 		registerKvMeta(cql, kvMeta as KvQueryMeta<Record<string, unknown>>);
+		let boundMeta = kvMeta;
+		if (opts.keyOnly === true) {
+			assertKeyOnlySelect(opts);
+			boundMeta = {...kvMeta, keyOnly: true};
+		}
 		return {
 			cql,
 			bind(params: CassandraParams) {
 				const bound =
 					limitParamName !== undefined ? {...params, [limitParamName]: opts.limit as CassandraParam} : params;
-				return prepared(cql, bound, kvMeta as KvQueryMeta<Record<string, unknown>>);
+				return prepared(cql, bound, boundMeta as KvQueryMeta<Record<string, unknown>>);
 			},
 		};
+	}
+	function assertKeyOnlySelect(opts: {
+		columns?: ReadonlyArray<ColumnName<Row>>;
+		where?: WhereExpr<Row> | ReadonlyArray<WhereExpr<Row>>;
+		orderBy?: OrderBy<Row>;
+	}): void {
+		const primaryKey = new Set<string>(pk as ReadonlyArray<string>);
+		const used = [
+			...(opts.columns ?? []),
+			...normalizeWhereArray(opts.where).map((clause) => clause.col),
+			...(opts.orderBy ? [opts.orderBy.col] : []),
+		] as Array<string>;
+		const offKey = used.filter((column) => !primaryKey.has(column));
+		if (!opts.columns || opts.columns.length === 0 || offKey.length > 0) {
+			throw new Error(
+				`keyOnly select on table "${def.name}" must name its columns and use primary-key columns only${offKey.length > 0 ? ` (not ${offKey.join(', ')})` : ''}`,
+			);
+		}
 	}
 	function patchByPk(
 		pkValues: Pick<Row, PK>,

@@ -122,6 +122,8 @@ const fetchMessageIdsLatestDescQuery = memoizeQueryByLimit((limit) =>
 		where: [Messages.where.eq('channel_id'), Messages.where.eq('bucket')],
 		orderBy: {col: 'message_id', direction: 'DESC'},
 		limit,
+		// Opt-in (unread counts only): on the Postgres key-value backend, read `row_key`, not `row_data`.
+		keyOnly: true,
 	}),
 );
 const fetchMessageIdsAfterDescQuery = memoizeQueryByLimit((limit) =>
@@ -134,6 +136,7 @@ const fetchMessageIdsAfterDescQuery = memoizeQueryByLimit((limit) =>
 		],
 		orderBy: {col: 'message_id', direction: 'DESC'},
 		limit,
+		keyOnly: true,
 	}),
 );
 const FETCH_CHANNEL_STATES = ChannelState.select({

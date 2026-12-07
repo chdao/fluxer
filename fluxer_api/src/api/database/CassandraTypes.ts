@@ -93,6 +93,12 @@ export interface KvQueryMeta<Row extends object = Record<string, unknown>> {
 	limit?: number;
 	unordered?: boolean;
 	columns?: ReadonlyArray<ColumnName<Row>>;
+	/**
+	 * Opt-in (fork, unread counts): the Postgres key-value backend may answer this select from `row_key` alone,
+	 * leaving `row_data` unread. Only for selects whose columns, WHERE columns and ORDER BY column are all
+	 * primary-key columns; set through `Table.select({keyOnly: true})`. Every other select reads whole rows.
+	 */
+	keyOnly?: boolean;
 	patch?: Partial<Record<ColumnName<Row>, DbOp<unknown>>>;
 	patchKeys?: ReadonlyArray<ColumnName<Row>>;
 	pkColumns?: ReadonlyArray<ColumnName<Row>>;
@@ -210,6 +216,8 @@ export interface Table<Row extends object, PK extends ColumnName<Row>, PartKey e
 		where?: WhereExpr<Row> | ReadonlyArray<WhereExpr<Row>>;
 		orderBy?: OrderBy<Row>;
 		limit?: number;
+		/** See `KvQueryMeta.keyOnly`: opt-in, primary-key columns only (checked when the query is built). */
+		keyOnly?: boolean;
 	}): QueryTemplate;
 	upsertAll(row: Row): PreparedQuery;
 	patchByPk(
