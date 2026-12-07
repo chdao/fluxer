@@ -22,6 +22,7 @@ import {
 	THREAD_NAME_MIN_LENGTH,
 	THREAD_RATE_LIMIT_PER_USER_MAX,
 } from '@fluxer/constants/src/ThreadConstants';
+import {UNREAD_COUNT_CAP, UNREAD_COUNT_MAX_CHANNELS} from '@fluxer/constants/src/UnreadCountConstants';
 import {ChannelNicknameOverrides} from '@fluxer/schema/src/domains/channel/ChannelSchemas';
 import {
 	ForumChannelRequestFields,
@@ -41,6 +42,7 @@ import {
 	createNamedLiteralUnion,
 	createStringType,
 	Int32Type,
+	SnowflakeStringType,
 	SnowflakeType,
 	UnsignedInt64Type,
 } from '@fluxer/schema/src/primitives/SchemaPrimitives';
@@ -463,6 +465,42 @@ export const ReadStateAckResponse = z.object({
 });
 
 export type ReadStateAckResponse = z.infer<typeof ReadStateAckResponse>;
+
+export const UnreadCountsRequest = z.object({
+	channel_ids: z
+		.array(SnowflakeType.describe('The ID of a community channel'))
+		.min(1)
+		.max(UNREAD_COUNT_MAX_CHANNELS)
+		.describe('The channels to count unread messages in'),
+});
+
+export type UnreadCountsRequest = z.infer<typeof UnreadCountsRequest>;
+
+export const UnreadCountsResponse = z.object({
+	unread_counts: z
+		.array(
+			z.object({
+				channel_id: SnowflakeStringType.describe('The ID of the channel'),
+				last_message_id: SnowflakeStringType.nullable().describe(
+					"The user's read marker the count starts after, or null when there is no read state",
+				),
+				unread_count: z
+					.number()
+					.int()
+					.min(0)
+					.max(UNREAD_COUNT_CAP)
+					.describe('Messages newer than last_message_id, 100 meaning 100 or more'),
+				unread_through: SnowflakeStringType.nullable().describe(
+					'The horizon: every message up to this ID is in the count; null for a channel without messages',
+				),
+			}),
+		)
+		.describe(
+			'One entry per requested channel the user may view that is a community channel and not a thread; other channels are left out',
+		),
+});
+
+export type UnreadCountsResponse = z.infer<typeof UnreadCountsResponse>;
 
 export const ChannelPositionUpdateRequest = z
 	.array(

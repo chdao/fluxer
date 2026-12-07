@@ -31,6 +31,8 @@ export const GatewayIdentifyFlags = {
 	DEBOUNCE_MESSAGE_REACTIONS: 1 << 1,
 	CHANNEL_THREADS: 1 << 2,
 	GUILD_VISITS: 1 << 3,
+	/** Fork: READY's read states carry `unread_count` and `unread_through` (far from upstream's bits). */
+	UNREAD_COUNTS: 1 << 30,
 } as const;
 export const GatewayCloseCodes = {
 	UNKNOWN_ERROR: 4000,

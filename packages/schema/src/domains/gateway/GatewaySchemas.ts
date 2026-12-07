@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import {UNREAD_COUNT_CAP} from '@fluxer/constants/src/UnreadCountConstants';
 import {GuildMemberResponse} from '@fluxer/schema/src/domains/guild/GuildMemberSchemas';
 import {Int32Type, SnowflakeStringType, UnsignedInt64StringType} from '@fluxer/schema/src/primitives/SchemaPrimitives';
 import {z} from 'zod';
@@ -48,6 +49,18 @@ export const ReadStateResponse = z.object({
 	last_pin_timestamp: z.string().nullable().describe('ISO8601 timestamp of the last pinned message acknowledged'),
 	version: UnsignedInt64StringType.optional().describe('Read-state version for ordering updates as a decimal uint64'),
 	flags: Int32Type.optional().describe('Server-stamped read state flags, present only on thread and forum read states'),
+	unread_count: z
+		.number()
+		.int()
+		.min(0)
+		.max(UNREAD_COUNT_CAP)
+		.optional()
+		.describe(
+			'Messages in the channel newer than last_message_id, 100 meaning 100 or more. Only in READY, for sessions that identified with the UNREAD_COUNTS flag, on rows the server counted; absent means not counted, never zero',
+		),
+	unread_through: SnowflakeStringType.optional().describe(
+		'The horizon of unread_count: every message up to this ID is in the count. Present with unread_count',
+	),
 });
 
 export type ReadStateResponse = z.infer<typeof ReadStateResponse>;

@@ -42556,6 +42556,10 @@
 						"description": "Whether the instance has the soundboard. Missing means the instance does not say",
 						"type": "boolean"
 					},
+					"unread_counts": {
+						"description": "Whether the instance counts unread messages: READY's read states may carry unread_count and unread_through for sessions that identify with the UNREAD_COUNTS flag, and POST /read-states/unread-counts answers counts. Clients trust only READY's gateway_features entry unread_counts. Missing means false",
+						"type": "boolean"
+					},
 					"account_deletion_grace_period_hours": {
 						"description": "Hours between a deletion request and the permanent deletion of the account",
 						"type": "integer",
@@ -48394,6 +48398,16 @@
 					"flags": {
 						"description": "Server-stamped read state flags, present only on thread and forum read states",
 						"$ref": "#/components/schemas/Int32Type"
+					},
+					"unread_count": {
+						"description": "Messages in the channel newer than last_message_id, 100 meaning 100 or more. Only in READY, for sessions that identified with the UNREAD_COUNTS flag, on rows the server counted; absent means not counted, never zero",
+						"type": "integer",
+						"minimum": 0,
+						"maximum": 100
+					},
+					"unread_through": {
+						"description": "The horizon of unread_count: every message up to this ID is in the count. Present with unread_count",
+						"$ref": "#/components/schemas/SnowflakeStringType"
 					}
 				},
 				"required": ["id", "mention_count", "last_message_id", "last_pin_timestamp"],

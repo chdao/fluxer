@@ -177,12 +177,13 @@ opt_in_gateway_features() ->
         <<"personal_nameplates">>,
         <<"flag_banners">>,
         <<"guild_tags">>,
-        <<"nameplate_switches_external">>
+        <<"nameplate_switches_external">>,
+        <<"unread_counts">>
     ].
 
 %% READY's list: the always-on features above, then each opt-in feature the API's session data
 %% lists in `enabled_gateway_features` (`personal_nameplates`, `flag_banners`, `guild_tags`,
-%% `nameplate_switches_external`),
+%% `nameplate_switches_external`, `unread_counts`),
 %% less those it turns off for this instance in `disabled_gateway_features` (`member_cosmetics`,
 %% `game_icons`, `personal_nameplates`, `flag_banners` and `guild_tags`, each when the limits
 %% disable it for everyone). Neither key reaches READY.

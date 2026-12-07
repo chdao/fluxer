@@ -40,6 +40,10 @@ export const MiscRateLimitConfigs = {
 		bucket: 'read_state:ack_bulk',
 		config: {limit: 20, windowMs: ms('10 seconds')},
 	} as RouteRateLimitConfig,
+	READ_STATE_UNREAD_COUNTS: {
+		bucket: 'read_state:unread_counts',
+		config: {limit: 10, windowMs: ms('10 seconds')},
+	} as RouteRateLimitConfig,
 	REPORT_CREATE: {
 		bucket: 'report:create',
 		config: {limit: 10, windowMs: ms('1 hour')},
