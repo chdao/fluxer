@@ -614,7 +614,9 @@ export const getGuildDiscoveryService = singleton(
 			getChannelRepository().channelData,
 		),
 );
-export const getReadStateRequestService = singleton(() => new ReadStateRequestService(getReadStateService()));
+export const getReadStateRequestService = singleton(
+	() => new ReadStateRequestService(getReadStateService(), getUnreadCountService()),
+);
 export const getUnreadCountService = singleton(
 	() => new UnreadCountService(new MessageDataRepository(), getGatewayService(), getUserRepository()),
 );

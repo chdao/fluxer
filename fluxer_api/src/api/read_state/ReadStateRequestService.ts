@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import type {UserID} from '@app/api/BrandedTypes';
+import type {ChannelID, MessageID, UserID} from '@app/api/BrandedTypes';
 import {createChannelID, createMessageID} from '@app/api/BrandedTypes';
 import {mapReadStateResponse} from '@app/api/read_state/ReadStateResponseMapper';
 import type {ReadStateService} from '@app/api/read_state/ReadStateService';
+import type {UnreadCountService} from '@app/api/read_state/UnreadCountService';
+import {UNREAD_COUNT_MAX_CHANNELS} from '@fluxer/constants/src/UnreadCountConstants';
 import type {
 	ReadStateAckBulkRequest,
 	ReadStateAckRequest,
 	ReadStateAckResponse,
+	UnreadCountsRequest,
+	UnreadCountsResponse,
 } from '@fluxer/schema/src/domains/channel/ChannelRequestSchemas';
 
 interface ReadStateAckBulkParams {
@@ -22,8 +26,40 @@ interface ReadStateAckParams {
 	capable?: boolean;
 }
 
+interface UnreadCountsParams {
+	userId: UserID;
+	data: UnreadCountsRequest;
+}
+
 export class ReadStateRequestService {
-	constructor(private readStateService: ReadStateService) {}
+	constructor(
+		private readStateService: ReadStateService,
+		private unreadCountService: Pick<UnreadCountService, 'countFor'>,
+	) {}
+
+	/**
+	 * Unread counts (spec §5.4): the read marker of each asked channel comes from the user's read states; a channel
+	 * the user may not get a count for is left out of the answer without a reason. Reads only.
+	 */
+	async unreadCounts({userId, data}: UnreadCountsParams): Promise<UnreadCountsResponse> {
+		const channelIds = [...new Set(data.channel_ids.map((channelId) => createChannelID(channelId)))].slice(
+			0,
+			UNREAD_COUNT_MAX_CHANNELS,
+		);
+		const readStates = await this.readStateService.getReadStatesForChannels(userId, channelIds);
+		const markers = new Map<ChannelID, MessageID | null>(
+			readStates.map((readState) => [readState.channelId, readState.lastMessageId]),
+		);
+		const entries = await this.unreadCountService.countFor({userId, channelIds, markers});
+		return {
+			unread_counts: entries.map((entry) => ({
+				channel_id: entry.channelId.toString(),
+				last_message_id: entry.lastMessageId?.toString() ?? null,
+				unread_count: entry.unreadCount,
+				unread_through: entry.unreadThrough?.toString() ?? null,
+			})),
+		};
+	}
 
 	async bulkAckMessages({userId, data, capable}: ReadStateAckBulkParams): Promise<void> {
 		await this.readStateService.bulkAckMessages({

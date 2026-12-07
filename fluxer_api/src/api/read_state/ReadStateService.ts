@@ -46,6 +46,10 @@ export class ReadStateService {
 		return await this.repository.getReadState(userId, channelId);
 	}
 
+	async getReadStatesForChannels(userId: UserID, channelIds: ReadonlyArray<ChannelID>): Promise<Array<ReadState>> {
+		return await this.repository.listReadStatesForChannels(userId, channelIds);
+	}
+
 	async ackMessage(params: {
 		userId: UserID;
 		channelId: ChannelID;

@@ -17584,6 +17584,63 @@
 				}
 			}
 		},
+		"/read-states/unread-counts": {
+			"post": {
+				"operationId": "get_unread_counts",
+				"summary": "Get unread message counts",
+				"tags": ["Read States"],
+				"responses": {
+					"200": {
+						"description": "Success",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/UnreadCountsResponse"}}}
+					},
+					"400": {
+						"description": "Bad Request - The request was malformed or contained invalid data",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"401": {
+						"description": "Unauthorized - Authentication is required or the token is invalid",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"403": {
+						"description": "Forbidden - You do not have permission to perform this action",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					},
+					"429": {
+						"description": "Too Many Requests - You are being rate limited",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/ThrottledError"}}},
+						"headers": {
+							"Retry-After": {
+								"description": "Number of seconds to wait before retrying (only on 429)",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Limit": {
+								"description": "The number of requests that can be made in the current window",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Remaining": {
+								"description": "The number of remaining requests that can be made",
+								"schema": {"type": "integer"}
+							},
+							"X-RateLimit-Reset": {
+								"description": "Unix timestamp when the rate limit resets",
+								"schema": {"type": "integer"}
+							}
+						}
+					},
+					"500": {
+						"description": "Internal Server Error - An unexpected error occurred",
+						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+					}
+				},
+				"description": "Counts, for each requested community channel, the messages newer than the read marker of the authenticated user, capped at 100. A channel the user cannot view, a direct message, a thread or an unknown ID is left out of the answer. Nothing is written.",
+				"security": [{"sessionToken": []}],
+				"requestBody": {
+					"required": true,
+					"content": {"application/json": {"schema": {"$ref": "#/components/schemas/UnreadCountsRequest"}}}
+				}
+			}
+		},
 		"/reports/dsa": {
 			"post": {
 				"operationId": "create_dsa_report",
@@ -35439,6 +35496,55 @@
 					{"$ref": "#/components/schemas/UserDsaReportFlowRequest"},
 					{"$ref": "#/components/schemas/GuildDsaReportFlowRequest"}
 				]
+			},
+			"UnreadCountsRequest": {
+				"type": "object",
+				"properties": {
+					"channel_ids": {
+						"minItems": 1,
+						"maxItems": 100,
+						"type": "array",
+						"items": {"description": "The ID of a community channel", "$ref": "#/components/schemas/SnowflakeType"},
+						"description": "The channels to count unread messages in"
+					}
+				},
+				"required": ["channel_ids"]
+			},
+			"UnreadCountsResponse": {
+				"type": "object",
+				"properties": {
+					"unread_counts": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"channel_id": {
+									"description": "The ID of the channel",
+									"$ref": "#/components/schemas/SnowflakeStringType"
+								},
+								"last_message_id": {
+									"anyOf": [{"$ref": "#/components/schemas/SnowflakeStringType"}, {"type": "null"}],
+									"description": "The user's read marker the count starts after, or null when there is no read state"
+								},
+								"unread_count": {
+									"type": "integer",
+									"minimum": 0,
+									"maximum": 100,
+									"description": "Messages newer than last_message_id, 100 meaning 100 or more"
+								},
+								"unread_through": {
+									"anyOf": [{"$ref": "#/components/schemas/SnowflakeStringType"}, {"type": "null"}],
+									"description": "The horizon: every message up to this ID is in the count; null for a channel without messages"
+								}
+							},
+							"required": ["channel_id", "last_message_id", "unread_count", "unread_through"],
+							"additionalProperties": false
+						},
+						"description": "One entry per requested channel the user may view that is a community channel and not a thread; other channels are left out"
+					}
+				},
+				"required": ["unread_counts"],
+				"additionalProperties": false
 			},
 			"ReadStateAckBulkRequest": {
 				"type": "object",
