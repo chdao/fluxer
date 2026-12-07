@@ -11,6 +11,8 @@ import {
 	ReadStateAckBulkRequest,
 	ReadStateAckRequest,
 	ReadStateAckResponse,
+	UnreadCountsRequest,
+	UnreadCountsResponse,
 } from '@fluxer/schema/src/domains/channel/ChannelRequestSchemas';
 import type {Hono} from 'hono';
 
@@ -63,6 +65,31 @@ export function ReadStateController(app: Hono<HonoEnv>): void {
 				capable: readStateCapable(ctx),
 			});
 			return ctx.body(null, 204);
+		},
+	);
+	app.post(
+		'/read-states/unread-counts',
+		RateLimitMiddleware(RateLimitConfigs.READ_STATE_UNREAD_COUNTS),
+		LoginRequired,
+		DefaultUserOnly,
+		OpenAPI({
+			operationId: 'get_unread_counts',
+			summary: 'Get unread message counts',
+			description:
+				'Counts, for each requested community channel, the messages newer than the read marker of the authenticated user, capped at 100. A channel the user cannot view, a direct message, a thread or an unknown ID is left out of the answer. Nothing is written.',
+			responseSchema: UnreadCountsResponse,
+			statusCode: 200,
+			security: ['bearerToken', 'sessionToken'],
+			tags: ['Read States'],
+		}),
+		Validator('json', UnreadCountsRequest),
+		async (ctx) => {
+			return ctx.json(
+				await ctx.get('readStateRequestService').unreadCounts({
+					userId: ctx.get('user').id,
+					data: ctx.req.valid('json'),
+				}),
+			);
 		},
 	);
 }

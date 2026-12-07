@@ -84,6 +84,17 @@ export class ReadStateRepository {
 		return row ? new ReadState(row) : null;
 	}
 
+	/** The user's read states of the given channels; a channel without one is absent. Reads only. */
+	async listReadStatesForChannels(userId: UserID, channelIds: ReadonlyArray<ChannelID>): Promise<Array<ReadState>> {
+		if (channelIds.length === 0) return [];
+		const rows = await fetchManyInChunks<ReadStateRow, ChannelID>(
+			FETCH_READ_STATES_BY_CHANNEL_IDS_CQL,
+			[...channelIds],
+			(chunk) => ({user_id: userId, channel_ids: chunk}),
+		);
+		return rows.map((row) => new ReadState(row));
+	}
+
 	async upsertReadState(
 		userId: UserID,
 		channelId: ChannelID,
