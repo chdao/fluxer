@@ -10,6 +10,8 @@
     filter_guild_ids_for_identify/2,
     validate_identify_sharding/3,
     thread_channels_capable/1,
+    unread_counts_capable/1,
+    build_session_rpc_request/2,
     fetch_rpc_data/2
 ]).
 
@@ -18,6 +20,8 @@
 -define(IDENTIFY_FLAG_DEBOUNCE_MESSAGE_REACTIONS, 16#2).
 -define(IDENTIFY_FLAG_CHANNEL_THREADS, 16#4).
 -define(IDENTIFY_FLAG_GUILD_VISITS, 16#8).
+%% Fork: unread counts on READY's read states (GatewayIdentifyFlags.UNREAD_COUNTS, 1 bsl 30).
+-define(IDENTIFY_FLAG_UNREAD_COUNTS, 16#40000000).
 -define(READ_STATE_FLAG_IS_THREAD, 16#2).
 -define(INTERNAL_READY_FIELDS, [
     <<"visit_guild_ids">>,
@@ -372,6 +376,10 @@ thread_channels_capable(IdentifyData) ->
 guild_visits_capable(IdentifyData) ->
     identify_flag(IdentifyData, ?IDENTIFY_FLAG_GUILD_VISITS).
 
+-spec unread_counts_capable(map()) -> boolean().
+unread_counts_capable(IdentifyData) ->
+    identify_flag(IdentifyData, ?IDENTIFY_FLAG_UNREAD_COUNTS).
+
 -spec identify_flag(map(), non_neg_integer()) -> boolean().
 identify_flag(IdentifyData, Flag) ->
     case map_utils:get_safe(IdentifyData, flags, 0) of
@@ -404,6 +412,14 @@ log_rpc_result({error, ErrorReason}, LatencyMs, PeerIP) ->
 
 -spec do_fetch_rpc_data(map(), term()) -> {ok, map()} | {error, term()}.
 do_fetch_rpc_data(Request, PeerIP) ->
+    RpcRequest = build_session_rpc_request(Request, PeerIP),
+    RpcResult = rpc_client:call_with_retry(RpcRequest, ?SESSION_RPC_RETRY_CONFIG),
+    classify_rpc_result(RpcResult, PeerIP).
+
+%% The session RPC request for an identify: token, version, IP, coordinates and the capabilities
+%% the identify flags ask for.
+-spec build_session_rpc_request(map(), term()) -> map().
+build_session_rpc_request(Request, PeerIP) ->
     IdentifyData = maps:get(identify_data, Request),
     Properties = map_utils:get_safe(IdentifyData, properties, #{}),
     Lat = session_manager_shard_lookup:normalize_coordinate(
@@ -419,12 +435,13 @@ do_fetch_rpc_data(Request, PeerIP) ->
         <<"ip">> => PeerIP
     },
     RpcWithCoords = session_manager_shard_lookup:add_coordinates(RpcRequest, Lat, Lon),
-    RpcWithCapability = add_guild_visits_capable(
-        add_thread_channels_capable(RpcWithCoords, thread_channels_capable(IdentifyData)),
-        guild_visits_capable(IdentifyData)
-    ),
-    RpcResult = rpc_client:call_with_retry(RpcWithCapability, ?SESSION_RPC_RETRY_CONFIG),
-    classify_rpc_result(RpcResult, PeerIP).
+    add_unread_counts_capable(
+        add_guild_visits_capable(
+            add_thread_channels_capable(RpcWithCoords, thread_channels_capable(IdentifyData)),
+            guild_visits_capable(IdentifyData)
+        ),
+        unread_counts_capable(IdentifyData)
+    ).
 
 -spec add_thread_channels_capable(map(), boolean()) -> map().
 add_thread_channels_capable(RpcRequest, true) ->
@@ -436,6 +453,12 @@ add_thread_channels_capable(RpcRequest, false) ->
 add_guild_visits_capable(RpcRequest, true) ->
     RpcRequest#{<<"guild_visits_capable">> => true};
 add_guild_visits_capable(RpcRequest, false) ->
+    RpcRequest.
+
+-spec add_unread_counts_capable(map(), boolean()) -> map().
+add_unread_counts_capable(RpcRequest, true) ->
+    RpcRequest#{<<"unread_counts_capable">> => true};
+add_unread_counts_capable(RpcRequest, false) ->
     RpcRequest.
 
 -spec classify_rpc_result(term(), term()) -> {ok, map()} | {error, term()}.

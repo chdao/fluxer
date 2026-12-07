@@ -149,6 +149,7 @@ function buildDiscoveryStaticInput(
 			nameplate_switches_external: memberCosmeticsAvailable(),
 			guild_tags: guildTagsAvailable(),
 			soundboard: true,
+			unread_counts: true,
 			account_identity: runtime.accountIdentity.mode,
 			tag_style: runtime.accountIdentity.tagStyle,
 			identifier_first: signIn.identifierFirst,

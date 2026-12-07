@@ -168,6 +168,8 @@ interface HandleSessionRequestParams {
 	longitude?: string;
 	threadChannelsCapable?: boolean;
 	guildVisitsCapable?: boolean;
+	/** The session identified with `GatewayIdentifyFlags.UNREAD_COUNTS`: READY's read states may carry counts. */
+	unreadCountsCapable?: boolean;
 }
 
 interface HandleGuildCollectionRequestParams {
@@ -241,13 +243,14 @@ function disabledGatewayFeatures(user: User): {disabled_gateway_features?: Array
  * The session data's `enabled_gateway_features`: the opt-in gateway features this API serves. The gateway lists
  * an opt-in feature in READY only when this names it (and `disabled_gateway_features` does not), so a gateway
  * newer than the API never advertises routes the API lacks (personal name banners, plan Decision 8; flag banners;
- * community tags).
+ * community tags; unread counts).
  */
 const ENABLED_GATEWAY_FEATURES: ReadonlyArray<string> = Object.freeze([
 	'personal_nameplates',
 	'flag_banners',
 	'guild_tags',
 	'nameplate_switches_external',
+	'unread_counts',
 ]);
 
 export class RpcService {
@@ -368,6 +371,7 @@ export class RpcService {
 						longitude: request.longitude,
 						threadChannelsCapable: request.thread_channels_capable === true,
 						guildVisitsCapable: request.guild_visits_capable === true,
+						unreadCountsCapable: request.unread_counts_capable === true,
 					}),
 				};
 			case 'guild_collection':

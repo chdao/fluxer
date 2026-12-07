@@ -6,6 +6,7 @@ import {
 	VOICE_P2P_MAX_PARTICIPANTS,
 } from '@fluxer/constants/src/LimitConstants';
 import {FORUM_UNREAD_COUNT_CAP, FORUM_UNREADS_MAX_THREADS} from '@fluxer/constants/src/ThreadConstants';
+import {UNREAD_COUNT_CAP} from '@fluxer/constants/src/UnreadCountConstants';
 import {AccountTierSchema} from '@fluxer/schema/src/domains/account/AccountTierSchemas';
 import {ChannelThreadsConfigResponse} from '@fluxer/schema/src/domains/admin/ChannelThreadsSchemas';
 import {GatewayRolloutConfigResponse} from '@fluxer/schema/src/domains/admin/GatewayRolloutSchemas';
@@ -63,6 +64,14 @@ const ReadStateResponse = z.object({
 	last_pin_timestamp: z.string().nullish().describe('Timestamp of the last pinned message'),
 	version: UnsignedInt64StringType.optional().describe('Read-state version for ordering updates as a decimal uint64'),
 	flags: z.number().int().min(0).optional().describe('Server-stamped read state flags'),
+	unread_count: z
+		.number()
+		.int()
+		.min(0)
+		.max(UNREAD_COUNT_CAP)
+		.optional()
+		.describe('Messages newer than last_message_id, capped; only for sessions with unread_counts_capable'),
+	unread_through: SnowflakeStringType.optional().describe('The horizon of unread_count'),
 });
 
 const RPC_THREAD_MEMBERS_PAGE_MAX = 1000;
@@ -83,6 +92,10 @@ export const RpcRequest = z.discriminatedUnion('type', [
 		longitude: createStringType(1, 32).optional().describe('Client longitude for region selection'),
 		thread_channels_capable: z.boolean().optional().describe('Whether the session can handle thread channels'),
 		guild_visits_capable: z.boolean().optional().describe('Whether the session can visit guilds without joining'),
+		unread_counts_capable: z
+			.boolean()
+			.optional()
+			.describe('Whether the session wants unread counts on its read states (identify flag UNREAD_COUNTS)'),
 	}),
 	z.object({
 		type: z.literal('guild_collection').describe('Request type for fetching a single guild collection chunk'),
