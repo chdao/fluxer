@@ -315,6 +315,7 @@ describe('UnreadCountService.countFor', () => {
 		const controller = new AbortController();
 		let started = 0;
 		const counting = {
+			getChannelStates: (channelIds: ReadonlyArray<ChannelID>) => messages.getChannelStates(channelIds),
 			countMessagesAfter: async (...args: Parameters<MessageDataRepository['countMessagesAfter']>) => {
 				started += 1;
 				const answer = await messages.countMessagesAfter(...args);
@@ -348,6 +349,7 @@ describe('UnreadCountService.countFor', () => {
 		const good = await channel(GUILD_A, 2);
 		const bad = await channel(GUILD_A, 2);
 		const counting = {
+			getChannelStates: (channelIds: ReadonlyArray<ChannelID>) => messages.getChannelStates(channelIds),
 			countMessagesAfter: async (...args: Parameters<MessageDataRepository['countMessagesAfter']>) => {
 				if (args[0] === bad.channelId) throw new Error('database down');
 				return messages.countMessagesAfter(...args);
@@ -369,6 +371,7 @@ describe('UnreadCountService.countFor', () => {
 		for (let i = 0; i < UNREAD_COUNT_MAX_CHANNELS + 4; i += 1) others.push((await channel(GUILD_A, 1)).channelId);
 		let counted = 0;
 		const counting = {
+			getChannelStates: (channelIds: ReadonlyArray<ChannelID>) => messages.getChannelStates(channelIds),
 			countMessagesAfter: async (...args: Parameters<MessageDataRepository['countMessagesAfter']>) => {
 				counted += 1;
 				return messages.countMessagesAfter(...args);
