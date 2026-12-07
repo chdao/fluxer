@@ -12,6 +12,7 @@ import {
 	type UserID,
 } from '@app/api/BrandedTypes';
 import {createTestBotAccount} from '@app/api/bot/tests/BotTestUtils';
+import {ChannelDataRepository} from '@app/api/channel/repositories/ChannelDataRepository';
 import {MessageDataRepository} from '@app/api/channel/repositories/message/MessageDataRepository';
 import {createDmChannel, createFriendship} from '@app/api/channel/tests/ChannelTestUtils';
 import {
@@ -47,6 +48,7 @@ import {createBuilder} from '@app/api/test/TestRequestBuilder';
 import {ChannelTypes, Permissions} from '@fluxer/constants/src/ChannelConstants';
 import {ReadStateFlags} from '@fluxer/constants/src/ThreadConstants';
 import {UNREAD_COUNT_MAX_CHANNELS} from '@fluxer/constants/src/UnreadCountConstants';
+import type {GuildResponse} from '@fluxer/schema/src/domains/guild/GuildResponseSchemas';
 import {TIMESTAMP_SHIFT} from '@fluxer/snowflake/src/Snowflake';
 import * as BucketUtils from '@fluxer/snowflake/src/SnowflakeBuckets';
 import {afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi} from 'vitest';
@@ -139,7 +141,11 @@ describe('UnreadCountService.countForSession', () => {
 			if (!channels) throw new Error('Unknown guild');
 			return channels;
 		},
+		getUserPermissions: async (): Promise<bigint> => Permissions.VIEW_CHANNEL | Permissions.READ_MESSAGE_HISTORY,
+		getGuildData: async ({guildId}: {guildId: GuildID; userId: UserID}): Promise<GuildResponse> =>
+			({id: guildId.toString(), nsfw_level: 0, message_history_cutoff: null}) as GuildResponse,
 	};
+	const channelRows = new ChannelDataRepository();
 	const memberships = {getUserGuildIds: async (): Promise<Array<GuildID>> => [GUILD_A, GUILD_B]};
 
 	interface TestChannel {
@@ -216,7 +222,7 @@ describe('UnreadCountService.countForSession', () => {
 	}
 
 	function service(repository: ConstructorParameters<typeof UnreadCountService>[0] = messages) {
-		return new UnreadCountService(repository, gateway, memberships);
+		return new UnreadCountService(repository, gateway, memberships, channelRows);
 	}
 
 	async function countForSession(
@@ -231,6 +237,7 @@ describe('UnreadCountService.countForSession', () => {
 			readStates,
 			guildIds: [GUILD_A, GUILD_B],
 			guildSettings: options.settings ?? [],
+			nsfwAllowed: true,
 			budgetMs: BUDGET_MS,
 		});
 	}
@@ -399,6 +406,47 @@ describe('UnreadCountService.countForSession', () => {
 		expect(counted, 'the newest activity is counted first').toEqual(newest);
 	});
 
+	it('rows_that_cannot_be_counted_take_no_slot', async () => {
+		// Older community rows, all unread, as many as READY counts.
+		const community: Array<TestChannel> = [];
+		for (let i = 0; i < UNREAD_COUNT_MAX_CHANNELS; i += 1) community.push(await channel(GUILD_A, 1));
+		// Newer rows that can never be counted: DMs and group DMs, and channels of a community the user left, stamped
+		// with it or not. Before the fix they took the newest slots and pushed community channels out.
+		const stale: Array<TestChannel> = [];
+		for (let i = 0; i < 5; i += 1) stale.push(await channel(null, 1, {type: ChannelTypes.DM}));
+		for (let i = 0; i < 5; i += 1) stale.push(await channel(null, 1, {type: ChannelTypes.GROUP_DM}));
+		const leftRows: Array<ReadState> = [];
+		for (let i = 0; i < 10; i += 1) {
+			const left = await channel(GUILD_LEFT, 1);
+			stale.push(left);
+			leftRows.push(
+				i % 2 === 0
+					? readState(left.channelId, null, {guildId: GUILD_LEFT, flags: ReadStateFlags.IS_GUILD_CHANNEL})
+					: readState(left.channelId, null),
+			);
+		}
+		const counted: Array<ChannelID> = [];
+		const repository = {
+			getChannelStates: (ids: ReadonlyArray<ChannelID>) => messages.getChannelStates(ids),
+			countMessagesAfter: async (...args: Parameters<MessageDataRepository['countMessagesAfter']>) => {
+				counted.push(args[0]);
+				return messages.countMessagesAfter(...args);
+			},
+		};
+
+		const counts = await countForSession(
+			[
+				...community.map((c) => readState(c.channelId, null)),
+				...stale.slice(0, 10).map((c) => readState(c.channelId, null)),
+				...leftRows,
+			],
+			{repository},
+		);
+
+		expect(new Set(counts.keys())).toEqual(new Set(community.map((c) => c.channelId)));
+		expect(counted).toHaveLength(UNREAD_COUNT_MAX_CHANNELS);
+	});
+
 	it('a_failing_count_leaves_out_its_channel_and_a_failing_read_leaves_out_all', async () => {
 		const good = await channel(GUILD_A, 2);
 		const bad = await channel(GUILD_A, 2);
@@ -443,6 +491,7 @@ describe('UnreadCountService.countForSession', () => {
 			readStates: [readState(slow.channelId, null), readState(fast.channelId, null)],
 			guildIds: [GUILD_A],
 			guildSettings: [],
+			nsfwAllowed: true,
 			budgetMs: 50,
 		});
 

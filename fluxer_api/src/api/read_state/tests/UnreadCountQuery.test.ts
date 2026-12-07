@@ -195,6 +195,20 @@ describe('MessageDataRepository.countMessagesAfter', () => {
 		expect(await count(channelId, marker!, 2)).toEqual({count: CAP, through: newest[0]});
 		expect(await count(channelId, marker!, 4)).toEqual({count: 3, through: newest[0]});
 	});
+
+	it('a_cut_bucket_list_reads_no_message', async () => {
+		const channelId = newChannel();
+		const [marker] = await post(channelId, 3, 1);
+		await post(channelId, 4, 1);
+		await post(channelId, 7, 1);
+		const newest = await post(channelId, 11, 1);
+		const start = executor.executed.length;
+
+		expect(await count(channelId, marker!, 2)).toEqual({count: CAP, through: newest[0]});
+		const tables = executor.executed.slice(start).map((meta) => meta.table.name);
+		expect(tables).not.toContain('messages');
+		expect(tables).toContain('channel_message_buckets');
+	});
 });
 
 describe('MessageDataRepository.getChannelStates', () => {

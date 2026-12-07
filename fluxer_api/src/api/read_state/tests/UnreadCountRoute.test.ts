@@ -14,6 +14,7 @@ import {
 	createChannelInvite,
 	createGuild,
 	leaveGuild,
+	updateGuild,
 } from '@app/api/guild/tests/GuildTestUtils';
 import {ensureSessionStarted, sendMessage} from '@app/api/message/tests/MessageTestUtils';
 import {clearReadStateChannelMetaCacheForTesting} from '@app/api/read_state/ReadStateChannelMeta';
@@ -22,6 +23,7 @@ import {HTTP_STATUS} from '@app/api/test/TestConstants';
 import {createBuilder} from '@app/api/test/TestRequestBuilder';
 import {ChannelTypes, Permissions} from '@fluxer/constants/src/ChannelConstants';
 import type {ThreadChannelResponse} from '@fluxer/schema/src/domains/channel/ThreadRequestSchemas';
+import {extractTimestamp} from '@fluxer/snowflake/src/SnowflakeUtils';
 import {afterAll, beforeAll, beforeEach, describe, expect, it} from 'vitest';
 
 interface UnreadCountWire {
@@ -256,6 +258,29 @@ describe('POST /read-states/unread-counts', () => {
 			last_message_id: null,
 			unread_count: 2,
 		});
+	});
+
+	it('counts_only_the_messages_a_message_read_allows', async () => {
+		const s = await community();
+		const ids = await send(s.owner, s.channelId, 4);
+		await createPermissionOverwrite(harness, s.owner.token, s.channelId, s.member.userId, {
+			type: 1,
+			allow: Permissions.VIEW_CHANNEL.toString(),
+			deny: Permissions.READ_MESSAGE_HISTORY.toString(),
+		});
+
+		// Viewable but without Read Message History and no history cutoff: no message can be read
+		// (`MessageRetrievalService.canAccessMessage`), so no count.
+		expect((await post(s.member, [s.channelId])).unread_counts).toEqual([]);
+		expect((await post(s.owner, [s.channelId])).unread_counts).toHaveLength(1);
+
+		// With a cutoff, the messages whose time is at or after it can be read, and only they are counted.
+		const cutoff = extractTimestamp(ids[2]!);
+		await updateGuild(harness, s.owner.token, s.guildId, {message_history_cutoff: new Date(cutoff).toISOString()});
+		const readable = ids.filter((id) => extractTimestamp(id) >= cutoff);
+		expect((await post(s.member, [s.channelId])).unread_counts).toEqual([
+			{channel_id: s.channelId, last_message_id: null, unread_count: readable.length, unread_through: ids[3]},
+		]);
 	});
 
 	it('every_spec_route_is_in_openapi', () => {

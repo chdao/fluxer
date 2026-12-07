@@ -17633,7 +17633,7 @@
 						"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
 					}
 				},
-				"description": "Counts, for each requested community channel, the messages newer than the read marker of the authenticated user, capped at 100. A channel the user cannot view, a direct message, a thread or an unknown ID is left out of the answer. Nothing is written.",
+				"description": "Counts, for each requested community channel, the messages newer than the read marker of the authenticated user, capped at 100. A channel the user cannot view or read the history of, an age-restricted channel the user may not open, a direct message, a thread or an unknown ID is left out of the answer. Without Read Message History but with a message history cutoff on the community, only messages from the cutoff on are counted. Nothing is written. 404 NOT_FOUND, as for an unknown route, when unread counts are off for the caller (read features.unread_counts in /.well-known/fluxer).",
 				"security": [{"sessionToken": []}],
 				"requestBody": {
 					"required": true,
