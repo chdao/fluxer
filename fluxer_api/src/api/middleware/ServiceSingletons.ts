@@ -9,6 +9,7 @@ import {AdminArchiveService} from '@app/api/admin/services/AdminArchiveService';
 import {Config} from '@app/api/Config';
 import {ChannelRepository} from '@app/api/channel/ChannelRepository';
 import {AttachmentUploadTraceRepository} from '@app/api/channel/repositories/message/AttachmentUploadTraceRepository';
+import {MessageDataRepository} from '@app/api/channel/repositories/message/MessageDataRepository';
 import {StreamPreviewService} from '@app/api/channel/services/StreamPreviewService';
 import type {APIConfig} from '@app/api/config/APIConfig';
 import {ConnectionRepository} from '@app/api/connection/ConnectionRepository';
@@ -106,6 +107,7 @@ import {PaymentDisputeRepository} from '@app/api/payment_disputes/PaymentDispute
 import {ReadStateRepository} from '@app/api/read_state/ReadStateRepository';
 import {ReadStateRequestService} from '@app/api/read_state/ReadStateRequestService';
 import {ReadStateService} from '@app/api/read_state/ReadStateService';
+import {UnreadCountService} from '@app/api/read_state/UnreadCountService';
 import {ReportRepository} from '@app/api/report/ReportRepository';
 import {getGuildSearchService} from '@app/api/SearchFactory';
 import {AppStoreServerApiClient} from '@app/api/store_billing/app_store/AppStoreServerApiClient';
@@ -613,6 +615,9 @@ export const getGuildDiscoveryService = singleton(
 		),
 );
 export const getReadStateRequestService = singleton(() => new ReadStateRequestService(getReadStateService()));
+export const getUnreadCountService = singleton(
+	() => new UnreadCountService(new MessageDataRepository(), getGatewayService(), getUserRepository()),
+);
 export const getUserCacheService = singleton(() => createUserCacheService());
 
 export function createUserCacheService(): UserCacheService {
