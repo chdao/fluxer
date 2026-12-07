@@ -7,6 +7,7 @@ import {
 	BatchBuilder,
 	deleteOneOrMany,
 	fetchMany,
+	fetchManyInChunks,
 	fetchOne,
 	upsertOne,
 } from '@app/api/database/CassandraQueryExecution';
@@ -115,8 +116,86 @@ const fetchMessagesOldestAscQuery = memoizeQueryByLimit((limit) =>
 		limit,
 	}),
 );
+const fetchMessageIdsLatestDescQuery = memoizeQueryByLimit((limit) =>
+	Messages.select({
+		columns: ['message_id'],
+		where: [Messages.where.eq('channel_id'), Messages.where.eq('bucket')],
+		orderBy: {col: 'message_id', direction: 'DESC'},
+		limit,
+	}),
+);
+const fetchMessageIdsAfterDescQuery = memoizeQueryByLimit((limit) =>
+	Messages.select({
+		columns: ['message_id'],
+		where: [
+			Messages.where.eq('channel_id'),
+			Messages.where.eq('bucket'),
+			Messages.where.gt('message_id', 'after_message_id'),
+		],
+		orderBy: {col: 'message_id', direction: 'DESC'},
+		limit,
+	}),
+);
+const FETCH_CHANNEL_STATES = ChannelState.select({
+	where: ChannelState.where.in('channel_id', 'channel_ids'),
+});
 
 export class MessageDataRepository {
+	/**
+	 * Counts the stored messages of a channel newer than `after` (all of them when `after` is null), up to
+	 * `cap`, and answers the newest message id it knows of as `through`. Reads `channel_state`, then at most
+	 * `maxBuckets` buckets of the bucket index, then `message_id` only, newest first, each read bounded by
+	 * the count still missing. A channel whose unread messages span more than `maxBuckets` buckets answers
+	 * `cap`. Maps no message and writes nothing: no bucket repair, no channel-state repair.
+	 */
+	async countMessagesAfter(
+		channelId: ChannelID,
+		after: MessageID | null,
+		cap: number,
+		maxBuckets: number,
+	): Promise<{count: number; through: MessageID | null}> {
+		const state = await this.getChannelState(channelId);
+		const lastMessageId = state?.has_messages ? (state.last_message_id ?? null) : null;
+		if (!state || lastMessageId === null) return {count: 0, through: null};
+		if (after !== null && lastMessageId <= after) return {count: 0, through: lastMessageId};
+		if (cap <= 0 || maxBuckets <= 0) return {count: 0, through: lastMessageId};
+
+		const afterBucket = after !== null ? BucketUtils.makeBucket(after) : null;
+		const minBucket = afterBucket ?? state.created_bucket ?? undefined;
+		const maxBucket = state.last_message_bucket ?? BucketUtils.makeBucket(lastMessageId);
+		const listed = await this.listBucketsDescFromIndex(channelId, {minBucket, maxBucket, limit: maxBuckets + 1});
+		const cut = listed.length > maxBuckets;
+		const buckets = listed.slice(0, maxBuckets);
+		// The bucket of the newest message is always read, even if the index has not caught up with it.
+		if (!cut && !buckets.includes(maxBucket)) buckets.unshift(maxBucket);
+
+		let count = 0;
+		let through: MessageID = lastMessageId;
+		for (const bucket of buckets) {
+			const limit = cap - count;
+			if (limit <= 0) break;
+			const query =
+				after !== null && bucket === afterBucket
+					? fetchMessageIdsAfterDescQuery(limit).bind({channel_id: channelId, bucket, after_message_id: after})
+					: fetchMessageIdsLatestDescQuery(limit).bind({channel_id: channelId, bucket});
+			const rows = await fetchMany<Pick<MessageRow, 'message_id'>>(query);
+			const newest = rows[0]?.message_id;
+			if (count === 0 && newest !== undefined && newest > through) through = newest;
+			count += rows.length;
+		}
+		if (cut && count < cap) count = cap;
+		return {count: Math.min(count, cap), through};
+	}
+
+	/** The `channel_state` rows of the given channels that have one, in one multi-key read per 100 ids. */
+	async getChannelStates(channelIds: ReadonlyArray<ChannelID>): Promise<Map<ChannelID, ChannelStateRow>> {
+		const unique = [...new Set(channelIds)];
+		const rows = await fetchManyInChunks<ChannelStateRow, ChannelID>(FETCH_CHANNEL_STATES, unique, (chunk) => ({
+			channel_ids: chunk,
+		}));
+		return new Map(rows.map((row) => [row.channel_id, row]));
+	}
+
 	async listMessages(
 		channelId: ChannelID,
 		beforeMessageId?: MessageID,
