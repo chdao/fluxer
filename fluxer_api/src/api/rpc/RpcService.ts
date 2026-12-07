@@ -62,7 +62,11 @@ import type {LimitConfigService} from '@app/api/limits/LimitConfigService';
 import {resolveLimitSafe} from '@app/api/limits/LimitConfigUtils';
 import {createLimitMatchContext} from '@app/api/limits/LimitMatchContextBuilder';
 import type {RequestCache} from '@app/api/middleware/RequestCacheMiddleware';
-import {getGameIconService, getOperatorPassEntitlementService} from '@app/api/middleware/ServiceSingletons';
+import {
+	getGameIconService,
+	getOperatorPassEntitlementService,
+	getUnreadCountService,
+} from '@app/api/middleware/ServiceSingletons';
 import type {AuthSession as AuthSessionModel} from '@app/api/models/AuthSession';
 import type {Channel} from '@app/api/models/Channel';
 import type {FavoriteMeme} from '@app/api/models/FavoriteMeme';
@@ -81,6 +85,7 @@ import {operatorPassPrivateFields} from '@app/api/operator_pass/OperatorPassEnti
 import {mapReadStateResponse} from '@app/api/read_state/ReadStateResponseMapper';
 import type {ReadStateService} from '@app/api/read_state/ReadStateService';
 import {visibleReadStates} from '@app/api/read_state/ReadStateVisibility';
+import type {UnreadCountEntry} from '@app/api/read_state/UnreadCountService';
 import {RpcSessionStartService} from '@app/api/rpc/RpcSessionStartService';
 import {
 	createRpcTimingNode,
@@ -125,6 +130,7 @@ import {AUTOMATIC_VOICE_REGION_ID, ChannelTypes, MessageTypes} from '@fluxer/con
 import type {LimitKey} from '@fluxer/constants/src/LimitConfigMetadata';
 import {MAX_PRIVATE_CHANNELS_PER_USER} from '@fluxer/constants/src/LimitConstants';
 import {THREAD_ONLY_CHANNEL_TYPES} from '@fluxer/constants/src/ThreadConstants';
+import {UNREAD_COUNT_READY_BUDGET_MS} from '@fluxer/constants/src/UnreadCountConstants';
 import {
 	GroupDmAddPermissionFlags,
 	IncomingCallFlags,
@@ -904,6 +910,7 @@ export class RpcService {
 		longitude,
 		threadChannelsCapable = false,
 		guildVisitsCapable = false,
+		unreadCountsCapable = false,
 	}: HandleSessionRequestParams): Promise<RpcResponseSessionData> {
 		const timings = new RpcTimingRecorder();
 		const normalizedToken = timings.timeSync('normalize_session_token', () => this.normalizeSessionToken(token));
@@ -998,6 +1005,10 @@ export class RpcService {
 			Logger.warn({tokenType, tokenHashPrefix, userId: userId.toString()}, 'RPC session rejected by account standing');
 			throw new UnauthorizedError();
 		}
+		// Unread counts (spec §6.4) start now, beside the rest of READY, and are awaited at `count_unread` below.
+		const unreadCountsStartedAtNs = startRpcTiming();
+		const unreadCountsPending =
+			unreadCountsCapable && !userData.user.isBot ? this.countUnreadForSession(userData) : null;
 		let user = userData.user;
 		if (user.avatarHash && user.avatarColor == null) {
 			const avatarRepairSteps: RpcTimingSteps = {};
@@ -1203,6 +1214,11 @@ export class RpcService {
 		// Left out when it could not be resolved (a client keeps the tag it holds); null while the profile is hidden or
 		// restricted, since the gateway publishes this user to others.
 		const ownGuildTag = await withOwnGuildTag({}, user, {forOthers: true});
+		let unreadCounts: ReadonlyMap<ChannelID, UnreadCountEntry> = new Map();
+		if (unreadCountsPending) {
+			unreadCounts = await unreadCountsPending;
+			timings.record('count_unread', unreadCountsStartedAtNs);
+		}
 		const responseBuildSteps: RpcTimingSteps = {};
 		const responseBuildStartedAtNs = startRpcTiming();
 		const responsePayload = {
@@ -1226,7 +1242,9 @@ export class RpcService {
 				Object.fromEntries(Array.from(userData.notes.entries()).map(([userId, note]) => [userId.toString(), note])),
 			),
 			read_states: timeRpcStepSync(responseBuildSteps, 'map_read_states', () =>
-				visibleReadStates(userData.readStates, sessionViewer).map(mapReadStateResponse),
+				visibleReadStates(userData.readStates, sessionViewer).map((readState) =>
+					mapReadStateResponse(readState, unreadCounts.get(readState.channelId)),
+				),
 			),
 			guilds,
 			private_channels: privateChannels,
@@ -1638,6 +1656,25 @@ export class RpcService {
 			const migratedSticker = migrated.find((candidate) => candidate.id === sticker.id);
 			return migratedSticker ?? sticker;
 		});
+	}
+
+	/**
+	 * READY's unread counts for a session that asked for them. Bounded by `UNREAD_COUNT_READY_BUDGET_MS`; never
+	 * rejects (a failure is logged without the user's channels and READY goes out without counts).
+	 */
+	private async countUnreadForSession(userData: UserData): Promise<ReadonlyMap<ChannelID, UnreadCountEntry>> {
+		try {
+			return await getUnreadCountService().countForSession({
+				userId: userData.user.id,
+				readStates: userData.readStates,
+				guildIds: userData.guildIds,
+				guildSettings: userData.guildSettings,
+				budgetMs: UNREAD_COUNT_READY_BUDGET_MS,
+			});
+		} catch (error) {
+			Logger.warn({userId: userData.user.id.toString(), error}, 'Unread counts for READY failed');
+			return new Map();
+		}
 	}
 
 	private async getUserData({

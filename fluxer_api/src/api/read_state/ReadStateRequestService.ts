@@ -84,7 +84,7 @@ export class ReadStateRequestService {
 			})),
 		});
 		return {
-			read_states: readStates.map(mapReadStateResponse),
+			read_states: readStates.map((readState) => mapReadStateResponse(readState)),
 		};
 	}
 }
