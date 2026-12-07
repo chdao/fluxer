@@ -418,11 +418,13 @@ function projectRow(row: Row, columns: ReadonlyArray<string> | undefined): Row {
 }
 
 /**
- * Whether a select needs nothing but primary-key columns: it names its columns, and those, its WHERE columns and
- * its ORDER BY column are all primary-key columns. Such a read can rebuild each row from `row_key` and leave
- * `row_data` unread.
+ * Whether a select is read from `row_key` alone, leaving `row_data` unread. Strictly opt-in: only a select built
+ * with `keyOnly: true` (the unread count's message-id reads), and only when it needs nothing but primary-key
+ * columns (it names its columns, and those, its WHERE columns and its ORDER BY column are all primary-key
+ * columns). Every other select reads whole rows exactly as before.
  */
 function keyOnlyRead(meta: KvQueryMeta): boolean {
+	if (meta.keyOnly !== true) return false;
 	const columns = meta.columns as ReadonlyArray<string> | undefined;
 	if (!columns || columns.length === 0) return false;
 	const primaryKey = new Set(meta.table.primaryKey as ReadonlyArray<string>);

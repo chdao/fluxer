@@ -16,15 +16,21 @@ import {setCassandraQueryExecutorForTesting, upsertOne} from '@app/api/database/
 import type {ChannelRow} from '@app/api/database/types/ChannelTypes';
 import type {MessageRow} from '@app/api/database/types/MessageTypes';
 import {clearReadStateChannelMetaCacheForTesting} from '@app/api/read_state/ReadStateChannelMeta';
+import {ReadStateRequestService} from '@app/api/read_state/ReadStateRequestService';
+import type {ReadStateService} from '@app/api/read_state/ReadStateService';
 import {type UnreadCountEntry, UnreadCountService} from '@app/api/read_state/UnreadCountService';
 import {Channels} from '@app/api/Tables';
 import {InMemoryCassandraQueryExecutor} from '@app/api/test/InMemoryCassandraQueryExecutor';
 import {ChannelTypes, Permissions} from '@fluxer/constants/src/ChannelConstants';
-import {UNREAD_COUNT_CONCURRENCY, UNREAD_COUNT_MAX_CHANNELS} from '@fluxer/constants/src/UnreadCountConstants';
+import {
+	UNREAD_COUNT_CONCURRENCY,
+	UNREAD_COUNT_MAX_CHANNELS,
+	UNREAD_COUNT_REQUEST_BUDGET_MS,
+} from '@fluxer/constants/src/UnreadCountConstants';
 import type {GuildResponse} from '@fluxer/schema/src/domains/guild/GuildResponseSchemas';
 import {snowflakeToDate, TIMESTAMP_SHIFT} from '@fluxer/snowflake/src/Snowflake';
 import * as BucketUtils from '@fluxer/snowflake/src/SnowflakeBuckets';
-import {afterEach, beforeEach, describe, expect, it} from 'vitest';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 const USER_ID = createUserID(1_000n);
 const AUTHOR_ID = createUserID(7n);
@@ -55,6 +61,8 @@ class FakeGateway {
 	readonly calls: Array<{guildId: GuildID; userId: UserID}> = [];
 	readonly permissions = new Map<ChannelID, bigint | 'throws'>();
 	readonly permissionCalls: Array<ChannelID> = [];
+	/** While set, every `getUserPermissions` call waits for it before answering. */
+	permissionHold: Promise<void> | null = null;
 	readonly guilds = new Map<GuildID, Partial<GuildResponse> | 'throws'>();
 	readonly guildCalls: Array<GuildID> = [];
 
@@ -68,6 +76,7 @@ class FakeGateway {
 
 	async getUserPermissions(params: {guildId: GuildID; userId: UserID; channelId?: ChannelID}): Promise<bigint> {
 		this.permissionCalls.push(params.channelId!);
+		if (this.permissionHold) await this.permissionHold;
 		const answer =
 			this.permissions.get(params.channelId!) ?? Permissions.VIEW_CHANNEL | Permissions.READ_MESSAGE_HISTORY;
 		if (answer === 'throws') throw new Error('gateway down');
@@ -396,6 +405,56 @@ describe('UnreadCountService.countFor', () => {
 		expect(none).toEqual([]);
 	});
 
+	it('no_permission_call_starts_once_the_signal_is_aborted', async () => {
+		const channelIds: Array<ChannelID> = [];
+		for (let i = 0; i < 40; i += 1) channelIds.push((await channel(GUILD_A, 1)).channelId);
+		let release!: () => void;
+		gateway.permissionHold = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		const controller = new AbortController();
+
+		const counting = service({viewableTimeoutMs: 10_000}).countFor({
+			userId: USER_ID,
+			nsfwAllowed: false,
+			channelIds,
+			markers: new Map(),
+			signal: controller.signal,
+		});
+		await vi.waitFor(() => expect(gateway.permissionCalls.length).toBeGreaterThan(0));
+		const startedBeforeAbort = gateway.permissionCalls.length;
+		expect(startedBeforeAbort, 'one window of permission calls').toBeLessThan(channelIds.length);
+		controller.abort();
+		release();
+
+		expect(await counting).toEqual([]);
+		expect(gateway.permissionCalls.length, 'no permission call starts after the abort').toBe(startedBeforeAbort);
+		expect(gateway.guildCalls, 'nor a community lookup').toEqual([]);
+	});
+
+	it('no_gateway_call_starts_when_aborted_before_the_viewable_calls', async () => {
+		const {channelId} = await channel(GUILD_A, 1);
+		const controller = new AbortController();
+		const memberOf = {
+			getUserGuildIds: async (): Promise<Array<GuildID>> => {
+				controller.abort();
+				return [GUILD_A];
+			},
+		};
+
+		const result = await new UnreadCountService(messages, gateway, memberOf, channelRows).countFor({
+			userId: USER_ID,
+			nsfwAllowed: true,
+			channelIds: [channelId],
+			markers: new Map(),
+			signal: controller.signal,
+		});
+
+		expect(result).toEqual([]);
+		expect(gateway.calls).toEqual([]);
+		expect(gateway.permissionCalls).toEqual([]);
+	});
+
 	it('a_failing_count_drops_only_its_channel', async () => {
 		const good = await channel(GUILD_A, 2);
 		const bad = await channel(GUILD_A, 2);
@@ -550,5 +609,88 @@ describe('UnreadCountService.countFor', () => {
 			markers: new Map(),
 		});
 		expect(rowsFail).toEqual([]);
+	});
+});
+
+describe('UnreadCountService.countForRequest', () => {
+	beforeEach(() => {
+		executor = new InMemoryCassandraQueryExecutor();
+		setCassandraQueryExecutorForTesting(executor);
+		clearReadStateChannelMetaCacheForTesting();
+		messages = new MessageDataRepository();
+		gateway = new FakeGateway();
+		memberships = new FakeMemberships();
+		channelRows = new ChannelDataRepository();
+		for (const guildId of [GUILD_A, GUILD_B, GUILD_C]) memberships.guildIds.add(guildId);
+	});
+	afterEach(() => {
+		setCassandraQueryExecutorForTesting(new InMemoryCassandraQueryExecutor());
+		clearReadStateChannelMetaCacheForTesting();
+	});
+
+	it('answers_at_the_deadline_with_the_channels_counted_by_then', async () => {
+		const quick = await channel(GUILD_A, 2);
+		const stuck = await channel(GUILD_A, 3);
+		const alsoQuick = await channel(GUILD_A, 1);
+		const counting = {
+			getChannelStates: (channelIds: ReadonlyArray<ChannelID>) => messages.getChannelStates(channelIds),
+			countMessagesAfter: async (...args: Parameters<MessageDataRepository['countMessagesAfter']>) => {
+				if (args[0] === stuck.channelId) return new Promise<never>(() => {});
+				return messages.countMessagesAfter(...args);
+			},
+		};
+
+		const started = Date.now();
+		const result = await new UnreadCountService(counting, gateway, memberships, channelRows).countForRequest({
+			userId: USER_ID,
+			nsfwAllowed: true,
+			channelIds: [alsoQuick.channelId, stuck.channelId, quick.channelId],
+			markers: new Map(),
+			budgetMs: 100,
+		});
+
+		expect(Date.now() - started).toBeLessThan(1_000);
+		expect(ids(result), 'in request order, the stuck channel left out').toEqual([alsoQuick.channelId, quick.channelId]);
+	});
+
+	it('no_permission_call_starts_after_the_deadline', async () => {
+		const channelIds: Array<ChannelID> = [];
+		for (let i = 0; i < 40; i += 1) channelIds.push((await channel(GUILD_A, 1)).channelId);
+		let release!: () => void;
+		gateway.permissionHold = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+
+		const started = Date.now();
+		const result = await service({viewableTimeoutMs: 10_000}).countForRequest({
+			userId: USER_ID,
+			nsfwAllowed: true,
+			channelIds,
+			markers: new Map(),
+			budgetMs: 100,
+		});
+		expect(Date.now() - started, 'the deadline, not the gateway, ends the request').toBeLessThan(1_000);
+		expect(result).toEqual([]);
+		const startedByDeadline = gateway.permissionCalls.length;
+		expect(startedByDeadline).toBeLessThan(channelIds.length);
+
+		release();
+		await new Promise((resolve) => setTimeout(resolve, 50));
+		expect(gateway.permissionCalls.length, 'no permission call starts after the deadline').toBe(startedByDeadline);
+	});
+
+	it('the_route_counts_under_the_request_budget', async () => {
+		const {channelId} = await channel(GUILD_A, 1);
+		const countForRequest = vi.fn(async () => []);
+		const readStates = {getReadStatesForChannels: async () => []} as unknown as ReadStateService;
+		const requests = new ReadStateRequestService(readStates, {countForRequest});
+
+		await requests.unreadCounts({
+			user: {id: USER_ID} as Parameters<ReadStateRequestService['unreadCounts']>[0]['user'],
+			data: {channel_ids: [channelId]} as Parameters<ReadStateRequestService['unreadCounts']>[0]['data'],
+		});
+
+		expect(countForRequest).toHaveBeenCalledTimes(1);
+		expect(countForRequest).toHaveBeenCalledWith(expect.objectContaining({budgetMs: UNREAD_COUNT_REQUEST_BUDGET_MS}));
 	});
 });

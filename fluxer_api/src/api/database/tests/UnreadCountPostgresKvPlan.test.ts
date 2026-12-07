@@ -173,8 +173,12 @@ describe('unread counts on the Postgres key-value backend', () => {
 		expect(multiKey, 'getChannelStates is one multi-key read').toHaveLength(1);
 		expect(buildCandidatePlan(multiKey[0]!.meta, multiKey[0]!.params).candidates.kind).toBe('rowKeys');
 		for (const entry of recorder.recorded) expectPlannedWithoutScan(entry);
+		for (const entry of recorder.recorded.filter((e) => e.meta.table.name !== 'messages')) {
+			expect(entry.meta.keyOnly, `${entry.meta.table.name} reads whole rows`).toBeUndefined();
+		}
 		for (const entry of recorder.recorded.filter((e) => e.meta.table.name === 'messages')) {
 			expect(entry.meta.columns).toEqual(['message_id']);
+			expect(entry.meta.keyOnly, 'the unread count opts in to the key-only read').toBe(true);
 		}
 	});
 });

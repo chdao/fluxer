@@ -1,0 +1,90 @@
+{
+	"bucketIndexDesc": [
+		{
+			"text": "SELECT (SELECT 1 FROM \"kv\" kv WHERE kv.table_name = $1 AND kv.row_key COLLATE \"C\" >= $2 AND kv.row_key COLLATE \"C\" < $3 AND (kv.expires_at IS NULL OR kv.expires_at > now()) LIMIT 1) IS NOT NULL OR (SELECT 1 FROM \"kv\" kv WHERE kv.table_name = $1 AND kv.row_key COLLATE \"C\" >= $4 AND kv.row_key COLLATE \"C\" < $5 AND (kv.expires_at IS NULL OR kv.expires_at > now()) LIMIT 1) IS NOT NULL OR (SELECT 1 FROM \"kv\" kv WHERE kv.table_name = $1 AND kv.row_key COLLATE \"C\" >= $6 AND kv.row_key COLLATE \"C\" < $7 AND (kv.expires_at IS NULL OR kv.expires_at > now()) LIMIT 1) IS NOT NULL AS mixed, false AS unsorted",
+			"name": "kv_ordered_probe"
+		},
+		{
+			"text": "SELECT kv.row_key, kv.row_data FROM \"kv\" kv WHERE kv.table_name = $1 AND kv.row_key COLLATE \"C\" >= $2 AND kv.row_key COLLATE \"C\" < $3 AND (CASE WHEN left(split_part(kv.row_key, chr(31), 2), 35) = '{\"__fluxer_type\":\"bigint\",\"value\":\"' AND right(split_part(kv.row_key, chr(31), 2), 2) = '\"}' AND substr(split_part(kv.row_key, chr(31), 2), 36, greatest(length(split_part(kv.row_key, chr(31), 2)) - 37, 0)) ~ '^-?[0-9]+$' THEN substr(split_part(kv.row_key, chr(31), 2), 36, greatest(length(split_part(kv.row_key, chr(31), 2)) - 37, 0))::numeric WHEN split_part(kv.row_key, chr(31), 2) ~ '^(-?[0-9]+(?:\\.[0-9]+)?(?:[eE][-+]?[0-9]+)?)$' THEN split_part(kv.row_key, chr(31), 2)::numeric END) >= $5::numeric AND (CASE WHEN left(split_part(kv.row_key, chr(31), 2), 35) = '{\"__fluxer_type\":\"bigint\",\"value\":\"' AND right(split_part(kv.row_key, chr(31), 2), 2) = '\"}' AND substr(split_part(kv.row_key, chr(31), 2), 36, greatest(length(split_part(kv.row_key, chr(31), 2)) - 37, 0)) ~ '^-?[0-9]+$' THEN substr(split_part(kv.row_key, chr(31), 2), 36, greatest(length(split_part(kv.row_key, chr(31), 2)) - 37, 0))::numeric WHEN split_part(kv.row_key, chr(31), 2) ~ '^(-?[0-9]+(?:\\.[0-9]+)?(?:[eE][-+]?[0-9]+)?)$' THEN split_part(kv.row_key, chr(31), 2)::numeric END) <= $6::numeric AND (kv.expires_at IS NULL OR kv.expires_at > now()) ORDER BY (CASE WHEN left(split_part(kv.row_key, chr(31), 2), 35) = '{\"__fluxer_type\":\"bigint\",\"value\":\"' AND right(split_part(kv.row_key, chr(31), 2), 2) = '\"}' AND substr(split_part(kv.row_key, chr(31), 2), 36, greatest(length(split_part(kv.row_key, chr(31), 2)) - 37, 0)) ~ '^-?[0-9]+$' THEN substr(split_part(kv.row_key, chr(31), 2), 36, greatest(length(split_part(kv.row_key, chr(31), 2)) - 37, 0))::numeric WHEN split_part(kv.row_key, chr(31), 2) ~ '^(-?[0-9]+(?:\\.[0-9]+)?(?:[eE][-+]?[0-9]+)?)$' THEN split_part(kv.row_key, chr(31), 2)::numeric END) DESC, kv.row_key COLLATE \"C\" DESC LIMIT $4",
+			"name": "kv_ordered_seg2_desc_gte_lte"
+		}
+	],
+	"bucketIndexAsc": [
+		{
+			"text": "SELECT (SELECT 1 FROM \"kv\" kv WHERE kv.table_name = $1 AND kv.row_key COLLATE \"C\" >= $2 AND kv.row_key COLLATE \"C\" < $3 AND (kv.expires_at IS NULL OR kv.expires_at > now()) LIMIT 1) IS NOT NULL OR (SELECT 1 FROM \"kv\" kv WHERE kv.table_name = $1 AND kv.row_key COLLATE \"C\" >= $4 AND kv.row_key COLLATE \"C\" < $5 AND (kv.expires_at IS NULL OR kv.expires_at > now()) LIMIT 1) IS NOT NULL OR (SELECT 1 FROM \"kv\" kv WHERE kv.table_name = $1 AND kv.row_key COLLATE \"C\" >= $6 AND kv.row_key COLLATE \"C\" < $7 AND (kv.expires_at IS NULL OR kv.expires_at > now()) LIMIT 1) IS NOT NULL AS mixed, false AS unsorted",
+			"name": "kv_ordered_probe"
+		},
+		{
+			"text": "SELECT kv.row_key, kv.row_data FROM \"kv\" kv WHERE kv.table_name = $1 AND kv.row_key COLLATE \"C\" >= $2 AND kv.row_key COLLATE \"C\" < $3 AND (CASE WHEN left(split_part(kv.row_key, chr(31), 2), 35) = '{\"__fluxer_type\":\"bigint\",\"value\":\"' AND right(split_part(kv.row_key, chr(31), 2), 2) = '\"}' AND substr(split_part(kv.row_key, chr(31), 2), 36, greatest(length(split_part(kv.row_key, chr(31), 2)) - 37, 0)) ~ '^-?[0-9]+$' THEN substr(split_part(kv.row_key, chr(31), 2), 36, greatest(length(split_part(kv.row_key, chr(31), 2)) - 37, 0))::numeric WHEN split_part(kv.row_key, chr(31), 2) ~ '^(-?[0-9]+(?:\\.[0-9]+)?(?:[eE][-+]?[0-9]+)?)$' THEN split_part(kv.row_key, chr(31), 2)::numeric END) >= $5::numeric AND (kv.expires_at IS NULL OR kv.expires_at > now()) ORDER BY (CASE WHEN left(split_part(kv.row_key, chr(31), 2), 35) = '{\"__fluxer_type\":\"bigint\",\"value\":\"' AND right(split_part(kv.row_key, chr(31), 2), 2) = '\"}' AND substr(split_part(kv.row_key, chr(31), 2), 36, greatest(length(split_part(kv.row_key, chr(31), 2)) - 37, 0)) ~ '^-?[0-9]+$' THEN substr(split_part(kv.row_key, chr(31), 2), 36, greatest(length(split_part(kv.row_key, chr(31), 2)) - 37, 0))::numeric WHEN split_part(kv.row_key, chr(31), 2) ~ '^(-?[0-9]+(?:\\.[0-9]+)?(?:[eE][-+]?[0-9]+)?)$' THEN split_part(kv.row_key, chr(31), 2)::numeric END) ASC, kv.row_key COLLATE \"C\" ASC LIMIT $4",
+			"name": "kv_ordered_seg2_asc_gte"
+		}
+	],
+	"deletionListBucketsDesc": [
+		{
+			"text": "SELECT (SELECT 1 FROM \"kv\" kv WHERE kv.table_name = $1 AND kv.row_key COLLATE \"C\" >= $2 AND kv.row_key COLLATE \"C\" < $3 AND (kv.expires_at IS NULL OR kv.expires_at > now()) LIMIT 1) IS NOT NULL OR (SELECT 1 FROM \"kv\" kv WHERE kv.table_name = $1 AND kv.row_key COLLATE \"C\" >= $4 AND kv.row_key COLLATE \"C\" < $5 AND (kv.expires_at IS NULL OR kv.expires_at > now()) LIMIT 1) IS NOT NULL OR (SELECT 1 FROM \"kv\" kv WHERE kv.table_name = $1 AND kv.row_key COLLATE \"C\" >= $6 AND kv.row_key COLLATE \"C\" < $7 AND (kv.expires_at IS NULL OR kv.expires_at > now()) LIMIT 1) IS NOT NULL AS mixed, false AS unsorted",
+			"name": "kv_ordered_probe"
+		},
+		{
+			"text": "SELECT kv.row_key, kv.row_data FROM \"kv\" kv WHERE kv.table_name = $1 AND kv.row_key COLLATE \"C\" >= $2 AND kv.row_key COLLATE \"C\" < $3 AND (kv.expires_at IS NULL OR kv.expires_at > now()) ORDER BY (CASE WHEN left(split_part(kv.row_key, chr(31), 2), 35) = '{\"__fluxer_type\":\"bigint\",\"value\":\"' AND right(split_part(kv.row_key, chr(31), 2), 2) = '\"}' AND substr(split_part(kv.row_key, chr(31), 2), 36, greatest(length(split_part(kv.row_key, chr(31), 2)) - 37, 0)) ~ '^-?[0-9]+$' THEN substr(split_part(kv.row_key, chr(31), 2), 36, greatest(length(split_part(kv.row_key, chr(31), 2)) - 37, 0))::numeric WHEN split_part(kv.row_key, chr(31), 2) ~ '^(-?[0-9]+(?:\\.[0-9]+)?(?:[eE][-+]?[0-9]+)?)$' THEN split_part(kv.row_key, chr(31), 2)::numeric END) DESC, kv.row_key COLLATE \"C\" DESC LIMIT $4",
+			"name": "kv_ordered_seg2_desc"
+		}
+	],
+	"deletionLatestMessageIdInBucket": [
+		{
+			"text": "SELECT (SELECT 1 FROM \"kv\" kv WHERE kv.table_name = $1 AND kv.row_key COLLATE \"C\" >= $2 AND kv.row_key COLLATE \"C\" < $3 AND (kv.expires_at IS NULL OR kv.expires_at > now()) LIMIT 1) IS NOT NULL OR (SELECT 1 FROM \"kv\" kv WHERE kv.table_name = $1 AND kv.row_key COLLATE \"C\" >= $4 AND kv.row_key COLLATE \"C\" < $5 AND (kv.expires_at IS NULL OR kv.expires_at > now()) LIMIT 1) IS NOT NULL OR (SELECT 1 FROM \"kv\" kv WHERE kv.table_name = $1 AND kv.row_key COLLATE \"C\" >= $6 AND kv.row_key COLLATE \"C\" < $7 AND (kv.expires_at IS NULL OR kv.expires_at > now()) LIMIT 1) IS NOT NULL AS mixed, EXISTS (SELECT 1 FROM \"kv\" kv WHERE kv.table_name = $1 AND kv.table_name = 'messages' AND kv.partition_key = $8 AND kv.row_key COLLATE \"C\" >= $2 AND kv.row_key COLLATE \"C\" < $7 AND kv.sort_id IS NULL AND (kv.expires_at IS NULL OR kv.expires_at > now())) AS unsorted",
+			"name": "kv_ordered_probe_messages"
+		},
+		{
+			"text": "SELECT kv.row_key, kv.row_data FROM \"kv\" kv WHERE kv.table_name = $1 AND kv.row_key COLLATE \"C\" >= $2 AND kv.row_key COLLATE \"C\" < $3 AND kv.table_name = 'messages' AND kv.partition_key = $5 AND (kv.expires_at IS NULL OR kv.expires_at > now()) ORDER BY kv.sort_id DESC LIMIT $4",
+			"name": "kv_ordered_messages_desc"
+		}
+	],
+	"deletionHasAnyMessageInBucket": [
+		{
+			"text": "SELECT (SELECT 1 FROM \"kv\" kv WHERE kv.table_name = $1 AND kv.row_key COLLATE \"C\" >= $2 AND kv.row_key COLLATE \"C\" < $3 AND (kv.expires_at IS NULL OR kv.expires_at > now()) LIMIT 1) IS NOT NULL OR (SELECT 1 FROM \"kv\" kv WHERE kv.table_name = $1 AND kv.row_key COLLATE \"C\" >= $4 AND kv.row_key COLLATE \"C\" < $5 AND (kv.expires_at IS NULL OR kv.expires_at > now()) LIMIT 1) IS NOT NULL OR (SELECT 1 FROM \"kv\" kv WHERE kv.table_name = $1 AND kv.row_key COLLATE \"C\" >= $6 AND kv.row_key COLLATE \"C\" < $7 AND (kv.expires_at IS NULL OR kv.expires_at > now()) LIMIT 1) IS NOT NULL AS mixed, EXISTS (SELECT 1 FROM \"kv\" kv WHERE kv.table_name = $1 AND kv.table_name = 'messages' AND kv.partition_key = $8 AND kv.row_key COLLATE \"C\" >= $2 AND kv.row_key COLLATE \"C\" < $7 AND kv.sort_id IS NULL AND (kv.expires_at IS NULL OR kv.expires_at > now())) AS unsorted",
+			"name": "kv_ordered_probe_messages"
+		},
+		{
+			"text": "SELECT kv.row_key, kv.row_data FROM \"kv\" kv WHERE kv.table_name = $1 AND kv.row_key COLLATE \"C\" >= $2 AND kv.row_key COLLATE \"C\" < $3 AND kv.table_name = 'messages' AND kv.partition_key = $5 AND (kv.expires_at IS NULL OR kv.expires_at > now()) ORDER BY kv.sort_id ASC LIMIT $4",
+			"name": "kv_ordered_messages_asc"
+		}
+	],
+	"messagesLatestFullRow": [
+		{
+			"text": "SELECT (SELECT 1 FROM \"kv\" kv WHERE kv.table_name = $1 AND kv.row_key COLLATE \"C\" >= $2 AND kv.row_key COLLATE \"C\" < $3 AND (kv.expires_at IS NULL OR kv.expires_at > now()) LIMIT 1) IS NOT NULL OR (SELECT 1 FROM \"kv\" kv WHERE kv.table_name = $1 AND kv.row_key COLLATE \"C\" >= $4 AND kv.row_key COLLATE \"C\" < $5 AND (kv.expires_at IS NULL OR kv.expires_at > now()) LIMIT 1) IS NOT NULL OR (SELECT 1 FROM \"kv\" kv WHERE kv.table_name = $1 AND kv.row_key COLLATE \"C\" >= $6 AND kv.row_key COLLATE \"C\" < $7 AND (kv.expires_at IS NULL OR kv.expires_at > now()) LIMIT 1) IS NOT NULL AS mixed, EXISTS (SELECT 1 FROM \"kv\" kv WHERE kv.table_name = $1 AND kv.table_name = 'messages' AND kv.partition_key = $8 AND kv.row_key COLLATE \"C\" >= $2 AND kv.row_key COLLATE \"C\" < $7 AND kv.sort_id IS NULL AND (kv.expires_at IS NULL OR kv.expires_at > now())) AS unsorted",
+			"name": "kv_ordered_probe_messages"
+		},
+		{
+			"text": "SELECT kv.row_key, kv.row_data FROM \"kv\" kv WHERE kv.table_name = $1 AND kv.row_key COLLATE \"C\" >= $2 AND kv.row_key COLLATE \"C\" < $3 AND kv.table_name = 'messages' AND kv.partition_key = $5 AND (kv.expires_at IS NULL OR kv.expires_at > now()) ORDER BY kv.sort_id DESC LIMIT $4",
+			"name": "kv_ordered_messages_desc"
+		}
+	],
+	"allKeyGuildChannels": [
+		{
+			"text": "SELECT kv.row_key, kv.row_data FROM \"kv\" kv WHERE kv.table_name = $1 AND kv.row_key COLLATE \"C\" >= $2 AND kv.row_key COLLATE \"C\" < $3 AND (kv.expires_at IS NULL OR kv.expires_at > now())",
+			"name": "kv_sel_range"
+		}
+	],
+	"allKeyUserGuilds": [
+		{
+			"text": "SELECT kv.row_key, kv.row_data FROM \"kv\" kv WHERE kv.table_name = $1 AND kv.row_key COLLATE \"C\" >= $2 AND kv.row_key COLLATE \"C\" < $3 AND (kv.expires_at IS NULL OR kv.expires_at > now())",
+			"name": "kv_sel_range"
+		}
+	],
+	"allKeyPinsOrdered": [
+		{
+			"text": "SELECT kv.row_key, kv.row_data FROM \"kv\" kv WHERE kv.table_name = $1 AND kv.row_key COLLATE \"C\" >= $2 AND kv.row_key COLLATE \"C\" < $3 AND (kv.expires_at IS NULL OR kv.expires_at > now())",
+			"name": "kv_sel_range"
+		}
+	],
+	"allKeyOrderedWalk": [
+		{
+			"text": "SELECT (SELECT 1 FROM \"kv\" kv WHERE kv.table_name = $1 AND kv.row_key COLLATE \"C\" >= $2 AND kv.row_key COLLATE \"C\" < $3 AND (kv.expires_at IS NULL OR kv.expires_at > now()) LIMIT 1) IS NOT NULL OR (SELECT 1 FROM \"kv\" kv WHERE kv.table_name = $1 AND kv.row_key COLLATE \"C\" >= $4 AND kv.row_key COLLATE \"C\" < $5 AND (kv.expires_at IS NULL OR kv.expires_at > now()) LIMIT 1) IS NOT NULL OR (SELECT 1 FROM \"kv\" kv WHERE kv.table_name = $1 AND kv.row_key COLLATE \"C\" >= $6 AND kv.row_key COLLATE \"C\" < $7 AND (kv.expires_at IS NULL OR kv.expires_at > now()) LIMIT 1) IS NOT NULL AS mixed, false AS unsorted",
+			"name": "kv_ordered_probe"
+		},
+		{
+			"text": "SELECT kv.row_key, kv.row_data FROM \"kv\" kv WHERE kv.table_name = $1 AND kv.row_key COLLATE \"C\" >= $2 AND kv.row_key COLLATE \"C\" < $3 AND (kv.expires_at IS NULL OR kv.expires_at > now()) ORDER BY (CASE WHEN left(split_part(kv.row_key, chr(31), 2), 35) = '{\"__fluxer_type\":\"bigint\",\"value\":\"' AND right(split_part(kv.row_key, chr(31), 2), 2) = '\"}' AND substr(split_part(kv.row_key, chr(31), 2), 36, greatest(length(split_part(kv.row_key, chr(31), 2)) - 37, 0)) ~ '^-?[0-9]+$' THEN substr(split_part(kv.row_key, chr(31), 2), 36, greatest(length(split_part(kv.row_key, chr(31), 2)) - 37, 0))::numeric WHEN split_part(kv.row_key, chr(31), 2) ~ '^(-?[0-9]+(?:\\.[0-9]+)?(?:[eE][-+]?[0-9]+)?)$' THEN split_part(kv.row_key, chr(31), 2)::numeric END) DESC, kv.row_key COLLATE \"C\" DESC LIMIT $4",
+			"name": "kv_ordered_seg2_desc"
+		}
+	]
+}

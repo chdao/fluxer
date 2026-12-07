@@ -19,3 +19,8 @@ export const UNREAD_COUNT_CONCURRENCY = 8;
 export const UNREAD_COUNT_READY_BUDGET_MS = 1500;
 /** The most one "viewable channels" call to the gateway may take. */
 export const UNREAD_COUNT_VIEWABLE_TIMEOUT_MS = 1000;
+/**
+ * The most `POST /read-states/unread-counts` spends authorising and counting: the channels not counted by then are
+ * left out of the answer, and no gateway call or count starts after it. Of the order of the READY budget.
+ */
+export const UNREAD_COUNT_REQUEST_BUDGET_MS = 2000;

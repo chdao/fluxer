@@ -497,13 +497,22 @@ values, and that the upstream files below keep the fork's hunks:
   `UnreadCountQuery.test.ts` and `UnreadCountPostgresKvPlan.test.ts` (every statement must still be
   planned without a scan by the Postgres KV planner, and its `messages` reads must select no
   `row_data`).
-- **Key-only reads in `PostgresKvQueryExecutor`** (an upstream file): `keyOnlyRead`/`rowFromRowKey`, and
-  `orderedWalk`/`orderedBatch` selecting `kv.row_key` alone (statement name suffix `_keys`) for a select
-  whose columns, WHERE columns and ORDER BY column are all primary-key columns; a key that does not
-  decode leaves the walk, and the select reads whole rows instead. Every other select is unchanged.
+- **Key-only reads in `PostgresKvQueryExecutor`** (an upstream file), **opt-in**: `KvQueryMeta.keyOnly`
+  (`CassandraTypes.ts`), set only by `Table.select({keyOnly: true})` (`CassandraTableDsl.ts`, which
+  refuses it for a select that names a non-key column or no columns, and keeps the whole-row meta in
+  the CQL registry); `keyOnlyRead`/`rowFromRowKey`, and `orderedWalk`/`orderedBatch` selecting
+  `kv.row_key` alone (statement name suffix `_keys`) only for a select with `keyOnly` whose columns,
+  WHERE columns and ORDER BY column are all primary-key columns; a key that does not decode leaves the
+  walk, and the select reads whole rows instead. Only the unread count's two message-id reads
+  (`fetchMessageIdsLatestDescQuery`, `fetchMessageIdsAfterDescQuery` in `MessageDataRepository.ts`) opt
+  in; every other select, key-column-only or not, takes the full-row path and sends the SQL and
+  statement name of `origin/main` (`PostgresKvKeyOnlyOptIn.test.ts`, against
+  `database/tests/fixtures/PostgresKvSelectSqlOriginMain.json`; if upstream changes the executor's
+  SQL on purpose, regenerate that fixture from upstream's code, not from the fork's).
   **If upstream reshapes the ordered walk, keep the key-only path** (or the counts read every counted
   message's full row again) and re-run `UnreadCountPostgresKvPlan.test.ts` and the executor's own
-  tests (`PostgresKvQueryPlan.test.ts`, `PostgresKvExactnessFuzz.test.ts`, `PostgresKvRustParity.test.ts`).
+  tests (`PostgresKvQueryPlan.test.ts`, `PostgresKvExactnessFuzz.test.ts`, `PostgresKvRustParity.test.ts`)
+  and `PostgresKvKeyOnlyOptIn.test.ts`.
 - **Authorisation** reuses `loadChannelMeta`, `THREAD_CHANNEL_TYPES` (`experiment/ChannelThreadsGate.ts`),
   the gateway's `getViewableChannels`, `getUserPermissions` (per viewable channel) and `getGuildData`,
   and `computeEffectiveChannelNsfw`. It copies what reading messages requires: Read Message History
@@ -518,7 +527,7 @@ values, and that the upstream files below keep the fork's hunks:
 
 Upstream files the branch changes: `packages/constants/src/GatewayConstants.ts`,
 `packages/constants/src/LimitConfigMetadata.ts`, `packages/limits/src/LimitDefaults.ts`,
-`fluxer_api/src/api/database/PostgresKvQueryExecutor.ts`, `fluxer_admin/openapi-admin.json` (generated),
+`fluxer_api/src/api/database/{PostgresKvQueryExecutor.ts,CassandraTableDsl.ts,CassandraTypes.ts}`, `fluxer_admin/openapi-admin.json` (generated),
 `packages/schema/src/domains/{gateway/GatewaySchemas.ts,channel/ChannelRequestSchemas.ts,instance/InstanceSchemas.ts,rpc/RpcSchemas.ts}`,
 `fluxer_api/src/api/{instance/InstanceController.ts,middleware/ServiceSingletons.ts,rate_limit_configs/MiscRateLimitConfig.ts,rpc/RpcService.ts}`,
 `fluxer_api/src/api/read_state/{ReadStateController.ts,ReadStateRepository.ts,ReadStateRequestService.ts,ReadStateResponseMapper.ts,ReadStateService.ts}`,

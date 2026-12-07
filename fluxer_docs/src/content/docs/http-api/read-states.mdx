@@ -55,7 +55,7 @@ A count is the number of stored messages of a guild channel newer than the accou
 The counts arrive two ways:
 
 - **In Ready.** A session that identifies with the [`UNREAD_COUNTS` session flag](/gateway/commands/#session-flags) gets `unread_count` and `unread_through` on some of its read states: the unread ones (the channel has a message newer than `last_message_id`) that aren't muted by the account's guild or channel settings and belong to a guild the account is in, at most 100 of them, those with the newest messages first. Ready waits at most 1.5 seconds for counts and leaves out any it doesn't have by then. A read state without `unread_count` wasn't counted; it may still be unread. Bots get no counts.
-- **On demand,** with [Get unread counts](#get-unread-counts), for the channels Ready didn't count.
+- **On demand,** with [Get unread counts](#get-unread-counts), for the channels Ready didn't count. The request answers within about 2 seconds and leaves out any channel it hasn't counted by then; ask again for those.
 
 After that, a client can keep a count current from the events it already receives; no event carries a count. A [Message Create](/gateway/events/#message-create) from someone else with an ID above `unread_through` adds one (up to 100), and one at or below `unread_through` is already in the count. A [Message Delete](/gateway/events/#message-delete) of a message above the marker and at or below `unread_through` takes one off, except from `100`, which is then no longer exact. A count belongs to the marker it was taken from: once a [Message ACK](/gateway/events/#message-ack) moves the marker, the channel is either read or needs a new count.
 
