@@ -1008,7 +1008,7 @@ export class RpcService {
 			Logger.warn({tokenType, tokenHashPrefix, userId: userId.toString()}, 'RPC session rejected by account standing');
 			throw new UnauthorizedError();
 		}
-		// Unread counts (spec §6.4) start now, beside the rest of READY, and are awaited at `count_unread` below.
+		// Unread counts (spec section 6.4) start now, beside the rest of READY, and are awaited at `count_unread` below.
 		const unreadCountsStartedAtNs = startRpcTiming();
 		const unreadCountsPending =
 			unreadCountsCapable && !userData.user.isBot && userMayGetUnreadCounts(userData.user)

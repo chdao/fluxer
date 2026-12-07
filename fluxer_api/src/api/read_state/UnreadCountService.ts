@@ -64,7 +64,7 @@ const AGE_GATED_CHANNEL_TYPES: ReadonlySet<number> = new Set([
 ]);
 
 /**
- * Unread counts (spec §6.3): which channels a user may get a count for, and the counts. A channel passes when its
+ * Unread counts (spec section 6.3): which channels a user may get a count for, and the counts. A channel passes when its
  * meta loads, it belongs to a community, it is neither a category nor a thread, the user is a member of that
  * community, the gateway lists it among the user's viewable channels, and the user may read its messages as
  * `GET /channels/{id}/messages` would let them: Read Message History in the channel (without it, the community's
@@ -137,7 +137,7 @@ export class UnreadCountService {
 	}
 
 	/**
-	 * The route's counts (spec §5.4): `countFor` under one overall deadline, `budgetMs`. Answers by then with the
+	 * The route's counts (spec section 5.4): `countFor` under one overall deadline, `budgetMs`. Answers by then with the
 	 * counts finished by then, in the order of `channelIds`; the channels not counted by then are left out, and no
 	 * gateway call or count starts after it. Never rejects.
 	 */
@@ -163,7 +163,7 @@ export class UnreadCountService {
 	}
 
 	/**
-	 * READY's counts (spec §6.4): of the session's read states, the unread rows (the channel's newest message is past
+	 * READY's counts (spec section 6.4): of the session's read states, the unread rows (the channel's newest message is past
 	 * the marker) that can be counted, at most `UNREAD_COUNT_MAX_CHANNELS` of them with the newest activity,
 	 * authorised and counted. A row can be counted when it is not a thread, its channel belongs to one of the
 	 * session's communities (`guildIds`), and neither the channel nor its community is muted by `guildSettings`;

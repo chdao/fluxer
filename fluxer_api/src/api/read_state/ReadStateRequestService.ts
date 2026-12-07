@@ -40,7 +40,7 @@ export class ReadStateRequestService {
 	) {}
 
 	/**
-	 * Unread counts (spec §5.4): the read marker of each asked channel comes from the user's read states; a channel
+	 * Unread counts (spec section 5.4): the read marker of each asked channel comes from the user's read states; a channel
 	 * the user may not get a count for is left out of the answer without a reason, and so is one not counted within
 	 * `UNREAD_COUNT_REQUEST_BUDGET_MS`. Reads only.
 	 */

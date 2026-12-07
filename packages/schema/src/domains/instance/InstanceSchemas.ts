@@ -371,7 +371,7 @@ export const InstanceGifSchema = z
 		display_name: z.string().describe('Human-readable provider name shown in the UI'),
 		attribution_required: z
 			.boolean()
-			.describe('Whether the client must show a "Powered by …" watermark for this provider'),
+			.describe('Whether the client must show a "Powered by ..." watermark for this provider'),
 	})
 	.describe('GIF provider configuration for clients');
 export type InstanceGif = z.infer<typeof InstanceGifSchema>;
