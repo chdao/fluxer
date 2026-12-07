@@ -103,6 +103,7 @@ Identify closes the connection on these faults.
 | 1 &lt;&lt; 1 | DEBOUNCE_MESSAGE_REACTIONS | Merges runs of DM and group DM reactions into [Message Reaction Add Many](/gateway/events/#message-reaction-add-many) |
 | 1 &lt;&lt; 2 | [CHANNEL_THREADS](/gateway/threads/#session-flag) | The client can parse thread, forum and media channels |
 | 1 &lt;&lt; 3 | GUILD_VISITS | The session receives the guilds the account is [visiting](/http-api/guilds/#visiting-guilds) |
+| 1 &lt;&lt; 30 | UNREAD_COUNTS | The session's [Ready](/gateway/events/#ready-object) read states may carry [unread counts](/http-api/read-states/#unread-counts) (`unread_count` and `unread_through`). Only on instances whose Ready lists `unread_counts` in `gateway_features`; elsewhere the bit is ignored. Ignored for bots |
 
 Undefined bits are ignored.
 
