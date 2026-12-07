@@ -417,6 +417,32 @@ function projectRow(row: Row, columns: ReadonlyArray<string> | undefined): Row {
 	return projected;
 }
 
+/**
+ * Whether a select needs nothing but primary-key columns: it names its columns, and those, its WHERE columns and
+ * its ORDER BY column are all primary-key columns. Such a read can rebuild each row from `row_key` and leave
+ * `row_data` unread.
+ */
+function keyOnlyRead(meta: KvQueryMeta): boolean {
+	const columns = meta.columns as ReadonlyArray<string> | undefined;
+	if (!columns || columns.length === 0) return false;
+	const primaryKey = new Set(meta.table.primaryKey as ReadonlyArray<string>);
+	if (!columns.every((column) => primaryKey.has(column))) return false;
+	if (!queryShape(meta).whereColumns.every((column) => primaryKey.has(column))) return false;
+	return meta.orderBy === undefined || primaryKey.has(meta.orderBy.col as string);
+}
+
+/** The primary-key columns of a stored row, decoded from its `row_key`; null when the key does not decode. */
+function rowFromRowKey(meta: KvQueryMeta, key: string): Row | null {
+	const primaryKey = meta.table.primaryKey as ReadonlyArray<string>;
+	const values = decodeRowKey(key, primaryKey.length);
+	if (values === null) return null;
+	const row: Row = {};
+	primaryKey.forEach((column, index) => {
+		row[column] = values[index];
+	});
+	return row;
+}
+
 function compareColumns(columns: ReadonlyArray<string>, left: Row, right: Row): number {
 	for (const column of columns) {
 		const cmp = compareValues(left[column], right[column]);
@@ -1535,15 +1561,26 @@ export class PostgresKvQueryExecutor {
 		const sorted = range.partition !== null && !probe.unsorted && (afterValue === null || fitsInt64(afterValue));
 		if (!sorted && probe.mixed) return null;
 		const limit = want + 1;
+		const keyOnly = keyOnlyRead(meta);
 		const entries: Array<PageEntry> = [];
 		let cursor = after;
 		let cursorValue = afterValue;
 		for (;;) {
-			const batch = await this.orderedBatch(meta, range, sorted, cursor, cursorValue, limit, db);
+			const batch = await this.orderedBatch(meta, range, sorted, cursor, cursorValue, limit, db, keyOnly);
 			for (let index = 0; index < batch.length; index += 1) {
 				const stored = batch[index]!;
 				cursor = stored.row_key;
-				const entry = this.matchingEntry(meta, stored, params);
+				let entry: PageEntry | null;
+				if (keyOnly) {
+					const row = rowFromRowKey(meta, stored.row_key);
+					// A key that does not decode: leave the key-only walk; the caller reads whole rows instead.
+					if (row === null) return null;
+					entry = matchesWhere(row, meta.where as ReadonlyArray<WhereExpr<Row>> | undefined, params)
+						? {key: stored.row_key, row}
+						: null;
+				} else {
+					entry = this.matchingEntry(meta, stored, params);
+				}
 				if (entry) entries.push(entry);
 				if (entries.length === want) {
 					return {entries, after: cursor, more: index < batch.length - 1 || batch.length === limit};
@@ -1605,6 +1642,7 @@ export class PostgresKvQueryExecutor {
 		afterValue: string | null,
 		limit: number,
 		db: PostgresQueryable,
+		keyOnly = false,
 	): Promise<Array<StoredRow>> {
 		const key = sorted ? 'kv.sort_id' : numericKeySegmentExpr(range.segment);
 		const cast = sorted ? 'bigint' : 'numeric';
@@ -1633,8 +1671,11 @@ export class PostgresKvQueryExecutor {
 			shape.push('next');
 		}
 		const order = sorted ? `kv.sort_id ${direction}` : `${key} ${direction}, kv.row_key COLLATE "C" ${direction}`;
+		// A key-only read selects `row_key` alone, under its own statement name (a prepared name keeps one text).
+		const selected = keyOnly ? 'kv.row_key' : 'kv.row_key, kv.row_data';
+		if (keyOnly) shape.push('keys');
 		const result = await db.query<StoredRow>(
-			`SELECT kv.row_key, kv.row_data FROM ${this.table} kv WHERE kv.table_name = $1 AND kv.row_key COLLATE "C" >= $2 AND kv.row_key COLLATE "C" < $3${predicate} AND (kv.expires_at IS NULL OR kv.expires_at > now()) ORDER BY ${order} LIMIT $4`,
+			`SELECT ${selected} FROM ${this.table} kv WHERE kv.table_name = $1 AND kv.row_key COLLATE "C" >= $2 AND kv.row_key COLLATE "C" < $3${predicate} AND (kv.expires_at IS NULL OR kv.expires_at > now()) ORDER BY ${order} LIMIT $4`,
 			params,
 			`kv_ordered_${shape.join('_')}`,
 		);

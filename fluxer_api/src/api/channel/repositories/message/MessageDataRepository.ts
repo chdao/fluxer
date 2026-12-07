@@ -146,7 +146,7 @@ export class MessageDataRepository {
 	 * `cap`, and answers the newest message id it knows of as `through`. Reads `channel_state`, then at most
 	 * `maxBuckets` buckets of the bucket index, then `message_id` only, newest first, each read bounded by
 	 * the count still missing. A channel whose unread messages span more than `maxBuckets` buckets answers
-	 * `cap`. Maps no message and writes nothing: no bucket repair, no channel-state repair.
+	 * `cap` without reading any message. Maps no message and writes nothing: no bucket repair, no channel-state repair.
 	 */
 	async countMessagesAfter(
 		channelId: ChannelID,
@@ -164,10 +164,12 @@ export class MessageDataRepository {
 		const minBucket = afterBucket ?? state.created_bucket ?? undefined;
 		const maxBucket = state.last_message_bucket ?? BucketUtils.makeBucket(lastMessageId);
 		const listed = await this.listBucketsDescFromIndex(channelId, {minBucket, maxBucket, limit: maxBuckets + 1});
-		const cut = listed.length > maxBuckets;
-		const buckets = listed.slice(0, maxBuckets);
+		// Unread messages in more than `maxBuckets` buckets: the answer is the cap whatever the buckets hold, so
+		// none is read. `through` is then `last_message_id` (no id was read to be newer).
+		if (listed.length > maxBuckets) return {count: cap, through: lastMessageId};
+		const buckets = [...listed];
 		// The bucket of the newest message is always read, even if the index has not caught up with it.
-		if (!cut && !buckets.includes(maxBucket)) buckets.unshift(maxBucket);
+		if (!buckets.includes(maxBucket)) buckets.unshift(maxBucket);
 
 		let count = 0;
 		let through: MessageID = lastMessageId;
@@ -183,7 +185,6 @@ export class MessageDataRepository {
 			if (count === 0 && newest !== undefined && newest > through) through = newest;
 			count += rows.length;
 		}
-		if (cut && count < cap) count = cap;
 		return {count: Math.min(count, cap), through};
 	}
 

@@ -480,7 +480,12 @@ values, and that the upstream files below keep the fork's hunks:
 - **Capability**: discovery `features.unread_counts` (`InstanceController.ts`, `InstanceSchemas.ts`);
   `unread_counts` in `session_ready_dispatch:opt_in_gateway_features/0` (last) and in the API's
   `ENABLED_GATEWAY_FEATURES` (`RpcService.ts`). It is an opt-in feature: a gateway lists it only when
-  the API behind it does, and no limit key turns it off.
+  the API behind it does.
+- **Off switch**: the limit key `feature_unread_counts` (default 1; `LimitConfigMetadata.ts`,
+  `LimitDefaults.ts`, `read_state/UnreadCountAvailability.ts`). At 0 for everyone discovery says
+  `false`; at 0 for a user, `disabledGatewayFeatures` (`RpcService.ts`) lists `unread_counts`, READY
+  runs no count, and the route answers as an unknown route (`UnreadCountsForCaller` in
+  `ReadStateController.ts`). **If upstream adds a limit key with that name, rename the fork's.**
 - **READY step** `count_unread` in `RpcService.handleSessionRequest` (started beside the rest of READY,
   awaited before `map_read_states`, recorded with `timings.record`); `countUnreadForSession` never
   rejects. **If upstream reshapes `handleSessionRequest` or the read state mapping, keep the step and the
@@ -490,15 +495,30 @@ values, and that the upstream files below keep the fork's hunks:
   reuse the existing bucket and message statements with `columns: ['message_id']`. If upstream changes
   the message bucket layout (`channel_message_buckets`, `makeBucket`) or `channel_state`, re-run
   `UnreadCountQuery.test.ts` and `UnreadCountPostgresKvPlan.test.ts` (every statement must still be
-  planned without a scan by the Postgres KV planner).
-- **Authorisation** reuses `loadChannelMeta`, `THREAD_CHANNEL_TYPES` (`experiment/ChannelThreadsGate.ts`)
-  and the gateway's `getViewableChannels`. If upstream changes who may view a channel, nothing needs
-  to change here, but re-run `UnreadCountService.test.ts`, `UnreadCountRoute.test.ts` and
-  `UnreadCountReady.test.ts`.
+  planned without a scan by the Postgres KV planner, and its `messages` reads must select no
+  `row_data`).
+- **Key-only reads in `PostgresKvQueryExecutor`** (an upstream file): `keyOnlyRead`/`rowFromRowKey`, and
+  `orderedWalk`/`orderedBatch` selecting `kv.row_key` alone (statement name suffix `_keys`) for a select
+  whose columns, WHERE columns and ORDER BY column are all primary-key columns; a key that does not
+  decode leaves the walk, and the select reads whole rows instead. Every other select is unchanged.
+  **If upstream reshapes the ordered walk, keep the key-only path** (or the counts read every counted
+  message's full row again) and re-run `UnreadCountPostgresKvPlan.test.ts` and the executor's own
+  tests (`PostgresKvQueryPlan.test.ts`, `PostgresKvExactnessFuzz.test.ts`, `PostgresKvRustParity.test.ts`).
+- **Authorisation** reuses `loadChannelMeta`, `THREAD_CHANNEL_TYPES` (`experiment/ChannelThreadsGate.ts`),
+  the gateway's `getViewableChannels`, `getUserPermissions` (per viewable channel) and `getGuildData`,
+  and `computeEffectiveChannelNsfw`. It copies what reading messages requires: Read Message History
+  or the guild's `message_history_cutoff` (`MessageRetrievalService.canAccessMessage`), and the age
+  gate of `BaseChannelAuthService.getGuildChannelAuth` (`AGE_GATED_CHANNEL_TYPES` in
+  `UnreadCountService.ts` mirrors its channel types). **If upstream changes either rule (a new
+  permission for reading history, other age-gated types, a different cutoff comparison), change
+  `UnreadCountService.authorise` to match**, and re-run `UnreadCountService.test.ts`,
+  `UnreadCountRoute.test.ts` and `UnreadCountReady.test.ts`.
 - Regenerate `fluxer_api/src/api/openapi/openapi.json` after the merge (never hand-merge it); the
   client vendors the route's types.
 
 Upstream files the branch changes: `packages/constants/src/GatewayConstants.ts`,
+`packages/constants/src/LimitConfigMetadata.ts`, `packages/limits/src/LimitDefaults.ts`,
+`fluxer_api/src/api/database/PostgresKvQueryExecutor.ts`, `fluxer_admin/openapi-admin.json` (generated),
 `packages/schema/src/domains/{gateway/GatewaySchemas.ts,channel/ChannelRequestSchemas.ts,instance/InstanceSchemas.ts,rpc/RpcSchemas.ts}`,
 `fluxer_api/src/api/{instance/InstanceController.ts,middleware/ServiceSingletons.ts,rate_limit_configs/MiscRateLimitConfig.ts,rpc/RpcService.ts}`,
 `fluxer_api/src/api/read_state/{ReadStateController.ts,ReadStateRepository.ts,ReadStateRequestService.ts,ReadStateResponseMapper.ts,ReadStateService.ts}`,
@@ -506,7 +526,8 @@ Upstream files the branch changes: `packages/constants/src/GatewayConstants.ts`,
 `fluxer_gateway/src/session/{session_manager_shard_drain.erl,session_ready_dispatch.erl}`, the
 `fluxer_docs` pages `http-api/read-states.mdx`, `http-api/instance.mdx`, `gateway/commands.md`,
 `gateway/events.md`. Fork-only files: `packages/constants/src/UnreadCountConstants.ts`,
-`fluxer_api/src/api/read_state/UnreadCountService.ts`, the `UnreadCount*` tests,
+`fluxer_api/src/api/read_state/UnreadCountService.ts`, `fluxer_api/src/api/read_state/UnreadCountAvailability.ts`,
+the `UnreadCount*` tests,
 `fluxer_gateway/test/unread_counts_features_tests.erl`.
 
 Deploying it: `.forgejo/DEPLOY-unread-counts.md`.

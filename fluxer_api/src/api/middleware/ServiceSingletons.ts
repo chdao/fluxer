@@ -618,7 +618,13 @@ export const getReadStateRequestService = singleton(
 	() => new ReadStateRequestService(getReadStateService(), getUnreadCountService()),
 );
 export const getUnreadCountService = singleton(
-	() => new UnreadCountService(new MessageDataRepository(), getGatewayService(), getUserRepository()),
+	() =>
+		new UnreadCountService(
+			new MessageDataRepository(),
+			getGatewayService(),
+			getUserRepository(),
+			getChannelRepository().channelData,
+		),
 );
 export const getUserCacheService = singleton(() => createUserCacheService());
 

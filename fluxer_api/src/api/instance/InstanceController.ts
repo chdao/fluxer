@@ -26,6 +26,7 @@ import {OpenAPI} from '@app/api/middleware/ResponseTypeMiddleware';
 import {getVoiceTopology} from '@app/api/middleware/ServiceRegistry';
 import {getCustomBadgeCatalog} from '@app/api/middleware/ServiceSingletons';
 import {RateLimitConfigs} from '@app/api/RateLimitConfig';
+import {unreadCountsAvailable} from '@app/api/read_state/UnreadCountAvailability';
 import {isBillingActive, isPremiumTieringActive, isStripeServiceable} from '@app/api/stripe/BillingConfigCache';
 import type {HonoEnv} from '@app/api/types/HonoEnv';
 import {entityTagMatches} from '@app/api/utils/EntityTag';
@@ -149,7 +150,7 @@ function buildDiscoveryStaticInput(
 			nameplate_switches_external: memberCosmeticsAvailable(),
 			guild_tags: guildTagsAvailable(),
 			soundboard: true,
-			unread_counts: true,
+			unread_counts: unreadCountsAvailable(),
 			account_identity: runtime.accountIdentity.mode,
 			tag_style: runtime.accountIdentity.tagStyle,
 			identifier_first: signIn.identifierFirst,

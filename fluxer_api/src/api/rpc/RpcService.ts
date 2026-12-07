@@ -85,6 +85,7 @@ import {operatorPassPrivateFields} from '@app/api/operator_pass/OperatorPassEnti
 import {mapReadStateResponse} from '@app/api/read_state/ReadStateResponseMapper';
 import type {ReadStateService} from '@app/api/read_state/ReadStateService';
 import {visibleReadStates} from '@app/api/read_state/ReadStateVisibility';
+import {unreadCountsAvailable, userMayGetUnreadCounts} from '@app/api/read_state/UnreadCountAvailability';
 import type {UnreadCountEntry} from '@app/api/read_state/UnreadCountService';
 import {RpcSessionStartService} from '@app/api/rpc/RpcSessionStartService';
 import {
@@ -242,6 +243,8 @@ function disabledGatewayFeatures(user: User): {disabled_gateway_features?: Array
 	if (!guildTagsAvailable()) disabled.push('guild_tags');
 	// The community banner switches (#1541) go with member cosmetics.
 	if (!memberCosmeticsAvailable()) disabled.push('nameplate_switches_external');
+	// Per session: a user at 0 gets no counts and no route, so their READY does not list the feature either.
+	if (!unreadCountsAvailable() || !userMayGetUnreadCounts(user)) disabled.push('unread_counts');
 	return disabled.length > 0 ? {disabled_gateway_features: disabled} : {};
 }
 
@@ -1008,7 +1011,9 @@ export class RpcService {
 		// Unread counts (spec §6.4) start now, beside the rest of READY, and are awaited at `count_unread` below.
 		const unreadCountsStartedAtNs = startRpcTiming();
 		const unreadCountsPending =
-			unreadCountsCapable && !userData.user.isBot ? this.countUnreadForSession(userData) : null;
+			unreadCountsCapable && !userData.user.isBot && userMayGetUnreadCounts(userData.user)
+				? this.countUnreadForSession(userData)
+				: null;
 		let user = userData.user;
 		if (user.avatarHash && user.avatarColor == null) {
 			const avatarRepairSteps: RpcTimingSteps = {};
@@ -1669,6 +1674,7 @@ export class RpcService {
 				readStates: userData.readStates,
 				guildIds: userData.guildIds,
 				guildSettings: userData.guildSettings,
+				nsfwAllowed: canUserAccessNsfwContent(userData.user),
 				budgetMs: UNREAD_COUNT_READY_BUDGET_MS,
 			});
 		} catch (error) {

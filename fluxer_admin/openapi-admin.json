@@ -18699,6 +18699,7 @@
 							"feature_higher_video_quality",
 							"feature_member_cosmetics",
 							"feature_per_guild_profiles",
+							"feature_unread_counts",
 							"feature_voice_entrance_sounds",
 							"guild_visit_history_days_unverified",
 							"max_attachments_per_message",

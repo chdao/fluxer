@@ -10,6 +10,7 @@ import {
 	type MessageID,
 	type UserID,
 } from '@app/api/BrandedTypes';
+import {ChannelDataRepository} from '@app/api/channel/repositories/ChannelDataRepository';
 import {MessageDataRepository} from '@app/api/channel/repositories/message/MessageDataRepository';
 import {setCassandraQueryExecutorForTesting, upsertOne} from '@app/api/database/CassandraQueryExecution';
 import type {ChannelRow} from '@app/api/database/types/ChannelTypes';
@@ -18,9 +19,10 @@ import {clearReadStateChannelMetaCacheForTesting} from '@app/api/read_state/Read
 import {type UnreadCountEntry, UnreadCountService} from '@app/api/read_state/UnreadCountService';
 import {Channels} from '@app/api/Tables';
 import {InMemoryCassandraQueryExecutor} from '@app/api/test/InMemoryCassandraQueryExecutor';
-import {ChannelTypes} from '@fluxer/constants/src/ChannelConstants';
+import {ChannelTypes, Permissions} from '@fluxer/constants/src/ChannelConstants';
 import {UNREAD_COUNT_CONCURRENCY, UNREAD_COUNT_MAX_CHANNELS} from '@fluxer/constants/src/UnreadCountConstants';
-import {TIMESTAMP_SHIFT} from '@fluxer/snowflake/src/Snowflake';
+import type {GuildResponse} from '@fluxer/schema/src/domains/guild/GuildResponseSchemas';
+import {snowflakeToDate, TIMESTAMP_SHIFT} from '@fluxer/snowflake/src/Snowflake';
 import * as BucketUtils from '@fluxer/snowflake/src/SnowflakeBuckets';
 import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 
@@ -43,10 +45,18 @@ let nextMessage = 0;
 
 type ViewableAnswer = Array<ChannelID> | 'throws' | 'hangs';
 
-/** The gateway: answers `getViewableChannels` from a table and records its calls. */
+/**
+ * The gateway: answers `getViewableChannels` from a table and records its calls; `getUserPermissions` answers View
+ * Channel and Read Message History unless `permissions` says otherwise; `getGuildData` answers a community that is
+ * not age-restricted and has no history cutoff unless `guilds` says otherwise.
+ */
 class FakeGateway {
 	readonly viewable = new Map<GuildID, ViewableAnswer>();
 	readonly calls: Array<{guildId: GuildID; userId: UserID}> = [];
+	readonly permissions = new Map<ChannelID, bigint | 'throws'>();
+	readonly permissionCalls: Array<ChannelID> = [];
+	readonly guilds = new Map<GuildID, Partial<GuildResponse> | 'throws'>();
+	readonly guildCalls: Array<GuildID> = [];
 
 	async getViewableChannels(params: {guildId: GuildID; userId: UserID}): Promise<Array<ChannelID>> {
 		this.calls.push(params);
@@ -54,6 +64,21 @@ class FakeGateway {
 		if (answer === undefined || answer === 'throws') throw new Error('Unknown guild');
 		if (answer === 'hangs') return new Promise<Array<ChannelID>>(() => {});
 		return answer;
+	}
+
+	async getUserPermissions(params: {guildId: GuildID; userId: UserID; channelId?: ChannelID}): Promise<bigint> {
+		this.permissionCalls.push(params.channelId!);
+		const answer =
+			this.permissions.get(params.channelId!) ?? Permissions.VIEW_CHANNEL | Permissions.READ_MESSAGE_HISTORY;
+		if (answer === 'throws') throw new Error('gateway down');
+		return answer;
+	}
+
+	async getGuildData(params: {guildId: GuildID; userId: UserID}): Promise<GuildResponse> {
+		this.guildCalls.push(params.guildId);
+		const answer = this.guilds.get(params.guildId) ?? {};
+		if (answer === 'throws') throw new Error('gateway down');
+		return {id: params.guildId.toString(), nsfw_level: 0, message_history_cutoff: null, ...answer} as GuildResponse;
 	}
 
 	allow(guildId: GuildID, channelId: ChannelID): void {
@@ -74,9 +99,10 @@ class FakeMemberships {
 
 let gateway: FakeGateway;
 let memberships: FakeMemberships;
+let channelRows: ChannelDataRepository;
 
 function service(options: {viewableTimeoutMs?: number} = {}): UnreadCountService {
-	return new UnreadCountService(messages, gateway, memberships, options);
+	return new UnreadCountService(messages, gateway, memberships, channelRows, options);
 }
 
 function channelRow(channelId: ChannelID, guildId: GuildID | null, type: number): ChannelRow {
@@ -144,11 +170,17 @@ function messageRow(channelId: ChannelID, messageId: MessageID): MessageRow {
 async function channel(
 	guildId: GuildID | null,
 	count: number,
-	options: {type?: number; viewable?: boolean} = {},
+	options: {type?: number; viewable?: boolean; nsfw?: boolean | null; parentId?: ChannelID} = {},
 ): Promise<{channelId: ChannelID; ids: Array<MessageID>}> {
 	nextChannel += 1n;
 	const channelId = createChannelID(idIn(1, Number(nextChannel)));
-	await upsertOne(Channels.upsertAll(channelRow(channelId, guildId, options.type ?? ChannelTypes.GUILD_TEXT)));
+	await upsertOne(
+		Channels.upsertAll({
+			...channelRow(channelId, guildId, options.type ?? ChannelTypes.GUILD_TEXT),
+			...(options.nsfw !== undefined ? {nsfw: options.nsfw} : {}),
+			parent_id: options.parentId ?? null,
+		}),
+	);
 	const ids: Array<MessageID> = [];
 	for (let i = 0; i < count; i += 1) {
 		nextMessage += 1;
@@ -172,6 +204,7 @@ describe('UnreadCountService.countFor', () => {
 		messages = new MessageDataRepository();
 		gateway = new FakeGateway();
 		memberships = new FakeMemberships();
+		channelRows = new ChannelDataRepository();
 		for (const guildId of [GUILD_A, GUILD_B, GUILD_C]) memberships.guildIds.add(guildId);
 	});
 	afterEach(() => {
@@ -185,6 +218,7 @@ describe('UnreadCountService.countFor', () => {
 
 		const result = await service().countFor({
 			userId: USER_ID,
+			nsfwAllowed: true,
 			channelIds: [channelId],
 			markers: new Map([[channelId, marker]]),
 		});
@@ -198,6 +232,7 @@ describe('UnreadCountService.countFor', () => {
 
 		const result = await service().countFor({
 			userId: USER_ID,
+			nsfwAllowed: true,
 			channelIds: [channelId, empty.channelId],
 			markers: new Map([[empty.channelId, null]]),
 		});
@@ -220,6 +255,7 @@ describe('UnreadCountService.countFor', () => {
 
 		const all = await service().countFor({
 			userId: USER_ID,
+			nsfwAllowed: true,
 			channelIds: [visible.channelId, hidden.channelId, left.channelId, ofUnknownGuild.channelId, missing],
 			markers: new Map(),
 		});
@@ -229,10 +265,20 @@ describe('UnreadCountService.countFor', () => {
 			'a guild the user left is not asked about',
 		).not.toContain(GUILD_LEFT);
 
-		const forMissing = await service().countFor({userId: USER_ID, channelIds: [missing], markers: new Map()});
+		const forMissing = await service().countFor({
+			userId: USER_ID,
+			nsfwAllowed: true,
+			channelIds: [missing],
+			markers: new Map(),
+		});
 		expect(forMissing).toEqual([]);
 		for (const forbidden of [hidden.channelId, left.channelId, ofUnknownGuild.channelId]) {
-			const result = await service().countFor({userId: USER_ID, channelIds: [forbidden], markers: new Map()});
+			const result = await service().countFor({
+				userId: USER_ID,
+				nsfwAllowed: true,
+				channelIds: [forbidden],
+				markers: new Map(),
+			});
 			expect(result, 'a forbidden channel answers like one that does not exist').toEqual(forMissing);
 		}
 	});
@@ -251,6 +297,7 @@ describe('UnreadCountService.countFor', () => {
 
 		const result = await service().countFor({
 			userId: USER_ID,
+			nsfwAllowed: true,
 			channelIds: [
 				text.channelId,
 				voice.channelId,
@@ -271,7 +318,7 @@ describe('UnreadCountService.countFor', () => {
 			for (let i = 0; i < 10; i += 1) channelIds.push((await channel(guildId, 1)).channelId);
 		}
 
-		const result = await service().countFor({userId: USER_ID, channelIds, markers: new Map()});
+		const result = await service().countFor({userId: USER_ID, nsfwAllowed: true, channelIds, markers: new Map()});
 
 		expect(result).toHaveLength(30);
 		expect(gateway.calls.map((call) => call.guildId).sort()).toEqual([GUILD_A, GUILD_B, GUILD_C]);
@@ -284,6 +331,7 @@ describe('UnreadCountService.countFor', () => {
 
 		const result = await service().countFor({
 			userId: USER_ID,
+			nsfwAllowed: true,
 			channelIds: [a.channelId, b.channelId],
 			markers: new Map(),
 			guildIds: new Set([GUILD_B]),
@@ -301,6 +349,7 @@ describe('UnreadCountService.countFor', () => {
 		const started = Date.now();
 		const result = await service({viewableTimeoutMs: 50}).countFor({
 			userId: USER_ID,
+			nsfwAllowed: true,
 			channelIds: [fast.channelId, slow.channelId],
 			markers: new Map(),
 		});
@@ -324,8 +373,9 @@ describe('UnreadCountService.countFor', () => {
 			},
 		};
 
-		const result = await new UnreadCountService(counting, gateway, memberships).countFor({
+		const result = await new UnreadCountService(counting, gateway, memberships, channelRows).countFor({
 			userId: USER_ID,
+			nsfwAllowed: true,
 			channelIds,
 			markers: new Map(),
 			signal: controller.signal,
@@ -338,6 +388,7 @@ describe('UnreadCountService.countFor', () => {
 
 		const none = await service().countFor({
 			userId: USER_ID,
+			nsfwAllowed: true,
 			channelIds,
 			markers: new Map(),
 			signal: AbortSignal.abort(),
@@ -356,8 +407,9 @@ describe('UnreadCountService.countFor', () => {
 			},
 		};
 
-		const result = await new UnreadCountService(counting, gateway, memberships).countFor({
+		const result = await new UnreadCountService(counting, gateway, memberships, channelRows).countFor({
 			userId: USER_ID,
+			nsfwAllowed: true,
 			channelIds: [bad.channelId, good.channelId],
 			markers: new Map(),
 		});
@@ -378,8 +430,9 @@ describe('UnreadCountService.countFor', () => {
 			},
 		};
 
-		const result = await new UnreadCountService(counting, gateway, memberships).countFor({
+		const result = await new UnreadCountService(counting, gateway, memberships, channelRows).countFor({
 			userId: USER_ID,
+			nsfwAllowed: true,
 			channelIds: [first.channelId, first.channelId, ...others, first.channelId],
 			markers: new Map(),
 		});
@@ -392,5 +445,110 @@ describe('UnreadCountService.countFor', () => {
 			unreadCount: 3,
 			unreadThrough: first.ids[2],
 		});
+	});
+
+	it('no_count_without_read_message_history_and_no_cutoff', async () => {
+		const readable = await channel(GUILD_A, 2);
+		const noHistory = await channel(GUILD_A, 2);
+		const failing = await channel(GUILD_A, 2);
+		const notVisible = await channel(GUILD_A, 2, {viewable: false});
+		gateway.permissions.set(noHistory.channelId, Permissions.VIEW_CHANNEL);
+		gateway.permissions.set(failing.channelId, 'throws');
+
+		const result = await service().countFor({
+			userId: USER_ID,
+			nsfwAllowed: true,
+			channelIds: [readable.channelId, noHistory.channelId, failing.channelId, notVisible.channelId],
+			markers: new Map(),
+		});
+
+		expect(ids(result)).toEqual([readable.channelId]);
+		expect(gateway.permissionCalls, 'permissions are asked only for viewable channels').not.toContain(
+			notVisible.channelId,
+		);
+		expect(gateway.guildCalls, 'the community is read once, for its history cutoff').toEqual([GUILD_A]);
+	});
+
+	it('without_read_message_history_counts_from_the_history_cutoff', async () => {
+		const {channelId, ids: messageIds} = await channel(GUILD_A, 6);
+		gateway.permissions.set(channelId, Permissions.VIEW_CHANNEL);
+		// Messages at or after the cutoff are readable (`MessageRetrievalService.canAccessMessage`).
+		gateway.guilds.set(GUILD_A, {message_history_cutoff: snowflakeToDate(messageIds[3]!).toISOString()});
+
+		const fromStart = await service().countFor({
+			userId: USER_ID,
+			nsfwAllowed: true,
+			channelIds: [channelId],
+			markers: new Map(),
+		});
+		expect(fromStart).toEqual([{channelId, lastMessageId: null, unreadCount: 3, unreadThrough: messageIds[5]}]);
+
+		const markerBefore = await service().countFor({
+			userId: USER_ID,
+			nsfwAllowed: true,
+			channelIds: [channelId],
+			markers: new Map([[channelId, messageIds[0]!]]),
+		});
+		expect(markerBefore, 'the marker stays the read marker').toEqual([
+			{channelId, lastMessageId: messageIds[0], unreadCount: 3, unreadThrough: messageIds[5]},
+		]);
+
+		const markerAfter = await service().countFor({
+			userId: USER_ID,
+			nsfwAllowed: true,
+			channelIds: [channelId],
+			markers: new Map([[channelId, messageIds[4]!]]),
+		});
+		expect(markerAfter[0]?.unreadCount, 'a marker past the cutoff counts from the marker').toBe(1);
+	});
+
+	it('an_age_restricted_channel_is_counted_only_for_a_user_who_may_open_it', async () => {
+		const plain = await channel(GUILD_A, 1);
+		const restricted = await channel(GUILD_A, 1, {nsfw: true});
+		const category = await channel(GUILD_A, 0, {type: ChannelTypes.GUILD_CATEGORY, nsfw: true});
+		const inRestrictedCategory = await channel(GUILD_A, 1, {nsfw: null, parentId: category.channelId});
+		const inheritsGuild = await channel(GUILD_B, 1, {nsfw: null});
+		const overridesGuild = await channel(GUILD_B, 1, {nsfw: false});
+		gateway.guilds.set(GUILD_B, {nsfw_level: 3});
+		const channelIds = [
+			plain.channelId,
+			restricted.channelId,
+			inRestrictedCategory.channelId,
+			inheritsGuild.channelId,
+			overridesGuild.channelId,
+		];
+
+		const minor = await service().countFor({userId: USER_ID, nsfwAllowed: false, channelIds, markers: new Map()});
+		expect(ids(minor)).toEqual([plain.channelId, overridesGuild.channelId]);
+
+		const adult = await service().countFor({userId: USER_ID, nsfwAllowed: true, channelIds, markers: new Map()});
+		expect(ids(adult)).toEqual(channelIds);
+	});
+
+	it('the_age_gate_fails_closed', async () => {
+		const plain = await channel(GUILD_A, 1);
+		const other = await channel(GUILD_B, 1);
+		gateway.guilds.set(GUILD_B, 'throws');
+		const failingRows = {
+			listChannels: async (): Promise<never> => {
+				throw new Error('database down');
+			},
+		};
+
+		const guildFails = await service().countFor({
+			userId: USER_ID,
+			nsfwAllowed: false,
+			channelIds: [plain.channelId, other.channelId],
+			markers: new Map(),
+		});
+		expect(ids(guildFails)).toEqual([plain.channelId]);
+
+		const rowsFail = await new UnreadCountService(messages, gateway, memberships, failingRows).countFor({
+			userId: USER_ID,
+			nsfwAllowed: false,
+			channelIds: [plain.channelId],
+			markers: new Map(),
+		});
+		expect(rowsFail).toEqual([]);
 	});
 });

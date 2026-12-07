@@ -2,9 +2,11 @@
 
 import type {ChannelID, MessageID, UserID} from '@app/api/BrandedTypes';
 import {createChannelID, createMessageID} from '@app/api/BrandedTypes';
+import type {User} from '@app/api/models/User';
 import {mapReadStateResponse} from '@app/api/read_state/ReadStateResponseMapper';
 import type {ReadStateService} from '@app/api/read_state/ReadStateService';
 import type {UnreadCountService} from '@app/api/read_state/UnreadCountService';
+import {canUserAccessNsfwContent} from '@app/api/utils/AgeUtils';
 import {UNREAD_COUNT_MAX_CHANNELS} from '@fluxer/constants/src/UnreadCountConstants';
 import type {
 	ReadStateAckBulkRequest,
@@ -27,7 +29,7 @@ interface ReadStateAckParams {
 }
 
 interface UnreadCountsParams {
-	userId: UserID;
+	user: User;
 	data: UnreadCountsRequest;
 }
 
@@ -41,7 +43,8 @@ export class ReadStateRequestService {
 	 * Unread counts (spec §5.4): the read marker of each asked channel comes from the user's read states; a channel
 	 * the user may not get a count for is left out of the answer without a reason. Reads only.
 	 */
-	async unreadCounts({userId, data}: UnreadCountsParams): Promise<UnreadCountsResponse> {
+	async unreadCounts({user, data}: UnreadCountsParams): Promise<UnreadCountsResponse> {
+		const userId = user.id;
 		const channelIds = [...new Set(data.channel_ids.map((channelId) => createChannelID(channelId)))].slice(
 			0,
 			UNREAD_COUNT_MAX_CHANNELS,
@@ -50,7 +53,12 @@ export class ReadStateRequestService {
 		const markers = new Map<ChannelID, MessageID | null>(
 			readStates.map((readState) => [readState.channelId, readState.lastMessageId]),
 		);
-		const entries = await this.unreadCountService.countFor({userId, channelIds, markers});
+		const entries = await this.unreadCountService.countFor({
+			userId,
+			channelIds,
+			markers,
+			nsfwAllowed: canUserAccessNsfwContent(user),
+		});
 		return {
 			unread_counts: entries.map((entry) => ({
 				channel_id: entry.channelId.toString(),
