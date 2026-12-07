@@ -146,6 +146,10 @@ const (
 	BulkDeleteUsers               AdminAclType = "bulk:delete:users"
 	BulkUpdateGuildFeatures       AdminAclType = "bulk:update:guild_features"
 	BulkUpdateUserFlags           AdminAclType = "bulk:update:user_flags"
+	CosmeticsCreate               AdminAclType = "cosmetics:create"
+	CosmeticsDelete               AdminAclType = "cosmetics:delete"
+	CosmeticsList                 AdminAclType = "cosmetics:list"
+	CosmeticsUpdate               AdminAclType = "cosmetics:update"
 	DiscoveryRemove               AdminAclType = "discovery:remove"
 	DiscoveryReview               AdminAclType = "discovery:review"
 	EnforcementAnnotate           AdminAclType = "enforcement:annotate"
@@ -313,6 +317,14 @@ func (e AdminAclType) Valid() bool {
 	case BulkUpdateGuildFeatures:
 		return true
 	case BulkUpdateUserFlags:
+		return true
+	case CosmeticsCreate:
+		return true
+	case CosmeticsDelete:
+		return true
+	case CosmeticsList:
+		return true
+	case CosmeticsUpdate:
 		return true
 	case DiscoveryRemove:
 		return true
@@ -1629,6 +1641,21 @@ type AdminPasswordResetLinkResponse struct {
 
 	// Url Password reset link to hand to the user. It is shown only once
 	Url string `json:"url"`
+}
+
+// AdminPersonalNameplateResponse defines model for AdminPersonalNameplateResponse.
+type AdminPersonalNameplateResponse struct {
+	// Animated Whether the banner is animated
+	Animated bool `json:"animated"`
+
+	// Asset The banner image hash; prefixed with a_ when animated. Still: {media}/nameplates/{id}/{hash without a_}.webp
+	Asset string `json:"asset"`
+
+	// Id The ID of the banner; it stays the same when the picture is replaced
+	Id SnowflakeStringType `json:"id"`
+
+	// Slot The slot the banner is in, used in the replace and delete paths
+	Slot int `json:"slot"`
 }
 
 // AdminProfileBadgeResponse defines model for AdminProfileBadgeResponse.
@@ -3333,12 +3360,15 @@ type UserAdminResponseSchema struct {
 	Locale                       *string             `json:"locale"`
 	PendingBulkMessageDeletionAt *string             `json:"pending_bulk_message_deletion_at"`
 	PendingDeletionAt            *string             `json:"pending_deletion_at"`
-	PremiumFlags                 PremiumFlags        `json:"premium_flags"`
-	PremiumGraceEndsAt           *string             `json:"premium_grace_ends_at"`
-	PremiumLifetimeSequence      *Int32Type          `json:"premium_lifetime_sequence"`
-	PremiumSince                 *string             `json:"premium_since"`
-	PremiumType                  *Int32Type          `json:"premium_type"`
-	PremiumUntil                 *string             `json:"premium_until"`
+
+	// PersonalNameplates The personal name banners the user has uploaded, in slot order; empty and deleting slots are left out
+	PersonalNameplates      []AdminPersonalNameplateResponse `json:"personal_nameplates"`
+	PremiumFlags            PremiumFlags                     `json:"premium_flags"`
+	PremiumGraceEndsAt      *string                          `json:"premium_grace_ends_at"`
+	PremiumLifetimeSequence *Int32Type                       `json:"premium_lifetime_sequence"`
+	PremiumSince            *string                          `json:"premium_since"`
+	PremiumType             *Int32Type                       `json:"premium_type"`
+	PremiumUntil            *string                          `json:"premium_until"`
 
 	// ProfileBadges Every badge the account qualifies for in display order, including ones hidden from the public
 	ProfileBadges   []AdminProfileBadgeResponse `json:"profile_badges"`
