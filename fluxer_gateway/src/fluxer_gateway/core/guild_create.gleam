@@ -3,6 +3,7 @@
 import fluxer_gateway/core/id.{type GuildId}
 import fluxer_gateway/core/json_scan.{Found}
 import fluxer_gateway/core/raw_json.{type RawJson}
+import fluxer_gateway/fork/user_tag
 import gleam/bit_array
 import gleam/json
 import gleam/list
@@ -238,5 +239,6 @@ fn partial_fields(
         list.key_find(fields, key) |> result.map(fn(value) { #(key, value) })
     }
   })
+  |> list.append(user_tag.partial_field(fields, restricted))
   |> raw_json.object
 }

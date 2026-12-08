@@ -4,6 +4,7 @@ import fluxer_gateway/core/id
 import fluxer_gateway/core/json_tree.{type JsonTree}
 import fluxer_gateway/core/raw_json
 import fluxer_gateway/core/user.{type User}
+import fluxer_gateway/fork/user_tag
 import gleam/bit_array
 import gleam/json
 import gleam/list
@@ -18,6 +19,7 @@ pub type UserField {
   AvatarColor
   Bot
   System
+  Tag
   Flags
   MentionFlags
 }
@@ -45,6 +47,7 @@ const wire_order = [
   Id,
   MentionFlags,
   System,
+  Tag,
   Username,
 ]
 
@@ -58,6 +61,7 @@ fn field_name(field: UserField) -> String {
     AvatarColor -> "avatar_color"
     Bot -> "bot"
     System -> "system"
+    Tag -> "tag"
     Flags -> "flags"
     MentionFlags -> "mention_flags"
   }
@@ -69,7 +73,9 @@ pub fn new(
   bot bot: Bool,
 ) -> Profile {
   let normalized = normalize(fields, restricted)
-  Profile(fields: normalized, restricted:, bot:, wire: encode(normalized))
+  let shown =
+    list.filter(normalized, fn(pair) { pair != #(Tag, user_tag.off()) })
+  Profile(fields: normalized, restricted:, bot:, wire: encode(shown))
 }
 
 pub fn from_user(source: User) -> Profile {
@@ -125,6 +131,7 @@ fn normalize_field(field: UserField, raw: JsonTree) -> Result(BitArray, Nil) {
           digits(<<text:utf8>>, 0, False) |> result.map(number_bytes)
         _ -> Error(Nil)
       }
+    Tag -> json_tree.canonical(raw) |> result.try(user_tag.profile_field)
     _ -> json_tree.canonical(raw)
   }
 }
@@ -181,6 +188,7 @@ fn normalize(
       fields
       |> list.key_set(GlobalName, <<"null":utf8>>)
       |> list.key_set(Avatar, <<"null":utf8>>)
+      |> list.key_set(Tag, user_tag.off())
     False -> fields
   }
   list.filter_map(wire_order, fn(field) {
@@ -216,6 +224,10 @@ pub fn restricted(profile: Profile) -> Bool {
 }
 
 pub fn apply_update(current: Profile, update: Profile) -> ProfileUpdate {
+  let update = case user_tag.keep_held(current.fields, update.fields, Tag) {
+    Ok(fields) -> new(fields:, restricted: update.restricted, bot: update.bot)
+    Error(Nil) -> update
+  }
   let differs =
     list.any(update.fields, fn(pair) {
       list.key_find(current.fields, pair.0) != Ok(pair.1)
