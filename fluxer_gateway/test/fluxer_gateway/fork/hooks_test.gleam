@@ -13,6 +13,15 @@ import gleam/string
 
 const hooks: List(#(String, String)) = [
   #("src/fluxer_gateway/session/seed.gleam", "|> gateway_features.ready_fields"),
+  // Task 3: the passive bypass for the fork's guild events.
+  #(
+    "src/fluxer_gateway/guild/sessions/passive.gleam",
+    "use <- bool.guard(fork_events.passes_passive(event_name), Everyone)",
+  ),
+  #(
+    "src/fluxer_gateway/guild/sessions/passive.gleam",
+    "use <- bool.guard(fork_events.passes_passive(event_name), True)",
+  ),
 ]
 
 @external(erlang, "file", "read_file")

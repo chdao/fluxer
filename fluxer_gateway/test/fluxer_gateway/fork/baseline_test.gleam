@@ -2,7 +2,8 @@
 
 // What upstream's Gleam gateway already does with the fork's events and
 // READY, before any fork code exists (spec findings 1, 2 and 5). The tests
-// named `..._today` pin a gap the port closes; Tasks 2 and 3 invert them.
+// named `..._today` pin a gap the port closes; Tasks 2 and 3 invert them
+// (Task 3's is now `passive_session_in_a_large_community_gets_every_fork_event`).
 
 import fluxer_gateway/core/guild.{AsMember, Background, Focused}
 import fluxer_gateway/core/presence.{Online}
@@ -150,7 +151,7 @@ pub fn a_lowercase_event_name_is_accepted_test() {
   fixture.stop(found)
 }
 
-pub fn passive_session_in_a_large_community_misses_fork_events_today_test() {
+pub fn passive_session_in_a_large_community_gets_every_fork_event_test() {
   use api <- guild_api.with_api
   let found = big_guild()
   let handle = fixture.started(api, found)
@@ -161,8 +162,8 @@ pub fn passive_session_in_a_large_community_misses_fork_events_today_test() {
   list.each(guild_events, fn(pair) {
     send_guild_event(handle, pair.0, payload_for(pair.1, found.id))
   })
-  // A listed event after them: the passive session is joined and reachable,
-  // so what it misses is the passive filter's doing.
+  // A listed event after them: the passive session got it, so it has had
+  // every fork event sent before it.
   fixture.dispatch(
     handle,
     "CHANNEL_CREATE",
@@ -173,7 +174,8 @@ pub fn passive_session_in_a_large_community_misses_fork_events_today_test() {
   let passive_events = fake.events(passive, 200)
   assert list.filter(active_events, list.contains(fork_event_names(), _))
     == fork_event_names()
-  assert list.filter(passive_events, list.contains(fork_event_names(), _)) == []
+  assert list.filter(passive_events, list.contains(fork_event_names(), _))
+    == fork_event_names()
   assert list.contains(passive_events, "CHANNEL_CREATE")
   fake.stop(active)
   fake.stop(passive)
