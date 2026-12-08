@@ -5,6 +5,7 @@ import fluxer_gateway/app/supervisor
 import fluxer_gateway/config/draining
 import fluxer_gateway/config/env
 import fluxer_gateway/config/settings
+import fluxer_gateway/fork/redact as fork_redact
 import fluxer_gateway/nif
 import gleam/erlang/application.{type StartType}
 import gleam/erlang/atom.{type Atom}
@@ -51,6 +52,7 @@ pub fn start(
   _start_type: StartType,
   _arguments: List(Nil),
 ) -> Result(Pid, StartFailure) {
+  fork_redact.install()
   system_flag(FullsweepAfter, 10)
   use loaded <- result.try(
     settings.read(env.system())

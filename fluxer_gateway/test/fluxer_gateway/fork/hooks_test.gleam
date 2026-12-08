@@ -60,6 +60,8 @@ const hooks: List(#(String, String)) = [
     "src/fluxer_gateway/presence/profile.gleam",
     "user_tag.keep_held(current.fields, update.fields, Tag)",
   ),
+  // Task 9: the crash report filter is installed at start (spec §4.7).
+  #("src/fluxer_gateway/app/application.gleam", "fork_redact.install()"),
 ]
 
 @external(erlang, "file", "read_file")
