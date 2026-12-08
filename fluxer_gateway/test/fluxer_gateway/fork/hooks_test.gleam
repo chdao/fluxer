@@ -60,6 +60,23 @@ const hooks: List(#(String, String)) = [
     "src/fluxer_gateway/presence/profile.gleam",
     "user_tag.keep_held(current.fields, update.fields, Tag)",
   ),
+  // Task 8: activities in, the session side (spec §4.6).
+  #(
+    "src/fluxer_gateway/gateway/codec.gleam",
+    "|> fork_activities.with_op3_field(data)",
+  ),
+  #(
+    "src/fluxer_gateway/session/server.gleam",
+    "activities_store.op3(state.user_id, state.id, data)",
+  ),
+  #(
+    "src/fluxer_gateway/session/manager/shard.gleam",
+    "|> result.map(activities_store.at_identify(_, identify.presence))",
+  ),
+  #(
+    "src/fluxer_gateway/app/application.gleam",
+    "let _ = activities_store.ensure()",
+  ),
 ]
 
 @external(erlang, "file", "read_file")

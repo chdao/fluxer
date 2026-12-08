@@ -5,6 +5,7 @@ import fluxer_gateway/app/supervisor
 import fluxer_gateway/config/draining
 import fluxer_gateway/config/env
 import fluxer_gateway/config/settings
+import fluxer_gateway/fork/activities_store
 import fluxer_gateway/nif
 import gleam/erlang/application.{type StartType}
 import gleam/erlang/atom.{type Atom}
@@ -76,6 +77,7 @@ pub fn start(
       NifUnavailable(reason)
     }),
   )
+  let _ = activities_store.ensure()
   case draining.is_draining() {
     True -> draining.clear_draining()
     False -> Nil

@@ -3,6 +3,7 @@
 import fluxer_gateway/core/error.{type CloseCode}
 import fluxer_gateway/core/raw_json
 import fluxer_gateway/core/session.{type ClientOp, type Identify}
+import fluxer_gateway/fork/activities as fork_activities
 import fluxer_gateway/gateway/identify.{type IdentifyError}
 import fluxer_gateway/gateway/opcode.{type Opcode}
 import fluxer_gateway/gateway/resume.{type ResumeDecodeError, type ResumeRequest}
@@ -180,6 +181,7 @@ pub fn presence(data: Dynamic) -> Result(Dynamic, Nil) {
     ]
     None -> base
   }
+  |> fork_activities.with_op3_field(data)
   |> dynamic.properties
 }
 
