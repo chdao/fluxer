@@ -578,7 +578,9 @@ describe('UnreadCountService.countFor', () => {
 		];
 
 		const minor = await service().countFor({userId: USER_ID, nsfwAllowed: false, channelIds, markers: new Map()});
-		expect(ids(minor)).toEqual([plain.channelId, overridesGuild.channelId]);
+		// As `getGuildChannelAuth` since upstream #4530: an age-restricted community restricts every channel in
+		// it, even one marked not age-restricted.
+		expect(ids(minor)).toEqual([plain.channelId]);
 
 		const adult = await service().countFor({userId: USER_ID, nsfwAllowed: true, channelIds, markers: new Map()});
 		expect(ids(adult)).toEqual(channelIds);

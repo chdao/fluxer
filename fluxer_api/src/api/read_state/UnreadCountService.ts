@@ -59,6 +59,7 @@ const AGE_GATED_CHANNEL_TYPES: ReadonlySet<number> = new Set([
 	ChannelTypes.GUILD_TEXT,
 	ChannelTypes.GUILD_ANNOUNCEMENT,
 	ChannelTypes.GUILD_VOICE,
+	ChannelTypes.GUILD_STAGE_VOICE,
 	ChannelTypes.GUILD_LINK,
 	...THREAD_ONLY_CHANNEL_TYPES,
 ]);
@@ -412,11 +413,15 @@ export class UnreadCountService {
 				const guild = guilds.get(guildOf.get(channelId)!) ?? null;
 				if (!channel || !guild) continue;
 				const parent = channel.parentId !== null ? (rows.get(channel.parentId) ?? null) : null;
-				const nsfw = computeEffectiveChannelNsfw(
-					channelToContentWarningView(channel),
-					parent ? channelToContentWarningView(parent) : null,
-					guildResponseToContentWarningView(guild),
-				);
+				// As `getGuildChannelAuth`: an age-restricted community restricts every channel in it.
+				const guildView = guildResponseToContentWarningView(guild);
+				const nsfw =
+					guildView.nsfw ||
+					computeEffectiveChannelNsfw(
+						channelToContentWarningView(channel),
+						parent ? channelToContentWarningView(parent) : null,
+						guildView,
+					);
 				if (!nsfw) restricted.delete(channelId);
 			}
 		} catch (error) {
