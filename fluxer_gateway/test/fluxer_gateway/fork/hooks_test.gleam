@@ -11,7 +11,9 @@ import gleam/dynamic.{type Dynamic}
 import gleam/list
 import gleam/string
 
-const hooks: List(#(String, String)) = []
+const hooks: List(#(String, String)) = [
+  #("src/fluxer_gateway/session/seed.gleam", "|> gateway_features.ready_fields"),
+]
 
 @external(erlang, "file", "read_file")
 fn read_file(path: String) -> Result(BitArray, Dynamic)
