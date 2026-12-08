@@ -77,6 +77,44 @@ jobs:
           # against SOURCE_SHA.
           git ls-files -z | xargs -0 touch -h -d '2000-01-01T00:00:00Z'
 
+      # The fork's gateway tests and upstream's wire-epoch guard, whenever this run builds the
+      # gateway, before any image is built or pushed: a failure here fails the job. They run in
+      # the gateway Dockerfile's `build` stage (the shipped toolchain), with the tests copied in
+      # by .forgejo/gateway-tests.Dockerfile. --no-cache-filter makes them run every time
+      # instead of passing as a cached layer. The build stage built here is reused from the
+      # BuildKit cache by the gateway image build below (same Dockerfile, context, platform).
+      - name: Test gateway
+        shell: bash
+        env:
+          IMAGES_INPUT: ${{ github.event.inputs.images || '' }}
+        run: |
+          set -euo pipefail
+          exec > >(tee -a "$BUILD_LOG") 2>&1
+          IMAGES="${IMAGES_INPUT:-$ALL_IMAGES}"
+          case " $IMAGES " in
+            *" gateway "*) ;;
+            *) echo "gateway not in '$IMAGES': no gateway tests"; exit 0 ;;
+          esac
+          stage="fluxer-gateway-build:ci-${GITHUB_RUN_NUMBER:-0}"
+          trap 'docker image rm "$stage" >/dev/null 2>&1 || true' EXIT
+          echo "::group::gateway tests (fork/, docs/wire_epoch)"
+          start=$(date +%s)
+          DOCKER_BUILDKIT=1 docker build \
+            --platform linux/amd64 \
+            -f fluxer_gateway/Dockerfile \
+            --target build \
+            -t "$stage" \
+            .
+          DOCKER_BUILDKIT=1 docker build \
+            --platform linux/amd64 \
+            --progress plain \
+            -f .forgejo/gateway-tests.Dockerfile \
+            --build-arg BUILD_STAGE="$stage" \
+            --no-cache-filter tests \
+            .
+          echo "gateway tests passed in $(( $(date +%s) - start ))s"
+          echo "::endgroup::"
+
       - name: Build and push
         shell: bash
         env:
