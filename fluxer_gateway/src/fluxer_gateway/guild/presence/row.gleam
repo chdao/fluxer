@@ -6,6 +6,8 @@ import fluxer_gateway/core/member.{type Member}
 import fluxer_gateway/core/presence.{type Presence, type Status}
 import fluxer_gateway/core/raw_json.{type RawJson}
 import fluxer_gateway/core/user
+import fluxer_gateway/fork/activities as fork_activities
+import fluxer_gateway/fork/guild_activities
 import fluxer_gateway/util/iso8601
 import gleam/dynamic/decode
 import gleam/json.{type Json}
@@ -18,6 +20,7 @@ pub opaque type Row {
     afk: Bool,
     custom_status: Option(RawJson),
     user_wire: RawJson,
+    activities: fork_activities.Activities,
   )
 }
 
@@ -27,6 +30,7 @@ pub type Display {
     mobile: Bool,
     afk: Bool,
     custom_status: Option(BitArray),
+    activities: BitArray,
   )
 }
 
@@ -44,6 +48,11 @@ pub fn from_presence(source: Presence, owner: Member) -> Row {
     afk: presence.afk(source),
     custom_status:,
     user_wire: user.wire(owner_user),
+    activities: guild_activities.of_presence(
+      source,
+      status,
+      user.is_restricted(owner_user),
+    ),
   )
 }
 
@@ -81,6 +90,7 @@ pub fn display(row: Row) -> Display {
     mobile: row.mobile,
     afk: row.afk,
     custom_status: option.map(row.custom_status, raw_json.to_bits),
+    activities: guild_activities.display(row.activities),
   )
 }
 
@@ -91,6 +101,7 @@ pub fn presence_display(source: Presence) -> Display {
     mobile: presence.mobile(source),
     afk: presence.afk(source),
     custom_status: option.map(presence.custom_status(source), raw_json.to_bits),
+    activities: guild_activities.presence_display(source, status),
   )
 }
 
@@ -100,6 +111,7 @@ pub fn offline_display() -> Display {
     mobile: False,
     afk: False,
     custom_status: None,
+    activities: guild_activities.offline_display(),
   )
 }
 
@@ -110,7 +122,7 @@ pub fn to_presence(row: Row, user: UserId) -> Presence {
     mobile: row.mobile,
     afk: row.afk,
     custom_status: row.custom_status,
-    wire: raw_json.null(),
+    wire: to_raw(row),
   )
 }
 
@@ -139,6 +151,7 @@ pub fn list_relevant_change(old: Option(Row), new: Row) -> Bool {
       || option.map(old.custom_status, raw_json.to_bits)
       != option.map(new.custom_status, raw_json.to_bits)
       || raw_json.to_bits(old.user_wire) != raw_json.to_bits(new.user_wire)
+      || old.activities != new.activities
   }
 }
 
@@ -149,6 +162,7 @@ fn fields(row: Row) -> List(#(String, Json)) {
     #("mobile", json.bool(row.mobile)),
     #("afk", json.bool(row.afk)),
     #("custom_status", json.nullable(row.custom_status, raw_json.to_json)),
+    guild_activities.field(row.activities),
   ]
 }
 

@@ -60,6 +60,37 @@ const hooks: List(#(String, String)) = [
     "src/fluxer_gateway/presence/profile.gleam",
     "user_tag.keep_held(current.fields, update.fields, Tag)",
   ),
+  // Task 11: guild presence rows and member lists carry activities.
+  #(
+    "src/fluxer_gateway/guild/presence/row.gleam",
+    "activities: fork_activities.Activities,",
+  ),
+  #("src/fluxer_gateway/guild/presence/row.gleam", "activities: BitArray,"),
+  #(
+    "src/fluxer_gateway/guild/presence/row.gleam",
+    "activities: guild_activities.of_presence(",
+  ),
+  #(
+    "src/fluxer_gateway/guild/presence/row.gleam",
+    "activities: guild_activities.display(row.activities),",
+  ),
+  #(
+    "src/fluxer_gateway/guild/presence/row.gleam",
+    "activities: guild_activities.presence_display(source, status),",
+  ),
+  #(
+    "src/fluxer_gateway/guild/presence/row.gleam",
+    "activities: guild_activities.offline_display(),",
+  ),
+  #("src/fluxer_gateway/guild/presence/row.gleam", "wire: to_raw(row),"),
+  #(
+    "src/fluxer_gateway/guild/presence/row.gleam",
+    "|| old.activities != new.activities",
+  ),
+  #(
+    "src/fluxer_gateway/guild/presence/row.gleam",
+    "guild_activities.field(row.activities),",
+  ),
 ]
 
 @external(erlang, "file", "read_file")
