@@ -1,0 +1,43 @@
+The Gleam gateway (the fork's gateway port): manifest changes for ~/projects/fluxer.
+
+NOT CHECKED AGAINST THE LIVE MANIFESTS. Written without reading ~/projects/fluxer/k8s: the
+context lines below assume the gateway Deployment in k8s/50-core.yaml has the shape of the other
+deployments there as earlier fork patches show them (`metadata: {name: …, namespace: fluxer}`,
+`replicas: 1`, `selector`, one container, `envFrom` the `fluxer-common` ConfigMap, then `env:`).
+Line numbers are placeholders; the one hunk below has three lines of context on each side.
+Derived from fluxer_gateway/src/fluxer_gateway/config/settings.gleam,
+fluxer_gateway/Dockerfile, fluxer_gateway/scripts/docker_entrypoint.sh,
+fluxer_gateway/config/vm.args.src, fluxer_native/internal/children/catalog.go (the gateway child
+of upstream's single-image launcher) and fluxer_docs operator/settings.mdx; upstream's Helm chart
+(deploy/helm/fluxer) runs everything in one pod and has no gateway deployment to compare with.
+
+Apply from ~/projects/fluxer:  patch -p1 --dry-run < <fork>/.forgejo/k8s-changes-gateway-gleam.patch
+If a hunk does not apply, make its change by hand. Then pin the image with
+scripts/pin-images.sh "$TAG" (the gateway is a fork image again). Why each change:
+.forgejo/DEPLOY-gateway-gleam.md section 2.
+
+Also check by eye (not in the patch, the manifest's current lines are unknown):
+- readOnlyRootFilesystem on the gateway pod: if true, mount an emptyDir at /tmp (the entrypoint
+  renders vm.args and writes erl_crash.dump there).
+- FLUXER_GATEWAY_CLUSTER_DISCOVERY_*, FLUXER_GATEWAY_CLUSTER_STATIC_PEERS, FLUXER_GATEWAY_BOUNCER_*
+  and FLUXER_GATEWAY_ROLE must not be set for the gateway.
+- Port 4369 (epmd) is no longer used; a Service entry for it is harmless.
+- FLUXER_GATEWAY_CLUSTER_ENABLED: unset or "false" (false is the default). If it is set to "true",
+  change it to "false".
+- Optional: FLUXER_GATEWAY_STATUS_PORT (default 8082) serves /_status and /_metrics; add a
+  container port `{name: status, containerPort: 8082}` only if something will scrape it.
+
+diff -ru a/k8s/50-core.yaml b/k8s/50-core.yaml
+--- a/k8s/50-core.yaml
++++ b/k8s/50-core.yaml
+@@ -1,6 +1,10 @@
+ metadata: {name: gateway, namespace: fluxer}
+ spec:
+   replicas: 1
++  # One Gleam gateway node, never two side by side: clustered pods hand sessions over, and the
++  # fork's presence activities do not cross nodes (gateway port spec §4.6, §8). Recreate stops
++  # the old pod before the new one starts.
++  strategy: {type: Recreate}
+   selector: {matchLabels: {app: gateway}}
+   template:
+     metadata: {labels: {app: gateway}}

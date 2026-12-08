@@ -489,3 +489,121 @@ name is already in the gateway by then (§4.2).
    upstream sync.*
 6. **The Erlang patch file.** *Recommended: keep `.forgejo/gateway-fork-erlang.patch` until the
    first deploy is confirmed, then delete it in a follow-up commit.*
+
+## 13. As built
+
+Written 2026-12-08 by Task 14, on `feat-gateway-gleam` (tasks 1 to 13 merged) and its last commit.
+What differs from §4 to §8, and where every hunk of `.forgejo/gateway-fork-erlang.patch` went.
+
+### 13.1 Differences from the design
+
+- **Findings 1 to 3 held** (Task 1, `fork/baseline_test.gleam`): the five guild events and
+  `VOICE_CHANNEL_EFFECT_SEND` pass upstream's code by name; only the passive bypass was missing.
+  The guild copy keeps `nameplate_flags`, the guild `tag` and members' `cosmetics` with no code
+  (`fork/guild_copy_test.gleam`). Finding 5 held: READY leaked both API keys before Task 2.
+- **Identify flags.** `guild/sessions/connect.gleam` needed no change: it builds `IdentifyFlags`
+  from `session.no_flags()`, which gained the field. Hooks: `core/session.gleam`,
+  `gateway/identify.gleam`, `session/manager/shard.gleam`.
+- **Activities in.** The Identify side is `fork/activities_identify.gleam` (`at_identify`, hooked
+  in `shard.gleam` after `seed.from_api`), not a second call to `op3`. Validation runs in the
+  session process before READY, as designed (difference 1 of §4.6).
+- **Activities out.** The presence side is `fork/activities_out.gleam`; the hook in
+  `presence/state.gleam` is `publish_key`, `forget` (twice) and `restrict` (a restricted profile by
+  user update), not `user_update`. A sixth upstream file has a hook:
+  `presence/manager.gleam` calls `presence_ended` when a presence process ends.
+- **Row lifetime** (fix `82d967905`). A session's activity row lives exactly as long as its session
+  process on this node: the shard ends it when the session goes down or is swept
+  (`activities_identify.ended`, two hooks), or when an Identify never starts a session
+  (`unless_started`, two hooks); `forget` in the presence checks the session is gone; a shown row
+  carries its owner's pid, so a presence restart does not show a stale one.
+- **Guild side.** `fork/guild_activities.gleam` holds the guild row's activities; `row.gleam` has
+  nine one-line hooks (the `Row` and `Display` fields, `of_presence`, `display`,
+  `presence_display`, `offline_display`, `fields`, `list_relevant_change`, and `to_presence`
+  keeping the wire: risk 3 of §10 is covered by
+  `a_row_turned_back_into_a_presence_keeps_its_activities`).
+- **Redaction** (Task 9 and fix `6a3012133`). Beyond the design: app ids are also redacted inside
+  pair lists, `json_tree.Object`s, parsed activities and iolists split across binaries. It
+  over-redacts any `{activities, _}` tuple, accepted: a crash report loses a little more than
+  needed, never less.
+- **Risk 2 of §10** held: `custom_status_key` is compared and carried as bytes only;
+  `fork_activities.publish_key` appends the shown activities to it.
+- **CI** (Task 13). The gateway image build first runs `fork/` and `docs/wire_epoch` in the
+  Dockerfile's build stage (`.forgejo/gateway-tests.Dockerfile`); the full suite stays local.
+- **End to end** (Task 12, review nit in Task 14): `fork/scenario_end_to_end_test.gleam` also
+  sends `GUILD_EMOJIS_UPDATE` (gated to live sessions) before the five fork events and asserts the
+  first client never gets it, so the passive bypass, not an active session, is what delivers them.
+- **Flaxative** (read for Task 12): Identify carries the running game without `steam_app_id`; the
+  one op 3 after READY carries it with the app id, and a RESUMED sends that op 3 again.
+- **Not ported, as decided:** `tag` on stage audience users (`voice/stage/audience_list.gleam`),
+  activities across gateway nodes. Follow-ups in Task 14's report.
+
+### 13.2 Every hunk of the Erlang patch
+
+80 hunks in 38 files. "Hook" names the upstream Gleam file and its one-line call; "not needed"
+says why. Test names are in `fluxer_gateway/test/fluxer_gateway/fork/`.
+
+| Hunks | Erlang file | Where it went | Pinned by |
+| --- | --- | --- | --- |
+| 1 | `native/push_markdown_plaintext_nif/Cargo.lock` | Not needed: a `serde_json` bump in a NIF crate upstream deleted | — |
+| 2 | `gateway/fluxer_gateway_app.erl` | Hook `app/application.gleam`: `fork_redact.install()` | `redact_test.install_is_idempotent`, `installed_filter_redacts_what_handlers_receive` |
+| 3, 4 | `gateway/gateway_handler_dispatch.erl` | Hook `gateway/codec.gleam` `presence/1`: `fork_activities.with_op3_field` | `activities_store_test.op3_keeps_valid_activities`, `op3_without_activities_has_no_key`, `op3_null_activities_clear`, `op3_invalid_activities_clear_only_that_field`, `op3_drops_client_icon_keeps_app_id` |
+| 5 | `guild/guild_data_normalize.erl` | Not needed: the Gleam guild keeps raw properties (finding 3) | `guild_copy_test.nameplate_flags_survive_load_ready_and_guild_create`, `guild_update_clearing_nameplate_flags_leaves_0` |
+| 6 | `guild/guild_member_list_write.erl` | Hook `guild/presence/row.gleam` `list_relevant_change`: `old.activities != new.activities` | `guild_activities_test.member_list_resyncs_on_activity_only_change` |
+| 7 | `guild/guild_presence.erl` (`build_presence_map`) | Hooks `row.gleam` `of_presence`, `fields` (`fork/guild_activities.gleam`) | `guild_activities_test.guild_presence_update_carries_activities`, `presence_update_bulk_carries_activities` |
+| 8 | `guild/guild_presence.erl` (member user) | Hook `guild/user_data.gleam`: `user_tag.member_user(…)`, `TakesOff` | `user_tag_test.null_tag_takes_it_off_member_copies`, `no_user_others_receive_has_a_null_tag` |
+| 9, 10 | `guild/guild_presence_reconcile.erl` | Hooks `row.gleam` `display`, `presence_display`, `offline_display` | `guild_activities_test.reconcile_notices_an_activity_mismatch`, `offline_or_restricted_rows_have_none` |
+| 11, 12 | `guild/guild_user_data.erl` | Hook `guild/user_data.gleam`: `user_tag.member_user(…)`, `KeepsHeld` | `user_tag_test.update_without_the_key_keeps_the_tag`, `an_update_saying_null_to_a_bare_profile_is_no_change` |
+| 13, 14, 15 | `presence/presence.erl` (exports, state types) | Not needed: activities live in the side table, not in presence state (D5) | — |
+| 16 | `presence/presence.erl` (`format_status/1`) | Not needed: presence state holds no activities; the log filter covers mailboxes and reports | `redact_test.format_status_redacts_activities`, `crash_report_loses_every_steam_app_id` |
+| 17, 19 | `presence/presence.erl` (activities at session connect) | Not needed: validated in the session process at Identify (`activities_identify.at_identify`, hook in `session/manager/shard.gleam`); the presence reads the rows | `scenario_activities_in_test.identify_with_activities_is_validated_before_ready` |
+| 18, 20 | `presence/presence.erl` (`session_activities` cast, update cast) | Hook `session/server.gleam` `apply_presence`: `activities_store.op3` | `scenario_activities_in_test.changed_input_calls_validation_once`, `identical_input_calls_no_validation` |
+| 21 | `presence/presence_activities.erl` (new) | `fork/activities.gleam` (pure rules) | `activities_test` (35 tests: `parse_input`, `parse_validated`, `merge`, payloads) |
+| 22 | `presence/presence_broadcast.erl` (exports) | Not needed | — |
+| 23, 26, 27 | `presence/presence_broadcast.erl` (user update bus, `"tag": null`) | Hooks `presence/profile.gleam` (`Tag` field, `user_tag.keep_held`, no `null` on the wire) and `guild/user_data.gleam` | `user_tag_test.a_tag_change_alone_publishes`, `no_user_others_receive_has_a_null_tag` |
+| 24, 25 | `presence/presence_broadcast.erl` (presence payload, `merge`) | Hooks `presence/state.gleam` `publish_key`, `presence/event.gleam` `fork_activities.wire`, `session/guilds.gleam` `session_field` | `scenario_activities_out_test.latest_set_session_wins`, `ready_presences_and_friends_carry_activities` |
+| 28 | `presence/presence_broadcast_subscriptions.erl` (offline `activities: []`) | Hook `presence/payload.gleam` (forced offline wire) | `scenario_activities_out_test.forced_offline_has_empty_list` |
+| 29 | `presence/presence_connect.erl` (offline on terminate, user for others) | Hooks `presence/payload.gleam` (forced offline), `presence/profile.gleam` (`Tag`) | `forced_offline_has_empty_list`, `user_tag_test.no_user_others_receive_has_a_null_tag` |
+| 30 | `presence/presence_crash_report_filter.erl` (new) | `src/fluxer_gateway_fork_redact.erl`, `fork/redact.gleam` | `redact_test` (14 tests) |
+| 31 | `presence/presence_payload.erl` (`build/6`) | Hook `presence/payload.gleam` `status_wire` (`activities` argument) | `scenario_activities_out_test.payload_carries_activities`, `payload_carries_the_icon_and_cover`, `payload_without_activities_has_empty_list` |
+| 32 | `presence/presence_session.erl` (types) | Not needed (side table) | — |
+| 33, 34, 35 | `presence/presence_update.erl` (`maybe_handle_activities`) | `fork/activities_store.gleam` `op3` (hook in `session/server.gleam`) | `scenario_activities_in_test.validation_error_stores_none_and_is_remembered`, `validation_respects_the_deadline`, `scenario_activities_out_test.refused_input_clears` |
+| 36, 37 | `presence/presence_update.erl` (`keep_held_tag`, tag-only publish) | Hook `presence/profile.gleam` `apply_update`: `user_tag.keep_held`; a tag change counts as a change | `user_tag_test.update_without_the_key_keeps_the_tag`, `a_tag_change_alone_publishes` |
+| 38, 39, 40 | `session/session.erl` (state, `format_status/1`) | Not needed: session state holds no activities (side table); the log filter covers its mailbox | `redact_test.format_status_redacts_activities`, `terminate_report_loses_the_last_message_app_id` |
+| 41 | `session/session_connection_presence.erl` (activities to presence) | Not needed: the presence reads the session's row | `scenario_activities_out_test.presence_restart_keeps_every_live_sessions_activities` |
+| 42, 43 | `session/session_init.erl` (`init_activities`) | Hook `session/manager/shard.gleam`: `activities_identify.at_identify` | `scenario_activities_in_test.identify_with_activities_is_validated_before_ready` |
+| 44, 45, 46 | `session/session_lifecycle.erl` (resume, update, forward) | Hook `session/server.gleam` (op 3); a resumed session keeps its row (same process) | `scenario_activities_out_test.a_session_still_running_keeps_its_row` |
+| 47, 48 | `session/session_lifecycle.erl` (serialize, transfer identity) | Not needed: activities do not cross nodes (D5; one replica, cluster off) | — |
+| 49, 50, 54, 57 | `session/session_manager_shard_drain.erl` (bit 30) | Hooks `gateway/identify.gleam` (`flag_unread_counts`), `core/session.gleam` (`unread_counts`), `session/manager/shard.gleam` (`add_flag("unread_counts_capable", …)`) | `unread_counts_test.bit_30_sets_unread_counts`, `flags_14_do_not`, `flags_14_or_bit_30_set_all_four`, `session_rpc_carries_unread_counts_capable` |
+| 51, 53 | `session/session_manager_shard_drain.erl` (Identify activities) | Hook `shard.gleam`: `activities_identify.at_identify` | `identify_with_activities_is_validated_before_ready` |
+| 52 | `session/session_manager_shard_drain.erl` (own user's `tag`) | Not needed: the session's own READY user passes through as the API sent it | `scenario_end_to_end_test.flaxative_end_to_end` (READY), `user_tag_test.dm_recipients_and_relationship_users_keep_the_tag` |
+| 55, 56 | `session/session_manager_shard_drain.erl` (`build_session_rpc_request` split) | Not needed: an eunit seam; the scenario test reads the stub's recorded request | `session_rpc_carries_unread_counts_capable` |
+| 58 | `session/session_passive.erl` (bypass) | Hooks `guild/sessions/passive.gleam` `gate/1`, `bypasses/3`: `fork_events.passes_passive` | `events_test` (5), `baseline_test.passive_session_in_a_large_community_gets_every_fork_event`, the end-to-end test |
+| 59, 60, 61 | `session/session_ready_dispatch.erl` (`gateway_features`) | `fork/gateway_features.gleam`; hook `session/seed.gleam` `from_api` | `gateway_features_test` (11), `baseline_test.ready_carries_gateway_features_and_no_api_keys`, `gateway_and_api_agree_on_the_session_feature_keys` |
+| 62 | `utils/event_atoms.erl` (guild events) | Not needed: upstream accepts any well-formed name (finding 1) | `baseline_test.fork_guild_events_reach_active_sessions`, `a_lowercase_event_name_is_accepted` |
+| 63 | `utils/event_atoms.erl` (`VOICE_CHANNEL_EFFECT_SEND`) | Not needed: `presence.dispatch` forwards any well-formed name (finding 2) | `baseline_test.voice_channel_effect_send_reaches_only_that_users_sessions`, the end-to-end test |
+| 64 | `utils/presence_activities_validation.erl` (new) | `fork/activities.gleam` `request_json`, `parse_response`; the call in `fork/activities_store.gleam` | `activities_test.rpc_request_shape`, `request_fixture_is_what_the_gateway_sends`, `response_fixture_is_read_with_its_icon` |
+| 65, 66 | `utils/user_utils.erl` (`partial_user_fields`: `tag`) | Hooks `core/guild_create.gleam` `partial_fields`, `presence/profile.gleam` `Tag` | `user_tag_test.keeps_a_well_formed_tag`, `dm_recipients_and_relationship_users_keep_the_tag` |
+| 67 | `utils/user_utils.erl` (restricted, user for others) | `fork/user_tag.gleam` (restricted shows none) | `user_tag_test.restricted_profile_shows_no_tag` |
+| 68 | `utils/user_utils.erl` (`normalize_tag/1`) | `fork/user_tag.gleam` `normalize` | `user_tag_test.drops_unknown_keys_and_malformed_tags`, `absent_stays_absent` |
+| 69, 70 | `utils/utils.erl` (`check_member_user_differs`) | Hook `guild/user_data.gleam` (`user_tag.member_user`) | `an_update_saying_null_to_a_bare_profile_is_no_change`, `null_tag_takes_it_off_member_copies` |
+| 71, 75, 76, 77 | `test/{flag_banners,member_cosmetics,nameplate_switches,personal_nameplates}_features_tests.erl` | `gateway_features_test` (order, opt-in, disabled, every shared `ready_gateway_features.json`), `guild_copy_test` | — |
+| 72 | `test/game_icons_features_tests.erl` | `gateway_features_test.always_on_in_order`, `disabled_removes_always_on_and_opt_in` | — |
+| 73 | `test/game_icons_rpc_fixture_tests.erl` | `activities_test.request_fixture_is_what_the_gateway_sends`, `response_fixture_is_read_with_its_icon` | — |
+| 74 | `test/guild_tags_features_tests.erl` | `user_tag_test` (11), `events_test`, `baseline_test`, `gateway_features_test` | — |
+| 78 | `test/presence_activities_tests.erl` | `activities_test` (35), `scenario_activities_out_test` (22) | — |
+| 79 | `test/presence_crash_report_filter_tests.erl` | `redact_test` (14) | — |
+| 80 | `test/unread_counts_features_tests.erl` | `unread_counts_test` (5), `gateway_features_test` | — |
+
+### 13.3 Results (Task 14, on the branch's last commit)
+
+- **Whole gateway suite** (`scripts/gleam.sh test`, no `FLUXER_TEST_ONLY`), toolchain image of the
+  gateway Dockerfile's build stage: **2004 passed, no failures**, in 19 min 45 s. Task 1's run of
+  unchanged upstream passed 1866; the fork adds 138 tests under `fork/`; 1866 + 138 = 2004, so every
+  upstream test is still there and passes, `wire_epoch_test` and `fork/hooks_test` included. No
+  failure, so no comparison with unchanged upstream was needed and no flake was seen.
+- **Bouncer packages** (`bouncer_proto`, `bouncer`): `gleam build --warnings-as-errors` and
+  `gleam test`: 16 and 69 passed.
+- `scripts/gleam.sh build --warnings-as-errors` after removing the package's build output: clean.
+  `gleam format --check` on `src`, `test` and the bouncer packages' sources: clean.
+- **Every hunk accounted for** (§13.2). `fluxer_docs` needed no change: no page names an Erlang
+  module.
