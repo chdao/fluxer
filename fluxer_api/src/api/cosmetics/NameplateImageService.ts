@@ -224,7 +224,6 @@ export class NameplateImageService {
 			errorPath: ERROR_PATH,
 			kind: 'nameplate',
 			maxSize: maxUploadBytes,
-			nsfw: 'block',
 		});
 		if (metadata.nsfw) {
 			throw new ExplicitContentCannotBeSentError(metadata.nsfw_probability ?? 0);

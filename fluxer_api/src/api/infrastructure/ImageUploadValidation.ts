@@ -34,16 +34,9 @@ export function resolveAssetSizeLimit(
 
 export async function decodeValidatedImage(
 	mediaService: IMediaService,
-	params: {
-		base64Image: string;
-		errorPath: string;
-		kind: AssetKind;
-		maxSize: number;
-		/** Fork: name banners still ask the media proxy to classify explicit imagery; upstream's kinds never do. */
-		nsfw?: 'block' | 'allow';
-	},
+	params: {base64Image: string; errorPath: string; kind: AssetKind; maxSize: number},
 ): Promise<{imageBuffer: Uint8Array; metadata: MediaProxyMetadataResponse}> {
-	const {base64Image, errorPath, kind, maxSize, nsfw = 'allow'} = params;
+	const {base64Image, errorPath, kind, maxSize} = params;
 	const base64Data = base64Image.includes(',') ? base64Image.split(',')[1] : base64Image;
 	if (Buffer.byteLength(base64Data, 'base64') > maxSize) {
 		throw InputValidationError.fromCode(errorPath, ValidationErrorCodes.IMAGE_SIZE_EXCEEDS_LIMIT, {maxSize});
@@ -54,7 +47,7 @@ export async function decodeValidatedImage(
 			type: 'base64',
 			base64: base64Data,
 			version: 2,
-			nsfw,
+			nsfw: 'allow',
 		}),
 		kind,
 		errorPath,
