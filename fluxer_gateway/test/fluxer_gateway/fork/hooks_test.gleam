@@ -11,7 +11,18 @@ import gleam/dynamic.{type Dynamic}
 import gleam/list
 import gleam/string
 
-const hooks: List(#(String, String)) = []
+const hooks: List(#(String, String)) = [
+  // Task 4: identify bit 30 reaches the session RPC (spec §4.3).
+  #("src/fluxer_gateway/core/session.gleam", "unread_counts: Bool,"),
+  #(
+    "src/fluxer_gateway/gateway/identify.gleam",
+    "unread_counts: has_flag(flags, flag_unread_counts),",
+  ),
+  #(
+    "src/fluxer_gateway/session/manager/shard.gleam",
+    "|> add_flag(\"unread_counts_capable\", identify.flags.unread_counts)",
+  ),
+]
 
 @external(erlang, "file", "read_file")
 fn read_file(path: String) -> Result(BitArray, Dynamic)

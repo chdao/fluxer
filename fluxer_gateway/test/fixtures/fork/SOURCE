@@ -16,3 +16,4 @@ frame `{op, d, s, t}` where it has one), re-indented, values unchanged.
 | guild_tag_update_forked.json | fixtures/gateway/guild_tag_update_forked.json |
 | guild_tag_update_event.json | fixtures/guild_tags/guild_tag_update_event.json |
 | guild_tag_update_removed_event.json | fixtures/guild_tags/guild_tag_update_removed_event.json |
+| ready_unread_counts_read_states.json | fixtures/dailyuse/ready_unread_counts.json (`d.read_states` only) |
