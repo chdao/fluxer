@@ -3,8 +3,9 @@
 // Presence activities ("Playing <name>"), the pure rules (spec §4.6): the
 // shape a client may send, the shape the API answers, the one list a user's
 // sessions add up to, and what a presence object shows. Ports the Erlang
-// fork's `presence_activities.erl` and `presence_activities_validation.erl`;
-// nothing here is wired yet (Tasks 8, 10 and 11 do that).
+// fork's `presence_activities.erl` and `presence_activities_validation.erl`.
+// The session side (op 3, Identify, the validation RPC and the store) is in
+// `activities_store.gleam`.
 //
 // Only the shape is checked here. The name's normalisation and moderation,
 // and the started_at window, are the API's (`validate_activities` RPC), as for
@@ -29,6 +30,8 @@ import fluxer_gateway/core/json_tree.{type JsonTree}
 import fluxer_gateway/core/presence.{type Status, Dnd, Idle, Online}
 import fluxer_gateway/core/raw_json.{type RawJson}
 import gleam/bit_array
+import gleam/dynamic.{type Dynamic}
+import gleam/dynamic/decode
 import gleam/json.{type Json}
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -167,6 +170,30 @@ pub fn parse_response(data: RawJson) -> Result(Activities, Nil) {
   |> json_tree.fields
   |> result.try(list.key_find(_, "activities"))
   |> result.try(parse_validated)
+}
+
+// The `activities` key of an op 3 presence update, for `gateway/codec`
+// `presence/1`: absent stays absent, a value is read with `parse_input` and
+// passed on as its canonical list, and a value without the shape becomes `[]`
+// (a clear) while the rest of the update still applies.
+pub fn with_op3_field(
+  fields: List(#(Dynamic, Dynamic)),
+  data: Dynamic,
+) -> List(#(Dynamic, Dynamic)) {
+  case decode.run(data, decode.at(["activities"], decode.dynamic)) {
+    Error(_) -> fields
+    Ok(value) -> {
+      let parsed =
+        parse_input(json_tree.from_term(value)) |> result.unwrap(none())
+      [#(dynamic.string("activities"), to_term(parsed)), ..fields]
+    }
+  }
+}
+
+// The activities as a decoded JSON term, the shape an op 3 frame arrives in.
+fn to_term(activities: Activities) -> Dynamic {
+  json.parse_bits(activities.bytes, decode.dynamic)
+  |> result.unwrap(dynamic.list([]))
 }
 
 fn counts(status: Status) -> Bool {

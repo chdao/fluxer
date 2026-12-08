@@ -14,6 +14,7 @@ import fluxer_gateway/core/session.{
   SessionRef, SocketDown, SocketOp, Terminate, VoiceSignal, VoiceStateUpdate,
 }
 import fluxer_gateway/core/user
+import fluxer_gateway/fork/activities_store
 import fluxer_gateway/gateway/limits
 import fluxer_gateway/guild/handoff/signal as guild_signal
 import fluxer_gateway/presence/handoff/signal as presence_signal
@@ -730,7 +731,10 @@ fn presence_change_decoder() -> Decoder(PresenceChange) {
 fn presence_update(state: State, data: Dynamic) -> State {
   case decode.run(data, presence_change_decoder()) {
     Error(_) -> state
-    Ok(change) -> apply_presence(state, change)
+    Ok(change) -> {
+      activities_store.op3(state.user_id, state.id, data)
+      apply_presence(state, change)
+    }
   }
 }
 
