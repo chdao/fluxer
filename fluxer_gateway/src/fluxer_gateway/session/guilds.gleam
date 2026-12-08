@@ -12,6 +12,7 @@ import fluxer_gateway/core/packed_ids.{type PackedIds}
 import fluxer_gateway/core/presence
 import fluxer_gateway/core/raw_json
 import fluxer_gateway/core/session.{LazyRequest}
+import fluxer_gateway/fork/activities_out as fork_activities
 import fluxer_gateway/guild/client as guild_client
 import fluxer_gateway/session/dispatch
 import fluxer_gateway/session/join_budget.{OverQuota, Send}
@@ -169,6 +170,7 @@ pub fn session_presence(state: State) -> presence.Presence {
       list.append(base, [#("custom_status", raw_json.to_json(custom))])
     None -> base
   }
+  let fields = [fork_activities.session_field(state.user_id), ..fields]
   presence.new(
     user: state.user_id,
     status: state.status,

@@ -12,7 +12,7 @@ import fluxer_gateway/core/session.{
   StartUnavailable, StartUnknownError,
 }
 import fluxer_gateway/core/user
-import fluxer_gateway/fork/activities_store
+import fluxer_gateway/fork/activities_identify
 import fluxer_gateway/gateway/client_library
 import fluxer_gateway/gateway/start_gate
 import fluxer_gateway/session/control
@@ -304,7 +304,7 @@ fn fetch_seed(
         Error(seed.ShardingRequired) -> Error(StartShardingRequired)
         Ok(found) ->
           admit(found)
-          |> result.map(activities_store.at_identify(_, identify.presence))
+          |> result.map(activities_identify.at_identify(_, identify.presence))
       }
   }
 }

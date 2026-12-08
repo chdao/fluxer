@@ -136,7 +136,7 @@ fn wire(guild: Option(Int), user: Int, status: Status) -> RawJson {
   raw_json.wrap(<<
     "{":utf8,
     scope:utf8,
-    "\"custom_status\":null,\"afk\":false,\"mobile\":false,\"status\":\"":utf8,
+    "\"activities\":[],\"custom_status\":null,\"afk\":false,\"mobile\":false,\"status\":\"":utf8,
     presence.status_to_wire(status):utf8,
     "\",\"user\":{\"username\":\"scenario\",\"id\":\"":utf8,
     int.to_string(user):utf8,
@@ -676,7 +676,7 @@ fn bare_wire(guild: Int, user: Int, status: Status) -> RawJson {
     presence.status_to_wire(status):utf8,
     "\",\"mobile\":false,\"guild_id\":":utf8,
     int.to_string(guild):utf8,
-    ",\"afk\":false,\"custom_status\":null}":utf8,
+    ",\"afk\":false,\"custom_status\":null,\"activities\":[]}":utf8,
   >>)
 }
 
