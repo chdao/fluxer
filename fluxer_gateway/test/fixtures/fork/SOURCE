@@ -1,0 +1,18 @@
+Copies of the Flaxative client's gateway fixtures, for the fork's gateway tests.
+
+Repository: fluxer-native (Flaxative), branch origin/settings, commit 0de242cfe.
+Read with `git show 0de242cfe:<path>`; the client's files are never edited.
+
+Each copy is the event's `d` object only (the client's file is the whole
+frame `{op, d, s, t}` where it has one), re-indented, values unchanged.
+
+| Copy | Client path |
+| --- | --- |
+| guild_soundboard_sound_create.json | fixtures/gateway/guild_soundboard_sound_create.json |
+| guild_soundboard_sound_update.json | fixtures/gateway/guild_soundboard_sound_update.json |
+| guild_soundboard_sound_delete.json | fixtures/gateway/guild_soundboard_sound_delete.json |
+| voice_channel_effect_send.json | fixtures/gateway/voice_channel_effect_send.json |
+| guild_nameplates_update.json | fixtures/cosmetics/guild_nameplates_update.json |
+| guild_tag_update_forked.json | fixtures/gateway/guild_tag_update_forked.json |
+| guild_tag_update_event.json | fixtures/guild_tags/guild_tag_update_event.json |
+| guild_tag_update_removed_event.json | fixtures/guild_tags/guild_tag_update_removed_event.json |
