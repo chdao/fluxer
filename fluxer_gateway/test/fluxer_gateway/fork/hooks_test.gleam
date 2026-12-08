@@ -11,7 +11,17 @@ import gleam/dynamic.{type Dynamic}
 import gleam/list
 import gleam/string
 
-const hooks: List(#(String, String)) = []
+const hooks: List(#(String, String)) = [
+  // Task 3: the passive bypass for the fork's guild events.
+  #(
+    "src/fluxer_gateway/guild/sessions/passive.gleam",
+    "use <- bool.guard(fork_events.passes_passive(event_name), Everyone)",
+  ),
+  #(
+    "src/fluxer_gateway/guild/sessions/passive.gleam",
+    "use <- bool.guard(fork_events.passes_passive(event_name), True)",
+  ),
+]
 
 @external(erlang, "file", "read_file")
 fn read_file(path: String) -> Result(BitArray, Dynamic)

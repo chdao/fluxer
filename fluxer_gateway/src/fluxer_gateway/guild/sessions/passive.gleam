@@ -2,12 +2,14 @@
 
 import fluxer_gateway/cluster/relay
 import fluxer_gateway/core/session.{type SessionId, session_id_to_string}
+import fluxer_gateway/fork/events as fork_events
 import fluxer_gateway/guild/dispatch/event.{type EventFacts, type Mentions}
 import fluxer_gateway/guild/sessions as table
 import fluxer_gateway/guild/sessions/entry.{type Entry}
 import fluxer_gateway/guild/sessions/guild_create
 import fluxer_gateway/guild/state.{type GuildState} as guild_state
 import fluxer_gateway/guild/threads as guild_threads
+import gleam/bool
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/set
@@ -21,6 +23,7 @@ pub type Gate {
 }
 
 pub fn gate(event_name: String) -> Gate {
+  use <- bool.guard(fork_events.passes_passive(event_name), Everyone)
   case event_name {
     "TYPING_START" -> Typing
     "GUILD_UPDATE"
@@ -66,6 +69,7 @@ fn effectively_active(found: Entry, small_guild: Bool) -> Bool {
 }
 
 fn bypasses(event_name: String, facts: EventFacts, found: Entry) -> Bool {
+  use <- bool.guard(fork_events.passes_passive(event_name), True)
   case event_name {
     "GUILD_UPDATE"
     | "GUILD_ROLE_UPDATE"
