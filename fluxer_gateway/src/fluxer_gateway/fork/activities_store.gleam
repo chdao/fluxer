@@ -13,6 +13,11 @@
 // no RPC; input the API refuses, or a validation that fails or passes its
 // deadline, stores none and is remembered, so it is not asked again.
 //
+// A row lives as long as its session on this node: the session manager's
+// shard, which monitors every session, forgets it when the session process
+// goes (closed, crashed, killed or handed off), and an Identify whose
+// session never started forgets its row (both in `activities_identify`).
+//
 // Activities do not cross nodes: a session moved to another node has no row
 // there until its client's next op 3 (spec §4.6, differences from Erlang).
 
@@ -27,6 +32,7 @@ import fluxer_gateway/util/table.{type Table}
 import gleam/dynamic.{type Dynamic}
 import gleam/dynamic/decode
 import gleam/erlang/atom
+import gleam/erlang/process.{type Pid}
 import gleam/list
 import gleam/result
 
@@ -100,15 +106,16 @@ pub fn forget(user: UserId, session: SessionId) -> Nil {
 }
 
 // What a user's presence last showed (spec §4.6, `{user} -> shown bytes`),
-// and the sequence its publish was at (`activities_out` prunes with it).
-// Written by the presence process when it publishes. Its key is tagged, so
-// `rows/1` never sees it.
+// and the presence process that showed it. Written by that process when it
+// publishes. A row whose owner is gone is stale: readers ignore it, and the
+// presence manager deletes it when it sees the owner go
+// (`forget_shown_of/2`). Its key is tagged, so `rows/1` never sees it.
 pub type Shown {
-  Shown(activities: Activities, mark: Int)
+  Shown(activities: Activities, owner: Pid)
 }
 
 type ShownRow =
-  #(#(atom.Atom, UserId), Activities, Int)
+  #(#(atom.Atom, UserId), Activities, Pid)
 
 fn shown_key(user: UserId) -> #(atom.Atom, UserId) {
   #(atom.create("fork_activities_shown"), user)
@@ -117,7 +124,7 @@ fn shown_key(user: UserId) -> #(atom.Atom, UserId) {
 pub fn put_shown(user: UserId, shown: Shown) -> Nil {
   case ensure() {
     True -> {
-      let row: ShownRow = #(shown_key(user), shown.activities, shown.mark)
+      let row: ShownRow = #(shown_key(user), shown.activities, shown.owner)
       table.insert(store(), row)
     }
     False -> Nil
@@ -127,13 +134,17 @@ pub fn put_shown(user: UserId, shown: Shown) -> Nil {
 pub fn get_shown(user: UserId) -> Result(Shown, Nil) {
   let rows: List(ShownRow) = table.lookup(store(), shown_key(user))
   case rows {
-    [#(_, activities, mark), ..] -> Ok(Shown(activities:, mark:))
+    [#(_, activities, owner), ..] -> Ok(Shown(activities:, owner:))
     [] -> Error(Nil)
   }
 }
 
-pub fn forget_shown(user: UserId) -> Nil {
-  table.delete(store(), shown_key(user))
+// Deletes the user's shown row only when `owner` wrote it: a presence that
+// replaced it since keeps its own.
+pub fn forget_shown_of(user: UserId, owner: Pid) -> Nil {
+  let spec = [#(#(shown_key(user), atom.create("_"), owner), [], [True])]
+  let _ = table.select_delete(store(), spec)
+  Nil
 }
 
 // The next sequence: node-wide, increasing.

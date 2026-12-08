@@ -116,6 +116,31 @@ const hooks: List(#(String, String)) = [
   ),
   #(
     "src/fluxer_gateway/presence/state.gleam",
+    "fork_activities.forget(state.user, done.removed)",
+  ),
+  #(
+    "src/fluxer_gateway/presence/manager.gleam",
+    "fork_activities.presence_ended(user, pid)",
+  ),
+  // A session's row lives as long as its session process on this node.
+  #(
+    "src/fluxer_gateway/session/manager/shard.gleam",
+    "Error(Nil) -> {\n          activities_identify.unless_started(result)\n",
+  ),
+  #(
+    "src/fluxer_gateway/session/manager/shard.gleam",
+    "  activities_identify.unless_started(result)\n  process.send(pending.settled, Nil)\n",
+  ),
+  #(
+    "src/fluxer_gateway/session/manager/shard.gleam",
+    "registry.remove(ref)\n          activities_identify.ended(ref)\n",
+  ),
+  #(
+    "src/fluxer_gateway/session/manager/shard.gleam",
+    "let #(ref, pid) = row\n    activities_identify.ended(ref)\n",
+  ),
+  #(
+    "src/fluxer_gateway/presence/state.gleam",
     "fork_activities.restrict(state.user, profile.restricted(change.profile))",
   ),
   #(

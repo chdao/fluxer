@@ -4,6 +4,7 @@ import fluxer_gateway/config/durations
 import fluxer_gateway/config/settings.{type Settings}
 import fluxer_gateway/core/clock
 import fluxer_gateway/core/id
+import fluxer_gateway/fork/activities_out as fork_activities
 import fluxer_gateway/presence/cache
 import fluxer_gateway/presence/counters
 import fluxer_gateway/presence/display
@@ -297,6 +298,7 @@ fn presence_down(shard: Shard, down: process.Down) -> Shard {
         Error(Nil) -> shard
         Ok(#(user, inbox)) -> {
           process_registry.unregister_pid(process_registry.presences, user, pid)
+          fork_activities.presence_ended(user, pid)
           let owned = case pids.lookup(user) {
             Ok(current) if current == inbox -> {
               case reason {

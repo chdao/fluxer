@@ -1473,6 +1473,7 @@ fn finish_termination(
   now_ms: Int,
 ) -> #(State(monitor), List(Effect(monitor))) {
   let #(next, gone) = sessions.remove_by_ids(state.sessions, done.removed)
+  fork_activities.forget(state.user, done.removed)
   let demonitors =
     list.map(gone, fn(e) { Demonitor(sessions.entry_monitor(e)) })
   let state = State(..state, sessions: next)

@@ -4,8 +4,8 @@
 // presence publishes, it merges the activities its sessions set (the side
 // table rows Task 8 writes), keeps what a viewer may see, and puts them on
 // every presence object it sends, `[]` when none. A change of activities
-// alone publishes; the rows of sessions that left are forgotten, and rows of
-// sessions the presence never lists are pruned.
+// alone publishes. A session's row lives as long as its session process on
+// this node, however many publishes happen before the presence lists it.
 //
 // Most cases drive `presence/state` directly, as upstream's state tests do;
 // the READY, friend and guild join cases run real processes. Presence objects
@@ -19,7 +19,10 @@ import fluxer_gateway/core/presence.{type Status, Idle, Invisible, Online}
 import fluxer_gateway/core/raw_json
 import fluxer_gateway/core/session.{type SessionRef, SessionRef}
 import fluxer_gateway/fork/activities.{type Activities}
+import fluxer_gateway/fork/activities_identify
+import fluxer_gateway/fork/activities_out
 import fluxer_gateway/fork/activities_store.{Entry}
+import fluxer_gateway/nif
 import fluxer_gateway/presence/client
 import fluxer_gateway/presence/custom_status
 import fluxer_gateway/presence/dispatch_id
@@ -31,6 +34,8 @@ import fluxer_gateway/presence/protocol
 import fluxer_gateway/presence/push_buffer
 import fluxer_gateway/presence/state.{type Effect, type State}
 import fluxer_gateway/presence/version
+import fluxer_gateway/session/manager/registry
+import fluxer_gateway/session/seed
 import gleam/bit_array
 import gleam/dynamic.{type Dynamic}
 import gleam/dynamic/decode
@@ -261,29 +266,180 @@ pub fn unchanged_activities_do_not_publish_test() {
 }
 
 pub fn rows_of_gone_sessions_are_pruned_test() {
+  // A row lives as long as its session process: a real session's row (set at
+  // Identify) goes when the session closes, and when it is killed.
+  let user = h.unique_user()
+  use <- h.with_api(validating_api(user))
+  let closed = identified_session(user, "tok-act-closed")
+  let killed = identified_session(user, "tok-act-killed")
+  assert result.is_ok(activities_store.get(user_id(user), closed.id))
+  assert result.is_ok(activities_store.get(user_id(user), killed.id))
+  h.terminate(closed)
+  assert h.wait_until(
+    fn() { activities_store.get(user_id(user), closed.id) == Error(Nil) },
+    3000,
+  )
+  assert result.is_ok(activities_store.get(user_id(user), killed.id))
+  let pid = h.session_pid(killed)
+  process.kill(pid)
+  assert h.wait_until(
+    fn() { activities_store.get(user_id(user), killed.id) == Error(Nil) },
+    3000,
+  )
+}
+
+pub fn unlisted_rows_outlive_any_number_of_publishes_test() {
   let user = new_user()
   let ref = session_ref(user)
-  let gone = session_ref(user)
   let quest = fixture_activities("presence_update_activity.json")
-  // A row of a session this presence never lists (it ended without the
-  // presence hearing of it).
-  put(user, gone, named("Gone"))
   put(user, ref, quest)
-  let #(machine, effects) = connect(start(user, False, False), ref, 10, Online)
-  let assert [first] = fanouts(effects)
-  assert shown(first) == activities.to_bits(quest)
-  let #(machine, _) = update(machine, ref, Online)
-  assert activities_store.get(user_id(user), gone.id) == Error(Nil)
-  assert result.is_ok(activities_store.get(user_id(user), ref.id))
-  // A row written since the last publish (a session between Identify and its
-  // connect) outlives one publish, and goes at the next.
+  // A session between Identify and its connect, or one slow to reconnect
+  // after its presence restarted: the presence does not list it, and its row
+  // stays whatever happens meanwhile.
   let arriving = session_ref(user)
   put(user, arriving, named("Arriving"))
-  let #(machine, _) = update(machine, ref, Online)
+  let #(machine, _) = connect(start(user, False, False), ref, 10, Online)
+  let machine =
+    list.fold(
+      [#(Idle, "One"), #(Online, "Two"), #(Idle, "Three"), #(Online, "Four")],
+      machine,
+      fn(machine, step) {
+        put(user, ref, named(step.1))
+        update(machine, ref, step.0).0
+      },
+    )
   assert result.is_ok(activities_store.get(user_id(user), arriving.id))
-  let #(_, _) = update(machine, ref, Online)
-  assert activities_store.get(user_id(user), arriving.id) == Error(Nil)
+  // Once it connects, it shows (it set its activities before the others'
+  // latest change, so the other one's still wins until it changes again).
+  let #(machine, _) = connect(machine, arriving, 11, Online)
+  put(user, arriving, named("Arrived"))
+  let #(_, effects) = update(machine, arriving, Online)
+  let assert [shown_now] = fanouts(effects)
+  assert shown(shown_now) == activities.to_bits(named("Arrived"))
+}
+
+pub fn a_session_still_running_keeps_its_row_test() {
+  // A session that leaves this presence process but still runs on the node
+  // (it dropped one link and keeps another) keeps its row; once it no longer
+  // runs, the presence forgets it.
+  registry.create_tables()
+  let user = new_user()
+  let ref = session_ref(user)
+  let other = session_ref(user)
+  put(user, ref, fixture_activities("presence_update_activity.json"))
+  put(user, other, named("Other"))
+  registry.insert(other)
+  let machine = start(user, False, False)
+  let #(machine, _) = connect(machine, ref, 10, Online)
+  let #(machine, _) = connect(machine, other, 11, Online)
+  let #(machine, _) =
+    state.handle(machine, protocol.SessionDown(11, protocol.Closed), 3000)
+  assert result.is_ok(activities_store.get(user_id(user), other.id))
+  registry.remove(other)
+  let #(machine, _) = connect(machine, other, 12, Online)
+  let #(_, _) =
+    state.handle(machine, protocol.SessionDown(12, protocol.Closed), 4000)
+  assert activities_store.get(user_id(user), other.id) == Error(Nil)
   assert result.is_ok(activities_store.get(user_id(user), ref.id))
+}
+
+pub fn an_identify_whose_session_never_started_leaves_no_row_test() {
+  registry.create_tables()
+  let user = h.unique_user()
+  let found = seed_of(user)
+  let quest = fixture_activities("presence_update_activity.json")
+  put_id(user, found.id, quest)
+  // A session that started keeps its row.
+  let running =
+    SessionRef(id: found.id, user: user_id(user), inbox: process.new_subject())
+  registry.insert(running)
+  activities_identify.unless_started(Ok(found))
+  assert result.is_ok(activities_store.get(user_id(user), found.id))
+  // One that did not (its launch failed, or its socket closed meanwhile)
+  // does not.
+  registry.remove(running)
+  activities_identify.unless_started(Ok(found))
+  assert activities_store.get(user_id(user), found.id) == Error(Nil)
+  activities_identify.unless_started(Error(Nil))
+}
+
+pub fn presence_restart_keeps_every_live_sessions_activities_test() {
+  let user = h.unique_user()
+  let guild = h.unique_user()
+  let observer = scn.observe(guild, [user])
+  let a = scn.fake_session(user, int.random(1_000_000_000))
+  let b = scn.fake_session(user, int.random(1_000_000_000))
+  let c = scn.fake_session(user, int.random(1_000_000_000))
+  let first = named("First")
+  let second = named("Second")
+  let third = fixture_activities("presence_update_activity.json")
+  put_id(user, a.ref.id, first)
+  put_id(user, b.ref.id, second)
+  put_id(user, c.ref.id, third)
+  let _ = scn.connect(a, Online, [])
+  let _ = scn.connect(b, Online, [])
+  let _ = scn.connect(c, Online, [])
+  scn.sync(user)
+  let assert Some(seen) = last_presence(observer, user, None)
+  assert field_bits(raw_json.to_bits(presence.wire(seen)), "activities")
+    == Ok(activities.to_bits(third))
+  // The presence is killed: the shown row it leaves is stale, and goes.
+  let assert Ok(pid) = scn.presence_pid(user)
+  process.kill(pid)
+  assert scn.wait_down(pid, 3000)
+  assert h.wait_until(
+    fn() { activities_store.get_shown(user_id(user)) == Error(Nil) },
+    3000,
+  )
+  // The sessions reconnect one by one, with publishes in between (each
+  // reconnect, and changes of the reconnected ones).
+  let a_link = scn.connect(a, Online, [])
+  client.session_update(a_link, Idle, False, False, None)
+  client.session_update(a_link, Online, False, False, None)
+  scn.sync(user)
+  let b_link = scn.connect(b, Online, [])
+  client.session_update(b_link, Idle, False, False, None)
+  client.session_update(a_link, Idle, False, False, None)
+  scn.sync(user)
+  let c_link = scn.connect(c, Online, [])
+  scn.sync(user)
+  // Every live session kept its row, and the latest set shows again.
+  assert result.is_ok(activities_store.get(user_id(user), a.ref.id))
+  assert result.is_ok(activities_store.get(user_id(user), b.ref.id))
+  assert result.is_ok(activities_store.get(user_id(user), c.ref.id))
+  let assert Some(seen) = last_presence(observer, user, None)
+  assert field_bits(raw_json.to_bits(presence.wire(seen)), "activities")
+    == Ok(activities.to_bits(third))
+  // The one that set it leaves: the next latest shows.
+  client.session_disconnect(c_link)
+  let assert Some(seen) = last_presence(observer, user, None)
+  assert field_bits(raw_json.to_bits(presence.wire(seen)), "activities")
+    == Ok(activities.to_bits(second))
+  scn.stop_observing(guild)
+  client.session_disconnect(b_link)
+  client.session_disconnect(a_link)
+}
+
+pub fn a_stale_shown_row_shows_none_test() {
+  // A shown row whose presence process is gone (it stopped with sessions
+  // listed) is ignored: a guild join presence carries none.
+  let user = new_user()
+  let dead = process.spawn_unlinked(fn() { Nil })
+  assert scn.wait_down(dead, 1000)
+  activities_store.put_shown(
+    user_id(user),
+    activities_store.Shown(
+      activities: fixture_activities("presence_update_activity.json"),
+      owner: dead,
+    ),
+  )
+  let #(_, value) = activities_out.session_field(user_id(user))
+  assert json.to_string(value) == empty
+  // The presence manager deletes it only when that process wrote it.
+  activities_out.presence_ended(user, process.self())
+  assert result.is_ok(activities_store.get_shown(user_id(user)))
+  activities_out.presence_ended(user, dead)
+  assert activities_store.get_shown(user_id(user)) == Error(Nil)
 }
 
 pub fn no_presence_object_carries_steam_app_id_test() {
@@ -557,6 +713,67 @@ fn put(user: Int, ref: SessionRef, validated: Activities) -> Nil {
     ref.id,
     Entry(input: validated, validated:, seq: activities_store.next_seq()),
   )
+}
+
+// A session's row, written directly by session id.
+fn put_id(
+  user: Int,
+  session_id: session.SessionId,
+  validated: Activities,
+) -> Nil {
+  activities_store.put(
+    user_id(user),
+    session_id,
+    Entry(input: validated, validated:, seq: activities_store.next_seq()),
+  )
+}
+
+fn seed_of(user: Int) -> seed.Seed {
+  let assert Ok(Nil) = nif.load()
+  let answer =
+    json.object([
+      #("user", h.user_json(user, False)),
+      #("read_states", json.preprocessed_array([])),
+    ])
+    |> json.to_string
+  let assert Ok(found) =
+    seed.from_api(session.new_session_id(), h.identify("tok-act-seed"), 1, <<
+      answer:utf8,
+    >>)
+  found
+}
+
+// An API that starts sessions of `user` and validates activities with the
+// game icons fixture.
+fn validating_api(user: Int) -> h.Responder {
+  fn(called, _request) {
+    case called {
+      "session" -> h.ok_data(h.session_data(user, False, []))
+      "validate_activities" -> answer_with_fixture()
+      _ -> h.ok_data(json.object([]))
+    }
+  }
+}
+
+// A real session whose Identify set activities, once READY.
+fn identified_session(user: Int, token: String) -> SessionRef {
+  let presence_frame =
+    json_tree.Object([
+      #("status", json_tree.String("online")),
+      #("activities", request_activities()),
+    ])
+  let socket = h.fake_socket()
+  let assert Ok(ref) =
+    h.start_session(
+      session.Identify(
+        ..h.identify(token),
+        presence: Some(term(presence_frame)),
+      ),
+      socket,
+    )
+  let assert Ok(Frame(_, "READY", _)) = h.await_event(socket, "READY", 8000)
+  let assert True = ref.user == user_id(user)
+  ref
 }
 
 fn named(name: String) -> Activities {

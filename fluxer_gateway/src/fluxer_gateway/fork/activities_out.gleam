@@ -9,11 +9,20 @@
 // them (`wire/2`), and they are part of the publish key, so a change of
 // activities alone publishes and an unchanged one does not.
 //
-// Rows are forgotten when their session leaves the presence (`forget/2`).
-// A row of a session the presence never lists (one that ended without the
-// presence hearing of it) is pruned at a publish when it is older than the
-// publish before: a session between Identify (which writes its row) and its
-// connect to the presence keeps its row until it is listed.
+// A session's row lives as long as the session process on this node, not
+// as long as it is listed: a session between Identify (which writes its row)
+// and its connect, or one reconnecting after its presence restarted, keeps
+// its row however many publishes happen meanwhile. The session manager
+// forgets a row when its session goes (`activities_identify.ended/1`); the
+// presence forgets the rows of the sessions that leave it once their process
+// is gone too (`forget/2`), never the row of a session still running (one
+// that only dropped a link to this presence process). The presence never
+// prunes rows of sessions it does not list: it ignores them.
+//
+// The shown row belongs to the presence process that wrote it. One left by a
+// presence that stopped with sessions still listed (crash, kill, handoff) is
+// ignored by every reader, deleted by the presence manager when it sees that
+// process go, and replaced at the next presence's first publish.
 //
 // Node-local, like the store: a presence on another node than its sessions
 // shows none (spec §4.6, differences from Erlang).
@@ -26,7 +35,9 @@ import fluxer_gateway/fork/activities.{type Activities, SessionActivities}
 import fluxer_gateway/fork/activities_store.{type Entry, Shown}
 import fluxer_gateway/presence/display.{type Display, SessionState}
 import fluxer_gateway/presence/sessions.{type Sessions}
+import fluxer_gateway/session/manager/registry as session_registry
 import gleam/bit_array
+import gleam/erlang/process.{type Pid}
 import gleam/json.{type Json}
 import gleam/list
 import gleam/result
@@ -51,9 +62,9 @@ pub fn publish_key(
   }
 }
 
-// Merges the listed sessions' rows, keeps what viewers may see, stores it as
-// the user's shown activities and prunes the rows of unlisted sessions. With
-// no session left (the presence is about to stop) the shown row goes too.
+// Merges the listed sessions' rows, keeps what viewers may see and stores it
+// as the user's shown activities. With no session left (the presence is
+// about to stop) the shown row goes instead.
 pub fn publish(
   user: Int,
   sessions: Sessions(monitor),
@@ -86,13 +97,12 @@ pub fn publish(
         |> activities.merge
       let status = display.status(display.external(shown))
       let visible = activities.visible(status, restricted, merged)
-      prune(owner, held, listed)
       case listed {
-        [] -> activities_store.forget_shown(owner)
+        [] -> activities_store.forget_shown_of(owner, process.self())
         _ ->
           activities_store.put_shown(
             owner,
-            Shown(activities: visible, mark: activities_store.next_seq()),
+            Shown(activities: visible, owner: process.self()),
           )
       }
       visible
@@ -104,24 +114,38 @@ pub fn publish(
 // that carries the restriction on. Lifting it is a `publish`.
 pub fn restrict(user: Int, restricted: Bool) -> Nil {
   case restricted, id.user_id(user) {
-    True, Ok(owner) -> {
-      let mark =
-        activities_store.get_shown(owner)
-        |> result.map(fn(held) { held.mark })
-        |> result.unwrap(0)
+    True, Ok(owner) ->
       activities_store.put_shown(
         owner,
-        Shown(activities: activities.none(), mark:),
+        Shown(activities: activities.none(), owner: process.self()),
       )
-    }
     _, _ -> Nil
   }
 }
 
-// `presence/state` `removed`: the sessions that left the presence.
+// `presence/state` `removed` and `finish_termination`: the sessions that
+// left the presence. A row goes only when its session process no longer runs
+// on this node; a session that is still running (it dropped one link but
+// keeps another, or it is still stopping after a terminate) keeps its row
+// until it goes, when the session manager forgets it.
 pub fn forget(user: Int, gone: List(SessionId)) -> Nil {
   case id.user_id(user) {
-    Ok(owner) -> list.each(gone, activities_store.forget(owner, _))
+    Ok(owner) ->
+      list.each(gone, fn(session) {
+        case is_running(session) {
+          True -> Nil
+          False -> activities_store.forget(owner, session)
+        }
+      })
+    Error(_) -> Nil
+  }
+}
+
+// `presence/manager`: the presence process `pid` of `user` went. Its shown
+// row goes unless a newer presence already replaced it.
+pub fn presence_ended(user: Int, pid: Pid) -> Nil {
+  case id.user_id(user) {
+    Ok(owner) -> activities_store.forget_shown_of(owner, pid)
     Error(_) -> Nil
   }
 }
@@ -151,32 +175,24 @@ fn shown_of_int(user: Int) -> Activities {
   }
 }
 
+// A shown row left by a presence process that is gone shows none.
 fn shown_of(user: UserId) -> Activities {
-  activities_store.get_shown(user)
-  |> result.map(fn(held) { held.activities })
-  |> result.unwrap(activities.none())
+  case activities_store.get_shown(user) {
+    Ok(held) ->
+      case process.is_alive(held.owner) {
+        True -> held.activities
+        False -> activities.none()
+      }
+    Error(Nil) -> activities.none()
+  }
+}
+
+fn is_running(found: SessionId) -> Bool {
+  session_registry.lookup(session.session_id_to_string(found))
+  |> result.is_ok
 }
 
 // A session's status as the user's settings make it (invisible hides it).
 fn effective(status: Status, invisible: Bool) -> Status {
   display.effective(SessionState(status:, afk: False, mobile: False), invisible).status
-}
-
-// Rows of sessions not listed, written before the previous publish.
-fn prune(
-  user: UserId,
-  held: List(#(SessionId, Entry)),
-  listed: List(#(SessionId, Status)),
-) -> Nil {
-  let before =
-    activities_store.get_shown(user)
-    |> result.map(fn(held) { held.mark })
-    |> result.unwrap(0)
-  list.each(held, fn(row) {
-    let #(session, entry) = row
-    case list.key_find(listed, session), entry.seq < before {
-      Error(Nil), True -> activities_store.forget(user, session)
-      _, _ -> Nil
-    }
-  })
 }
