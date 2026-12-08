@@ -1,3 +1,63 @@
+# Upstream sync 2026-12-08 (branch `sync-upstream-2026-12-08`)
+
+Fork-only notes, newest sync first. Nothing here has been deployed. Deploy steps:
+`.forgejo/DEPLOY-upstream-2026-12-08.md`.
+
+| | Upstream commit | Date | Upstream API calver |
+| --- | --- | --- | --- |
+| Old base | `ee34297dc` fix(cassandra): read connection bootstrap at local quorum | 2026-11-20 | `fluxer-api@2026.1120.185209` |
+| New base | `05172ea74` fix(gateway): build forum thread syncs once per channel update | 2026-12-08 | `fluxer-api@2026.1208.185402` |
+
+- 495 upstream commits. Method as before: `git merge` of upstream `main` into a branch cut from
+  `origin/main` (`f8cc1930e`); `.forgejo/upstream-version` is `2026.1208.185402`.
+- Last full upstream release: `fluxer-release@2026.1208.185246` at `b28fa1fec`. After it upstream
+  changed only the API (`370f5d849`, built by the fork), the web app (built by the fork) and the
+  gateway (`05172ea74`), so upstream images of `b28fa1fec` are code-identical for every service the
+  fork does not build.
+
+## The gateway is not merged (blocker)
+
+Upstream rewrote `fluxer_gateway` from Erlang to Gleam (`41d2d0afb`, #4254, 2026-11-23) and deleted
+every Erlang module the fork had changed. The merge takes upstream's Gleam gateway unchanged, so this
+tree's gateway has **none** of the fork's gateway work: the soundboard, member cosmetics and guild tag
+events (unknown guild events are dropped with "guild dispatch dropped unknown event"), READY
+`gateway_features` (opt-in features, `disabled_gateway_features`), game icon activity parsing,
+validation and redaction, `nameplate_flags` in the guild copy, `tag` in partial users and presences,
+and the unread count identify flag (bit 30, `unread_counts_capable`). The fork's whole Erlang diff
+against the old base is kept as `.forgejo/gateway-fork-erlang.patch` (38 files, the reference for a
+port). Until the port is done: do not build or deploy this tree's gateway image. The per-feature
+checklists below still name the Erlang files; read them against the patch.
+
+The API side of every feature is merged and tested. The fork's API sends the same RPC data as
+before; upstream's API changes to the gateway contract are additions only (stage methods answered
+"Unknown method" by an older gateway are mapped to `StageUnavailableError`), so the fork's current
+Erlang gateway image is expected to keep working with this API (not tested against a live gateway).
+
+## Checked on this sync
+
+- Registries: no upstream value collides with the fork's. Upstream took audit log actions 83-85
+  (stage instances; the fork's are 130-135), permission bits 32 (`REQUEST_TO_SPEAK`) and 55
+  (`MODERATE_STAGE`; the fork's are 42 and 45), identify flag bit 4 (`STAGE_CHANNELS`; the fork's is
+  30), the gateway events `STAGE_*` and `VOICE_JOIN_QUEUED`, error codes `STAGE_*`; no duplicate value
+  in `ApiErrorCodes.ts` or `ValidationErrorCodes.ts`; no new limit key, trait, ACL or preference field
+  with a fork name (preferences field 26 is still the fork's).
+- Member and guild row writers: typed full rows; `nick_and_role_changes_keep_cosmetics` and the
+  cosmetics tests pass. The guild row insert names the tag columns.
+- USER_UPDATE senders: upstream's age range and account claim paths go through
+  `UserMappers.dispatchUserUpdate` (the scan test in `GuildTags.test.ts` passes). New partial-user
+  paths (gift codes) go through `UserCacheService`, which decorates tags.
+- Unread counts: upstream #4530 changed the message-read age gate (an age-restricted community
+  restricts every channel; stage channels gated); `UnreadCountService` follows it. The Postgres KV
+  executor changed only for counter increments and logging; the select SQL fixture still matches.
+- Explicit imagery: upstream #4284 stopped classifying profile and guild assets; name banners keep
+  the check (`decodeValidatedImage({nsfw: 'block'})` in `NameplateImageService`).
+- CDC (upstream's Cassandra to ClickHouse capture): the fork's tables are listed in `CDC_SKIPPED`.
+- app-proxy CSP: upstream dropped its built-in connect sources; the natural TTS hosts are the fork's
+  only built-in connect sources now.
+- Regenerated: both OpenAPI documents, the preferences protobuf TS, `pnpm-lock.yaml`; rexctl's admin
+  client and settings catalog show no drift. `internal/instance/shipped.json` and its generator are gone
+  upstream (rexctl was rebuilt around the single image).
+
 # Upstream sync 2026-11-21 (branch `sync/upstream-2026-11-21`)
 
 Fork-only notes. Nothing here has been deployed; every step below is for the owner.
