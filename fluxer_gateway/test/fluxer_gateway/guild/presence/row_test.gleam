@@ -95,6 +95,6 @@ pub fn update_payload_carries_guild_id_test() {
   let encoded = raw_json.to_bits(row.update_payload(online, guild))
   assert encoded
     == <<
-      "{\"guild_id\":\"3\",\"user\":{\"id\":\"7\"},\"status\":\"online\",\"mobile\":false,\"afk\":false,\"custom_status\":{}}",
+      "{\"guild_id\":\"3\",\"user\":{\"id\":\"7\"},\"status\":\"online\",\"mobile\":false,\"afk\":false,\"custom_status\":{},\"activities\":[]}",
     >>
 }
