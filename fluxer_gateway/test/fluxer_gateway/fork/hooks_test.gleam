@@ -108,6 +108,8 @@ const hooks: List(#(String, String)) = [
     "src/fluxer_gateway/guild/presence/row.gleam",
     "guild_activities.field(row.activities),",
   ),
+  // Task 9: the crash report filter is installed at start (spec §4.7).
+  #("src/fluxer_gateway/app/application.gleam", "fork_redact.install()"),
 ]
 
 @external(erlang, "file", "read_file")
