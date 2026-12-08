@@ -16,3 +16,16 @@ frame `{op, d, s, t}` where it has one), re-indented, values unchanged.
 | guild_tag_update_forked.json | fixtures/gateway/guild_tag_update_forked.json |
 | guild_tag_update_event.json | fixtures/guild_tags/guild_tag_update_event.json |
 | guild_tag_update_removed_event.json | fixtures/guild_tags/guild_tag_update_removed_event.json |
+| op3_presence_activity.json | fixtures/gateway/op3_presence_activity.json |
+| op3_presence_activity_steam.json | fixtures/gateway/op3_presence_activity_steam.json |
+| op3_presence_no_activity.json | fixtures/gateway/op3_presence_no_activity.json |
+| presence_update_activity.json | fixtures/gateway/presence_update_activity.json |
+| presence_update_activity_and_custom_status.json | fixtures/gateway/presence_update_activity_and_custom_status.json |
+| presence_update_activity_icon.json | fixtures/gateway/presence_update_activity_icon.json |
+| presence_update_activity_icon_and_custom_status.json | fixtures/gateway/presence_update_activity_icon_and_custom_status.json |
+| presence_update_activity_icon_bad.json | fixtures/gateway/presence_update_activity_icon_bad.json (no frame: copied whole) |
+| presence_update_activity_icon_cover.json | fixtures/gateway/presence_update_activity_icon_cover.json |
+| presence_update_activity_icon_unknown_source.json | fixtures/gateway/presence_update_activity_icon_unknown_source.json |
+| presence_update_activity_unknown.json | fixtures/gateway/presence_update_activity_unknown.json |
+| member_list_update_activities.json | fixtures/gateway/member_list_update_activities.json |
+| ready_presences_activities.json | fixtures/gateway/ready_presences_activities.json |
