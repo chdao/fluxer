@@ -1,0 +1,50 @@
+{
+	"cases": [
+		{
+			"name": "default",
+			"limits": {},
+			"answer": {
+				"enabled_gateway_features": [
+					"personal_nameplates",
+					"flag_banners",
+					"guild_tags",
+					"nameplate_switches_external",
+					"unread_counts"
+				]
+			},
+			"gateway_features": [
+				"presence_activities",
+				"member_cosmetics",
+				"game_icons",
+				"personal_nameplates",
+				"flag_banners",
+				"guild_tags",
+				"nameplate_switches_external",
+				"unread_counts"
+			]
+		},
+		{
+			"name": "game_icons_at_zero",
+			"limits": {"feature_game_icons": 0},
+			"answer": {
+				"enabled_gateway_features": [
+					"personal_nameplates",
+					"flag_banners",
+					"guild_tags",
+					"nameplate_switches_external",
+					"unread_counts"
+				],
+				"disabled_gateway_features": ["game_icons"]
+			},
+			"gateway_features": [
+				"presence_activities",
+				"member_cosmetics",
+				"personal_nameplates",
+				"flag_banners",
+				"guild_tags",
+				"nameplate_switches_external",
+				"unread_counts"
+			]
+		}
+	]
+}
