@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-or-later
 #
-# Text and dry-run checks for .forgejo/workflows/build-images.yaml and
+# Text and dry-run checks for .forgejo/workflows/build-images.yaml (with
+# .forgejo/gateway-tests.Dockerfile, which its "Test gateway" step builds) and
 # .forgejo/k8s-changes-member-cosmetics.patch. No network, no docker, no registry:
 # the "Build and push" step is extracted and run with docker and git stubbed out.
 #
@@ -174,6 +175,127 @@ else
 				fail $t "pin-images.sh's fork loop does not re-pin the admin image"
 			fi
 		fi
+	fi
+fi
+
+# --- The "Test gateway" step ------------------------------------------------------
+# The fork's gateway tests and upstream's wire-epoch guard run in the gateway
+# Dockerfile's build stage before any image is built or pushed.
+TESTS_DOCKERFILE="$ROOT/.forgejo/gateway-tests.Dockerfile"
+
+# The body of the named step's `run: |` block, de-indented.
+extract_step() {
+	awk -v name="$1" '
+		$0 == "      - name: " name { in_step = 1; next }
+		in_step && /^      - name: / { exit }
+		in_step && /^        run: \|$/ { in_run = 1; next }
+		in_run {
+			if ($0 ~ /^ *$/) { print ""; next }
+			if ($0 !~ /^          /) { exit }
+			print substr($0, 11)
+		}
+	' "$WORKFLOW"
+}
+
+# Runs the extracted "Test gateway" step with the given image input. A docker
+# call whose arguments contain $2 (when set) fails. Prints the docker
+# invocations, then "STATUS=<exit status>".
+run_gateway_test_step() {
+	local images_input=$1 fail_on=${2:-} dir="$WORK/gw-$RANDOM" status=0
+	mkdir -p "$dir/bin" "$dir/src"
+	cat >"$dir/bin/docker" <<-'EOF'
+		#!/usr/bin/env bash
+		echo "docker $*" >>"$DOCKER_LOG"
+		if [ -n "$DOCKER_FAIL_ON" ] && [[ "$*" == *"$DOCKER_FAIL_ON"* ]]; then exit 1; fi
+		exit 0
+	EOF
+	chmod +x "$dir/bin/docker"
+	: >"$dir/docker.log"
+	extract_step "Test gateway" >"$dir/step.sh"
+	(
+		cd "$dir/src"
+		ALL_IMAGES=$(sed -n 's/^  ALL_IMAGES: //p' "$WORKFLOW")
+		export ALL_IMAGES
+		export PATH="$dir/bin:$PATH" DOCKER_LOG="$dir/docker.log" BUILD_LOG="$dir/build.log"
+		export DOCKER_FAIL_ON="$fail_on" GITHUB_RUN_NUMBER=77 IMAGES_INPUT="$images_input"
+		bash "$dir/step.sh" >/dev/null 2>&1
+	) || status=$?
+	cat "$dir/docker.log"
+	echo "STATUS=$status"
+}
+
+# --- gateway_tests_run_before_the_gateway_image ------------------------------------
+t=gateway_tests_run_before_the_gateway_image
+test_line=$(grep -n '^      - name: Test gateway$' "$WORKFLOW" | cut -d: -f1 || true)
+build_line=$(grep -n '^      - name: Build and push$' "$WORKFLOW" | cut -d: -f1 || true)
+if [ -z "$test_line" ]; then
+	fail $t "the workflow has no 'Test gateway' step"
+elif [ -z "$build_line" ] || [ "$test_line" -gt "$build_line" ]; then
+	fail $t "the 'Test gateway' step does not come before 'Build and push'"
+elif [ ! -f "$TESTS_DOCKERFILE" ]; then
+	fail $t "missing $TESTS_DOCKERFILE"
+elif ! grep -qx 'RUN FLUXER_TEST_ONLY=fork/,docs/wire_epoch scripts/gleam.sh test' "$TESTS_DOCKERFILE"; then
+	fail $t "the tests Dockerfile does not run 'FLUXER_TEST_ONLY=fork/,docs/wire_epoch scripts/gleam.sh test'"
+elif ! grep -Eq '^COPY fluxer_gateway/test \./test$' "$TESTS_DOCKERFILE" ||
+	! grep -Eq '^COPY fluxer_gateway/scripts \./scripts$' "$TESTS_DOCKERFILE" ||
+	! grep -Eq '^COPY packages/constants/fixtures /usr/src/app/packages/constants/fixtures$' "$TESTS_DOCKERFILE"; then
+	fail $t "the tests Dockerfile does not copy test/, scripts/ and the shared fixtures"
+elif ! grep -Eq '^FROM \$\{BUILD_STAGE\} AS tests$' "$TESTS_DOCKERFILE"; then
+	fail $t "the tests Dockerfile does not start from the build stage it is given"
+else
+	out=$(run_gateway_test_step "")
+	stage_build=$(grep -E -- '^docker build .*-f fluxer_gateway/Dockerfile .*--target build ' <<<"$out" || true)
+	tests_build=$(grep -E -- '^docker build .*-f \.forgejo/gateway-tests\.Dockerfile ' <<<"$out" || true)
+	stage_tag=$(sed -n 's/.* -t \([^ ]*\) .*/\1/p' <<<"$stage_build")
+	if ! grep -qx 'STATUS=0' <<<"$out"; then
+		fail $t "the extracted step failed: $out"
+	elif [ -z "$stage_build" ] || [ -z "$stage_tag" ]; then
+		fail $t "no tagged build of the gateway Dockerfile's build stage"
+	elif [ -z "$tests_build" ]; then
+		fail $t "no build of .forgejo/gateway-tests.Dockerfile"
+	elif ! grep -q -- "--build-arg BUILD_STAGE=$stage_tag " <<<"$tests_build"; then
+		fail $t "the tests build is not given the build stage ($stage_tag): $tests_build"
+	elif ! grep -q -- '--no-cache-filter tests ' <<<"$tests_build"; then
+		fail $t "the tests could be skipped as a cached layer"
+	elif ! grep -q -- '--platform linux/amd64 ' <<<"$stage_build"; then
+		fail $t "the build stage is not built for linux/amd64, so the image build cannot reuse it"
+	elif [ "$(grep -n -- 'gateway-tests.Dockerfile' <<<"$out" | cut -d: -f1)" -lt \
+		"$(grep -n -- '--target build' <<<"$out" | cut -d: -f1)" ]; then
+		fail $t "the tests are built before the build stage"
+	else
+		pass $t
+	fi
+fi
+
+# --- gateway_tests_only_when_the_gateway_is_built ---------------------------------
+t=gateway_tests_only_when_the_gateway_is_built
+out=$(run_gateway_test_step "api admin")
+if ! grep -qx 'STATUS=0' <<<"$out"; then
+	fail $t "the step failed without the gateway: $out"
+elif grep -q '^docker build' <<<"$out"; then
+	fail $t "a build without the gateway still builds: $(grep '^docker build' <<<"$out" | head -1)"
+else
+	out=$(run_gateway_test_step "gateway")
+	if ! grep -q 'gateway-tests.Dockerfile' <<<"$out"; then
+		fail $t "an input of just 'gateway' does not run the tests"
+	else
+		pass $t
+	fi
+fi
+
+# --- a_failing_gateway_test_stops_the_job -----------------------------------------
+t=a_failing_gateway_test_stops_the_job
+out=$(run_gateway_test_step "" gateway-tests.Dockerfile)
+if grep -qx 'STATUS=0' <<<"$out"; then
+	fail $t "the step succeeds when the tests fail"
+else
+	out=$(run_gateway_test_step "" "--target build")
+	if grep -qx 'STATUS=0' <<<"$out"; then
+		fail $t "the step succeeds when the build stage fails"
+	elif grep -q 'gateway-tests.Dockerfile' <<<"$out"; then
+		fail $t "the tests run on a failed build stage"
+	else
+		pass $t
 	fi
 fi
 
