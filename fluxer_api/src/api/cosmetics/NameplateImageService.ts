@@ -25,7 +25,6 @@ import {ValidationErrorCodes} from '@fluxer/constants/src/ValidationErrorCodes';
 import {ContentBlockedError} from '@fluxer/errors/src/domains/content/ContentBlockedError';
 import {InputValidationError} from '@fluxer/errors/src/domains/core/InputValidationError';
 import {ServiceUnavailableError} from '@fluxer/errors/src/domains/core/ServiceUnavailableError';
-import {ExplicitContentCannotBeSentError} from '@fluxer/errors/src/domains/moderation/ExplicitContentCannotBeSentError';
 import sharp from 'sharp';
 
 /**
@@ -214,7 +213,7 @@ export class NameplateImageService {
 	/**
 	 * Validates an uploaded banner (data URI) and normalises it to a 640x128 WebP, animated when the source
 	 * animates. Refuses rather than truncates: too small, too many pixels (checked from the header, before any
-	 * decode), wrong format, NSFW, banned, too long an animation, or too large once converted. At most
+	 * decode), wrong format, banned, too long an animation, or too large once converted. At most
 	 * `NAMEPLATE_ENCODE_CONCURRENCY` encodes run at once in this process; a long queue is a retryable 503.
 	 * Personal banners share those slots and pass `moderation`, so the file scan names their uploader.
 	 */
@@ -225,9 +224,6 @@ export class NameplateImageService {
 			kind: 'nameplate',
 			maxSize: maxUploadBytes,
 		});
-		if (metadata.nsfw) {
-			throw new ExplicitContentCannotBeSentError(metadata.nsfw_probability ?? 0);
-		}
 		const source = Buffer.from(imageBuffer);
 		this.refuseBanned(source, moderation);
 

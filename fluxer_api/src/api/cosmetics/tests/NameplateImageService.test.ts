@@ -29,7 +29,6 @@ import {
 import {ValidationErrorCodes} from '@fluxer/constants/src/ValidationErrorCodes';
 import {ContentBlockedError} from '@fluxer/errors/src/domains/content/ContentBlockedError';
 import {InputValidationError} from '@fluxer/errors/src/domains/core/InputValidationError';
-import {ExplicitContentCannotBeSentError} from '@fluxer/errors/src/domains/moderation/ExplicitContentCannotBeSentError';
 import sharp from 'sharp';
 import {afterEach, describe, expect, test, vi} from 'vitest';
 
@@ -226,7 +225,7 @@ describe('NameplateImageService.prepare', () => {
 		expect(prepared.hash).toMatch(/^[0-9a-f]{8}$/);
 		expect(prepared.hash).toBe(crypto.createHash('md5').update(prepared.bytes).digest('hex').slice(0, 8));
 		expect(prepared.sizeBytes).toBe(prepared.bytes.length);
-		expect(media.getMetadata).toHaveBeenCalledWith(expect.objectContaining({type: 'base64', nsfw: 'block'}));
+		expect(media.getMetadata).toHaveBeenCalledWith(expect.objectContaining({type: 'base64', nsfw: 'allow'}));
 	});
 
 	test('an_animated_banner_gets_its_first_frame_as_a_stored_still', async () => {
@@ -457,13 +456,12 @@ describe('NameplateImageService.prepare', () => {
 		expect(NAMEPLATE_STORED_MAX_BYTES).toBe(5_242_880);
 	});
 
-	test('nsfw_is_refused_at_upload', async () => {
+	test('an_image_the_classifier_flags_is_accepted_as_upstream_4284', async () => {
 		const {service, media} = createHarness({nsfw: true});
 		const png = await solidPng(640, 128);
-		await expect(service.prepare(dataUri(png, 'image/png'), NAMEPLATE_UPLOAD_MAX_SIZE)).rejects.toBeInstanceOf(
-			ExplicitContentCannotBeSentError,
-		);
-		expect(media.getMetadata).toHaveBeenCalledWith(expect.objectContaining({nsfw: 'block'}));
+		const prepared = await service.prepare(dataUri(png, 'image/png'), NAMEPLATE_UPLOAD_MAX_SIZE);
+		expect((await sharp(prepared.bytes).metadata()).format).toBe('webp');
+		expect(media.getMetadata).toHaveBeenCalledWith(expect.objectContaining({nsfw: 'allow'}));
 	});
 
 	test('banned_hash_is_refused', async () => {

@@ -49,8 +49,10 @@ Erlang gateway image is expected to keep working with this API (not tested again
 - Unread counts: upstream #4530 changed the message-read age gate (an age-restricted community
   restricts every channel; stage channels gated); `UnreadCountService` follows it. The Postgres KV
   executor changed only for counter increments and logging; the select SQL fixture still matches.
-- Explicit imagery: upstream #4284 stopped classifying profile and guild assets; name banners keep
-  the check (`decodeValidatedImage({nsfw: 'block'})` in `NameplateImageService`).
+- Explicit imagery: upstream #4284 stopped classifying profile and guild assets; name banners
+  follow it (Charles, 2026-12-08): `NameplateImageService` no longer refuses a banner the media
+  proxy flags, on both the community and the personal surface. Size, format, animation, the banned
+  hash list and the moderation file scan still apply.
 - CDC (upstream's Cassandra to ClickHouse capture): the fork's tables are listed in `CDC_SKIPPED`.
 - app-proxy CSP: upstream dropped its built-in connect sources; the natural TTS hosts are the fork's
   only built-in connect sources now.
@@ -227,6 +229,10 @@ which vendors the OpenAPI document) rather than upstream's:
   nameplate_source_guild_id / name_font_id / name_font_hash` and `guilds.nameplate_blocklist`.
 - Media paths `nameplates/…` (`AssetKind::Nameplate`) and `cosmetic-fonts/…` (raw asset
   allow-list) in the media proxy.
+- No explicit-imagery check on name banner uploads, as upstream for avatars and guild images
+  (#4284): `NameplateImageService` goes through `decodeValidatedImage`, which asks the media proxy
+  with `nsfw: 'allow'`. If upstream brings the classifier back for profile assets, decide again
+  whether name banners follow.
 - Merge `mapMemberFields` and the guild member row writers by hand: an upstream member write
   that rebuilds the row without the cosmetics fields would wipe them (pinned by
   `nick_and_role_changes_keep_cosmetics`).

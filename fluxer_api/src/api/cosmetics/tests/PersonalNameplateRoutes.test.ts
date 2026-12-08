@@ -333,7 +333,8 @@ describe('Personal banner routes', () => {
 			expect(personal, name).toEqual(community);
 		}
 
-		// NSFW, when the media proxy says so.
+		// Not a refusal any more: a banner the classifier would flag is accepted on both surfaces, as upstream
+		// #4284 accepts avatars and guild images (Charles, 2026-12-08).
 		const getMetadata = TestMediaService.prototype.getMetadata;
 		vi.spyOn(TestMediaService.prototype, 'getMetadata').mockImplementation(async function (
 			this: TestMediaService,
@@ -347,10 +348,9 @@ describe('Personal banner routes', () => {
 			createBuilder(harness, owner.token).post(`/guilds/${guild.id}/nameplates`).body({name: 'Compare', image}),
 		);
 		const personal = await refusal(createBuilder(harness, owner.token).post('/users/@me/nameplates').body({image}));
-		expect(personal.status).toBe(community.status);
-		expect((personal.body as {code: string}).code).toBe(APIErrorCodes.EXPLICIT_CONTENT_CANNOT_BE_SENT);
-		expect(personal).toEqual(community);
-		expect(await list(owner.token).expect(HTTP_STATUS.OK).execute()).toMatchObject({nameplates: []});
+		expect(community.status).toBe(HTTP_STATUS.OK);
+		expect(personal.status).toBe(HTTP_STATUS.OK);
+		expect((await list(owner.token).expect(HTTP_STATUS.OK).execute()).nameplates).toHaveLength(1);
 	});
 
 	test('upload_size_follows_nameplate_upload_max_size_for_the_user', async () => {

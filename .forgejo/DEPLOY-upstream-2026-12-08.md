@@ -200,6 +200,10 @@ runs at start as before. What changes in the data:
     confirms each network once by email.
   - **Session IPs (#4561):** kept unless `FLUXER_SESSION_IP_RETENTION_DAYS` is set; accounts with the
     legal-hold flag are never cleared.
+  - **Explicit-imagery check (#4284):** avatars, profile and guild images are no longer refused when
+    the media proxy's classifier flags them, and by Charles's decision (2026-12-08) neither are name
+    banners, community or personal. Banners already stored are unaffected; the size, format,
+    animation and banned-hash checks and the moderation scan stay.
 - Meilisearch, Valkey, NATS, SeaweedFS: nothing to do.
 
 ## 6. Checks
