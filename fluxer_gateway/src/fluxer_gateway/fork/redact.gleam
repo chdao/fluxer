@@ -22,7 +22,9 @@ pub fn filter_id() -> Atom
 pub fn filter(event: Dynamic, argument: Dynamic) -> Dynamic
 
 // The redaction applied to any term: `activities` values become
-// `{redacted, Count}`, `steam_app_id` values become `redacted`, and a binary
-// or charlist containing `steam_app_id` is replaced whole.
+// `{redacted, Count}` and `steam_app_id` values become `redacted`, under a map
+// key or as a 2-tuple pair (a `List(#(String, a))`, a `json_tree.Object`
+// entry), and a binary, iolist or charlist containing `steam_app_id` is
+// replaced whole.
 @external(erlang, "fluxer_gateway_fork_redact", "redact")
 pub fn redact(term: Dynamic) -> Dynamic

@@ -6,7 +6,11 @@
 // gateway's `presence_crash_report_filter_tests` and
 // `format_status_redacts_activities`, on Gleam processes.
 
+import fluxer_gateway/core/json_tree
+import fluxer_gateway/core/raw_json
+import fluxer_gateway/fork/activities
 import fluxer_gateway/fork/redact
+import gleam/bytes_tree
 import gleam/dynamic.{type Dynamic}
 import gleam/dynamic/decode
 import gleam/erlang/atom.{type Atom}
@@ -607,4 +611,114 @@ pub fn format_status_redacts_activities_test() {
       decode.at(["activities"], decode.dynamic),
     )
   assert entries == to_dynamic(#(atom.create("redacted"), 2))
+}
+
+// Gleam keeps key/value pairs as 2-tuples, not map entries: a JSON tree
+// object, a pair list, a proplist. The key rule applies to them too, and the
+// key itself is kept.
+pub fn a_json_tree_object_loses_its_app_id_test() {
+  let tree =
+    json_tree.Object([
+      #("name", json_tree.String("Hades")),
+      #("steam_app_id", json_tree.Int(app_id)),
+    ])
+  assert leaks(to_dynamic(tree))
+  let redacted = redact.redact(to_dynamic(tree))
+  assert !leaks(redacted)
+  assert redacted
+    == to_dynamic(
+      #(atom.create("object"), [
+        #("name", to_dynamic(json_tree.String("Hades"))),
+        #("steam_app_id", a("redacted")),
+      ]),
+    )
+  // An entry still raw (a tree expanded from bytes) loses it the same way.
+  let assert Ok(expanded) =
+    json_tree.expand(
+      json_tree.from_raw(raw_json.wrap_string(
+        "{\"name\":\"Hades\",\"steam_app_id\":1145360}",
+      )),
+    )
+  let assert json_tree.Object(_) = expanded
+  assert !leaks(redact.redact(to_dynamic(expanded)))
+  // An `activities` entry keeps its count.
+  let input = json_tree.Object([#("activities", json_tree.Array([tree, tree]))])
+  assert string.contains(
+    string.inspect(redact.redact(to_dynamic(input))),
+    "Redacted(2)",
+  )
+}
+
+pub fn a_pair_list_loses_its_app_id_test() {
+  let pairs = [#("type", 0), #("steam_app_id", app_id)]
+  assert leaks(to_dynamic(pairs))
+  assert redact.redact(to_dynamic(pairs))
+    == to_dynamic([
+      #(dynamic.string("type"), dynamic.int(0)),
+      #(dynamic.string("steam_app_id"), a("redacted")),
+    ])
+  // A proplist with atom keys, and a charlist key.
+  assert !leaks(
+    redact.redact(to_dynamic([#(atom.create("steam_app_id"), app_id)])),
+  )
+  assert !leaks(
+    redact.redact(to_dynamic([#(charlist("steam_app_id"), app_id)])),
+  )
+  assert redact.redact(
+      to_dynamic(#(atom.create("activities"), [activity(), activity()])),
+    )
+    == to_dynamic(#(atom.create("activities"), #(atom.create("redacted"), 2)))
+  // A pair under any other key is walked, not blanked.
+  let other = to_dynamic([#("name", "Hades")])
+  assert redact.redact(other) == other
+}
+
+// An iolist split between the key and its value: checked flattened, so the
+// value goes with the key.
+pub fn a_split_iolist_loses_its_app_id_test() {
+  let tree =
+    bytes_tree.from_string("{\"type\":0,\"steam_app_id\":")
+    |> bytes_tree.append_string(app_id_text)
+    |> bytes_tree.append_string("}")
+  assert leaks(to_dynamic(tree))
+  assert !leaks(redact.redact(to_dynamic(tree)))
+  assert !leaks(redact.redact(to_dynamic(raw_json.from_tree(tree))))
+  // The key itself split.
+  let split =
+    bytes_tree.from_string("{\"steam_")
+    |> bytes_tree.append_string("app_id\":" <> app_id_text <> "}")
+  assert !leaks(redact.redact(to_dynamic(split)))
+  // A list of strings is iodata as well.
+  assert !leaks(redact.redact(to_dynamic(["steam_app_id", app_id_text])))
+  // Bytes without the key are left as they are.
+  let plain =
+    to_dynamic(
+      bytes_tree.from_string("{\"op\":1,")
+      |> bytes_tree.append_string("\"d\":7}"),
+    )
+  assert redact.redact(plain) == plain
+}
+
+// What `activities.parse_input` builds and returns for a client's op 3
+// activities.
+pub fn a_parsed_activity_loses_its_app_id_test() {
+  let input =
+    json_tree.Array([
+      json_tree.Object([
+        #("type", json_tree.Int(0)),
+        #("name", json_tree.String("Hades")),
+        #("steam_app_id", json_tree.Int(app_id)),
+      ]),
+    ])
+  let assert Ok(parsed) = activities.parse_input(input)
+  assert leaks(to_dynamic(parsed))
+  assert !leaks(redact.redact(to_dynamic(parsed)))
+  assert !leaks(redact.redact(to_dynamic(activities.to_bits(parsed))))
+  assert !leaks(redact.redact(to_dynamic(activities.to_raw(parsed))))
+  // The parser's own entry, as a stack argument would show it.
+  let assert Ok(json_tree.Array([entry])) =
+    json_tree.expand(json_tree.from_raw(activities.to_raw(parsed)))
+  assert leaks(to_dynamic(entry))
+  assert !leaks(redact.redact(to_dynamic(entry)))
+  assert !leaks(redact.redact(to_dynamic(#("activities", input))))
 }

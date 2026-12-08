@@ -17,12 +17,21 @@
 %%   - gleam_otp's "Actor discarding unexpected message: ~s" warning, which
 %%     prints the whole message: its argument.
 %%
-%% Inside those, a map key `activities` / `activities_input` (atom or binary)
-%% has its value replaced by `{redacted, Count}` (or `redacted`), a key
-%% `steam_app_id` has its value replaced by `redacted`, and any binary or
-%% printable charlist that contains `steam_app_id` is replaced whole (a raw
-%% frame, a canonical JSON value, an inspected message). Everything else
-%% passes unchanged.
+%% Inside those, a key `activities` / `activities_input` has its value
+%% replaced by `{redacted, Count}` (or `redacted`) and a key `steam_app_id` has
+%% its value replaced by `redacted`. A key is an atom, a binary or a charlist,
+%% and is one either of a map or of a 2-tuple `{Key, Value}`: Gleam keeps
+%% key/value pairs as 2-tuples (`List(#(String, a))`, a proplist, a
+%% `json_tree.Object` entry, which the fork's activities parser builds). Any
+%% binary, and any iodata or chardata list (an iolist, a `BytesTree` or
+%% `RawJson`, a charlist), whose bytes contain `steam_app_id` is replaced whole
+%% (a raw frame, a canonical JSON value, an inspected message); a list is
+%% checked flattened, so an iolist split between the key and its value loses
+%% both. Everything else passes unchanged.
+%%
+%% What this cannot see: an app id held with no key and no text around it (a
+%% bare integer, a record field). The fork keeps app ids only in JSON bytes and
+%% JSON trees, which are covered.
 %%
 %% Logger removes a filter that throws, so the filter never throws: an event it
 %% cannot read passes as it is.
@@ -96,9 +105,20 @@ redact(Binary) when is_binary(Binary) ->
 redact(Map) when is_map(Map) ->
     maps:map(fun redact_pair/2, Map);
 redact(List) when is_list(List) ->
-    case is_marked_text(List) of
-        true -> ?BLANK;
-        false -> redact_list(List)
+    case text(List) of
+        {ok, Text} ->
+            %% Only bytes or characters: nothing but the text to redact.
+            case binary:match(Text, ?NEEDLE) of
+                nomatch -> List;
+                _ -> ?BLANK
+            end;
+        error ->
+            redact_list(List)
+    end;
+redact({Key, Value}) ->
+    case key_kind(Key) of
+        other -> {redact(Key), redact(Value)};
+        _ -> {Key, redact_pair(Key, Value)}
     end;
 redact(Tuple) when is_tuple(Tuple) ->
     list_to_tuple(redact_list(tuple_to_list(Tuple)));
@@ -114,18 +134,30 @@ redact_list([]) ->
 redact_list(Tail) ->
     redact(Tail).
 
-redact_pair(Key, Value) when
+redact_pair(Key, Value) ->
+    case key_kind(Key) of
+        activities -> redacted_list(Value);
+        app_id -> redacted;
+        other -> redact(Value)
+    end.
+
+key_kind(Key) when
     Key =:= activities;
     Key =:= activities_input;
     Key =:= <<"activities">>;
-    Key =:= <<"activities_input">>
+    Key =:= <<"activities_input">>;
+    Key =:= "activities";
+    Key =:= "activities_input"
 ->
-    redacted_list(Value);
-redact_pair(Key, _Value) when Key =:= steam_app_id; Key =:= ?NEEDLE ->
-    redacted;
-redact_pair(_Key, Value) ->
-    redact(Value).
+    activities;
+key_kind(Key) when Key =:= steam_app_id; Key =:= ?NEEDLE; Key =:= "steam_app_id" ->
+    app_id;
+key_kind(_) ->
+    other.
 
+%% A list keeps its count; a JSON tree array (`{array, Items}`) too.
+redacted_list({array, Items}) ->
+    redacted_list(Items);
 redacted_list(List) when is_list(List) ->
     try length(List) of
         Count -> {redacted, Count}
@@ -135,8 +167,20 @@ redacted_list(List) when is_list(List) ->
 redacted_list(_) ->
     redacted.
 
-%% A flat printable charlist (an inspected term, a formatted line) naming the
-%% key. A list of binaries is left to the binary rule, element by element.
-is_marked_text(List) ->
-    io_lib:printable_unicode_list(List) andalso
-        binary:match(unicode:characters_to_binary(List), ?NEEDLE) =/= nomatch.
+%% The flattened text of a list made only of bytes and binaries (iodata: an
+%% iolist, a `BytesTree`) or of characters and binaries (chardata: a printable
+%% charlist), or `error` for any other list.
+text(List) ->
+    try
+        {ok, iolist_to_binary(List)}
+    catch
+        _:_ -> chardata(List)
+    end.
+
+chardata(List) ->
+    try unicode:characters_to_binary(List) of
+        Text when is_binary(Text) -> {ok, Text};
+        _ -> error
+    catch
+        _:_ -> error
+    end.
