@@ -293,11 +293,11 @@ fn ready_keys(bot: Bool) -> List(String) {
   dict.keys(fields)
 }
 
-pub fn ready_leaks_the_api_feature_keys_today_test() {
+pub fn ready_carries_gateway_features_and_no_api_keys_test() {
   list.each([False, True], fn(bot) {
     let keys = ready_keys(bot)
-    assert list.contains(keys, "enabled_gateway_features")
-    assert list.contains(keys, "disabled_gateway_features")
-    assert !list.contains(keys, "gateway_features")
+    assert !list.contains(keys, "enabled_gateway_features")
+    assert !list.contains(keys, "disabled_gateway_features")
+    assert list.contains(keys, "gateway_features")
   })
 }

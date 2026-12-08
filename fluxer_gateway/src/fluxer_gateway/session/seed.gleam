@@ -9,6 +9,7 @@ import fluxer_gateway/core/session.{
   type Identify, type IdentifyFlags, type SessionId, type SessionRef,
 }
 import fluxer_gateway/core/user.{type User}
+import fluxer_gateway/fork/gateway_features
 import fluxer_gateway/gateway/sharding
 import fluxer_gateway/presence/client.{type PresenceLink}
 import fluxer_gateway/session/payload
@@ -160,6 +161,7 @@ pub fn from_api(
         _ -> entry
       }
     })
+    |> gateway_features.ready_fields
   let relations =
     relations.new(
       relationships: relationship_rows
