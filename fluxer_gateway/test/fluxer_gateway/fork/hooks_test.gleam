@@ -21,6 +21,7 @@ const hooks: List(#(String, String)) = [
   #(
     "src/fluxer_gateway/guild/sessions/passive.gleam",
     "use <- bool.guard(fork_events.passes_passive(event_name), True)",
+  ),
   // Task 4: identify bit 30 reaches the session RPC (spec §4.3).
   #("src/fluxer_gateway/core/session.gleam", "unread_counts: Bool,"),
   #(
@@ -30,6 +31,7 @@ const hooks: List(#(String, String)) = [
   #(
     "src/fluxer_gateway/session/manager/shard.gleam",
     "|> add_flag(\"unread_counts_capable\", identify.flags.unread_counts)",
+  ),
   #(
     "src/fluxer_gateway/core/guild_create.gleam",
     "|> list.append(user_tag.partial_field(fields, restricted))",
