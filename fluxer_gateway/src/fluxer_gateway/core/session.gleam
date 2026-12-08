@@ -29,6 +29,7 @@ pub type IdentifyFlags {
     channel_threads: Bool,
     guild_visits: Bool,
     stage_channels: Bool,
+    unread_counts: Bool,
   )
 }
 
@@ -184,6 +185,7 @@ pub fn no_flags() -> IdentifyFlags {
     channel_threads: False,
     guild_visits: False,
     stage_channels: False,
+    unread_counts: False,
   )
 }
 

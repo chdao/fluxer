@@ -244,6 +244,7 @@ fn identify() -> session.Identify {
       channel_threads: True,
       guild_visits: True,
       stage_channels: False,
+      unread_counts: False,
     ),
     ignored_events: [],
     initial_guild_id: None,

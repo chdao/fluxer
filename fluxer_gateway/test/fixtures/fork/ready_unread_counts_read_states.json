@@ -1,0 +1,32 @@
+[
+  {
+    "id": "1554245923565993984",
+    "mention_count": 1,
+    "last_message_id": "1554250000000000001",
+    "last_pin_timestamp": null,
+    "unread_count": 7,
+    "unread_through": "1554250000000000009"
+  },
+  {
+    "id": "1554245923565993985",
+    "mention_count": 0,
+    "last_message_id": "1554250000000000002",
+    "last_pin_timestamp": null,
+    "unread_count": 100,
+    "unread_through": "1554250000000000120"
+  },
+  {
+    "id": "1554245927860961281",
+    "mention_count": 0,
+    "last_message_id": "1554250000000000004",
+    "last_pin_timestamp": null,
+    "unread_count": 0,
+    "unread_through": "1554250000000000004"
+  },
+  {
+    "id": "1554246065299914752",
+    "mention_count": 0,
+    "last_message_id": "1554250000000000003",
+    "last_pin_timestamp": null
+  }
+]
