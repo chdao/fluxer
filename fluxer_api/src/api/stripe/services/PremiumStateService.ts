@@ -28,7 +28,7 @@ import {
 } from '@app/api/store_billing/StoreBillingMappers';
 import type {StoreBillingRepository} from '@app/api/store_billing/StoreBillingRepository';
 import {isStripeSubscriptionActive} from '@app/api/store_billing/StoreEntitlementWriter';
-import {isBillingActive} from '@app/api/stripe/BillingConfigCache';
+import {getEffectiveBillingConfig, isBillingActive} from '@app/api/stripe/BillingConfigCache';
 import {applyDistributionToQuote, resolveListPriceId} from '@app/api/stripe/DistributionPricing';
 import {getProductRegistry, type RecurringBillingCycle} from '@app/api/stripe/ProductRegistry';
 import {getStripeClient} from '@app/api/stripe/StripeClient';
@@ -47,6 +47,7 @@ import type {UserRepository} from '@app/api/user/repositories/UserRepository';
 import {checkHasActivePaidPremium} from '@app/api/user/UserHelpers';
 import {dispatchUserUpdate} from '@app/api/user/UserMappers';
 import {type Currency, normalizeCatalogCurrency} from '@app/api/utils/CurrencyUtils';
+import {readOptionalEnv} from '@app/api/utils/IntegerOptions';
 import {PremiumFlags, UserPremiumTypes} from '@fluxer/constants/src/UserConstants';
 import {toIsoOrNull} from '@fluxer/date_utils/src/DateSerialization';
 import {UnknownUserError} from '@fluxer/errors/src/domains/user/UnknownUserError';
@@ -63,6 +64,7 @@ import type {
 	PriceIdsResponse,
 	SelfServeRefundEligibilityResponse,
 } from '@fluxer/schema/src/domains/premium/PremiumSchemas';
+import {PremiumPriceAnnouncement} from '@fluxer/schema/src/domains/premium/PremiumSchemas';
 import type {ICacheService} from '@pkgs/cache/src/ICacheService';
 import type Stripe from 'stripe';
 
@@ -179,6 +181,17 @@ function resolveSubscriptionProvider(
 	return stripeEnd ? 'stripe' : null;
 }
 
+function subscriptionAcceptsPaymentMethod(
+	subscription: Stripe.Subscription,
+	paymentMethod: string | Stripe.PaymentMethod | null | undefined,
+): boolean {
+	const allowedTypes = subscription.payment_settings?.payment_method_types;
+	if (!allowedTypes) {
+		return true;
+	}
+	return typeof paymentMethod === 'object' && paymentMethod !== null && allowedTypes.includes(paymentMethod.type);
+}
+
 function mapPaymentMethod(row: BillingPaymentMethodRow): PremiumBillingPaymentMethodResponse {
 	return {
 		id: row.provider_id,
@@ -190,6 +203,26 @@ function mapPaymentMethod(row: BillingPaymentMethodRow): PremiumBillingPaymentMe
 		is_default: row.is_default ?? false,
 	};
 }
+
+function readPriceAnnouncement(): PremiumPriceAnnouncement | null {
+	const raw = readOptionalEnv('FLUXER_PRICE_ANNOUNCEMENT')?.trim();
+	if (!raw) return null;
+	let value: unknown;
+	try {
+		value = JSON.parse(raw);
+	} catch {
+		value = null;
+	}
+	const parsed = PremiumPriceAnnouncement.safeParse(value);
+	if (!parsed.success) {
+		throw new Error(
+			'FLUXER_PRICE_ANNOUNCEMENT must be a JSON object with an id, an uppercase ISO 3166-1 alpha-2 country code, a three-letter currency, monthly_ceiling_minor and yearly_ceiling_minor',
+		);
+	}
+	return parsed.data;
+}
+
+readPriceAnnouncement();
 
 export class PremiumStateService {
 	private readonly productRegistry = getProductRegistry();
@@ -434,7 +467,8 @@ export class PremiumStateService {
 		if (
 			subscription &&
 			customerDefaultPaymentMethodId &&
-			customerDefaultPaymentMethodId !== subscriptionDefaultPaymentMethodId
+			customerDefaultPaymentMethodId !== subscriptionDefaultPaymentMethodId &&
+			subscriptionAcceptsPaymentMethod(subscription, customer.invoice_settings?.default_payment_method)
 		) {
 			subscription = await this.stripe.subscriptions.update(subscription.id, {
 				default_payment_method: customerDefaultPaymentMethodId,
@@ -757,6 +791,7 @@ export class PremiumStateService {
 		return {
 			country_code: normalizedCountryCode,
 			localized,
+			announcement: readPriceAnnouncement(),
 		};
 	}
 
@@ -768,10 +803,11 @@ export class PremiumStateService {
 		if (!resolved) {
 			return null;
 		}
-		const [monthlyAmount, yearlyAmount, gift1MonthAmount, gift1YearAmount] = await Promise.all([
+		const [monthlyAmount, yearlyAmount, gift1MonthAmount, gift6MonthAmount, gift1YearAmount] = await Promise.all([
 			this.resolvePriceAmountMinor(resolved.monthly),
 			this.resolvePriceAmountMinor(resolved.yearly),
 			this.resolvePriceAmountMinor(resolved.gift_1_month),
+			this.resolvePriceAmountMinor(resolved.gift_6_month),
 			this.resolvePriceAmountMinor(resolved.gift_1_year),
 		]);
 		return applyDistributionToQuote(
@@ -780,7 +816,9 @@ export class PremiumStateService {
 				monthly_amount_minor: monthlyAmount,
 				yearly_amount_minor: yearlyAmount,
 				gift_1_month_amount_minor: gift1MonthAmount,
+				gift_6_month_amount_minor: gift6MonthAmount,
 				gift_1_year_amount_minor: gift1YearAmount,
+				gift_max_quantity: getEffectiveBillingConfig().giftMaxQuantity,
 				distribution: null,
 			},
 			distribution,

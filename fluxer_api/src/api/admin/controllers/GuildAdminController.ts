@@ -2,7 +2,7 @@
 
 import {AdminAuditReadActions} from '@app/api/admin/AdminAuditActions';
 import {recordAdminRead, recordAdminWrite} from '@app/api/admin/AdminAuditRecorder';
-import {createGuildID} from '@app/api/BrandedTypes';
+import {createGuildID, createUserID} from '@app/api/BrandedTypes';
 import {enforcementActor} from '@app/api/enforcement/EnforcementActor';
 import {enqueueGuildTagJob} from '@app/api/guild_tag/GuildTagService';
 import {requireAdminACL, requireAnyAdminACL, requireGrantedAdminACLs} from '@app/api/middleware/AdminMiddleware';
@@ -15,6 +15,8 @@ import {AdminACLs} from '@fluxer/constants/src/AdminACLs';
 import {UnknownGuildError} from '@fluxer/errors/src/domains/guild/UnknownGuildError';
 import {
 	AdminGuildDeleteRequest,
+	AdminGuildInvitePauseRequest,
+	AdminGuildMemberClearFieldsRequest,
 	BanGuildMemberBody,
 	ListGuildAuditLogsResponse,
 	ListGuildMembersQuery,
@@ -56,7 +58,8 @@ function hasGuildSettingsUpdate(body: UpdateGuildRequest): boolean {
 		body.content_warning_text !== undefined ||
 		body.explicit_content_filter !== undefined ||
 		body.default_message_notifications !== undefined ||
-		body.disabled_operations !== undefined
+		body.disabled_operations !== undefined ||
+		body.max_stage_video_channel_users !== undefined
 	);
 }
 
@@ -159,6 +162,24 @@ export function GuildAdminController(app: HonoApp) {
 			return ctx.json(response);
 		},
 	);
+	app.post(
+		'/admin/guilds/:guild_id/invite-pause',
+		RateLimitMiddleware(AdminRateLimitConfigs.ADMIN_GUILD_MODIFY),
+		requireAdminACL(AdminACLs.GUILD_UPDATE_FEATURES),
+		Validator('param', GuildIdParam),
+		Validator('json', AdminGuildInvitePauseRequest),
+		async (ctx) => {
+			return ctx.json(
+				await ctx
+					.get('adminService')
+					.restrictionService.pauseGuildInvites(createGuildID(ctx.req.valid('param').guild_id), ctx.req.valid('json'), {
+						adminUserId: ctx.get('adminUserId'),
+						auditLogReason: ctx.get('auditLogReason'),
+						acls: ctx.get('adminUserAcls'),
+					}),
+			);
+		},
+	);
 	app.patch(
 		'/admin/guilds/:guild_id',
 		RateLimitMiddleware(AdminRateLimitConfigs.ADMIN_GUILD_MODIFY),
@@ -199,6 +220,7 @@ export function GuildAdminController(app: HonoApp) {
 						explicit_content_filter: body.explicit_content_filter,
 						default_message_notifications: body.default_message_notifications,
 						disabled_operations: body.disabled_operations,
+						max_stage_video_channel_users: body.max_stage_video_channel_users,
 					},
 					adminUserId,
 					auditLogReason,
@@ -394,6 +416,36 @@ export function GuildAdminController(app: HonoApp) {
 				adminUserId,
 				auditLogReason,
 			);
+			return ctx.body(null, 204);
+		},
+	);
+	app.delete(
+		'/admin/guilds/:guild_id/members/:user_id/profile-fields',
+		RateLimitMiddleware(AdminRateLimitConfigs.ADMIN_GUILD_MODIFY),
+		requireAdminACL(AdminACLs.USER_UPDATE_PROFILE),
+		Validator('param', GuildIdUserIdParam),
+		Validator('json', AdminGuildMemberClearFieldsRequest),
+		OpenAPI({
+			operationId: 'clear_admin_guild_member_profile_fields',
+			summary: 'Clear guild member profile fields',
+			responseSchema: null,
+			statusCode: 204,
+			security: 'adminApiKey',
+			tags: 'Admin',
+			description:
+				'Clears the per-guild profile of a member, such as the nickname, avatar or bio. Applies the change as a normal member update, so the guild receives the member update. An enforcement basis saves the old values as evidence, records a profile reset decision and sends its notice by system DM and email, leaving out the system DM when the instance has direct messages turned off. Creates audit log entry. Requires USER_UPDATE_PROFILE permission.',
+		}),
+		async (ctx) => {
+			const {guild_id: guildId, user_id: userId} = ctx.req.valid('param');
+			await ctx
+				.get('adminService')
+				.guildServiceAggregate.membershipService.clearMemberFields(
+					createGuildID(guildId),
+					createUserID(userId),
+					ctx.req.valid('json'),
+					enforcementActor(ctx),
+					ctx.get('requestCache'),
+				);
 			return ctx.body(null, 204);
 		},
 	);

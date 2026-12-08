@@ -1,17 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-mod app_attest;
-mod play_integrity;
 mod pseudonym;
 mod router_impl;
 mod shard_impl;
 mod types;
 
-use app_attest::AppAttestConfig;
 use fluxer_common::config::EnvMap;
 use fluxer_svc::config::{DatabaseBackend, Mode, ServiceConfig};
 use fluxer_svc::transport::NatsTransport;
-use play_integrity::PlayIntegrityConfig;
 use router_impl::UsersRouter;
 use shard_impl::UsersShard;
 use tokio_util::sync::CancellationToken;
@@ -29,8 +25,6 @@ enum Role {
 
 struct ShardConfig {
     pseudonym_secret: Vec<u8>,
-    app_attest: AppAttestConfig,
-    play_integrity: PlayIntegrityConfig,
 }
 
 impl Config {
@@ -47,33 +41,10 @@ impl Config {
 
 impl ShardConfig {
     fn from_env(env: &EnvMap) -> anyhow::Result<Self> {
-        let pseudonym_secret = pseudonym::secret_from_env(env)?;
-        let self_hosted = is_self_hosted(env);
-        let app_attest = if self_hosted {
-            AppAttestConfig::default()
-        } else {
-            AppAttestConfig::from_env(env)?
-        };
-        let play_integrity = if self_hosted {
-            PlayIntegrityConfig::default()
-        } else {
-            PlayIntegrityConfig::from_env(env)?
-        };
         Ok(Self {
-            pseudonym_secret,
-            app_attest,
-            play_integrity,
+            pseudonym_secret: pseudonym::secret_from_env(env)?,
         })
     }
-}
-
-fn is_self_hosted(env: &EnvMap) -> bool {
-    matches!(
-        env.get("FLUXER_SELF_HOSTED")
-            .map(|value| value.trim().to_ascii_lowercase())
-            .as_deref(),
-        Some("1" | "true" | "yes" | "y" | "on")
-    )
 }
 
 pub async fn run(config: Config, shutdown: CancellationToken) -> anyhow::Result<()> {
@@ -110,49 +81,20 @@ pub async fn run(config: Config, shutdown: CancellationToken) -> anyhow::Result<
 }
 
 async fn build_shard(config: &ServiceConfig, shard: ShardConfig) -> anyhow::Result<UsersShard> {
-    let ShardConfig {
-        pseudonym_secret,
-        app_attest,
-        play_integrity,
-    } = shard;
-    pseudonym::configure(pseudonym_secret)?;
-    tracing::info!(
-        app_ids = app_attest.app_ids.len(),
-        allow_development = app_attest.allow_development,
-        "app attest configuration"
-    );
-    tracing::info!(
-        package_names = play_integrity.package_names.len(),
-        cert_digests = play_integrity.cert_digests.len(),
-        device_integrity = ?play_integrity.device_integrity,
-        "play integrity configuration"
-    );
+    pseudonym::configure(shard.pseudonym_secret)?;
     match config.database_backend {
         DatabaseBackend::Postgres => {
             let postgres_config = fluxer_svc::postgres::PostgresConfig::from_service_config(config);
             let pool = fluxer_svc::postgres::connect(&postgres_config).await?;
             let kv = fluxer_svc::postgres::KvClient::new(pool, &postgres_config)?;
-            UsersShard::new_postgres(
-                kv,
-                config.cache_max_entries,
-                config.cache_ttl,
-                app_attest,
-                play_integrity,
-            )
+            UsersShard::new_postgres(kv, config.cache_max_entries, config.cache_ttl)
         }
         DatabaseBackend::Cassandra => {
             #[cfg(feature = "scylla")]
             {
                 let scylla_config = fluxer_svc::scylla::ScyllaConfig::from_service_config(config);
                 let db = fluxer_svc::scylla::connect(&scylla_config).await?;
-                UsersShard::new_scylla(
-                    db,
-                    config.cache_max_entries,
-                    config.cache_ttl,
-                    app_attest,
-                    play_integrity,
-                )
-                .await
+                UsersShard::new_scylla(db, config.cache_max_entries, config.cache_ttl).await
             }
             #[cfg(not(feature = "scylla"))]
             {

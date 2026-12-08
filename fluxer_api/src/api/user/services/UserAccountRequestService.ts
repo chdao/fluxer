@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import * as AuthEmailRevert from '@app/api/auth/AuthEmailRevert';
+import {assertEmailTopLevelDomainAllowed} from '@app/api/auth/EmailBlocklist';
 import {requireSudoMode, type SudoVerificationResult} from '@app/api/auth/services/SudoVerificationService';
 import {createChannelID, createGuildID, type UserID} from '@app/api/BrandedTypes';
 import {mapConnectionsToResponse} from '@app/api/connection/ConnectionMappers';
@@ -8,6 +9,7 @@ import type {ThreadViewer} from '@app/api/experiment/ChannelThreadsGate';
 import {withOwnGuildTag} from '@app/api/guild_tag/GuildTagResolver';
 import {emitActivity} from '@app/api/infrastructure/activity/ActivityEvents';
 import {isBlockedEmailDomain} from '@app/api/infrastructure/activity/SharedLists';
+import {emitProductEvent} from '@app/api/infrastructure/events/ProductEvents';
 import type {IGatewayService} from '@app/api/infrastructure/IGatewayService';
 import type {UserCacheService} from '@app/api/infrastructure/UserCacheService';
 import {usesUsernameSignIn} from '@app/api/instance/AccountIdentityModeCache';
@@ -250,6 +252,7 @@ export class UserAccountRequestService {
 			if (isBlockedEmailDomain(extractEmailDomain(emailFromToken))) {
 				throw InputValidationError.fromCode('email', ValidationErrorCodes.INVALID_EMAIL_ADDRESS);
 			}
+			await assertEmailTopLevelDomainAllowed(emailFromToken, 'email');
 		}
 		const {user: updatedUser, authSessionReplacement} = await this.userAccountService.update({
 			user,
@@ -274,6 +277,7 @@ export class UserAccountRequestService {
 				has_ever_purchased: updatedUser.hasEverPurchased,
 				origin: 'user',
 			});
+			emitProductEvent('user.email.changed', {user_id: updatedUser.id.toString(), was_unclaimed: isUnclaimed});
 		}
 		if (profileFieldsChanged(user, updatedUser)) {
 			await emitActivity('profile_updated', updatedUser.id.toString(), {
@@ -284,6 +288,7 @@ export class UserAccountRequestService {
 				avatar_hash: updatedUser.avatarHash,
 				pronouns: updatedUser.pronouns,
 			});
+			emitProductEvent('user.profile.updated', {user_id: updatedUser.id.toString()});
 		}
 		if (emailActuallyChanged && oldEmail) {
 			try {
@@ -544,6 +549,7 @@ export class UserAccountRequestService {
 		response.verification_need = undefined;
 		response.has_password = undefined;
 		response.date_of_birth_required = undefined;
+		response.date_of_birth_skippable = undefined;
 		response.has_age_range = undefined;
 		response.profile_restricted = undefined;
 		response.mfa_enabled = false;

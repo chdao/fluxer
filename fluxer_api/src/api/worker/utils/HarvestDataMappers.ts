@@ -37,7 +37,6 @@ import type {UserGuildSettings} from '@app/api/models/UserGuildSettings';
 import type {UserSettings} from '@app/api/models/UserSettings';
 import type {WebAuthnCredential} from '@app/api/models/WebAuthnCredential';
 import {mapStorePurchaseToResponse} from '@app/api/store_billing/StoreBillingMappers';
-import type {ExportedAppAttestKey} from '@app/api/user/AgeRange';
 import {resolveSessionClientInfo} from '@app/api/utils/SessionClientIdentity';
 import {getAnimatedAssetExtension} from '@app/api/worker/utils/AssetArchiveHelpers';
 import {ConnectionTypes} from '@fluxer/constants/src/ConnectionConstants';
@@ -122,7 +121,7 @@ interface UserDataJsonParams {
 	webAuthnCredentials: Array<WebAuthnCredential>;
 	mfaBackupCodes: Array<MfaBackupCode>;
 	recoveryKitCreatedAt: Date | null;
-	appAttestKeys: Array<ExportedAppAttestKey>;
+	extensionSections: Record<string, unknown>;
 	createdGiftCodes: Array<GiftCode>;
 	payments: Array<Payment>;
 	storePurchases: Array<StorePurchaseRow>;
@@ -142,9 +141,7 @@ interface UserDataJsonParams {
 		channel_id: bigint;
 		sort_order: number;
 	}>;
-	authorizedIps: Array<{
-		ip: string;
-	}>;
+	authorizedNetworks: Array<{lastUsedAt: Date}>;
 	activityData: {
 		last_active_at: Date | null;
 		last_active_ip: string | null;
@@ -218,16 +215,16 @@ export function mapOAuthApplication(app: Application) {
 }
 
 export function mapSecurityData(params: {
-	authorizedIps: Array<{
-		ip: string;
-	}>;
+	authorizedNetworks: Array<{lastUsedAt: Date}>;
 	activityData: {
 		last_active_at: Date | null;
 		last_active_ip: string | null;
 	};
 }) {
 	return {
-		authorized_ips: params.authorizedIps,
+		authorized_login_locations: params.authorizedNetworks.map((network) => ({
+			last_used_at: network.lastUsedAt.toISOString(),
+		})),
 		activity_tracking: {
 			last_active_at: params.activityData.last_active_at?.toISOString() ?? null,
 			last_active_ip: params.activityData.last_active_ip,
@@ -260,7 +257,7 @@ export function buildUserDataJson(params: UserDataJsonParams) {
 		webAuthnCredentials,
 		mfaBackupCodes,
 		recoveryKitCreatedAt,
-		appAttestKeys,
+		extensionSections,
 		createdGiftCodes,
 		payments,
 		storePurchases,
@@ -277,11 +274,12 @@ export function buildUserDataJson(params: UserDataJsonParams) {
 		oauthClients,
 		connections,
 		pinnedDms,
-		authorizedIps,
+		authorizedNetworks,
 		activityData,
 		cosmeticsDefault,
 	} = params;
 	const responseFields = {
+		...extensionSections,
 		user: {
 			id: user.id.toString(),
 			username: user.username,
@@ -497,13 +495,6 @@ export function buildUserDataJson(params: UserDataJsonParams) {
 			created_at: cred.createdAt.toISOString(),
 			last_used_at: cred.lastUsedAt?.toISOString() ?? null,
 		})),
-		app_attest_keys: appAttestKeys.map((key) => ({
-			key_id: key.key_id,
-			environment: key.environment,
-			counter: Number(key.counter),
-			created_at: key.created_at.toISOString(),
-			last_used_at: key.last_used_at?.toISOString() ?? null,
-		})),
 		mfa_backup_codes: {
 			total_count: mfaBackupCodes.length,
 			consumed_count: mfaBackupCodes.filter((code) => code.consumed).length,
@@ -710,7 +701,7 @@ export function buildUserDataJson(params: UserDataJsonParams) {
 			sort_order: pin.sort_order,
 		})),
 		name_style_default: mapCosmeticsDefault(cosmeticsDefault ?? null),
-		...mapSecurityData({authorizedIps, activityData}),
+		...mapSecurityData({authorizedNetworks, activityData}),
 	};
 }
 

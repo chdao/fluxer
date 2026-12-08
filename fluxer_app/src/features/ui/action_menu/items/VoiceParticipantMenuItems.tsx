@@ -36,10 +36,9 @@ interface SelfMuteMenuItemProps {
 export const SelfMuteMenuItem: React.FC<SelfMuteMenuItemProps> = observer(
 	({connectionId, isDeviceSpecific = false, label}) => {
 		const {i18n} = useLingui();
-		const isSelfMuted =
-			isDeviceSpecific && connectionId
-				? VoiceStateCommands.getSelfMuteForConnection(connectionId)
-				: VoiceStateCommands.getCurrentSelfMute();
+		const microphone = VoiceStateCommands.getSelfMicrophoneState(
+			isDeviceSpecific && connectionId ? connectionId : null,
+		);
 		const handleToggle = useCallback(() => {
 			if (isDeviceSpecific && connectionId) {
 				VoiceStateCommands.toggleSelfMuteForConnection(connectionId);
@@ -55,7 +54,8 @@ export const SelfMuteMenuItem: React.FC<SelfMuteMenuItemProps> = observer(
 						data-flx="ui.action-menu.items.voice-participant-menu-items.self-mute-menu-item.icon"
 					/>
 				}
-				checked={isSelfMuted}
+				checked={microphone.muted}
+				disabled={microphone.locked}
 				onCheckedChange={handleToggle}
 				data-flx="ui.action-menu.items.voice-participant-menu-items.self-mute-menu-item.checkbox-item"
 			>

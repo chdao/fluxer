@@ -94,70 +94,27 @@ pub struct RuntimeCspSources {
     pub media_endpoint: Option<HttpEndpoint>,
     pub s3_public_endpoint: Option<HttpEndpoint>,
     pub s3_uploads_endpoint: Option<HttpEndpoint>,
+    pub s3_fallback_public_endpoint: Option<HttpEndpoint>,
+    pub s3_fallback_uploads_endpoint: Option<HttpEndpoint>,
 }
 
-const FRAME_SOURCES: &[&str] = &[
-    "https://www.youtube.com/embed/",
-    "https://www.youtube.com/s/player/",
-];
+const FRAME_SOURCES: &[&str] = &["https://www.youtube-nocookie.com/embed/"];
 
-const IMAGE_SOURCES: &[&str] = &[
-    "https://*.fluxer.app",
-    "https://*.fluxer.com",
-    "https://fluxer.app",
-    "https://fluxer.com",
-    "https://i.ytimg.com",
-    "https://*.youtube.com",
-    "https://*.fluxer.media",
-    "https://fluxer.media",
-];
+const IMAGE_SOURCES: &[&str] = &["https://i.ytimg.com", "https://*.youtube.com"];
 
-const MEDIA_SOURCES: &[&str] = &[
-    "https://*.fluxer.app",
-    "https://*.fluxer.com",
-    "https://fluxer.app",
-    "https://fluxer.com",
-    "https://*.youtube.com",
-    "https://*.fluxer.media",
-    "https://fluxer.media",
-];
-
-const SCRIPT_SOURCES: &[&str] = &["https://*.fluxer.app"];
+const MEDIA_SOURCES: &[&str] = &["https://*.youtube.com"];
 
 const STYLE_SOURCES: &[&str] = &[
-    "https://*.fluxer.app",
-    "https://*.fluxer.com",
-    "https://fluxer.com",
     "https://fonts.googleapis.com",
     "https://api.fonts.coollabs.io",
 ];
 
-const FONT_SOURCES: &[&str] = &[
-    "https://*.fluxer.app",
-    "https://*.fluxer.com",
-    "https://fluxer.com",
-    "https://fonts.gstatic.com",
-    "https://cdn.fonts.coollabs.io",
-];
+const FONT_SOURCES: &[&str] = &["https://fonts.gstatic.com", "https://cdn.fonts.coollabs.io"];
 
-const CONNECT_SOURCES: &[&str] = &[
-    "https://*.fluxer.app",
-    "https://*.fluxer.com",
-    "wss://*.fluxer.app",
-    "wss://*.fluxer.com",
-    "https://*.fluxer.media",
-    "wss://*.fluxer.media",
-    "https://fluxer-uploads.ewr1.vultrobjects.com",
-    "https://fluxerstatus.com",
-    "https://fluxer.media",
-    // The natural text-to-speech voice model, which redirects to Hugging Face's CDN.
-    "https://huggingface.co",
-    "https://*.hf.co",
-];
+// Fork: the natural text-to-speech voice model, which redirects to Hugging Face's CDN.
+const CONNECT_SOURCES: &[&str] = &["https://huggingface.co", "https://*.hf.co"];
 
-const WORKER_SOURCES: &[&str] = &["https://*.fluxer.app", "blob:"];
-
-const MANIFEST_SOURCES: &[&str] = &["https://*.fluxer.app"];
+const WORKER_SOURCES: &[&str] = &["blob:"];
 
 #[derive(Debug, thiserror::Error)]
 pub enum CspCompileError {
@@ -189,6 +146,8 @@ impl CompiledCspPolicy {
                 media_endpoint: config.media_endpoint.clone(),
                 s3_public_endpoint: config.s3_public_endpoint.clone(),
                 s3_uploads_endpoint: config.s3_uploads_endpoint.clone(),
+                s3_fallback_public_endpoint: config.s3_fallback_public_endpoint.clone(),
+                s3_fallback_uploads_endpoint: config.s3_fallback_uploads_endpoint.clone(),
             },
         )
     }
@@ -295,7 +254,7 @@ fn build_csp_directives(
     if let Some(hashes) = script_hashes {
         script.splice(1..1, hashes.iter().map(|hash| hash.as_source().to_owned()));
     }
-    extend_from(&mut script, &config.extra_script_src, SCRIPT_SOURCES);
+    extend_from(&mut script, &config.extra_script_src, &[]);
     extend_runtime_sources(&mut script, runtime_sources, instance_sources, true, false);
     directives.push(format!("script-src {}", script.join(" ")));
 
@@ -356,7 +315,7 @@ fn build_csp_directives(
     directives.push(format!("worker-src {}", worker.join(" ")));
 
     let mut manifest = vec!["'self'".to_owned()];
-    extend_from(&mut manifest, &config.extra_manifest_src, MANIFEST_SOURCES);
+    extend_from(&mut manifest, &config.extra_manifest_src, &[]);
     extend_runtime_sources(
         &mut manifest,
         runtime_sources,
@@ -408,6 +367,11 @@ fn push_endpoint_source(target: &mut Vec<String>, endpoint: Option<&HttpEndpoint
 fn extend_runtime_s3_sources(target: &mut Vec<String>, runtime_sources: &RuntimeCspSources) {
     push_endpoint_source(target, runtime_sources.s3_public_endpoint.as_ref());
     push_endpoint_source(target, runtime_sources.s3_uploads_endpoint.as_ref());
+    push_endpoint_source(target, runtime_sources.s3_fallback_public_endpoint.as_ref());
+    push_endpoint_source(
+        target,
+        runtime_sources.s3_fallback_uploads_endpoint.as_ref(),
+    );
 }
 
 fn http_twin_of_websocket_source(source: &str) -> Option<String> {
@@ -501,6 +465,47 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    #[test]
+    fn both_stores_upload_hosts_are_connect_sources() {
+        let config = AppProxyConfig::from_env(&fluxer_common::config::EnvMap::from_pairs([
+            (
+                "FLUXER_S3_PUBLIC_ENDPOINT",
+                "https://objects-a.example.test",
+            ),
+            ("FLUXER_S3_BUCKET_UPLOADS", "uploads-a"),
+            (
+                "FLUXER_S3_FALLBACK_PUBLIC_ENDPOINT",
+                "https://objects-b.example.test",
+            ),
+            (
+                "FLUXER_S3_FALLBACK_BUCKET_MAP",
+                "cdn=media-b, uploads=uploads-b",
+            ),
+        ]));
+        let policy = CompiledCspPolicy::from_config(&config).unwrap();
+        let headers = policy.spa_headers(&[], &[], &InstanceCspSources::default());
+        let connect: Vec<&str> = headers
+            .enforced
+            .to_str()
+            .unwrap()
+            .split("; ")
+            .find(|directive| directive.starts_with("connect-src "))
+            .unwrap()
+            .split(' ')
+            .collect();
+        for source in [
+            "https://objects-a.example.test",
+            "https://uploads-a.objects-a.example.test",
+            "https://objects-b.example.test",
+            "https://uploads-b.objects-b.example.test",
+        ] {
+            assert!(
+                connect.contains(&source),
+                "{source} missing from connect-src"
+            );
+        }
     }
 
     #[test]

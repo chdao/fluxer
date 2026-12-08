@@ -4,6 +4,7 @@ import type {ApiContext} from '@app/api/ApiContext';
 import type {UserID} from '@app/api/BrandedTypes';
 import {isSyntheticUserId} from '@app/api/constants/Core';
 import {emitActivity} from '@app/api/infrastructure/activity/ActivityEvents';
+import {emitProductEvent} from '@app/api/infrastructure/events/ProductEvents';
 import type {IGatewayService} from '@app/api/infrastructure/IGatewayService';
 import type {UserCacheService} from '@app/api/infrastructure/UserCacheService';
 import {usesUniqueUsernames} from '@app/api/instance/AccountIdentityModeCache';
@@ -15,6 +16,7 @@ import type {RequestCache} from '@app/api/middleware/RequestCacheMiddleware';
 import {getInstanceConfigRepository} from '@app/api/middleware/ServiceSingletons';
 import type {Relationship} from '@app/api/models/Relationship';
 import type {User} from '@app/api/models/User';
+import {assertAccountNotLimited} from '@app/api/user/AccountLimit';
 import {assertTierAllows, NO_TIER_CONTEXT} from '@app/api/user/AccountTier';
 import {assertMayStartConversation} from '@app/api/user/NewConversationLimit';
 import type {RelationshipKey} from '@app/api/user/repositories/UserRelationshipRepository';
@@ -50,10 +52,16 @@ function emitUserBlocked(userId: UserID, targetId: UserID): void {
 		blocker_id: userId.toString(),
 		blocked_id: targetId.toString(),
 	});
+	emitProductEvent('relationship.blocked', {user_id: userId.toString(), target_id: targetId.toString()});
 }
 
 function emitFriendRequest(userId: UserID, targetId: UserID, delivered: boolean): void {
 	void emitActivity('friend_request', userId.toString(), {
+		user_id: userId.toString(),
+		target_id: targetId.toString(),
+		delivered,
+	});
+	emitProductEvent('relationship.requested', {
 		user_id: userId.toString(),
 		target_id: targetId.toString(),
 		delivered,
@@ -197,6 +205,7 @@ export class UserRelationshipService {
 				return relationship;
 			}
 		}
+		assertAccountNotLimited(requesterUser);
 		const targetUser = await this.validateFriendRequest({userId, targetId});
 		await assertMayStartConversation({user: requesterUser, targetId, users: this.userRepository});
 		await this.validateRelationshipCounts({userId, targetId});

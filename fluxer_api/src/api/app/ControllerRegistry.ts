@@ -20,6 +20,7 @@ import {PersonalNameplateController} from '@app/api/cosmetics/PersonalNameplateC
 import {DonationController} from '@app/api/donation/DonationController';
 import {DownloadController} from '@app/api/download/DownloadController';
 import {ExperimentController} from '@app/api/experiment/ExperimentController';
+import {registerExtensionRoutes} from '@app/api/extension/ExtensionRoutes';
 import {FavoriteGifController} from '@app/api/favorite_gif/FavoriteGifController';
 import {FavoriteMemeController} from '@app/api/favorite_meme/FavoriteMemeController';
 import {GameIconController} from '@app/api/game_icons/GameIconController';
@@ -40,6 +41,7 @@ import {ReadStateController} from '@app/api/read_state/ReadStateController';
 import {ReportController} from '@app/api/report/ReportController';
 import {InternalRpcController} from '@app/api/rpc/InternalRpcController';
 import {SearchController} from '@app/api/search/controllers/SearchController';
+import {StageController} from '@app/api/stage/StageController';
 import {StoreBillingController} from '@app/api/store_billing/StoreBillingController';
 import {StripeController} from '@app/api/stripe/StripeController';
 import {TestHarnessController} from '@app/api/test/TestHarnessController';
@@ -52,6 +54,7 @@ import {VoiceP2pConnectionReportController} from '@app/api/voice/VoiceP2pConnect
 import {WebhookController} from '@app/api/webhook/WebhookController';
 
 export function registerControllers(routes: HonoApp, config: APIConfig): void {
+	registerExtensionRoutes(routes);
 	InternalRpcController(routes);
 	OperatorPassInternalController(routes);
 	GatewayController(routes);
@@ -82,6 +85,7 @@ export function registerControllers(routes: HonoApp, config: APIConfig): void {
 	GuildTagController(routes);
 	PersonalNameplateController(routes);
 	GameIconController(routes);
+	StageController(routes);
 	SearchController(routes);
 	GifController(routes);
 	ThemeController(routes);

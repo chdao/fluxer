@@ -22,6 +22,7 @@ import type {KVBulkMessageDeletionQueueService} from '@app/api/infrastructure/KV
 import type {UserCacheService} from '@app/api/infrastructure/UserCacheService';
 import {getBillingRepository} from '@app/api/middleware/ServiceRegistry';
 import {OAuth2TokenRepository} from '@app/api/oauth/repositories/OAuth2TokenRepository';
+import type {OperatorPassLabsRoleService} from '@app/api/operator_pass/OperatorPassLabsRole';
 import type {ReportService} from '@app/api/report/ReportService';
 import type {StoreEntitlementService} from '@app/api/store_billing/StoreEntitlementService';
 import type {UserRepository} from '@app/api/user/repositories/UserRepository';
@@ -54,6 +55,7 @@ interface AdminUserServiceDeps {
 	reporterResolutionNotifier: ReporterResolutionNotifier;
 	enforcement: EnforcementDecisionService;
 	delivery: EnforcementNoticeDelivery;
+	labsRoles?: Pick<OperatorPassLabsRoleService, 'resyncLabsRoles'> | null;
 }
 
 export class AdminUserService {
@@ -104,6 +106,7 @@ export class AdminUserService {
 			guildRepository: deps.guildRepository,
 			userCacheService: deps.userCacheService,
 			storeEntitlementService: deps.storeEntitlementService,
+			labsRoles: deps.labsRoles ?? null,
 		});
 		this.creationService = new AdminUserCreationService({
 			apiContext: deps.apiContext,
@@ -223,7 +226,6 @@ export class AdminUserService {
 					channel_id: summary.channelId.toString(),
 					channel_type: summary.channelType,
 					channel_nsfw: model?.isNsfw ?? null,
-					guild_nsfw_level: null,
 					recipient_ids: recipientIds.map((id) => id.toString()),
 					recipients: recipientIds
 						.map((id) => resolvedUsers.get(id))

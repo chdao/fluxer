@@ -31,6 +31,7 @@ export const GatewayIdentifyFlags = {
 	DEBOUNCE_MESSAGE_REACTIONS: 1 << 1,
 	CHANNEL_THREADS: 1 << 2,
 	GUILD_VISITS: 1 << 3,
+	STAGE_CHANNELS: 1 << 4,
 	/** Fork: READY's read states carry `unread_count` and `unread_through` (far from upstream's bits). */
 	UNREAD_COUNTS: 1 << 30,
 } as const;
@@ -75,6 +76,9 @@ export const GatewayErrorCodes = {
 	VOICE_ACCOUNT_VERIFICATION_REQUIRED: 'VOICE_ACCOUNT_VERIFICATION_REQUIRED',
 	VOICE_USER_MISMATCH: 'VOICE_USER_MISMATCH',
 	VOICE_USER_NOT_IN_VOICE: 'VOICE_USER_NOT_IN_VOICE',
+	STAGE_CLIENT_UNSUPPORTED: 'STAGE_CLIENT_UNSUPPORTED',
+	STAGE_FULL: 'STAGE_FULL',
+	STAGE_CHANNELS_UNAVAILABLE: 'STAGE_CHANNELS_UNAVAILABLE',
 } as const;
 
 export type GatewayErrorCode = ValueOf<typeof GatewayErrorCodes>;

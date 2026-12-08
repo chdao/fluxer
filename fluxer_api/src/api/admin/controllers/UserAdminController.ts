@@ -6,6 +6,7 @@ import {mapUserToAdminResponse} from '@app/api/admin/models/UserTypes';
 import {createSignInLink} from '@app/api/auth/SignInLinks';
 import {createUserID} from '@app/api/BrandedTypes';
 import {enforcementActor} from '@app/api/enforcement/EnforcementActor';
+import {withAccountChangeSource} from '@app/api/infrastructure/activity/ActivityMeta';
 import {
 	RequireEmailAccountIdentity,
 	RequireUsernameAccountIdentity,
@@ -37,6 +38,9 @@ import {
 	AdminUserClearFieldsRequest,
 	AdminUserCreateRequest,
 	AdminUserCreateResponse,
+	AdminUserCustomStatusClearRequest,
+	AdminUserCustomStatusClearResponse,
+	AdminUserCustomStatusResponse,
 	AdminUserDeletionCancelRequest,
 	AdminUserDeletionScheduleRequest,
 	AdminUserDmChannelListQuery,
@@ -46,9 +50,11 @@ import {
 	AdminUserFlagsUpdateRequest,
 	AdminUserGuildListQuery,
 	AdminUserListQuery,
+	AdminUserMessageDeletionRequest,
 	AdminUserPremiumFlagsUpdateRequest,
 	AdminUserRelationshipCategoryQuery,
 	AdminUserRelationshipParam,
+	AdminUserRestrictionsRequest,
 	AdminUserSystemStatusRequest,
 	AdminUsersMeResponse,
 	AdminUserTraitsRequest,
@@ -648,7 +654,7 @@ export function UserAdminController(app: HonoApp) {
 			security: 'adminApiKey',
 			tags: 'Admin',
 			description:
-				'Delete a specific WebAuthn credential (passkey/security key) from a user account. Creates audit log entry. Requires USER_UPDATE_MFA permission.',
+				'Delete a specific WebAuthn credential (passkey/security key) from a user account. Creates audit log entry. Requires USER_UPDATE_MFA permission and every ACL the target account holds.',
 		}),
 		async (ctx) => {
 			const adminService = ctx.get('adminService');
@@ -659,6 +665,7 @@ export function UserAdminController(app: HonoApp) {
 				{user_id: userId, credential_id: credentialId},
 				adminUserId,
 				auditLogReason,
+				ctx.get('adminUserAcls'),
 			);
 			return ctx.body(null, 204);
 		},
@@ -676,14 +683,19 @@ export function UserAdminController(app: HonoApp) {
 			security: 'adminApiKey',
 			tags: 'Admin',
 			description:
-				'Disable two-factor authentication for user account. Removes all authenticators. Creates audit log entry. Requires USER_UPDATE_MFA permission.',
+				'Disable two-factor authentication for user account. Removes the authenticator app, passkey two-factor and backup codes. Passkeys stay for sign-in when the account has a password and are deleted when it has none. Creates audit log entry. Requires USER_UPDATE_MFA permission and every ACL the target account holds.',
 		}),
 		async (ctx) => {
 			const adminService = ctx.get('adminService');
 			const adminUserId = ctx.get('adminUserId');
 			const auditLogReason = ctx.get('auditLogReason');
 			const {user_id: userId} = ctx.req.valid('param');
-			await adminService.userService.securityService.disableMfa({user_id: userId}, adminUserId, auditLogReason);
+			await adminService.userService.securityService.disableMfa(
+				{user_id: userId},
+				adminUserId,
+				auditLogReason,
+				ctx.get('adminUserAcls'),
+			);
 			return ctx.body(null, 204);
 		},
 	);
@@ -712,6 +724,63 @@ export function UserAdminController(app: HonoApp) {
 						createUserID(userId),
 						ctx.req.valid('json'),
 						enforcementActor(ctx),
+					),
+			);
+		},
+	);
+	app.get(
+		'/admin/users/:user_id/custom-status',
+		RateLimitMiddleware(RateLimitConfigs.ADMIN_LOOKUP),
+		requireAdminACL(AdminACLs.USER_LOOKUP),
+		Validator('param', UserIdParam),
+		OpenAPI({
+			operationId: 'get_admin_user_custom_status',
+			summary: 'Get user custom status',
+			responseSchema: AdminUserCustomStatusResponse,
+			statusCode: 200,
+			security: 'adminApiKey',
+			tags: 'Admin',
+			description:
+				'Returns the custom status stored for the user right now, with its text, emoji and expiry time, and whether it has expired. Requires USER_LOOKUP permission.',
+		}),
+		async (ctx) => {
+			const {user_id: userId} = ctx.req.valid('param');
+			const response = await ctx.get('adminService').userService.profileService.getCustomStatus(createUserID(userId));
+			await recordAdminRead(ctx, {
+				targetType: 'user',
+				targetId: userId,
+				action: AdminAuditReadActions.GET_USER_CUSTOM_STATUS,
+				metadata: {has_custom_status: response.custom_status !== null, expired: response.expired},
+			});
+			return ctx.json(response);
+		},
+	);
+	app.delete(
+		'/admin/users/:user_id/custom-status',
+		RateLimitMiddleware(RateLimitConfigs.ADMIN_USER_MODIFY),
+		requireAdminACL(AdminACLs.USER_UPDATE_PROFILE),
+		Validator('param', UserIdParam),
+		Validator('json', AdminUserCustomStatusClearRequest),
+		OpenAPI({
+			operationId: 'clear_admin_user_custom_status',
+			summary: 'Clear user custom status',
+			responseSchema: AdminUserCustomStatusClearResponse,
+			statusCode: 200,
+			security: 'adminApiKey',
+			tags: 'Admin',
+			description:
+				"Clears the user's custom status as a normal settings update, so the user's sessions receive the settings update and other users see the presence change. Returns the custom status as it was before the request. When no custom status is set, or the stored one has expired, nothing changes, no decision is recorded and cleared is false. An enforcement basis saves the old status as evidence, records a profile reset decision and sends its notice by system DM and email, leaving out the system DM when the instance has direct messages turned off. Creates audit log entry. Requires USER_UPDATE_PROFILE permission.",
+		}),
+		async (ctx) => {
+			const {user_id: userId} = ctx.req.valid('param');
+			return ctx.json(
+				await ctx
+					.get('adminService')
+					.userService.profileService.clearCustomStatus(
+						createUserID(userId),
+						ctx.req.valid('json'),
+						enforcementActor(ctx),
+						ctx.get('userService').accountService.settingsService,
 					),
 			);
 		},
@@ -827,7 +896,7 @@ export function UserAdminController(app: HonoApp) {
 			security: 'adminApiKey',
 			tags: 'Admin',
 			description:
-				'Change user email address. New email must be valid and unique. Marks email as verified. Creates audit log entry. Requires USER_UPDATE_EMAIL permission.',
+				'Change user email address. New email must be valid and unique. Marks email as verified. Creates audit log entry. Requires USER_UPDATE_EMAIL permission and every ACL the target account holds.',
 		}),
 		async (ctx) => {
 			const adminService = ctx.get('adminService');
@@ -859,7 +928,7 @@ export function UserAdminController(app: HonoApp) {
 			security: 'adminApiKey',
 			tags: 'Admin',
 			description:
-				'Manually verify user email address without requiring confirmation link. Bypasses email verification requirement. Creates audit log entry. Requires USER_UPDATE_EMAIL permission.',
+				'Manually verify user email address without requiring confirmation link. Bypasses email verification requirement. Creates audit log entry. Requires USER_UPDATE_EMAIL permission and every ACL the target account holds.',
 		}),
 		async (ctx) => {
 			const adminService = ctx.get('adminService');
@@ -921,14 +990,19 @@ export function UserAdminController(app: HonoApp) {
 			security: 'adminApiKey',
 			tags: 'Admin',
 			description:
-				'Send password reset email to user with reset link. User must use link within expiry window. Creates audit log entry. Requires USER_UPDATE_EMAIL permission. Fails with EMAIL_DELIVERY_OFF while the instance does not send email.',
+				'Send password reset email to user with reset link. User must use link within expiry window. Creates audit log entry. Requires USER_UPDATE_EMAIL permission and every ACL the target account holds. Fails with EMAIL_DELIVERY_OFF while the instance does not send email.',
 		}),
 		async (ctx) => {
 			const adminService = ctx.get('adminService');
 			const adminUserId = ctx.get('adminUserId');
 			const auditLogReason = ctx.get('auditLogReason');
 			const {user_id: userId} = ctx.req.valid('param');
-			await adminService.userService.securityService.sendPasswordReset({user_id: userId}, adminUserId, auditLogReason);
+			await adminService.userService.securityService.sendPasswordReset(
+				{user_id: userId},
+				adminUserId,
+				auditLogReason,
+				ctx.get('adminUserAcls'),
+			);
 			return ctx.body(null, 204);
 		},
 	);
@@ -1173,6 +1247,46 @@ export function UserAdminController(app: HonoApp) {
 			);
 		},
 	);
+	app.post(
+		'/admin/users/:user_id/message-deletion',
+		RateLimitMiddleware(RateLimitConfigs.ADMIN_USER_MODIFY),
+		requireAdminACL(AdminACLs.MESSAGE_SHRED),
+		Validator('param', UserIdParam),
+		Validator('json', AdminUserMessageDeletionRequest),
+		async (ctx) => {
+			const {user_id: userId} = ctx.req.valid('param');
+			return ctx.json(
+				await withAccountChangeSource('action', () =>
+					ctx
+						.get('adminService')
+						.restrictionService.scheduleMessageDeletion(createUserID(userId), ctx.req.valid('json'), {
+							adminUserId: ctx.get('adminUserId'),
+							auditLogReason: ctx.get('auditLogReason'),
+							acls: ctx.get('adminUserAcls'),
+						}),
+				),
+			);
+		},
+	);
+	app.patch(
+		'/admin/users/:user_id/restrictions',
+		RateLimitMiddleware(RateLimitConfigs.ADMIN_USER_MODIFY),
+		requireAdminACL(AdminACLs.USER_UPDATE_FLAGS),
+		Validator('param', UserIdParam),
+		Validator('json', AdminUserRestrictionsRequest),
+		async (ctx) => {
+			const {user_id: userId} = ctx.req.valid('param');
+			return ctx.json(
+				await withAccountChangeSource('action', () =>
+					ctx.get('adminService').restrictionService.updateRestrictions(createUserID(userId), ctx.req.valid('json'), {
+						adminUserId: ctx.get('adminUserId'),
+						auditLogReason: ctx.get('auditLogReason'),
+						acls: ctx.get('adminUserAcls'),
+					}),
+				),
+			);
+		},
+	);
 	app.delete(
 		'/admin/users/:user_id/message-deletion',
 		RateLimitMiddleware(RateLimitConfigs.ADMIN_USER_MODIFY),
@@ -1218,7 +1332,7 @@ export function UserAdminController(app: HonoApp) {
 			security: 'adminApiKey',
 			tags: 'Admin',
 			description:
-				'Replace the admin ACL permissions granted to a user. Controls admin capabilities and panel access. The permissions accepted are the ones listed by GET /admin/acls. Creates audit log entry. Requires ACL_SET_USER permission.',
+				'Replace the admin ACL permissions granted to a user. Controls admin capabilities and panel access. The permissions accepted are the ones listed by GET /admin/acls. Creates audit log entry. Requires ACL_SET_USER permission, every ACL the target account holds and every ACL in the new list.',
 		}),
 		async (ctx) => {
 			const adminService = ctx.get('adminService');
@@ -1386,7 +1500,7 @@ export function UserAdminController(app: HonoApp) {
 			security: 'adminApiKey',
 			tags: 'Admin',
 			description:
-				'Update user date of birth. May affect age-restricted content access. Creates audit log entry. Requires USER_UPDATE_DOB permission.',
+				'Update user date of birth. May change which mature content the user can see. Creates audit log entry. Requires USER_UPDATE_DOB permission.',
 		}),
 		async (ctx) => {
 			const adminService = ctx.get('adminService');

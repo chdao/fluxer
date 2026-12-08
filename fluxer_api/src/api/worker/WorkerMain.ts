@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {Config} from '@app/api/Config';
-import {createApiContext} from '@app/api/CreateApiContext';
 import {setDatabaseQueryExecutor} from '@app/api/database/CassandraQueryExecution';
+import {
+	startCassandraWriteCapture,
+	stopCassandraWriteCapture,
+} from '@app/api/database/capture/CassandraWriteCaptureLifecycle';
 import {ensurePostgresKvSchema, PostgresKvQueryExecutor} from '@app/api/database/PostgresKvQueryExecutor';
+import {startEmailOutboxSampler} from '@app/api/email/EmailOutboxSampler';
 import {
 	activityEventsPublishing,
 	jetStreamActivityPublisher,
@@ -11,7 +15,13 @@ import {
 	startActivityEvents,
 } from '@app/api/infrastructure/activity/ActivityEvents';
 import {setActivityProcessChannel} from '@app/api/infrastructure/activity/ActivityMeta';
+import {activityStreamEnabled} from '@app/api/infrastructure/activity/ActivityStreamSetting';
 import {startSharedListWatch, stopSharedListWatch} from '@app/api/infrastructure/activity/SharedLists';
+import {
+	productEventSpoolEnabled,
+	shutdownProductEvents,
+	startProductEvents,
+} from '@app/api/infrastructure/events/ProductEvents';
 import {sizeProcessForHost} from '@app/api/infrastructure/HostResources';
 import type {ISnowflakeService} from '@app/api/infrastructure/ISnowflakeService';
 import {shutdownStorageChangeFeed} from '@app/api/infrastructure/StorageServiceFactory';
@@ -29,8 +39,6 @@ import {
 	shutdownVoiceResources,
 } from '@app/api/middleware/ServiceRegistry';
 import {
-	getAdminArchiveService,
-	getAdminRepository,
 	getCacheService,
 	getInstanceConfigRepository,
 	getLimitConfigService,
@@ -38,25 +46,14 @@ import {
 import {getLabsOperatorsChannelId, isLabsAutoJoinConfigured} from '@app/api/operator_pass/OperatorPassLabsRole';
 import {initializeSearch, shutdownSearch} from '@app/api/SearchFactory';
 import {getStripeClient} from '@app/api/stripe/StripeClient';
-import {accountStateDepsFromContext} from '@app/api/user/services/AccountStateApplier';
 import {awaitAll} from '@app/api/utils/ConcurrencyUtils';
 import {readOptionalEnv} from '@app/api/utils/IntegerOptions';
-import {startAccountActionConsumer, stopAccountActionConsumer} from '@app/api/worker/AccountActionConsumer';
 import {queueBlocklistFeedStartupJobs} from '@app/api/worker/BlocklistFeedStartup';
 import {CronScheduler} from '@app/api/worker/CronScheduler';
 import {JetStreamWorkerQueue, JOBS_STREAM_MAX_AGE_MS} from '@app/api/worker/JetStreamWorkerQueue';
-import {queueDeletedUsersBackfill} from '@app/api/worker/tasks/BackfillDeletedUsers';
-import {queueFavoriteMemeNsfwBackfill} from '@app/api/worker/tasks/BackfillFavoriteMemeNsfw';
-import {queueHiddenProfileBadgesBackfill} from '@app/api/worker/tasks/BackfillHiddenProfileBadges';
-import {queuePasskeyTraitBackfill} from '@app/api/worker/tasks/BackfillPasskeyTrait';
-import {queueUserAclIndexBackfill} from '@app/api/worker/tasks/BackfillUserAclIndex';
 import {singleCommunityJoinPending} from '@app/api/worker/tasks/JoinSingleCommunityMembers';
 import {clearWorkerDependencies, setWorkerDependencies} from '@app/api/worker/WorkerContext';
-import {
-	guildInvitePauseDeps,
-	initializeWorkerDependencies,
-	type WorkerDependencies,
-} from '@app/api/worker/WorkerDependencies';
+import {initializeWorkerDependencies, type WorkerDependencies} from '@app/api/worker/WorkerDependencies';
 import {WorkerHeartbeat} from '@app/api/worker/WorkerHeartbeat';
 import {
 	resolveCronSchedulerEnabled,
@@ -66,8 +63,9 @@ import {
 import {createWorkerProcessErrorHandler} from '@app/api/worker/WorkerProcessErrorHandler';
 import {WorkerRunner} from '@app/api/worker/WorkerRunner';
 import {WorkerService} from '@app/api/worker/WorkerService';
+import {drainWorkerRuntime, WORKER_JOB_DRAIN_MS, WORKER_SHUTDOWN_TIMEOUT_MS} from '@app/api/worker/WorkerShutdown';
 import {workerTasks} from '@app/api/worker/WorkerTaskRegistry';
-import {createRegisteredMetricsHandler} from '@fluxer/hono/src/middleware/Metrics';
+import {createMetricsPortApp, renderRegisteredMetricsText} from '@fluxer/hono/src/middleware/Metrics';
 import {createServer, setupGracefulShutdown} from '@fluxer/hono/src/Server';
 import type {ServerType} from '@hono/node-server';
 import {BACKGROUND_READ_TIMEOUT_MS, getClient, initCassandra, shutdownCassandra} from '@pkgs/cassandra/src/Client';
@@ -75,13 +73,12 @@ import type {IKVProvider} from '@pkgs/kv_client/src/IKVProvider';
 import {JetStreamConnectionManager} from '@pkgs/nats/src/JetStreamConnectionManager';
 import {getDefaultPostgresClient, initPostgres, shutdownPostgres} from '@pkgs/postgres/src/Client';
 import type {WorkerTaskHandler} from '@pkgs/worker/src/contracts/WorkerTask';
-import {Hono} from 'hono';
-import {ms} from 'itty-time';
 
 function startWorkerMetricsServer(port: number): ServerType {
-	const app = new Hono();
-	app.get('/_metrics', createRegisteredMetricsHandler());
-	return createServer(app, {port, onListen: (info) => Logger.info({port: info.port}, 'Worker metrics listening')});
+	return createServer(createMetricsPortApp(renderRegisteredMetricsText), {
+		port,
+		onListen: (info) => Logger.info({port: info.port}, 'Worker metrics listening'),
+	});
 }
 
 function registerCronJobs(cron: CronScheduler, jobsStreamMaxAgeMs: number, kvClient: IKVProvider): void {
@@ -156,6 +153,11 @@ function registerCronJobs(cron: CronScheduler, jobsStreamMaxAgeMs: number, kvCli
 		ledger: false,
 		enabled: () => Config.voice.enabled && Config.voice.participantSweepEnabled,
 	});
+	cron.upsert('syncStageRelays', 'syncStageRelays', {}, '*/5 * * * * *', {
+		ledger: false,
+		enabled: () =>
+			Config.voice.enabled && Boolean(Config.voice.stageRelayUrl) && Boolean(Config.voice.stageRelaySecret),
+	});
 	cron.upsert('syncDiscoveryIndex', 'syncDiscoveryIndex', {}, '0 */15 * * * *', {ledger: false});
 	if (Config.blocklistFeeds.enabled) {
 		cron.upsert('syncUrlBlocklists', 'syncUrlBlocklists', {}, '0 0 */6 * * *', {ledger: true});
@@ -172,13 +174,21 @@ function registerCronJobs(cron: CronScheduler, jobsStreamMaxAgeMs: number, kvCli
 		ledger: false,
 		enabled: activityEventsPublishing,
 	});
+	cron.upsert('drainProductEventSpool', 'drainProductEventSpool', {}, '*/5 * * * * *', {
+		ledger: false,
+		enabled: productEventSpoolEnabled,
+	});
 	cron.upsert('joinSingleCommunityMembers', 'joinSingleCommunityMembers', {}, '0 * * * * *', {
 		ledger: false,
 		enabled: () => singleCommunityJoinPending(kvClient),
 	});
 	cron.upsert('liftExpiredGuildInvitePauses', 'liftExpiredGuildInvitePauses', {}, '0 * * * * *', {ledger: false});
 	cron.upsert('endExpiredPlannedJoinWaves', 'endExpiredPlannedJoinWaves', {}, '0 * * * * *', {ledger: false});
-	cron.upsert('restatePlannedJoinWaves', 'restatePlannedJoinWaves', {}, '0 20 4 * * *', {ledger: false});
+	cron.upsert('restatePlannedJoinWaves', 'restatePlannedJoinWaves', {}, '0 20 4 * * *', {
+		ledger: false,
+		enabled: activityStreamEnabled,
+	});
+	cron.upsert('mentionFanoutReaper', 'mentionFanoutReaper', {}, '20 * * * * *', {ledger: false});
 	cron.upsert('archiveInactiveThreads', 'archiveInactiveThreads', {}, '0 * * * * *', {
 		ledger: false,
 		enabled: () => true,
@@ -196,10 +206,10 @@ function registerCronJobs(cron: CronScheduler, jobsStreamMaxAgeMs: number, kvCli
 export interface WorkerRuntime {
 	stop(): Promise<void>;
 	stalledComponents(): Array<string>;
+	inFlightTaskTypes(): Array<string>;
 }
 
 interface WorkerRuntimeOptions {
-	jsConnectionManager: JetStreamConnectionManager;
 	queue: JetStreamWorkerQueue;
 	workerService: WorkerService;
 	jobLedger: JobLedgerRepository;
@@ -208,10 +218,11 @@ interface WorkerRuntimeOptions {
 }
 
 export async function startWorkerRuntime(options: WorkerRuntimeOptions): Promise<WorkerRuntime> {
-	const {jsConnectionManager, queue, workerService, jobLedger, dependencies} = options;
+	const {queue, workerService, jobLedger, dependencies} = options;
 	const heartbeat = new WorkerHeartbeat({logger: Logger});
 	const runners: Array<WorkerRunner> = [];
 	let cron: CronScheduler | null = null;
+	let stopEmailOutboxSampler: (() => void) | null = null;
 	let stopPromise: Promise<void> | null = null;
 
 	const cleanupStep = async (label: string, fn: () => Promise<void> | void): Promise<void> => {
@@ -224,8 +235,8 @@ export async function startWorkerRuntime(options: WorkerRuntimeOptions): Promise
 
 	const performStop = async (): Promise<void> => {
 		await cleanupStep('heartbeat', () => heartbeat.stop());
+		await cleanupStep('email outbox sampler', () => stopEmailOutboxSampler?.());
 		await cleanupStep('cron', () => cron?.stop());
-		await cleanupStep('account actions', stopAccountActionConsumer);
 		await cleanupStep('runners', async () => {
 			await awaitAll(
 				runners.map((runner) => runner.stop()),
@@ -239,6 +250,7 @@ export async function startWorkerRuntime(options: WorkerRuntimeOptions): Promise
 			return stopPromise;
 		},
 		stalledComponents: () => heartbeat.stalledComponents(),
+		inFlightTaskTypes: () => runners.flatMap((runner) => runner.inFlightTaskTypes()),
 	};
 
 	try {
@@ -265,11 +277,6 @@ export async function startWorkerRuntime(options: WorkerRuntimeOptions): Promise
 		await queue.ensureInfrastructure(activeWorkerLanes);
 		Logger.info('JetStream stream and lane consumers verified');
 		await queueBlocklistFeedStartupJobs(dependencies.kvClient, workerService, Config.blocklistFeeds.enabled);
-		await queuePasskeyTraitBackfill(dependencies.kvClient, workerService);
-		await queueUserAclIndexBackfill(dependencies.kvClient, workerService);
-		await queueDeletedUsersBackfill(dependencies.kvClient, workerService);
-		await queueHiddenProfileBadgesBackfill(dependencies.kvClient, workerService);
-		await queueFavoriteMemeNsfwBackfill(dependencies.kvClient, workerService);
 		try {
 			const normalized = await getInstanceConfigRepository().normalizeStoredBrandingAssets(dependencies.storageService);
 			if (normalized > 0) {
@@ -278,28 +285,9 @@ export async function startWorkerRuntime(options: WorkerRuntimeOptions): Promise
 		} catch (error) {
 			Logger.warn({err: error}, 'Failed to normalise stored instance branding assets');
 		}
-		if (activeWorkerLanes.some((lane) => lane.name === 'lifecycle')) {
-			const apiContext = createApiContext();
-			startAccountActionConsumer({
-				js: jsConnectionManager.getJetStreamClient(),
-				state: accountStateDepsFromContext(
-					apiContext,
-					getAdminRepository(),
-					{
-						userCacheService: dependencies.userCacheService,
-						guildRepository: dependencies.guildRepository,
-					},
-					{
-						archives: getAdminArchiveService(),
-						messageDeletionQueue: dependencies.bulkMessageDeletionQueueService,
-						messageDeletionDelayMs: Config.automatedMessageDeletionDelayDays * ms('1 day'),
-					},
-					dependencies.channelRepository,
-					dependencies.operatorPassServices.roleService,
-				),
-				guildInvites: guildInvitePauseDeps(dependencies),
-			});
-			Logger.info('Account action consumer started');
+		const emailLane = activeWorkerLanes.find((lane) => lane.name === 'email');
+		if (emailLane) {
+			stopEmailOutboxSampler = startEmailOutboxSampler(queue, emailLane.consumerName, dependencies.cacheService);
 		}
 		cron = new CronScheduler(workerService, Logger, dependencies.kvClient, heartbeat);
 		registerCronJobs(cron, queue.getJobsStreamMaxAgeMs(), dependencies.kvClient);
@@ -321,6 +309,7 @@ export async function startWorkerRuntime(options: WorkerRuntimeOptions): Promise
 				concurrency: lane.concurrency,
 				maxDeliver: lane.maxDeliver,
 				ackWaitMs: lane.ackWaitMs,
+				eraseHandledMessages: lane.eraseHandledMessages,
 				heartbeat,
 			});
 			runners.push(runner);
@@ -374,11 +363,14 @@ export async function startWorkerMain(): Promise<void> {
 			metricsServer?.close();
 			metricsServer = null;
 		});
-		await cleanupStep('worker runtime', () => runtime?.stop());
+		await cleanupStep('worker runtime', async () => {
+			if (runtime) await drainWorkerRuntime(runtime, WORKER_JOB_DRAIN_MS);
+		});
 		await voiceShutdown;
 		await cleanupStep('storage change feed', shutdownStorageChangeFeed);
 		await cleanupStep('shared lists', stopSharedListWatch);
 		await cleanupStep('activity events', () => shutdownActivityEvents());
+		await cleanupStep('event publishing', () => shutdownProductEvents());
 		await cleanupStep('jetstream', async () => {
 			await jsConnectionManager?.drain();
 			jsConnectionManager = null;
@@ -407,6 +399,7 @@ export async function startWorkerMain(): Promise<void> {
 				searchInitialized = false;
 			}
 		});
+		await cleanupStep('cassandra write capture', stopCassandraWriteCapture);
 		await cleanupStep('cassandra', async () => {
 			if (cassandraInitialized) {
 				await shutdownCassandra();
@@ -479,6 +472,7 @@ export async function startWorkerMain(): Promise<void> {
 					logger: Logger,
 				});
 			}
+			await startCassandraWriteCapture(Config.cassandraWriteCapture, 'worker');
 		}
 		snowflakeService = createSnowflakeService();
 		await snowflakeService.initialize();
@@ -509,16 +503,18 @@ export async function startWorkerMain(): Promise<void> {
 		setWorkerDependencies(dependencies);
 		await startContentBlocklistCaches({kvClient: dependencies.kvClient, storageService: dependencies.storageService});
 		Logger.info('Content blocklist caches initialised for worker backend');
-		setActivityProcessChannel('worker');
-		await startActivityEvents({
-			publisher: jetStreamActivityPublisher(jsConnectionManager.getJetStreamClient()),
-			kv: dependencies.kvClient,
-			jsm: await jsConnectionManager.getJetStreamManager(),
-			spoolWhileMissing: !Config.instance.selfHosted,
-		});
-		startSharedListWatch(jsConnectionManager.getJetStreamClient(), {selfHosted: Config.instance.selfHosted});
+		if (activityStreamEnabled()) {
+			setActivityProcessChannel('worker');
+			await startActivityEvents({
+				publisher: jetStreamActivityPublisher(jsConnectionManager.getJetStreamClient()),
+				kv: dependencies.kvClient,
+				jsm: await jsConnectionManager.getJetStreamManager(),
+				spoolWhileMissing: !Config.instance.selfHosted,
+			});
+			startSharedListWatch(jsConnectionManager.getJetStreamClient(), {selfHosted: Config.instance.selfHosted});
+		}
+		startProductEvents({js: jsConnectionManager.getJetStreamClient(), kv: dependencies.kvClient});
 		runtime = await startWorkerRuntime({
-			jsConnectionManager,
 			queue,
 			workerService,
 			jobLedger,
@@ -528,7 +524,7 @@ export async function startWorkerMain(): Promise<void> {
 		if (Config.worker.metricsPort !== undefined) {
 			metricsServer = startWorkerMetricsServer(Config.worker.metricsPort);
 		}
-		setupGracefulShutdown(shutdown, {logger: Logger, timeoutMs: 30000});
+		setupGracefulShutdown(shutdown, {logger: Logger, timeoutMs: WORKER_SHUTDOWN_TIMEOUT_MS});
 		const handleProcessError = createWorkerProcessErrorHandler({
 			logger: Logger,
 			shutdown,

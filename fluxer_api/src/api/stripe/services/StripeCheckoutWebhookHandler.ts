@@ -26,9 +26,14 @@ import {
 } from '@app/api/stripe/StripeSubscriptionPeriod';
 import {extractId, isMissingOrCancelledSubscriptionError} from '@app/api/stripe/StripeUtils';
 import {enqueueBillingEmail} from '@app/api/stripe/services/BillingEmailService';
+import {readGiftLinks, readGiftQuantity} from '@app/api/stripe/services/GiftCodeMinting';
 import {EU_WITHDRAWAL_WAIVER_TEXT_VERSION} from '@app/api/stripe/services/StripeCheckoutService';
 import {StripeDonationCheckoutFulfilment} from '@app/api/stripe/services/StripeDonationCheckoutFulfilment';
 import type {StripeGiftService} from '@app/api/stripe/services/StripeGiftService';
+import {
+	isManualGiftOrderSession,
+	StripeManualGiftOrderHandler,
+} from '@app/api/stripe/services/StripeManualGiftOrderHandler';
 import type {StripePremiumService} from '@app/api/stripe/services/StripePremiumService';
 import type {UserRepository} from '@app/api/user/repositories/UserRepository';
 import {dispatchUserUpdate} from '@app/api/user/UserMappers';
@@ -66,6 +71,7 @@ interface CheckoutPremiumGrantContext extends CheckoutFulfilmentContext {
 export class StripeCheckoutWebhookHandler {
 	private static readonly CHECKOUT_EFFECTS_APPLIED_TTL_SECONDS = seconds('365 days');
 	private donationFulfilment: StripeDonationCheckoutFulfilment;
+	private manualGiftOrders: StripeManualGiftOrderHandler;
 
 	constructor(
 		private stripe: Stripe | null,
@@ -85,6 +91,13 @@ export class StripeCheckoutWebhookHandler {
 			emailService,
 			cacheService,
 		);
+		this.manualGiftOrders = new StripeManualGiftOrderHandler(
+			stripe,
+			userRepository,
+			productRegistry,
+			cacheService,
+			gatewayService,
+		);
 	}
 
 	async handleCheckoutSessionCompleted(session: Stripe.Checkout.Session): Promise<void> {
@@ -97,6 +110,10 @@ export class StripeCheckoutWebhookHandler {
 		}
 		if (session.metadata?.is_donation === 'true') {
 			await this.handleDonationCheckoutCompleted(session);
+			return;
+		}
+		if (isManualGiftOrderSession(session)) {
+			await this.manualGiftOrders.fulfil(session);
 			return;
 		}
 		if (session.payment_status === 'unpaid') {
@@ -127,6 +144,10 @@ export class StripeCheckoutWebhookHandler {
 			await this.handleDonationCheckoutCompleted(session);
 			return;
 		}
+		if (isManualGiftOrderSession(session)) {
+			await this.manualGiftOrders.fulfil(session);
+			return;
+		}
 		Logger.info({sessionId: session.id}, 'Processing async payment succeeded for checkout session');
 		await this.fulfilCheckoutSession(session);
 	}
@@ -146,7 +167,6 @@ export class StripeCheckoutWebhookHandler {
 			Logger.warn(
 				{
 					sessionId: session.id,
-					email: session.metadata?.donation_email,
 					paymentStatus: session.payment_status,
 				},
 				'Async payment failed for donation checkout session; no confirmation sent',
@@ -228,9 +248,17 @@ export class StripeCheckoutWebhookHandler {
 		const subscriptionId = extractId(session.subscription);
 		const isRecurring = this.productRegistry.isRecurringSubscription(productInfo);
 		let giftCode: string | null = payment.giftCode;
-		if (payment.isGift && !giftCode) {
+		const giftQuantity = readGiftQuantity(session.metadata);
+		if (payment.isGift && (!giftCode || giftQuantity > 1)) {
 			const paymentIntentId = extractId(session.payment_intent);
-			giftCode = await this.giftService.prepareGiftCode(session.id, user, productInfo, paymentIntentId);
+			giftCode = await this.giftService.prepareGiftCode(
+				session.id,
+				user,
+				productInfo,
+				paymentIntentId,
+				giftQuantity,
+				readGiftLinks(session.metadata),
+			);
 		}
 		const sideEffectResult = await this.applyCheckoutSideEffects({
 			session,
@@ -662,15 +690,15 @@ export class StripeCheckoutWebhookHandler {
 	}
 
 	private async handleDonationCheckoutCompleted(session: Stripe.Checkout.Session): Promise<void> {
-		const email = session.metadata?.donation_email?.trim().toLowerCase();
+		const email = (session.metadata?.donation_email || session.customer_details?.email)?.trim().toLowerCase();
 		if (!email) {
-			Logger.error({sessionId: session.id}, 'Donation checkout missing email in metadata');
+			Logger.error({sessionId: session.id}, 'Donation checkout has no email in metadata or customer details');
 			throw new StripeError('Donation checkout missing email');
 		}
 		await this.donationFulfilment.registerDonation(session, {
 			email,
 			locale: session.metadata?.donation_locale ?? null,
-			isBusiness: session.metadata?.is_business === 'true',
+			isBusiness: (session.customer_details?.tax_ids?.length ?? 0) > 0,
 		});
 	}
 

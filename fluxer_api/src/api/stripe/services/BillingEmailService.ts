@@ -10,6 +10,7 @@ import {
 } from '@app/api/billing_documents/BillingDocumentService';
 import {Config} from '@app/api/Config';
 import type {BillingDocumentRow} from '@app/api/database/types/BillingDocumentTypes';
+import {donationCancelUrl} from '@app/api/donation/DonationCancelLink';
 import type {DonationRepository} from '@app/api/donation/DonationRepository';
 import {Logger} from '@app/api/Logger';
 import type {User} from '@app/api/models/User';
@@ -53,6 +54,8 @@ import {
 	subscriptionNoticeContext,
 	upcomingChargeAmounts,
 } from '@app/api/stripe/services/BillingSubscriptionDetails';
+import {readGiftQuantity} from '@app/api/stripe/services/GiftCodeMinting';
+import {isManualGiftOrderSession} from '@app/api/stripe/services/StripeManualGiftOrderHandler';
 import type {UserRepository} from '@app/api/user/repositories/UserRepository';
 import {getPaidPremiumAccessEndsAt} from '@app/api/user/UserHelpers';
 import type {WorkerTaskName} from '@app/api/worker/WorkerLaneConfig';
@@ -80,6 +83,7 @@ const PLAN_BY_PRODUCT_TYPE: Record<ProductType, PlutoniumPlan> = {
 	[ProductType.MONTHLY_SUBSCRIPTION]: 'monthly',
 	[ProductType.YEARLY_SUBSCRIPTION]: 'yearly',
 	[ProductType.GIFT_1_MONTH]: 'gift_1_month',
+	[ProductType.GIFT_6_MONTH]: 'gift_6_month',
 	[ProductType.GIFT_1_YEAR]: 'gift_1_year',
 };
 
@@ -393,6 +397,7 @@ export class BillingEmailService {
 		const end = unixToDate(firstLine?.period?.end);
 		const period = start && end && end > start ? {start, end} : null;
 		const interval = period && period.end.getTime() - period.start.getTime() > YEARLY_PERIOD_MIN_MS ? 'year' : 'month';
+		const subscriptionId = extractId(invoice.parent?.subscription_details?.subscription ?? null);
 		await this.sendOnce(
 			`donation_receipt:${invoice.id}`,
 			recipient,
@@ -404,6 +409,7 @@ export class BillingEmailService {
 				totals: invoiceTotals(invoice),
 				document: document ? billingDocumentAttachment(document) : null,
 				manageUrl: donationManageUrl(recipient.email),
+				cancelUrl: subscriptionId ? donationCancelUrl(subscriptionId) : null,
 			},
 			`in:${invoice.id}`,
 		);
@@ -585,14 +591,7 @@ export class BillingEmailService {
 			return;
 		}
 		const recipient = invoice && isDonationInvoice(invoice) ? await this.resolveDonor(invoice) : null;
-		const oneTimeDonor =
-			!invoice && intent?.metadata?.is_donation === 'true' && intent.metadata.donation_email
-				? {
-						email: intent.metadata.donation_email,
-						locale: intent.metadata.donation_locale ?? null,
-						timeZone: null,
-					}
-				: null;
+		const oneTimeDonor = !invoice && intent?.metadata?.is_donation === 'true' ? await this.oneTimeDonor(intent) : null;
 		const donor = recipient ?? oneTimeDonor;
 		if (donor) {
 			const creditNote = await this.documents?.issueForRefund(refund, {
@@ -930,12 +929,13 @@ export class BillingEmailService {
 
 	private async giftPaid(sessionId: string): Promise<void> {
 		const session = await this.stripe.checkout.sessions.retrieve(sessionId);
+		const manualOrder = isManualGiftOrderSession(session);
 		const product = session.metadata?.price_id ? this.productRegistry.getProduct(session.metadata.price_id) : null;
 		if (
 			session.mode !== 'payment' ||
 			session.payment_status !== 'paid' ||
 			(session.amount_total ?? 0) <= 0 ||
-			!product?.isGift ||
+			!(manualOrder || product?.isGift) ||
 			session.invoice
 		) {
 			return;
@@ -958,20 +958,31 @@ export class BillingEmailService {
 			'plutonium_payment_receipt',
 			{
 				premiumName,
-				plan: PLAN_BY_PRODUCT_TYPE[product.type],
+				plan: product && !manualOrder ? PLAN_BY_PRODUCT_TYPE[product.type] : 'gift_bundle',
 				invoiceNumber: document?.display_number ?? null,
 				paidAt,
 				period: null,
 				totals: document
 					? billingDocumentTotals(document)
-					: plainTotals(session.amount_total ?? 0, session.currency ?? product.currency),
+					: plainTotals(session.amount_total ?? 0, session.currency ?? product?.currency ?? 'usd'),
 				document: document ? billingDocumentAttachment(document) : null,
 				business: false,
 				purchase: purchaseTermsFromMetadata(session.metadata ?? {}, paidAt, null),
+				giftLinks: manualOrder ? null : {count: readGiftQuantity(session.metadata), held: true},
 				timeZone: recipient.timeZone,
 			},
 			`cs:${session.id}`,
 		);
+	}
+
+	private async oneTimeDonor(intent: Stripe.PaymentIntent): Promise<Recipient | null> {
+		const email = intent.metadata.donation_email || (await this.checkoutEmail(intent.id));
+		return email ? {email, locale: intent.metadata.donation_locale ?? null, timeZone: null} : null;
+	}
+
+	private async checkoutEmail(paymentIntentId: string): Promise<string | null> {
+		const sessions = await this.stripe.checkout.sessions.list({payment_intent: paymentIntentId, limit: 1});
+		return sessions.data[0]?.customer_details?.email?.trim().toLowerCase() || null;
 	}
 
 	private async findGiftSession(paymentIntentId: string): Promise<Stripe.Checkout.Session | null> {

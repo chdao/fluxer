@@ -12,13 +12,7 @@ import {
 	setCassandraQueryExecutorForTesting,
 	shutdownCassandraQueryExecutorForTesting,
 } from '@app/api/database/CassandraQueryExecution';
-import type {
-	AppAttestAgeAccepted,
-	AppAttestChallengeIssued,
-	AppAttestOutcome,
-	IUsersServiceClient,
-	PlayIntegrityOutcome,
-} from '@app/api/infrastructure/UsersServiceClient';
+import type {IUsersServiceClient} from '@app/api/infrastructure/UsersServiceClient';
 import {setInjectedUsersServiceClient} from '@app/api/infrastructure/UsersServiceClient';
 import {initializeLogger} from '@app/api/Logger';
 import {setInjectedKVProvider, setInjectedSnowflakeService} from '@app/api/middleware/ServiceRegistry';
@@ -40,7 +34,6 @@ function defaultNatsUrl(): string {
 }
 
 function setDefaultTestEnv(): void {
-	// API tests use a non-self-hosted baseline; self-hosted scenarios override the loaded config explicitly.
 	process.env.FLUXER_SELF_HOSTED = 'false';
 
 	const natsUrl = defaultNatsUrl();
@@ -76,6 +69,7 @@ function setDefaultTestEnv(): void {
 		FLUXER_GATEWAY_RPC_AUTH_TOKEN: 'test-gateway-rpc-token',
 		FLUXER_SUDO_MODE_SECRET: 'test-sudo-secret',
 		FLUXER_CONNECTION_INITIATION_SECRET: 'test-connection-secret',
+		FLUXER_ADDRESS_HASH_SECRET: 'test-address-hash-secret',
 		FLUXER_VAPID_PUBLIC_KEY: 'BB76bTFIuoqmxJtTfZX0yGTn1f_qu9H03B_nkj8OyExJFkN7Y-HBZZzShnHZoEhXKc5ZRy3jFu7OkBbnaQG-4aw',
 		FLUXER_VAPID_PRIVATE_KEY: 'Xgi-3P8J-I3Q6U1HlCcXMuc_tKLGAM9nIfznX3Hz68o',
 		FLUXER_VAPID_EMAIL: 'test@example.com',
@@ -99,6 +93,13 @@ function setDefaultTestEnv(): void {
 		FLUXER_RELAX_REGISTRATION_RATE_LIMITS: 'true',
 		FLUXER_DISABLE_RATE_LIMITS: 'true',
 		FLUXER_TEST_MODE_ENABLED: 'true',
+		FLUXER_CONTACT_APPEALS_EMAIL: 'appeals@fluxer.com',
+		FLUXER_CONTACT_PRIVACY_EMAIL: 'privacy@fluxer.com',
+		FLUXER_CONTACT_SAFETY_EMAIL: 'safety@fluxer.com',
+		FLUXER_CONTACT_SUPPORT_EMAIL: 'support@fluxer.com',
+		FLUXER_LEGACY_WEB_ORIGINS:
+			'https://web.fluxer.app=https://fluxer.com,https://web.canary.fluxer.app=https://canary.fluxer.com',
+		FLUXER_PASSKEY_MIGRATION_RP_ID: 'fluxer.com',
 	};
 	for (const [key, value] of Object.entries(defaults)) {
 		process.env[key] ??= value;
@@ -119,26 +120,6 @@ class RepositoryBackedUsersServiceClient implements IUsersServiceClient {
 	}
 
 	async invalidateUserCache(_userId: UserID): Promise<void> {}
-
-	async appAttestCreateChallenge(): Promise<AppAttestOutcome<AppAttestChallengeIssued>> {
-		return {ok: false, code: 'not_configured'};
-	}
-
-	async appAttestRegisterKey(): Promise<AppAttestOutcome<true>> {
-		return {ok: false, code: 'not_configured'};
-	}
-
-	async appAttestSubmitAge(): Promise<AppAttestOutcome<AppAttestAgeAccepted>> {
-		return {ok: false, code: 'not_configured'};
-	}
-
-	async playIntegrityCreateChallenge(): Promise<PlayIntegrityOutcome<AppAttestChallengeIssued>> {
-		return {ok: false, code: 'not_configured'};
-	}
-
-	async playIntegritySubmitAge(): Promise<PlayIntegrityOutcome<AppAttestAgeAccepted>> {
-		return {ok: false, code: 'not_configured'};
-	}
 }
 
 setDefaultTestEnv();

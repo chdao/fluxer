@@ -9,20 +9,23 @@ import {
 	executeConditional,
 	executeGroupedBatches,
 	fetchMany,
+	fetchManyInChunks,
 	fetchOne,
 	upsertOne,
 } from '@app/api/database/CassandraQueryExecution';
 import {Db, nextVersion, type QueryTemplate, type WhereExpr} from '@app/api/database/CassandraTypes';
 import {buildPatchFromData, executeVersionedUpdate} from '@app/api/database/CassandraVersionedUpdate';
 import {
+	GUILD_BAN_IP_TTL_SECONDS,
 	GUILD_COLUMNS,
 	GUILD_EMOJI_COLUMNS,
 	GUILD_MEMBER_COLUMNS,
 	GUILD_ROLE_COLUMNS,
 	GUILD_STICKER_COLUMNS,
 	type GuildAuditLogRow,
-	type GuildBanByEmailRow,
+	type GuildBanByEmailHashRow,
 	type GuildBanByUserIdRow,
+	type GuildBanIpRow,
 	type GuildBanRow,
 	type GuildEmojiRow,
 	type GuildMemberByUserIdRow,
@@ -57,8 +60,9 @@ import {
 	GuildAuditLogsByAction,
 	GuildAuditLogsByUser,
 	GuildAuditLogsByUserAction,
+	GuildBanIps,
 	GuildBans,
-	GuildBansByEmail,
+	GuildBansByEmailHash,
 	GuildBansByUserId,
 	GuildEmojis,
 	GuildEmojisByEmojiId,
@@ -151,9 +155,13 @@ const FETCH_GUILD_BANS_BY_GUILD_ID_QUERY = GuildBans.selectCql({
 	where: GuildBans.where.eq('guild_id'),
 });
 
-const FETCH_GUILD_BAN_BY_EMAIL_QUERY = GuildBansByEmail.selectCql({
-	where: [GuildBansByEmail.where.eq('guild_id'), GuildBansByEmail.where.eq('email')],
+const FETCH_GUILD_BAN_BY_EMAIL_HASH_QUERY = GuildBansByEmailHash.selectCql({
+	where: [GuildBansByEmailHash.where.eq('guild_id'), GuildBansByEmailHash.where.eq('email_hash')],
 	limit: 1,
+});
+
+const FETCH_GUILD_BAN_IPS_BY_GUILD_ID_QUERY = GuildBanIps.selectCql({
+	where: GuildBanIps.where.eq('guild_id'),
 });
 
 const FETCH_GUILD_BANS_BY_USER_ID_QUERY = GuildBansByUserId.selectCql({
@@ -207,7 +215,9 @@ export class GuildRepository {
 		if (guildIds.length === 0) {
 			return [];
 		}
-		const guilds = await fetchMany<GuildRow>(FETCH_GUILDS_BY_IDS_QUERY, {guild_ids: guildIds});
+		const guilds = await fetchManyInChunks<GuildRow, GuildID>(FETCH_GUILDS_BY_IDS_QUERY, guildIds, (chunk) => ({
+			guild_ids: chunk,
+		}));
 		return guilds.map((guild) => new Guild(guild));
 	}
 
@@ -237,7 +247,9 @@ export class GuildRepository {
 			return [];
 		}
 		const guildIds = guildMemberships.map((m) => m.guild_id);
-		const guilds = await fetchMany<GuildRow>(FETCH_GUILDS_BY_IDS_QUERY, {guild_ids: guildIds});
+		const guilds = await fetchManyInChunks<GuildRow, GuildID>(FETCH_GUILDS_BY_IDS_QUERY, guildIds, (chunk) => ({
+			guild_ids: chunk,
+		}));
 		return guilds.map((guild) => new Guild(guild));
 	}
 
@@ -527,27 +539,42 @@ export class GuildRepository {
 		return bans.map((ban) => new GuildBan(ban));
 	}
 
-	async upsertBan(data: GuildBanRow): Promise<GuildBan> {
+	async listBanIps(guildId: GuildID): Promise<Array<GuildBanIpRow>> {
+		return fetchMany<GuildBanIpRow>(FETCH_GUILD_BAN_IPS_BY_GUILD_ID_QUERY, {guild_id: guildId});
+	}
+
+	async upsertBan(data: GuildBanRow, ipHash: string | null): Promise<GuildBan> {
 		const batch = new BatchBuilder();
 		const byUserRow: GuildBanByUserIdRow = {
 			user_id: data.user_id,
 			guild_id: data.guild_id,
-			email: data.email,
+			email_hash: data.email_hash,
 		};
+		const byEmailRow: GuildBanByEmailHashRow | null = data.email_hash
+			? {guild_id: data.guild_id, email_hash: data.email_hash, user_id: data.user_id}
+			: null;
+		let ipTtl = GUILD_BAN_IP_TTL_SECONDS;
 		if (data.expires_at) {
 			const now = Date.now();
 			const ttl = Math.max(0, Math.ceil((data.expires_at.getTime() - now) / 1000));
+			ipTtl = Math.max(1, Math.min(ipTtl, ttl));
 			batch.addPrepared(GuildBans.insertWithTtl(data, ttl));
 			batch.addPrepared(GuildBansByUserId.insertWithTtl(byUserRow, ttl));
-			if (data.email)
-				batch.addPrepared(
-					GuildBansByEmail.insertWithTtl({guild_id: data.guild_id, email: data.email, user_id: data.user_id}, ttl),
-				);
+			if (byEmailRow) batch.addPrepared(GuildBansByEmailHash.insertWithTtl(byEmailRow, ttl));
 		} else {
 			batch.addPrepared(GuildBans.insert(data));
 			batch.addPrepared(GuildBansByUserId.insert(byUserRow));
-			if (data.email)
-				batch.addPrepared(GuildBansByEmail.insert({guild_id: data.guild_id, email: data.email, user_id: data.user_id}));
+			if (byEmailRow) batch.addPrepared(GuildBansByEmailHash.insert(byEmailRow));
+		}
+		if (ipHash) {
+			batch.addPrepared(
+				GuildBanIps.insertWithTtl(
+					{guild_id: data.guild_id, user_id: data.user_id, ip_hash: ipHash, expires_at: data.expires_at},
+					ipTtl,
+				),
+			);
+		} else {
+			batch.addPrepared(GuildBanIps.deleteByPk({guild_id: data.guild_id, user_id: data.user_id}));
 		}
 		await batch.execute();
 		await bumpGuildBanGeneration(data.guild_id);
@@ -559,7 +586,10 @@ export class GuildRepository {
 		const batch = new BatchBuilder();
 		batch.addPrepared(GuildBans.deleteByPk({guild_id: guildId, user_id: userId}));
 		batch.addPrepared(GuildBansByUserId.deleteByPk({user_id: userId, guild_id: guildId}));
-		if (ban?.email) batch.addPrepared(GuildBansByEmail.deleteByPk({guild_id: guildId, email: ban.email}));
+		batch.addPrepared(GuildBanIps.deleteByPk({guild_id: guildId, user_id: userId}));
+		if (ban?.emailHash) {
+			batch.addPrepared(GuildBansByEmailHash.deleteByPk({guild_id: guildId, email_hash: ban.emailHash}));
+		}
 		await batch.execute();
 		await bumpGuildBanGeneration(guildId);
 	}
@@ -570,7 +600,10 @@ export class GuildRepository {
 			bans.map((ban) => [
 				GuildBans.deleteByPk({guild_id: ban.guild_id, user_id: userId}),
 				GuildBansByUserId.deleteByPk({user_id: userId, guild_id: ban.guild_id}),
-				...(ban.email ? [GuildBansByEmail.deleteByPk({guild_id: ban.guild_id, email: ban.email})] : []),
+				GuildBanIps.deleteByPk({guild_id: ban.guild_id, user_id: userId}),
+				...(ban.email_hash
+					? [GuildBansByEmailHash.deleteByPk({guild_id: ban.guild_id, email_hash: ban.email_hash})]
+					: []),
 			]),
 		);
 		for (const ban of bans) {
@@ -585,14 +618,18 @@ export class GuildRepository {
 			bans.map((ban) => [
 				GuildBans.deleteByPk({guild_id: guildId, user_id: ban.user_id}),
 				GuildBansByUserId.deleteByPk({user_id: ban.user_id, guild_id: guildId}),
-				...(ban.email ? [GuildBansByEmail.deleteByPk({guild_id: guildId, email: ban.email})] : []),
+				GuildBanIps.deleteByPk({guild_id: guildId, user_id: ban.user_id}),
+				...(ban.email_hash ? [GuildBansByEmailHash.deleteByPk({guild_id: guildId, email_hash: ban.email_hash})] : []),
 			]),
 		);
 		await bumpGuildBanGeneration(guildId);
 	}
 
-	async getBanByEmail(guildId: GuildID, email: string): Promise<GuildBan | null> {
-		const row = await fetchOne<GuildBanByEmailRow>(FETCH_GUILD_BAN_BY_EMAIL_QUERY, {guild_id: guildId, email});
+	async getBanByEmailHash(guildId: GuildID, emailHash: string): Promise<GuildBan | null> {
+		const row = await fetchOne<GuildBanByEmailHashRow>(FETCH_GUILD_BAN_BY_EMAIL_HASH_QUERY, {
+			guild_id: guildId,
+			email_hash: emailHash,
+		});
 		if (!row) return null;
 		return this.getBan(guildId, row.user_id);
 	}

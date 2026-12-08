@@ -25,8 +25,9 @@ import type {BillingDocumentRow} from '@app/api/database/types/BillingDocumentTy
 import {Logger} from '@app/api/Logger';
 import {getKVClient, getSnowflakeService} from '@app/api/middleware/ServiceRegistry';
 import {getBillingBranding} from '@app/api/stripe/BillingBranding';
-import {ProductType} from '@app/api/stripe/ProductRegistry';
+import {getProductRegistry, ProductType} from '@app/api/stripe/ProductRegistry';
 import {extractId} from '@app/api/stripe/StripeUtils';
+import {isManualGiftOrderSession} from '@app/api/stripe/services/StripeManualGiftOrderHandler';
 import {
 	type BillingDocumentAddress,
 	type BillingDocumentBuyer,
@@ -59,8 +60,29 @@ interface Descriptions {
 	operatorPass: string;
 	plan: (name: string, yearly: boolean) => string;
 	proration: (name: string) => string;
-	gift: (name: string, yearly: boolean) => string;
+	gift: (name: string, months: number) => string;
 	donation: (interval: 'once' | 'month' | 'year') => string;
+}
+
+function giftLength(months: number, oneMonth: string, oneYear: string, monthsUnit: string): string {
+	if (months === 1) {
+		return oneMonth;
+	}
+	if (months === 12) {
+		return oneYear;
+	}
+	return `${months} ${monthsUnit}`;
+}
+
+const GIFT_MONTHS_BY_PRODUCT_TYPE: Partial<Record<string, number>> = {
+	[ProductType.GIFT_1_MONTH]: 1,
+	[ProductType.GIFT_6_MONTH]: 6,
+	[ProductType.GIFT_1_YEAR]: 12,
+};
+
+function giftLineMonths(item: Stripe.LineItem, session: Stripe.Checkout.Session): number {
+	const product = item.price ? getProductRegistry().getGiftProductForPrice(item.price) : null;
+	return product?.durationMonths ?? GIFT_MONTHS_BY_PRODUCT_TYPE[session.metadata?.product_type ?? ''] ?? 1;
 }
 
 const DESCRIPTIONS: Record<BillingDocumentLanguage, Descriptions> = {
@@ -68,7 +90,7 @@ const DESCRIPTIONS: Record<BillingDocumentLanguage, Descriptions> = {
 		operatorPass: 'Operator Pass: printable numbered Operator certificate (PDF), delivered digitally',
 		plan: (name, yearly) => `${name}, ${yearly ? 'yearly' : 'monthly'} subscription`,
 		proration: (name) => `${name}, adjustment for a plan change`,
-		gift: (name, yearly) => `${name} gift code, ${yearly ? '1 year' : '1 month'}`,
+		gift: (name, months) => `${name} gift code, ${giftLength(months, '1 month', '1 year', 'months')}`,
 		donation: (interval) =>
 			({month: 'Monthly donation to Fluxer', year: 'Yearly donation to Fluxer', once: 'Donation to Fluxer'})[interval],
 	},
@@ -76,7 +98,7 @@ const DESCRIPTIONS: Record<BillingDocumentLanguage, Descriptions> = {
 		operatorPass: 'Operator Pass: utskrivbart numrerat Operator-certifikat (PDF), levereras digitalt',
 		plan: (name, yearly) => `${name}, ${yearly ? 'årsabonnemang' : 'månadsabonnemang'}`,
 		proration: (name) => `${name}, justering vid byte av plan`,
-		gift: (name, yearly) => `${name}-presentkod, ${yearly ? '1 år' : '1 månad'}`,
+		gift: (name, months) => `${name}-presentkod, ${giftLength(months, '1 månad', '1 år', 'månader')}`,
 		donation: (interval) =>
 			({month: 'Månatlig gåva till Fluxer', year: 'Årlig gåva till Fluxer', once: 'Gåva till Fluxer'})[interval],
 	},
@@ -84,7 +106,7 @@ const DESCRIPTIONS: Record<BillingDocumentLanguage, Descriptions> = {
 		operatorPass: 'Operator Pass: certificado de Operator numerado para impressão (PDF), entregue digitalmente',
 		plan: (name, yearly) => `${name}, assinatura ${yearly ? 'anual' : 'mensal'}`,
 		proration: (name) => `${name}, ajuste por mudança de plano`,
-		gift: (name, yearly) => `Código de presente ${name}, ${yearly ? '1 ano' : '1 mês'}`,
+		gift: (name, months) => `Código de presente ${name}, ${giftLength(months, '1 mês', '1 ano', 'meses')}`,
 		donation: (interval) =>
 			({month: 'Doação mensal ao Fluxer', year: 'Doação anual ao Fluxer', once: 'Doação ao Fluxer'})[interval],
 	},
@@ -558,7 +580,7 @@ export class BillingDocumentService {
 				case 'operator_pass':
 					return descriptions.operatorPass;
 				case 'gift':
-					return descriptions.gift(premium, session.metadata?.product_type === ProductType.GIFT_1_YEAR);
+					return descriptions.gift(premium, giftLineMonths(item, session));
 				case 'donation':
 					return descriptions.donation('once');
 				default:
@@ -914,6 +936,6 @@ function untaxedAtNet(
 function checkoutFlow(session: Stripe.Checkout.Session): BillingDocumentFlow {
 	if (session.metadata?.operator_pass === 'true') return 'operator_pass';
 	if (session.metadata?.is_donation === 'true') return 'donation';
-	if (session.metadata?.is_gift === 'true') return 'gift';
+	if (session.metadata?.is_gift === 'true' || isManualGiftOrderSession(session)) return 'gift';
 	return 'plutonium';
 }

@@ -39,7 +39,7 @@ import {NoopWorkerService} from '@app/api/test/NoopWorkerService';
 import {SyncTaskWorkerService} from '@app/api/test/SyncTaskWorkerService';
 import {HTTP_STATUS} from '@app/api/test/TestConstants';
 import {createBuilder, createBuilderWithoutAuth} from '@app/api/test/TestRequestBuilder';
-import {removeAttestedAge} from '@app/api/user/AgeRange';
+import {removeAgeRange} from '@app/api/user/AgeRange';
 import clearGuildTagWearers from '@app/api/worker/tasks/ClearGuildTagWearers';
 import clearNameplateWearers from '@app/api/worker/tasks/ClearNameplateWearers';
 import {settlePersonalNameplates} from '@app/api/worker/tasks/SettlePersonalNameplates';
@@ -875,7 +875,7 @@ describe('Community tags', () => {
 			{attested_age_floor: AttestedAgeFloors.ADULT, age_attested_at: new Date()},
 			current!.toRow(),
 		);
-		const removed = await userUpdates(() => removeAttestedAge(ctx, attested));
+		const removed = await userUpdates(() => removeAgeRange(ctx, attested));
 		expect(removed).toHaveLength(1);
 		expect(removed[0]!.data.tag).toEqual(expectedTag());
 

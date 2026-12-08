@@ -23,6 +23,11 @@ import {
 	ownedEmbedAttachmentKeys,
 } from '@app/api/channel/services/message/MessageHelpers';
 import {MessageStickerService} from '@app/api/channel/services/message/MessageStickerService';
+import {
+	channelToContentWarningView,
+	computeEffectiveChannelNsfw,
+	guildResponseToContentWarningView,
+} from '@app/api/channel/utils/EffectiveContentWarning';
 import {resolveNsfwScopeChannel} from '@app/api/channel/utils/ThreadNsfwScope';
 import {getContentMessage} from '@app/api/content_i18n/ContentI18n';
 import type {
@@ -205,11 +210,13 @@ export class MessagePersistenceService {
 		return {channel: scopeChannel, parentCategory: needsCategory ? await this.parentCategory(scopeChannel) : null};
 	}
 
-	async isNsfwThroughCategory(channel: Channel): Promise<boolean> {
-		if (channel.nsfwOverride !== null) {
-			return false;
-		}
-		return (await this.parentCategory(channel))?.nsfwOverride === true;
+	async isEffectivelyNsfw(channel: Channel, guild: GuildResponse): Promise<boolean> {
+		const parentCategory = channel.nsfwOverride === null ? await this.parentCategory(channel) : null;
+		return computeEffectiveChannelNsfw(
+			channelToContentWarningView(channel),
+			parentCategory ? channelToContentWarningView(parentCategory) : null,
+			guildResponseToContentWarningView(guild),
+		);
 	}
 
 	async screenForwardSnapshots(params: {
@@ -396,7 +403,7 @@ export class MessagePersistenceService {
 			const embedResult = await this.embedService.getInitialEmbeds({
 				content: messageContent,
 				customEmbeds: resolvedEmbeds,
-				nsfwMode: isNSFWAllowed ? 'allow' : 'block',
+				nsfwMode: attachmentNsfwMode,
 			});
 			initialEmbeds = embedResult.embeds;
 			hasUncachedUrls = embedResult.hasUncachedUrls;
@@ -543,7 +550,7 @@ export class MessagePersistenceService {
 					params.channelId,
 					params.messageId,
 					params.guildId,
-					isNSFWAllowed ? 'allow' : 'block',
+					isNSFWAllowed ? 'flag' : 'block',
 					{content: message.content},
 				);
 		}
@@ -598,7 +605,6 @@ export class MessagePersistenceService {
 			isBot: params.isBot,
 			dmNsfwContext: params.dmNsfwContext,
 		});
-		const isNSFWAllowed = attachmentNsfwMode !== 'block';
 		const updatedRowData = {...message.toRow()};
 		let hasChanges = false;
 		const allowEmbeds = params.allowEmbeds ?? true;
@@ -714,7 +720,7 @@ export class MessagePersistenceService {
 			const {embeds: initialEmbeds, hasUncachedUrls: embedUrls} = await this.embedService.getInitialEmbeds({
 				content: updatedRowData.content ?? null,
 				customEmbeds: resolvedEmbeds,
-				nsfwMode: isNSFWAllowed ? 'allow' : 'block',
+				nsfwMode: attachmentNsfwMode,
 			});
 			if (embedsExplicitlyProvided) {
 				keepOwnedEmbedAttachments(message, initialEmbeds);
@@ -740,7 +746,7 @@ export class MessagePersistenceService {
 							channel.id,
 							messageId,
 							guild?.id ? createGuildID(BigInt(guild.id)) : null,
-							isNSFWAllowed ? 'allow' : 'block',
+							attachmentNsfwMode,
 							{content: updatedMessage.content},
 						)
 				: () => Promise.resolve();

@@ -2,6 +2,7 @@
 
 import {createHash} from 'node:crypto';
 import type {ApiContext} from '@app/api/ApiContext';
+import {adminAuthorizationCodeRefused} from '@app/api/admin/AdminAccessGate';
 import {type ApplicationID, createApplicationID, type UserID} from '@app/api/BrandedTypes';
 import {Config} from '@app/api/Config';
 import type {
@@ -13,7 +14,7 @@ import {Logger} from '@app/api/Logger';
 import type {Application} from '@app/api/models/Application';
 import type {OAuth2AuthorizationCode} from '@app/api/models/OAuth2AuthorizationCode';
 import {filterOAuth2ScopeSet, isOAuth2Scope, parseOAuth2Scope, sortOAuth2Scopes} from '@app/api/oauth/OAuth2ScopeUtils';
-import {ACCESS_TOKEN_TTL_SECONDS} from '@app/api/oauth/OAuth2TokenConstants';
+import {accessTokenTtlSeconds} from '@app/api/oauth/OAuth2TokenConstants';
 import type {ApplicationRepository} from '@app/api/oauth/repositories/ApplicationRepository';
 import type {OAuth2TokenRepository} from '@app/api/oauth/repositories/OAuth2TokenRepository';
 import {isSignInRefused} from '@app/api/user/UserHelpers';
@@ -137,6 +138,9 @@ export class OAuth2Service {
 		if (!application) {
 			throw new InvalidClientError();
 		}
+		if (application.applicationId === ADMIN_APPLICATION_ID && adminAuthorizationCodeRefused(params.userId, 'consent')) {
+			throw new InvalidClientError();
+		}
 		validateCodeChallenge(params.codeChallenge, params.codeChallengeMethod);
 		const scopeSet = new Set<string>(parseOAuth2Scope(params.scope));
 		for (const s of scopeSet) {
@@ -224,7 +228,7 @@ export class OAuth2Service {
 			accessToken: createdAccess.toRow(),
 			refreshToken: await this.issueRefreshToken(args.application, args.userId, scope),
 			token_type: 'Bearer',
-			expires_in: ACCESS_TOKEN_TTL_SECONDS,
+			expires_in: accessTokenTtlSeconds(args.application.applicationId),
 			scope: sortOAuth2Scopes(scope).join(' '),
 		};
 	}
@@ -367,6 +371,12 @@ export class OAuth2Service {
 			if (!(await this.findActiveUser(authCode.userId))) {
 				throw new InvalidGrantError();
 			}
+			if (
+				authCode.applicationId === ADMIN_APPLICATION_ID &&
+				adminAuthorizationCodeRefused(authCode.userId, 'exchange')
+			) {
+				throw new InvalidGrantError();
+			}
 			const res = await this.issueTokens({
 				application,
 				userId: authCode.userId,
@@ -451,7 +461,9 @@ export class OAuth2Service {
 				sub: accessToken.userId.toString(),
 				scope: sortOAuth2Scopes(filterOAuth2ScopeSet(accessToken.scope)).join(' '),
 				token_type: 'Bearer',
-				exp: Math.floor((accessToken.createdAt.getTime() + ACCESS_TOKEN_TTL_SECONDS * 1000) / 1000),
+				exp: Math.floor(
+					(accessToken.createdAt.getTime() + accessTokenTtlSeconds(accessToken.applicationId) * 1000) / 1000,
+				),
 				iat: Math.floor(accessToken.createdAt.getTime() / 1000),
 			};
 		}

@@ -446,6 +446,7 @@ pub(crate) mod tests {
     pub(crate) fn config() -> AdminConfig {
         AdminConfig::from_env(&EnvMap::from_pairs([
             ("FLUXER_ADMIN_SECRET_KEY_BASE", "secret"),
+            ("FLUXER_DOMAIN", "chat.example.test"),
             ("FLUXER_MEDIA_ENDPOINT", "https://media.example.test"),
             ("FLUXER_STORAGE_BACKEND", "filesystem"),
         ]))

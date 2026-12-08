@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import type {BillingPaymentMethod, BillingTotals, EmailSendParams, IEmailService} from '@pkgs/email/src/IEmailService';
+import type {
+	BillingPaymentMethod,
+	BillingTotals,
+	EmailDeliveryOutcome,
+	EmailSendParams,
+	IEmailService,
+} from '@pkgs/email/src/IEmailService';
 
 export interface SentEmailRecord {
 	to: string;
@@ -64,6 +70,17 @@ export class TestEmailService implements IEmailService {
 			return Promise.resolve(false);
 		}
 		return this.handlers[templateKey](email, params, locale);
+	}
+
+	async sendWithResult<K extends keyof EmailSendParams>(
+		templateKey: K,
+		email: string,
+		params: EmailSendParams[K],
+		locale: string | null = null,
+	): Promise<EmailDeliveryOutcome> {
+		return (await this.send(templateKey, email, params, locale))
+			? {status: 'sent', replyCode: '250', relay: 'primary'}
+			: {status: 'bounced'};
 	}
 
 	private readonly handlers: {
@@ -170,6 +187,7 @@ export class TestEmailService implements IEmailService {
 				currency: params.currency.toUpperCase(),
 				interval: params.interval,
 				manage_url: params.manageUrl,
+				cancel_url: params.cancelUrl ?? '',
 				paid_at: params.paidAt?.toISOString() ?? '',
 				reference: params.reference ?? '',
 				document: params.document?.number ?? '',
@@ -179,6 +197,7 @@ export class TestEmailService implements IEmailService {
 		donation_receipt: async (email, params, locale) => {
 			return this.record(email, 'donation_receipt', {
 				interval: params.interval,
+				cancel_url: params.cancelUrl ?? '',
 				document: params.document?.number ?? '',
 				document_pdf: params.document?.pdf.filename ?? '',
 				...totalsMetadata(params.totals),

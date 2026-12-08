@@ -22,6 +22,7 @@ import KokoroTtsEngine, {
 } from '@app/features/voice/utils/kokoro_tts/KokoroTtsEngine';
 import * as TtsSpeechUtils from '@app/features/voice/utils/TtsSpeechUtils';
 import {formatContentForTts, formatMessageForTts} from '@app/features/voice/utils/TtsTextFormatter';
+import Window from '@app/features/window/state/Window';
 import {MessageTypes} from '@fluxer/constants/src/ChannelConstants';
 import {NATURAL_TTS_SAMPLE_RATE, type NaturalTtsVoice} from '@fluxer/desktop_ipc/src/NaturalTtsContract';
 import type {Message} from '@fluxer/schema/src/domains/message/MessageResponseSchemas';
@@ -489,7 +490,7 @@ function describeNonTextContent(message: Message, authorName: string, localI18n:
 }
 
 function shouldSpeakMessage(message: Message): boolean {
-	if (LocalVoiceState.getSelfDeaf()) {
+	if (!Window.onScreen || LocalVoiceState.getSelfDeaf()) {
 		return false;
 	}
 	const viewing = Notification.isViewingChannel(message.channel_id);
@@ -529,7 +530,7 @@ function handleIncomingTtsMessage(message: Message): void {
 	}
 	const localI18n = getI18n();
 	if (!isUserMessageType(message.type)) {
-		const systemText = SystemMessageUtils.stringify(message, localI18n);
+		const systemText = SystemMessageUtils.stringify({...message, channelId: message.channel_id}, localI18n);
 		if (!systemText) {
 			return;
 		}
@@ -583,6 +584,12 @@ function handleMessageDelete(channelId: string, messageId: string): void {
 	}
 }
 
+function handleWindowOnScreenChange(onScreen: boolean): void {
+	if (!onScreen) {
+		stopSpeaking();
+	}
+}
+
 function handleChannelSelect(channelId: string | null): void {
 	if (currentMessage && currentMessage.channelId !== channelId) {
 		stopSpeaking();
@@ -605,6 +612,12 @@ function init(): void {
 		reaction(
 			() => SelectedChannel.currentChannelId,
 			(channelId) => handleChannelSelect(channelId),
+		),
+	);
+	disposers.push(
+		reaction(
+			() => Window.onScreen,
+			(onScreen) => handleWindowOnScreenChange(onScreen),
 		),
 	);
 	disposers.push(

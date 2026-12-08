@@ -494,6 +494,7 @@ mod tests {
     async fn admin(api: &str, acls: &[&str]) -> String {
         let config = AdminConfig::from_env(&EnvMap::from_pairs([
             ("FLUXER_ADMIN_SECRET_KEY_BASE", "secret"),
+            ("FLUXER_DOMAIN", "chat.example.test"),
             ("FLUXER_API_ENDPOINT", api),
             ("FLUXER_MEDIA_ENDPOINT", "https://media.example.test"),
             ("FLUXER_STORAGE_BACKEND", "filesystem"),

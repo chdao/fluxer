@@ -19,9 +19,15 @@ import type {GuildService} from '@app/api/guild/services/GuildService';
 import {onGuildVisitSettingsChanged} from '@app/api/guild/visits/GuildVisitLifecycle';
 import {emitGuildFeaturesChanged} from '@app/api/infrastructure/activity/GuildEvents';
 import type {EntityAssetService, PreparedAssetUpload} from '@app/api/infrastructure/EntityAssetService';
+import {emitGuildUpdated} from '@app/api/infrastructure/events/DomainEvents';
 import type {CustomBadgeCatalog} from '@app/api/instance/custom_badges/CustomBadgeCatalog';
 import {Logger} from '@app/api/Logger';
-import {getGuildTagService} from '@app/api/middleware/ServiceSingletons';
+import {getGatewayService} from '@app/api/middleware/ServiceRegistry';
+import {getChannelRepository, getGuildTagService} from '@app/api/middleware/ServiceSingletons';
+import {endAllStagesForGuild} from '@app/api/stage/StageChannelLifecycle';
+import {guildHasStageChannels} from '@app/api/stage/StageChannelsGate';
+import {backfillGuildRequestToSpeak} from '@app/api/stage/StagePermissionBackfill';
+import {getStageInstanceRepository} from '@app/api/stage/StageSingletons';
 import {DiscoveryApplicationStatus} from '@fluxer/constants/src/DiscoveryConstants';
 import {GuildFeatures} from '@fluxer/constants/src/GuildConstants';
 import {InputValidationError} from '@fluxer/errors/src/domains/core/InputValidationError';
@@ -135,6 +141,7 @@ export class AdminGuildUpdateService {
 			return {guild, newFeatures, updatedGuild};
 		});
 		await onGuildVisitSettingsChanged({guildId, before: guild, after: updatedGuild});
+		await this.applyStageChannelsChange(guildId, guild.features, updatedGuild.features);
 		await updatePropagator.dispatchGuildUpdate(guildId, updatedGuild, {
 			adminUserId,
 			reconcileDiscoveryFeature: true,
@@ -145,6 +152,7 @@ export class AdminGuildUpdateService {
 			actorId: adminUserId,
 			source: 'staff',
 		});
+		emitGuildUpdated({previous: guild, updated: updatedGuild, actorId: adminUserId});
 		await auditService.createAuditLog({
 			adminUserId,
 			targetType: 'guild',
@@ -161,6 +169,34 @@ export class AdminGuildUpdateService {
 		return {
 			guild: mapGuildToAdminResponse(updatedGuild),
 		};
+	}
+
+	private async applyStageChannelsChange(
+		guildId: GuildID,
+		before: ReadonlySet<string>,
+		after: ReadonlySet<string>,
+	): Promise<void> {
+		const had = guildHasStageChannels(before);
+		const has = guildHasStageChannels(after);
+		try {
+			if (!before.has(GuildFeatures.STAGE_CHANNELS) && after.has(GuildFeatures.STAGE_CHANNELS)) {
+				await backfillGuildRequestToSpeak({
+					guildId,
+					guildRepository: this.deps.guildRepository,
+					channelRepository: getChannelRepository(),
+					gatewayService: getGatewayService(),
+				});
+			}
+			if (had && !has) {
+				await endAllStagesForGuild({
+					guildId,
+					gatewayService: getGatewayService(),
+					repository: getStageInstanceRepository(),
+				});
+			}
+		} catch (error) {
+			Logger.error({error, guildId: guildId.toString()}, 'Failed to apply a stage channels feature change');
+		}
 	}
 
 	async updateGuildBadges({
@@ -373,6 +409,10 @@ export class AdminGuildUpdateService {
 		if (data.disabled_operations !== undefined) {
 			patch.disabled_operations = data.disabled_operations;
 			metadata.set('disabled_operations', data.disabled_operations.toString());
+		}
+		if (data.max_stage_video_channel_users !== undefined) {
+			patch.max_stage_video_channel_users = data.max_stage_video_channel_users;
+			metadata.set('max_stage_video_channel_users', data.max_stage_video_channel_users?.toString() ?? '');
 		}
 		const updatedGuild =
 			Object.keys(patch).length === 0 ? guild : await guildRepository.upsertPartial(guildId, patch, guild.toRow());

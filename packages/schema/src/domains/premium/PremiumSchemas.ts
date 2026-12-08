@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import {isCountryCode} from '@fluxer/constants/src/CountryCodes';
 import {BillingDocumentResponse} from '@fluxer/schema/src/domains/billing_documents/BillingDocumentSchemas';
 import {
 	DistributionQueryParam,
 	PriceDistributionResponse,
 } from '@fluxer/schema/src/domains/premium/DistributionSchemas';
+import {GIFT_CHECKOUT_MAX_QUANTITY} from '@fluxer/schema/src/domains/premium/GiftCodeSchemas';
 import {PremiumStoreSubscriptionState} from '@fluxer/schema/src/domains/premium/StoreBillingSchemas';
 import {createStringType, withOpenApiType} from '@fluxer/schema/src/primitives/SchemaPrimitives';
 import {UserPremiumTypesSchema} from '@fluxer/schema/src/primitives/UserSettingsValidators';
@@ -32,6 +34,7 @@ export const PriceIdsResponse = z.object({
 	monthly: z.string().nullish().describe('Stripe price ID for the monthly subscription'),
 	yearly: z.string().nullish().describe('Stripe price ID for the yearly subscription'),
 	gift_1_month: z.string().nullish().describe('Stripe price ID for the 1 month gift'),
+	gift_6_month: z.string().nullish().describe('Stripe price ID for the 6 month gift, null when it is not sold'),
 	gift_1_year: z.string().nullish().describe('Stripe price ID for the 1 year gift'),
 	monthly_amount_minor: z.number().int().nullish().describe('Monthly price amount in the currency minor unit'),
 	yearly_amount_minor: z.number().int().nullish().describe('Yearly price amount in the currency minor unit'),
@@ -40,7 +43,19 @@ export const PriceIdsResponse = z.object({
 		.int()
 		.nullish()
 		.describe('Gift 1 month price amount in the currency minor unit'),
+	gift_6_month_amount_minor: z
+		.number()
+		.int()
+		.nullish()
+		.describe('Gift 6 month price amount in the currency minor unit'),
 	gift_1_year_amount_minor: z.number().int().nullish().describe('Gift 1 year price amount in the currency minor unit'),
+	gift_max_quantity: z
+		.number()
+		.int()
+		.min(1)
+		.max(GIFT_CHECKOUT_MAX_QUANTITY)
+		.nullish()
+		.describe('Most gifts of one length one gift checkout can buy'),
 	currency: PremiumCurrency.describe('Currency for the prices'),
 	gift_currency: PremiumCurrency.nullable().describe(
 		'Currency for gift prices, null when no gift prices are configured',
@@ -386,9 +401,26 @@ const PremiumBillingState = z.object({
 	refund_eligibility: SelfServeRefundEligibilityResponse,
 });
 
+export const PremiumPriceAnnouncement = z.object({
+	id: z.string(),
+	country: z
+		.string()
+		.regex(/^[A-Z]{2}$/u)
+		.refine(isCountryCode)
+		.describe('ISO 3166-1 alpha-2 code of the country where the price was lowered'),
+	currency: createStringType(3, 3),
+	monthly_ceiling_minor: z.number().int(),
+	yearly_ceiling_minor: z.number().int(),
+});
+
+export type PremiumPriceAnnouncement = z.infer<typeof PremiumPriceAnnouncement>;
+
 export const PremiumPricingState = z.object({
 	country_code: createStringType(2, 2).nullable().describe('Country code used to resolve localized prices'),
 	localized: PriceIdsResponse.nullable().describe('Localized checkout prices resolved from mirrored billing data'),
+	announcement: PremiumPriceAnnouncement.nullable().describe(
+		'A price change the apps announce to people in its country whose localized prices are in its currency and at or under its ceilings, or null',
+	),
 });
 
 export type PremiumPricingState = z.infer<typeof PremiumPricingState>;

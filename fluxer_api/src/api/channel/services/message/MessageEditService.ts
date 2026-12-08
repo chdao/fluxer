@@ -19,6 +19,7 @@ import type {MessageWriteLock} from '@app/api/channel/services/message/MessageWr
 import {isPersonalNotesChannelId} from '@app/api/channel/services/PersonalNotesChannelRepair';
 import {assertThreadInteractionAllowed} from '@app/api/channel/services/thread/ThreadInteractionGuards';
 import type {ThreadViewer} from '@app/api/experiment/ChannelThreadsGate';
+import {emitProductEvent} from '@app/api/infrastructure/events/ProductEvents';
 import type {IGatewayService} from '@app/api/infrastructure/IGatewayService';
 import {Logger} from '@app/api/Logger';
 import type {RequestCache} from '@app/api/middleware/RequestCacheMiddleware';
@@ -213,6 +214,7 @@ export class MessageEditService {
 		await dispatchMessageUpdateBroadcast({gatewayService: this.deps.gatewayService, channel, message: updatedMessage});
 		await this.deps.crosspostPropagation.propagateEdit(updatedMessage);
 		if (user && ((data.content !== undefined && data.content !== message.content) || hasNewAttachments)) {
+			const delivered = !(dmRecipientId !== null && isDirectDeliverySuppressed(user));
 			emitMessageUpdated({
 				user,
 				message: updatedMessage,
@@ -221,15 +223,26 @@ export class MessageEditService {
 				guildOwnerId: guild?.owner_id ? createUserID(BigInt(guild.owner_id)) : null,
 				dmRecipientId,
 				channelHadMessages: true,
-				delivered: !(dmRecipientId !== null && isDirectDeliverySuppressed(user)),
+				delivered,
 				userRepository: this.deps.userRepository,
 			});
+			emitProductEvent(
+				'message.updated',
+				{
+					message_id: updatedMessage.id.toString(),
+					channel_id: channel.id.toString(),
+					guild_id: guild?.id ?? null,
+					author_id: user.id.toString(),
+					delivered,
+				},
+				{naturalId: `${updatedMessage.id}:${updatedMessage.editedTimestamp?.getTime() ?? Date.now()}`},
+			);
 		}
 		void updateResult.enqueueDeferredEmbeds().catch((error) => {
 			Logger.warn({error, messageId: messageId.toString()}, 'Failed to enqueue deferred embed extraction after edit');
 		});
 		if (channel.indexedAt != null) {
-			void this.deps.searchService.updateMessageIndex(updatedMessage);
+			this.deps.searchService.updateMessageIndex(updatedMessage);
 		}
 		return {message: updatedMessage, authChannel};
 	}

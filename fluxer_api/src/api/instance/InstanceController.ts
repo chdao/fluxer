@@ -50,6 +50,7 @@ import {BUILT_IN_GUILD_BADGE_KINDS, type HideableBuiltInBadgeKind} from '@fluxer
 import {ValidationErrorCodes} from '@fluxer/constants/src/ValidationErrorCodes';
 import {AccountIdentityLockedError} from '@fluxer/errors/src/domains/auth/AccountIdentityLockedError';
 import {InputValidationError} from '@fluxer/errors/src/domains/core/InputValidationError';
+import {resolveFluxerVersion} from '@fluxer/hono/src/middleware/VersionHeader';
 import {buildDiscoveryResponse, type DiscoveryStaticInput} from '@fluxer/instance_bootstrap/src/BuildDiscovery';
 import type {InstanceAppPublic} from '@fluxer/instance_bootstrap/src/Types';
 import type {AccountsConfig, AuthConfig} from '@fluxer/schema/src/domains/admin/AccountsConfigSchemas';
@@ -335,6 +336,8 @@ export function InstanceController(app: Hono<HonoEnv>) {
 							account_identity_locked: lockReason !== null,
 							account_identity_lock_reason: lockReason,
 							setup_token_required: await instanceConfigRepository.isSetupTokenRequired(),
+							install_method: Config.instance.setup.installMethod,
+							setup_command: Config.instance.setup.command,
 						};
 			const discovery = buildDiscoveryResponse(
 				buildDiscoveryStaticInput(
@@ -367,6 +370,7 @@ export function InstanceController(app: Hono<HonoEnv>) {
 			);
 			const response = {
 				...discovery,
+				version: resolveFluxerVersion(),
 				notice,
 				domain_migration: toDomainMigrationDiscovery(domainMigration),
 				guild_badges: badgeHead.value.badges.map(mapGuildBadge),

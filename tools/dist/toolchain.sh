@@ -2,23 +2,25 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 set -euo pipefail
 
-RUST_VERSION=1.98.1
+RUST_VERSION=1.100.1
 RUSTUP_VERSION=1.29.3
-WASM_BINDGEN_VERSION=0.2.128
+WASM_BINDGEN_VERSION=0.2.130
 NODE_VERSION=26.8.1
 PNPM_VERSION=11.27.0
-OTP_VERSION=28.5.0.8
-OTP_SHA256=8a696e15bcbe5d57197b1f4c03c92d415f9fd9af70f9222a05911c8a5463cba6
-REBAR3_VERSION=3.27.3
-REBAR3_SHA256=f1d87d78decfc56b87d971c75ee6355698ec0c49fadd57f2c056043b7ca291b5
+OTP_VERSION=29.1.3
+OTP_SHA256=44d8ee7f0964537ddb328fe2f6307d3338c3fdd1b2826938d490907771ba70d2
+GLEAM_VERSION=1.19.2
+OPENSSL_VERSION=3.5.9
+OPENSSL_SHA256=603f5602e2eef00d77fbd429d34dcd5822bb301757a1bc9cdb24c670f1eb859a
 GO_VERSION=1.27.3
 
 APT_PACKAGES=(
-    build-essential pkg-config cmake nasm yasm git curl ca-certificates xz-utils zstd python3 brotli clang llvm
-    libssl-dev zlib1g-dev libcurl4-openssl-dev
-    libvips-dev libwebp-dev liblcms2-dev libyuv-dev libde265-dev libdav1d-dev libaom-dev
+    build-essential gcc-12 g++-12 pkg-config cmake meson ninja-build nasm yasm git curl ca-certificates xz-utils bzip2 zstd
+    python3 brotli clang llvm patchelf perl libncurses-dev
+    libssl-dev zlib1g-dev libbz2-dev liblzma-dev
+    libwebp-dev liblcms2-dev libyuv-dev libde265-dev libaom-dev libbrotli-dev
+    libglib2.0-dev libexpat1-dev libjpeg-dev libpng-dev libgif-dev libexif-dev libtiff-dev librsvg2-dev libimagequant-dev
 )
-OTP_APT_PACKAGES=(libncurses-dev)
 
 log() { printf '==> %s\n' "$*" >&2; }
 
@@ -32,6 +34,8 @@ die() {
     exit 64
 }
 [ "$(uname -s)" = Linux ] || die "toolchain.sh installs Linux toolchains only"
+[ "$(. /etc/os-release && echo "$ID $VERSION_ID")" = "ubuntu 22.04" ] \
+    || die "the release tarball builds on Ubuntu 22.04, so it runs on every supported release. Build it with docker buildx build -f packaging/monolith/Dockerfile --target export --output dist . instead"
 
 case "$(uname -m)" in
 x86_64 | amd64)
@@ -41,6 +45,8 @@ x86_64 | amd64)
     NODE_SHA256=3e301118d7df53d563b7e96c1617545f26e2f76f9724be668d6cab65c15dda5d
     GO_ARCH=amd64
     GO_SHA256=65efbc80fdc1fa2cd2631cad5b481777a68e8725f34e89f50fc6ac714e379b40
+    GLEAM_ARCH=x86_64
+    GLEAM_SHA256=2ba2afb66ca9f6dcc01a4a6e9169b6942963bad6483bec9571ddc078cfe6f41f
     ;;
 aarch64 | arm64)
     RUST_TRIPLE=aarch64-unknown-linux-gnu
@@ -49,6 +55,8 @@ aarch64 | arm64)
     NODE_SHA256=23c1b4d19e2f12a7d06fe8aa3d6e0e4923cf77a47e13c5ccdf32fadaa33960f2
     GO_ARCH=arm64
     GO_SHA256=a06e99309dbcbdca1a8ccd2282c3ee146e55930886e26b4f1193269587165f49
+    GLEAM_ARCH=aarch64
+    GLEAM_SHA256=d1d1a9d53f6b317c0563a4806873c8ccace54291ead023373728af379402d4f1
     ;;
 *)
     die "unsupported architecture $(uname -m)"
@@ -75,7 +83,7 @@ fetch() {
 }
 
 otp_version() {
-    erl -noshell -eval '{ok, V} = file:read_file(filename:join([code:root_dir(), "releases", erlang:system_info(otp_release), "OTP_VERSION"])), io:put_chars(string:trim(V)), halt().' 2>/dev/null || true
+    "$PREFIX/bin/erl" -noshell -eval '{ok, V} = file:read_file(filename:join([code:root_dir(), "releases", erlang:system_info(otp_release), "OTP_VERSION"])), io:put_chars(string:trim(V)), halt().' 2>/dev/null || true
 }
 
 missing_packages() {
@@ -140,6 +148,20 @@ install_go() {
     ln -sfn ../go/bin/gofmt "$PREFIX/bin/gofmt"
 }
 
+install_openssl() {
+    local tarball src="$work/openssl"
+    tarball="$(fetch "https://github.com/openssl/openssl/releases/download/openssl-${OPENSSL_VERSION}/openssl-${OPENSSL_VERSION}.tar.gz" "$OPENSSL_SHA256")"
+    rm -rf "$PREFIX/openssl"
+    mkdir -p "$src"
+    tar -xzf "$tarball" -C "$src" --strip-components=1
+    (
+        cd "$src"
+        ./Configure --prefix="$PREFIX/openssl" --libdir=lib --openssldir=/usr/lib/ssl no-shared no-tests no-docs -fPIC
+        make -j"$JOBS"
+        make install_sw
+    )
+}
+
 install_otp() {
     local tarball src="$work/otp" tool
     tarball="$(fetch "https://github.com/erlang/otp/releases/download/OTP-${OTP_VERSION}/otp_src_${OTP_VERSION}.tar.gz" "$OTP_SHA256")"
@@ -148,7 +170,8 @@ install_otp() {
     tar -xzf "$tarball" -C "$src" --strip-components=1
     (
         cd "$src"
-        ./configure --prefix="$PREFIX/otp" --without-javac --without-jinterface --without-wx --without-odbc
+        ./configure --prefix="$PREFIX/otp" --without-javac --without-jinterface --without-wx --without-odbc \
+            --with-ssl="$PREFIX/openssl" --disable-dynamic-ssl-lib
         make -j"$JOBS"
         make install
     )
@@ -157,35 +180,33 @@ install_otp() {
     done
 }
 
-install_rebar3() {
-    local script
-    if [ -x "$PREFIX/bin/rebar3" ] && [ "$(sha256sum "$PREFIX/bin/rebar3" | cut -d' ' -f1)" = "$REBAR3_SHA256" ]; then
+install_gleam() {
+    local tarball
+    if [ "$("$PREFIX/bin/gleam" --version 2>/dev/null || true)" = "gleam $GLEAM_VERSION" ]; then
         return
     fi
-    script="$(fetch "https://github.com/erlang/rebar3/releases/download/${REBAR3_VERSION}/rebar3" "$REBAR3_SHA256")"
-    install -m 0755 "$script" "$PREFIX/bin/rebar3"
+    tarball="$(fetch "https://github.com/gleam-lang/gleam/releases/download/v${GLEAM_VERSION}/gleam-v${GLEAM_VERSION}-${GLEAM_ARCH}-unknown-linux-musl.tar.gz" "$GLEAM_SHA256")"
+    tar -xzf "$tarball" -C "$work" gleam
+    install -m 0755 "$work/gleam" "$PREFIX/bin/gleam"
 }
 
 mkdir -p "$PREFIX/bin"
 
-need_otp=0
-[ "$(otp_version)" = "$OTP_VERSION" ] || need_otp=1
-
-if [ "$need_otp" = 1 ]; then
-    install_apt_packages "${APT_PACKAGES[@]}" "${OTP_APT_PACKAGES[@]}"
-else
-    install_apt_packages "${APT_PACKAGES[@]}"
-fi
-
+install_apt_packages "${APT_PACKAGES[@]}"
 install_rust
 install_node
 install_go
-if [ "$need_otp" = 1 ]; then
+if [ "$("$PREFIX/openssl/bin/openssl" version 2>/dev/null | cut -d' ' -f2)" != "$OPENSSL_VERSION" ]; then
+    log "building OpenSSL ${OPENSSL_VERSION} into $PREFIX/openssl"
+    install_openssl
+    rm -rf "$PREFIX/otp"
+fi
+if [ "$(otp_version)" != "$OTP_VERSION" ]; then
     log "building OTP ${OTP_VERSION} into $PREFIX/otp"
     install_otp
 fi
-[ "$(otp_version)" = "$OTP_VERSION" ] || die "erl on PATH does not report OTP ${OTP_VERSION}"
-install_rebar3
+[ "$(otp_version)" = "$OTP_VERSION" ] || die "$PREFIX/bin/erl does not report OTP ${OTP_VERSION}"
+install_gleam
 
 log "toolchain ready in $PREFIX"
-log "rust $(rustc --version), node $(node --version), pnpm $(pnpm --version), $(go version), OTP $(otp_version), $(rebar3 version)"
+log "rust $(rustc --version), node $(node --version), pnpm $(pnpm --version), $(go version), OTP $(otp_version) with OpenSSL ${OPENSSL_VERSION}, $(gleam --version)"

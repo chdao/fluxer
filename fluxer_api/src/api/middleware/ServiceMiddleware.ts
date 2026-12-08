@@ -21,6 +21,7 @@ import {ConnectionRequestService} from '@app/api/connection/ConnectionRequestSer
 import {ConnectionService} from '@app/api/connection/ConnectionService';
 import {OAuthConnectionService} from '@app/api/connection/OAuthConnectionService';
 import {DonationService} from '@app/api/donation/DonationService';
+import {DonationCancelService} from '@app/api/donation/services/DonationCancelService';
 import {DonationCheckoutService} from '@app/api/donation/services/DonationCheckoutService';
 import {DonationMagicLinkService} from '@app/api/donation/services/DonationMagicLinkService';
 import {FavoriteMemeRequestService} from '@app/api/favorite_meme/FavoriteMemeRequestService';
@@ -133,6 +134,11 @@ import {ReportService} from '@app/api/report/ReportService';
 import {RpcService} from '@app/api/rpc/RpcService';
 import {getReportSearchService} from '@app/api/SearchFactory';
 import {SearchService} from '@app/api/search/SearchService';
+import {StageMessageService} from '@app/api/stage/StageMessageService';
+import {scheduleStageRelaySync} from '@app/api/stage/StageRelaySync';
+import {StageService} from '@app/api/stage/StageService';
+import {getStageInstanceRepository, getStageRelayClient, getStageRoomAssigner} from '@app/api/stage/StageSingletons';
+import {StageWebhookBatcher} from '@app/api/stage/StageWebhookBatcher';
 import type {StoreEntitlementService} from '@app/api/store_billing/StoreEntitlementService';
 import {createStoreEntitlementService} from '@app/api/store_billing/StoreEntitlementServiceFactory';
 import {StripeService} from '@app/api/stripe/StripeService';
@@ -200,11 +206,21 @@ function getLiveKitWebhookService(): LiveKitWebhookService | null {
 			liveKitService instanceof LiveKitService &&
 			voiceRoomStore instanceof VoiceRoomStore;
 		if (hasVoiceInfrastructure && voiceTopology) {
+			const gatewayService = getGatewayService();
 			_liveKitWebhookService = new LiveKitWebhookService(
 				voiceRoomStore,
-				getGatewayService(),
+				gatewayService,
 				liveKitService,
 				voiceTopology,
+				new StageWebhookBatcher(gatewayService, liveKitService, getStageRoomAssigner),
+				(guildId, channelId) =>
+					scheduleStageRelaySync({
+						guildId,
+						channelId,
+						gatewayService,
+						assigner: getStageRoomAssigner(),
+						relayClient: getStageRelayClient(),
+					}),
 			);
 		}
 	}
@@ -247,6 +263,7 @@ class RequestServices implements RequestScopedServices {
 	private cachedReportRequestService: ReportRequestService | undefined;
 	private cachedRpcService: RpcService | undefined;
 	private cachedSearchService: SearchService | undefined;
+	private cachedStageService: StageService | undefined;
 	private cachedStripeService: StripeService | undefined;
 	private cachedStoreEntitlementService: StoreEntitlementService | undefined;
 	private cachedDonationService: DonationService | undefined;
@@ -312,8 +329,20 @@ class RequestServices implements RequestScopedServices {
 							voiceRoomStore,
 							voiceAvailabilityService,
 							getInstanceConfigRepository(),
+							getStageRoomAssigner(),
 						)
 					: null;
+			if (this.cachedVoice) {
+				const gatewayService = this.gatewayService;
+				this.cachedVoice.onStageSpeakerToken = (guildId, channelId) =>
+					scheduleStageRelaySync({
+						guildId,
+						channelId,
+						gatewayService,
+						assigner: getStageRoomAssigner(),
+						relayClient: getStageRelayClient(),
+					});
+			}
 		}
 		return this.cachedVoice;
 	}
@@ -538,6 +567,7 @@ class RequestServices implements RequestScopedServices {
 			new JobLedgerRepository(),
 			this.storeEntitlementService,
 			this.stripeService.operatorPassFulfilment,
+			Config.instance.selfHosted ? null : this.operatorPassServices.roleService,
 		);
 		return this.cachedAdminService;
 	}
@@ -638,7 +668,7 @@ class RequestServices implements RequestScopedServices {
 				createMessageResponseDataService(),
 				getUserCacheService(),
 			),
-			purgeChannelAttachments: (channel) => this.channelService.attachments.purgeChannelAttachments(channel),
+			purgeChannelAttachments: (channel) => this.channelService.attachments.purgeChannelAttachments(channel.id),
 			readStateService: getReadStateService(),
 			sendForumStarter: (params) => this.messageRequestService.sendForumStarter(params),
 			validateForumStarter: (params) => this.messageRequestService.validateForumStarter(params),
@@ -804,8 +834,33 @@ class RequestServices implements RequestScopedServices {
 			getInstanceConfigRepository(),
 			this.voice,
 			getVoiceAvailabilityService(),
+			this.stageService,
 		);
 		return this.cachedRpcService;
+	}
+
+	get stageService(): StageService {
+		this.cachedStageService ??= new StageService({
+			guildRepository: this.requestGuildRepository,
+			channelRepository: this.channelRepository,
+			userRepository: getUserRepository(),
+			gatewayService: this.gatewayService,
+			guildAuditLogService: getGuildAuditLogService(),
+			snowflakeService: this.context.services.snowflake,
+			repository: getStageInstanceRepository(),
+			messages: new StageMessageService(
+				this.channelService.messages.persistence,
+				this.gatewayService,
+				this.context.services.snowflake,
+				this.context.services.worker,
+				getKVClient(),
+			),
+			kv: getKVClient(),
+			rateLimitService: getRateLimitService(),
+			roomAssigner: getStageRoomAssigner(),
+			relayClient: getStageRelayClient(),
+		});
+		return this.cachedStageService;
 	}
 
 	get searchService(): SearchService {
@@ -874,6 +929,7 @@ class RequestServices implements RequestScopedServices {
 				getDonationRepository(),
 				getEmailDnsValidationService(),
 			),
+			new DonationCancelService(this.stripeService.getStripe()),
 		);
 		return this.cachedDonationService;
 	}

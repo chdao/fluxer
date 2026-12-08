@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {
+	type ChannelID,
 	createChannelID,
 	createRoleID,
 	type GuildID,
@@ -29,10 +30,11 @@ import type {GuildMemberValidationService} from '@app/api/guild/services/member/
 import {endGuildVisit} from '@app/api/guild/visits/GuildVisitLifecycle';
 import {guildVisitRepository} from '@app/api/guild/visits/GuildVisitorAccess';
 import {emitActivity} from '@app/api/infrastructure/activity/ActivityEvents';
-import type {JoinSource} from '@app/api/infrastructure/activity/Contract.generated';
-import {emitGuildMemberRemoved} from '@app/api/infrastructure/activity/GuildEvents';
+import {emitGuildMemberRemoved as emitGuildMemberRemovedActivity} from '@app/api/infrastructure/activity/GuildEvents';
 import {contentModerationService} from '@app/api/infrastructure/ContentModerationService';
 import type {EntityAssetService, PreparedAssetUpload} from '@app/api/infrastructure/EntityAssetService';
+import {emitGuildMemberRemoved} from '@app/api/infrastructure/events/DomainEvents';
+import {emitProductEvent} from '@app/api/infrastructure/events/ProductEvents';
 import type {IGatewayService} from '@app/api/infrastructure/IGatewayService';
 import type {UserCacheService} from '@app/api/infrastructure/UserCacheService';
 import {Logger} from '@app/api/Logger';
@@ -41,11 +43,13 @@ import {resolveLimitSafe} from '@app/api/limits/LimitConfigUtils';
 import {createLimitMatchContext} from '@app/api/limits/LimitMatchContextBuilder';
 import {profileSubstringBlocklistCache} from '@app/api/middleware/ProfileSubstringBlocklistCache';
 import type {RequestCache} from '@app/api/middleware/RequestCacheMiddleware';
+import {getChannelRepository} from '@app/api/middleware/ServiceSingletons';
 import type {GuildMember} from '@app/api/models/GuildMember';
 import type {User} from '@app/api/models/User';
 import type {UserGuildSettings} from '@app/api/models/UserGuildSettings';
 import type {UserSettings} from '@app/api/models/UserSettings';
 import {finishOperatorPassJoin, resolveOperatorPassJoin} from '@app/api/operator_pass/OperatorPassLabsRole';
+import {assertGuildHasStageChannels} from '@app/api/stage/StageChannelsGate';
 import {assertAccountNotLimited} from '@app/api/user/AccountLimit';
 import type {TierContext} from '@app/api/user/AccountTier';
 import {assertTierAllows, NO_TIER_CONTEXT} from '@app/api/user/AccountTier';
@@ -54,9 +58,10 @@ import {dispatchUserGuildSettingsUpdate} from '@app/api/user/UserGuildSettingsTh
 import {isProfileSubstringExempt} from '@app/api/user/UserHelpers';
 import {mapUserSettingsToResponse} from '@app/api/user/UserMappers';
 import {addGuildToUncategorizedFolder, removeGuildFromUserFolders} from '@app/api/user/utils/GuildFolderUtils';
+import {canUserAccessNsfwContent} from '@app/api/utils/AgeUtils';
 import {TierGatedActions} from '@fluxer/constants/src/AccountTierConstants';
 import {AuditLogActionType} from '@fluxer/constants/src/AuditLogActionType';
-import {Permissions} from '@fluxer/constants/src/ChannelConstants';
+import {ChannelTypes, Permissions} from '@fluxer/constants/src/ChannelConstants';
 import {
 	GuildFeatures,
 	type JoinSourceType,
@@ -73,17 +78,24 @@ import {ValidationErrorCodes} from '@fluxer/constants/src/ValidationErrorCodes';
 import {ContentBlockedError} from '@fluxer/errors/src/domains/content/ContentBlockedError';
 import {InputValidationError} from '@fluxer/errors/src/domains/core/InputValidationError';
 import {MissingPermissionsError} from '@fluxer/errors/src/domains/core/MissingPermissionsError';
+import {GuildVisitAgeRestrictedError} from '@fluxer/errors/src/domains/guild/GuildVisitAgeRestrictedError';
 import {MaxGuildMembersError} from '@fluxer/errors/src/domains/guild/MaxGuildMembersError';
 import {MaxGuildsError} from '@fluxer/errors/src/domains/guild/MaxGuildsError';
 import {UnknownGuildError} from '@fluxer/errors/src/domains/guild/UnknownGuildError';
 import {UnknownGuildMemberError} from '@fluxer/errors/src/domains/guild/UnknownGuildMemberError';
 import {CommunicationDisabledError} from '@fluxer/errors/src/domains/moderation/CommunicationDisabledError';
+import {StageChannelsUnavailableError} from '@fluxer/errors/src/domains/stage/StageChannelsUnavailableError';
+import {StageClientUnsupportedError} from '@fluxer/errors/src/domains/stage/StageClientUnsupportedError';
+import {StageFullError} from '@fluxer/errors/src/domains/stage/StageFullError';
 import {UserNotInVoiceError} from '@fluxer/errors/src/domains/user/UserNotInVoiceError';
 import {DEFAULT_STOCK_LIMITS} from '@fluxer/limits/src/LimitDefaults';
+import type {GuildMemberProfileField} from '@fluxer/schema/src/domains/admin/AdminGuildSchemas';
 import type {GuildMemberResponse} from '@fluxer/schema/src/domains/guild/GuildMemberSchemas';
 import type {GuildMemberUpdateRequest} from '@fluxer/schema/src/domains/guild/GuildRequestSchemas';
 import type {IRateLimitService} from '@pkgs/rate_limit/src/IRateLimitService';
 import {ms} from 'itty-time';
+
+type JoinSource = 'creator' | 'invite' | 'vanity' | 'bot_invite' | 'admin_force_add' | 'discovery' | 'other';
 
 const MEMBERSHIP_METADATA_TTL_SECONDS = 365 * 24 * 60 * 60;
 
@@ -419,13 +431,50 @@ export class GuildMemberOperationsService {
 		await this.deleteKickedMember(targetMember, SYSTEM_USER_ID);
 	}
 
+	async clearMemberProfileAsSystem(
+		targetMember: GuildMember,
+		fields: ReadonlyArray<GuildMemberProfileField>,
+	): Promise<GuildMember> {
+		const {guildId, userId: targetId} = targetMember;
+		const updateData: MemberUpdateData = {};
+		const preparedAssets: Array<PreparedAssetUpload> = [];
+		for (const field of fields) {
+			if (field === 'avatar' || field === 'banner') {
+				const prepared = await this.entityAssetService.prepareAssetUpload({
+					assetType: field,
+					entityType: 'guild_member',
+					entityId: targetId,
+					guildId,
+					previousHash: field === 'avatar' ? targetMember.avatarHash : targetMember.bannerHash,
+					base64Image: null,
+					errorPath: field,
+				});
+				preparedAssets.push(prepared);
+				updateData[`${field}_hash`] = prepared.newHash;
+			} else {
+				updateData[field] = null;
+			}
+		}
+		const updatedMember = await withGuildMemberRoleWriteLock(this.cacheService, guildId, targetId, async () => {
+			const currentMember = await this.guildRepository.getMember(guildId, targetId);
+			if (!currentMember) throw new UnknownGuildMemberError();
+			return this.guildRepository.upsertMember(
+				this.buildMemberUpdateRow({targetMember: currentMember, updateData, shouldRemoveTemporaryStatus: false}),
+				currentMember.toRow(),
+			);
+		});
+		await this.entityAssetService.commitAssetChanges(preparedAssets);
+		return updatedMember;
+	}
+
 	private async deleteKickedMember(targetMember: GuildMember, actorId: UserID): Promise<void> {
 		const {guildId, userId: targetId} = targetMember;
 		await this.snapshotMembershipMetadata(targetMember);
 		await this.guildRepository.deleteMember(guildId, targetId);
 		await this.guildRepository.syncMemberCount(guildId);
 		await this.gatewayService.leaveGuild({userId: targetId, guildId});
-		await emitGuildMemberRemoved({guildId, userId: targetId, actorId, kind: 'kicked'});
+		await emitGuildMemberRemovedActivity({guildId, userId: targetId, actorId, kind: 'kicked'});
+		emitGuildMemberRemoved({guildId, userId: targetId, actorId, kind: 'kicked'});
 	}
 
 	async addUserToGuild(
@@ -470,6 +519,7 @@ export class GuildMemberOperationsService {
 		assertMutableUserId(userId);
 		const user = await this.userRepository.findUnique(userId);
 		if (!user) throw new UnknownGuildError();
+		if (guild.nsfw && !canUserAccessNsfwContent(user)) throw new GuildVisitAgeRestrictedError();
 		if (!skipAccountLimitCheck) {
 			assertAccountNotLimited(user);
 		}
@@ -540,19 +590,29 @@ export class GuildMemberOperationsService {
 		await finishOperatorPassJoin(userId, labsJoin);
 		const includeDefault = guild.membersIndexedAt != null;
 		if (includeDefault) {
-			void this.searchIndexService.indexMember(guildMember, user, {includeDefault});
+			this.searchIndexService.indexMember(guildMember, user, {includeDefault});
 		}
 		if (sendJoinMessage && !(guild.systemChannelFlags & SystemChannelFlags.SUPPRESS_JOIN_NOTIFICATIONS)) {
 			await this.channelService.messages.system.sendJoinSystemMessage({guildId, userId});
 		}
+		const memberCount = syncedGuild?.memberCount ?? guild.memberCount + 1;
 		void emitActivity('guild_joined', userId.toString(), {
 			user_id: userId.toString(),
 			guild_id: guildId.toString(),
-			member_count: syncedGuild?.memberCount ?? guild.memberCount + 1,
+			member_count: memberCount,
 			discoverable: guild.features.has(GuildFeatures.DISCOVERABLE),
 			invite_code: sourceInviteCode,
 			inviter_id: inviterId ? inviterId.toString() : null,
 			join_source: joinSourceName(joinSourceType),
+			from_visit: visit !== null,
+		});
+		emitProductEvent('guild.member.joined', {
+			user_id: userId.toString(),
+			guild_id: guildId.toString(),
+			member_count: memberCount,
+			source: joinSourceName(joinSourceType),
+			invite_code: sourceInviteCode,
+			inviter_id: inviterId ? inviterId.toString() : null,
 			from_visit: visit !== null,
 		});
 		if (user.isBot) {
@@ -592,7 +652,8 @@ export class GuildMemberOperationsService {
 			});
 		}
 		await this.gatewayService.leaveGuild({userId, guildId});
-		await emitGuildMemberRemoved({guildId, userId, actorId: null, kind: 'left'});
+		await emitGuildMemberRemovedActivity({guildId, userId, actorId: null, kind: 'left'});
+		emitGuildMemberRemoved({guildId, userId, actorId: null, kind: 'left'});
 	}
 
 	private async validateTimeout(params: {
@@ -953,6 +1014,9 @@ export class GuildMemberOperationsService {
 				if (!(await hasPermission(Permissions.MOVE_MEMBERS))) {
 					throw new MissingPermissionsError();
 				}
+				if (data.channel_id !== null) {
+					await this.assertStageMoveAllowed(guildId, createChannelID(data.channel_id));
+				}
 				const previousChannelId = await this.fetchCurrentChannelId(guildId, targetId);
 				const result = await this.gatewayService.moveMember({
 					guildId,
@@ -973,6 +1037,12 @@ export class GuildMemberOperationsService {
 						case 'target_missing_connect':
 						case 'moderator_missing_connect':
 							throw new MissingPermissionsError();
+						case 'stage_full':
+							throw new StageFullError();
+						case 'stage_client_unsupported':
+							throw new StageClientUnsupportedError();
+						case 'stage_channels_unavailable':
+							throw new StageChannelsUnavailableError();
 						default:
 							throw new UserNotInVoiceError();
 					}
@@ -1008,6 +1078,13 @@ export class GuildMemberOperationsService {
 				}
 			}
 		}
+	}
+
+	private async assertStageMoveAllowed(guildId: GuildID, channelId: ChannelID): Promise<void> {
+		const channel = await getChannelRepository().channelData.findUnique(channelId);
+		if (!channel || channel.guildId !== guildId || channel.type !== ChannelTypes.GUILD_STAGE_VOICE) return;
+		const guild = await this.guildRepository.findUnique(guildId);
+		assertGuildHasStageChannels(guild?.features);
 	}
 
 	private async dispatchUserSettingsUpdate({

@@ -18,6 +18,7 @@ import {confirmEmailOwnership} from '@app/api/auth/EmailOwnership';
 import {emailCodesCanBeSent, getEmailCodeAvailability} from '@app/api/auth/services/SudoEmailCode';
 import type {UserRow} from '@app/api/database/types/UserTypes';
 import {emitActivity} from '@app/api/infrastructure/activity/ActivityEvents';
+import {emitProductEvent} from '@app/api/infrastructure/events/ProductEvents';
 import {getCachedAccountIdentityMode} from '@app/api/instance/AccountIdentityModeCache';
 import {getEffectiveVerificationBasis, getEmailDeliveryState} from '@app/api/instance/AccountsConfigCache';
 import type {User} from '@app/api/models/User';
@@ -49,13 +50,14 @@ import type {UserPrivateResponse} from '@fluxer/schema/src/domains/user/UserResp
 import {seconds} from 'itty-time';
 
 const CODE_TTL_SECONDS = seconds('10 minutes');
-const RESEND_COOLDOWN_MS = 30_000;
+const CODE_REUSE_MS = 120_000;
 const CODE_SCOPE = 'email_verification';
 
 interface VerificationCodeRecord {
 	email: string;
 	code_hash: string;
 	network: string;
+	sent_at?: number;
 }
 
 function verificationKey(user: User): string {
@@ -73,21 +75,31 @@ async function sendCode(
 	const now = Date.now();
 	const expiresAt = new Date(now + CODE_TTL_SECONDS * 1000);
 	const code = generateCode();
+	const record: VerificationCodeRecord = {email: email.toLowerCase(), code_hash: hashCode(code, CODE_SCOPE), network};
 	await storeEmailCode<VerificationCodeRecord>(ctx, {
 		key: verificationKey(user),
-		record: {email: email.toLowerCase(), code_hash: hashCode(code, CODE_SCOPE), network},
+		record: {...record, sent_at: now},
 		ttlSeconds: CODE_TTL_SECONDS,
 	});
-	await ctx.services.email.send('email_verification_code', email, {code, expiresAt}, user.locale);
+	const sent = await ctx.services.email.send('email_verification_code', email, {code, expiresAt}, user.locale);
+	if (!sent) {
+		await ctx.services.cache.set<VerificationCodeRecord>(verificationKey(user), record, CODE_TTL_SECONDS);
+	}
 	await recordEmailSend(env, {emailKey, requester: 'unknown'});
 	return codeTimes(now);
 }
 
-function codeTimes(now: number): EmailVerificationCodeResponse {
+function codeTimes(sentAt: number): EmailVerificationCodeResponse {
 	return {
-		code_expires_at: new Date(now + CODE_TTL_SECONDS * 1000).toISOString(),
-		resend_available_at: new Date(now + RESEND_COOLDOWN_MS).toISOString(),
+		code_expires_at: new Date(sentAt + CODE_TTL_SECONDS * 1000).toISOString(),
+		resend_available_at: new Date(sentAt + CODE_REUSE_MS).toISOString(),
 	};
+}
+
+async function recentCode(ctx: ApiContext, user: User, email: string): Promise<EmailVerificationCodeResponse | null> {
+	const record = await ctx.services.cache.get<VerificationCodeRecord>(verificationKey(user));
+	if (!record || record.email !== email.toLowerCase() || record.sent_at === undefined) return null;
+	return Date.now() - record.sent_at < CODE_REUSE_MS ? codeTimes(record.sent_at) : null;
 }
 
 async function assertCodeSendAllowed(
@@ -146,15 +158,16 @@ export async function claimAccount(
 		});
 	}
 	await assertCodeSendAllowed(ctx, {email, request, clientIp});
+	const reused = await recentCode(ctx, user, email);
 	const updated = await ctx.services.users.patchUpsert(
 		user.id,
 		{email, email_verified: false, email_bounced: false, ...passwordPatch},
 		user.toRow(),
 	);
-	const delivery = await sendCode(ctx, {user: updated, email, request, clientIp});
+	const delivery = reused ?? (await sendCode(ctx, {user: updated, email, request, clientIp}));
 	await dispatchUserUpdate(ctx.services.gateway, updated);
-	emitClaimed(updated, password !== undefined);
-	emitCodeSent(updated.id.toString(), 'claim', email);
+	emitClaimed(user, updated, password !== undefined);
+	if (!reused) emitCodeSent(updated.id.toString(), 'claim', email);
 	return {next_step: ClaimAccountNextSteps.CONFIRM_EMAIL, user: mapUserToPrivateResponse(updated), ...delivery};
 }
 
@@ -178,12 +191,22 @@ async function completeClaim(
 ): Promise<ClaimAccountResponse> {
 	const updated = await ctx.services.users.patchUpsert(params.user.id, params.patch, params.user.toRow());
 	await dispatchUserUpdate(ctx.services.gateway, updated);
-	emitClaimed(updated, params.withPassword);
+	emitClaimed(params.user, updated, params.withPassword);
 	return {next_step: ClaimAccountNextSteps.NONE, user: mapUserToPrivateResponse(updated)};
 }
 
-function emitClaimed(user: User, withPassword: boolean): void {
+function emitClaimed(before: User, user: User, withPassword: boolean): void {
 	void emitActivity('account_claimed', user.id.toString(), {user_id: user.id.toString(), with_password: withPassword});
+	emitProductEvent('user.claimed', {user_id: user.id.toString()});
+	if (user.email === null || before.email?.toLowerCase() === user.email.toLowerCase()) return;
+	void emitActivity('email_changed', user.id.toString(), {
+		user_id: user.id.toString(),
+		new_email: user.email,
+		was_unclaimed: true,
+		has_ever_purchased: user.hasEverPurchased,
+		origin: 'user',
+	});
+	emitProductEvent('user.email.changed', {user_id: user.id.toString(), was_unclaimed: true});
 }
 
 export async function sendEmailVerificationCode(
@@ -198,6 +221,8 @@ export async function sendEmailVerificationCode(
 		throw user.emailVerified ? new AccountAlreadyClaimedError() : new EmailCodesUnavailableError();
 	}
 	await assertCodeSendAllowed(ctx, {email: user.email, request: params.request, clientIp: params.clientIp});
+	const reused = await recentCode(ctx, user, user.email);
+	if (reused) return reused;
 	const result = await sendCode(ctx, {
 		user,
 		email: user.email,

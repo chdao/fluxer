@@ -47,6 +47,7 @@ import type {
 } from '@app/api/infrastructure/activity/Contract.generated';
 import {emitReportResolved} from '@app/api/infrastructure/activity/ModerationEvents';
 import type {EmailDnsValidationService} from '@app/api/infrastructure/EmailDnsValidationService';
+import {emitProductEvent} from '@app/api/infrastructure/events/ProductEvents';
 import type {IGatewayService} from '@app/api/infrastructure/IGatewayService';
 import type {ISnowflakeService} from '@app/api/infrastructure/ISnowflakeService';
 import type {IStorageService} from '@app/api/infrastructure/IStorageService';
@@ -71,6 +72,7 @@ import {
 } from '@app/api/report/ReportModels';
 import type {ReportRepository} from '@app/api/report/ReportRepository';
 import type {IReportSearchService} from '@app/api/search/IReportSearchService';
+import {runSearchWrite} from '@app/api/search/SearchBackgroundWrite';
 import type {UserRepository} from '@app/api/user/repositories/UserRepository';
 import {findPersonByLoginHandle, type ParsedLoginHandle, parseLoginHandle} from '@app/api/user/UniqueUsernames';
 import {isAccountClosed} from '@app/api/user/UserHelpers';
@@ -243,11 +245,11 @@ function messageAuthor(message: Message): ReportedAuthor | null {
 	return null;
 }
 
-const REPORT_RATE_LIMIT_WINDOW = ms('1 hour');
-const REPORT_RATE_LIMIT_MAX = 5;
-const MESSAGE_REPORT_USER_GUILD_RATE_LIMIT_MAX = 4;
-const MESSAGE_REPORT_USER_CHANNEL_RATE_LIMIT_MAX = 3;
-const MESSAGE_REPORT_TARGET_MESSAGE_RATE_LIMIT_MAX = 20;
+export const REPORT_RATE_LIMIT_WINDOW = ms('1 hour');
+export const REPORT_RATE_LIMIT_MAX = 100;
+export const MESSAGE_REPORT_USER_GUILD_RATE_LIMIT_MAX = 50;
+export const MESSAGE_REPORT_USER_CHANNEL_RATE_LIMIT_MAX = 30;
+export const MESSAGE_REPORT_TARGET_MESSAGE_RATE_LIMIT_MAX = 20;
 const MESSAGE_CONTEXT_WINDOW = 25;
 const DSA_CODE_CHARSET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 const DSA_CODE_SEGMENT_LENGTH = 4;
@@ -308,6 +310,19 @@ export class ReportService {
 			this.guildRepository,
 			this.gatewayService,
 		);
+	}
+
+	private writeReportToSearch(
+		failureMessage: string,
+		report: IARSubmission,
+		operation: 'indexReport' | 'updateReport',
+	): void {
+		const reportSearchService = this.reportSearchService;
+		if (!reportSearchService) return;
+		runSearchWrite(failureMessage, () => reportSearchService[operation](report), {
+			key: `report:${report.reportId}`,
+			context: {reportId: report.reportId},
+		});
 	}
 
 	async reportMessage(
@@ -403,9 +418,12 @@ export class ReportService {
 			});
 			const report = await this.reportRepository.createReport(reportData);
 			await emitReportFiled(reportData, 'message', reporter.tier);
-			await this.reportSearchService?.indexReport(report).catch((error) => {
-				Logger.error({error, reportId: report.reportId}, 'Failed to index message report in search');
-			});
+			emitProductEvent(
+				'report.created',
+				{report_id: reportData.report_id.toString()},
+				{naturalId: reportData.report_id.toString()},
+			);
+			this.writeReportToSearch('Failed to index message report in search', report, 'indexReport');
 			return report;
 		} catch (error) {
 			if (reservation) {
@@ -495,9 +513,12 @@ export class ReportService {
 			});
 			const report = await this.reportRepository.createReport(reportData);
 			await emitReportFiled(reportData, 'user', reporter.tier);
-			await this.reportSearchService?.indexReport(report).catch((error) => {
-				Logger.error({error, reportId: report.reportId}, 'Failed to index user report in search');
-			});
+			emitProductEvent(
+				'report.created',
+				{report_id: reportData.report_id.toString()},
+				{naturalId: reportData.report_id.toString()},
+			);
+			this.writeReportToSearch('Failed to index user report in search', report, 'indexReport');
 			return report;
 		} catch (error) {
 			if (reservation) {
@@ -583,9 +604,12 @@ export class ReportService {
 			reportData.reported_profile_snapshot = await this.captureProfileSnapshot(reportId, {guild});
 			const report = await this.reportRepository.createReport(reportData);
 			await emitReportFiled(reportData, 'guild', reporter.tier);
-			await this.reportSearchService?.indexReport(report).catch((error) => {
-				Logger.error({error, reportId: report.reportId}, 'Failed to index guild report in search');
-			});
+			emitProductEvent(
+				'report.created',
+				{report_id: reportData.report_id.toString()},
+				{naturalId: reportData.report_id.toString()},
+			);
+			this.writeReportToSearch('Failed to index guild report in search', report, 'indexReport');
 			return report;
 		} catch (error) {
 			if (reservation) {
@@ -754,9 +778,12 @@ export class ReportService {
 		reportRow.reported_profile_snapshot = await this.captureProfileSnapshot(reportId, profileSubject);
 		const createdReport = await this.reportRepository.createReport(reportRow);
 		await emitReportFiled(reportRow, 'dsa');
-		await this.reportSearchService?.indexReport(createdReport).catch((error) => {
-			Logger.error({error, reportId: createdReport.reportId}, 'Failed to index DSA report in search');
-		});
+		emitProductEvent(
+			'report.created',
+			{report_id: reportRow.report_id.toString()},
+			{naturalId: reportRow.report_id.toString()},
+		);
+		this.writeReportToSearch('Failed to index DSA report in search', createdReport, 'indexReport');
 		await this.sendDsaReportReceipt(
 			ticket.email_lower,
 			createdReport.reportId,
@@ -1339,10 +1366,13 @@ export class ReportService {
 			auditLogReason,
 			resolution.reporterOutcome,
 		);
-		await this.reportSearchService?.updateReport(report).catch((error) => {
-			Logger.error({error, reportId: report.reportId}, 'Failed to update report in search index');
-		});
+		this.writeReportToSearch('Failed to update report in search index', report, 'updateReport');
 		await emitReportResolved(report, resolution.outcome, resolution.resolvedBy);
+		emitProductEvent(
+			'report.resolved',
+			{report_id: report.reportId.toString(), outcome: resolution.outcome, resolved_by: resolution.resolvedBy},
+			{naturalId: report.reportId.toString()},
+		);
 		return report;
 	}
 

@@ -9,7 +9,6 @@ export const AdminAuditReadActions = {
 	GET_NAMEPLATE_STILLS_BACKFILL: 'get_nameplate_stills_backfill',
 	GET_BILLING_DOCUMENT: 'get_billing_document',
 	GET_BILLING_DOCUMENT_EXPORT: 'get_billing_document_export',
-	GET_BILLING_DOCUMENT_LEGACY_IMPORT: 'get_billing_document_legacy_import',
 	GET_APPLICATION: 'get_application',
 	GET_ARCHIVE: 'get_archive',
 	GET_ARCHIVE_DOWNLOAD_URL: 'get_archive_download_url',
@@ -25,6 +24,7 @@ export const AdminAuditReadActions = {
 	GET_OPERATOR_PASS_VISIONARY_ACTIVATIONS: 'get_operator_pass_visionary_activations',
 	GET_REPORT: 'get_report',
 	GET_USER: 'get_user',
+	GET_USER_CUSTOM_STATUS: 'get_user_custom_status',
 	GET_USER_OPERATOR_PASS: 'get_user_operator_pass',
 	GET_OPERATOR_PASS_WALL_TIMELINE: 'get_operator_pass_wall_timeline',
 	GET_OPERATOR_PASS_WALL_AS_OF: 'get_operator_pass_wall_as_of',
@@ -61,6 +61,7 @@ export const AdminAuditReadActions = {
 	LIST_NETWORK_BLOCK_CANDIDATES: 'list_network_block_candidates',
 	LIST_PAYMENT_DISPUTE_REVIEWS: 'list_payment_dispute_reviews',
 	LIST_PENDING_REGISTRATIONS: 'list_pending_registrations',
+	LIST_REPORT_GROUPS: 'list_report_groups',
 	LIST_REPORT_NOTES: 'list_report_notes',
 	LIST_REPORT_REASONS: 'list_report_reasons',
 	LIST_USER_APPLICATIONS: 'list_user_applications',
@@ -83,6 +84,7 @@ export const AdminAuditReadActions = {
 	SEARCH_REPORTS: 'search_reports',
 	SEARCH_USERS: 'search_users',
 	VIEW_ENFORCEMENT_DECISION: 'view_enforcement_decision',
+	VIEW_GIFT_CODE: 'view_gift_code',
 } as const;
 
 export type AdminAuditReadAction = ValueOf<typeof AdminAuditReadActions>;

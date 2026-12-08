@@ -239,6 +239,11 @@ export const VOICE_CHANNEL_DESCRIPTOR = msg({
 	message: 'Voice channel',
 	comment: 'Generic label for a voice channel type.',
 });
+export const STAGE_CHANNEL_DESCRIPTOR = msg({
+	message: 'Stage channel',
+	comment:
+		'Generic label for a stage channel type. A stage channel is a voice channel where a few speakers talk and everyone else listens.',
+});
 export const TEXT_CHANNEL_DESCRIPTOR = msg({
 	message: 'Text channel',
 	comment: 'Generic label for a text channel type.',
@@ -358,6 +363,11 @@ export const NOTIFICATION_LEVEL_NOTHING_DESCRIPTOR = msg({
 	message: 'Nothing',
 	comment:
 		'Notification level option. Suppresses all pushes for the channel or community. Paired with "All messages" and "Only mentions".',
+});
+export const HIDDEN_SPOILER_DESCRIPTOR = msg({
+	message: 'spoiler',
+	comment:
+		'Word read aloud by screen readers and text to speech in place of hidden spoiler text. Lowercase because it appears inside a longer sentence.',
 });
 export const VIEW_PROFILE_DESCRIPTOR = msg({
 	message: 'View profile',
@@ -925,15 +935,10 @@ export const RETRY_SEARCH_DESCRIPTOR = msg({
 	comment: 'Button that retries a failed thread search.',
 });
 
-export const AVAILABLE_DESCRIPTOR = msg({
-	message: 'Available',
-	comment: 'Screen reader text for a check mark in the Plutonium page comparison table.',
-});
-
 export const SAVE_PERCENT_DESCRIPTOR = msg({
 	message: 'Save {percent}%',
 	comment:
-		'Short caption next to a yearly price, in the gift purchase dialog and under the yearly Plutonium price, saying how much the yearly plan saves over paying monthly. Shown as written, never uppercased, so use normal sentence case. percent is a whole number such as 17.',
+		'Short caption next to a yearly price in the gift purchase dialog, saying how much the yearly plan saves over paying monthly. Shown as written, never uppercased, so use normal sentence case. percent is a whole number such as 17.',
 });
 export const INSTANCE_WITHOUT_HTTPS_DESCRIPTOR = msg({
 	message: "This instance doesn't use HTTPS",
@@ -945,6 +950,11 @@ export const MEDIA_NEEDS_HTTPS_DESCRIPTOR = msg({
 		"Browsers only allow the microphone, camera and screen sharing on sites that use HTTPS, and this instance doesn't use HTTPS. You can still join voice channels and listen.",
 	comment:
 		'Shown on a self-hosted instance opened over plain HTTP when someone tries to use the microphone, camera or screen sharing, which browsers block there. HTTPS is a technical term, keep it as is.',
+});
+export const PASSKEYS_NEED_DOMAIN_DESCRIPTOR = msg({
+	message: "Passkeys need a domain name. Browsers don't allow them on a page opened at an IP address, like this one.",
+	comment:
+		'Short note next to the passkey settings on a self-hosted instance opened at an IP address such as 192.0.2.10 instead of a domain name such as chat.example.com. Browsers refuse passkeys there.',
 });
 export const FEATURE_NEEDS_HTTPS_DESCRIPTOR = msg({
 	message: "Browsers only allow this on sites that use HTTPS, and this instance doesn't use HTTPS.",

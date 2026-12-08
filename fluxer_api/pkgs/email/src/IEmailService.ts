@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import type {EmailAttachment} from '@pkgs/email/src/EmailProviderTypes';
+import type {EmailAttachment, EmailFailureScope, EmailRelay} from '@pkgs/email/src/EmailProviderTypes';
 import type {
 	BillingPaymentProblem,
 	EmailTemplateVariables,
@@ -192,7 +192,13 @@ interface PlutoniumPaymentReceiptEmail {
 	document: BillingDocumentAttachment | null;
 	business: boolean;
 	purchase: PlutoniumPurchaseTerms | null;
+	giftLinks?: GiftReceiptLinks | null;
 	timeZone?: string | null;
+}
+
+export interface GiftReceiptLinks {
+	count: number;
+	held: boolean;
 }
 
 interface PlutoniumRefundReceiptEmail {
@@ -243,6 +249,7 @@ interface DonationReceiptEmail {
 	totals: BillingTotals;
 	document: BillingDocumentAttachment | null;
 	manageUrl: string;
+	cancelUrl: string | null;
 }
 
 interface DonationRefundReceiptEmail {
@@ -361,6 +368,7 @@ interface DonationConfirmationEmail {
 	currency: string;
 	interval: string;
 	manageUrl: string;
+	cancelUrl?: string | null;
 	paidAt?: Date | null;
 	reference?: string | null;
 	document?: BillingDocumentAttachment | null;
@@ -452,6 +460,19 @@ export interface EmailSendParams {
 	plutonium_gift_applied: PlutoniumGiftAppliedEmail;
 }
 
+export type EmailTemplateName = keyof EmailSendParams;
+
+export type EmailDeliveryOutcome =
+	| {status: 'sent'; replyCode: string; relay: EmailRelay}
+	| {status: 'disabled'}
+	| {status: 'bounced'}
+	| {status: 'unrenderable'}
+	| {status: 'failed'; replyCode: string; errorCode: string; scope: EmailFailureScope; relay: EmailRelay};
+
+export function isEmailDelivered(outcome: EmailDeliveryOutcome): boolean {
+	return outcome.status === 'sent' || outcome.status === 'disabled';
+}
+
 export interface IEmailService {
 	send<K extends keyof EmailSendParams>(
 		templateKey: K,
@@ -459,5 +480,11 @@ export interface IEmailService {
 		params: EmailSendParams[K],
 		locale?: string | null,
 	): Promise<boolean>;
+	sendWithResult<K extends keyof EmailSendParams>(
+		templateKey: K,
+		email: string,
+		params: EmailSendParams[K],
+		locale?: string | null,
+	): Promise<EmailDeliveryOutcome>;
 	isEmailBounced(email: string): Promise<boolean>;
 }

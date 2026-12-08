@@ -2,8 +2,13 @@
 
 import {randomUUID} from 'node:crypto';
 import {ensureDeletionQueueState} from '@app/api/app/DeletionQueueStartup';
+import {ipBlockExemptEmailCache} from '@app/api/ban/IpBlockExemptEmails';
 import type {APIConfig} from '@app/api/config/APIConfig';
 import {hasDatabaseQueryExecutor, setDatabaseQueryExecutor} from '@app/api/database/CassandraQueryExecution';
+import {
+	startCassandraWriteCapture,
+	stopCassandraWriteCapture,
+} from '@app/api/database/capture/CassandraWriteCaptureLifecycle';
 import {ensurePostgresKvSchema, PostgresKvQueryExecutor} from '@app/api/database/PostgresKvQueryExecutor';
 import {GuildRepository} from '@app/api/guild/repositories/GuildRepository';
 import {
@@ -12,11 +17,18 @@ import {
 	shutdownActivityEvents,
 	startActivityEvents,
 } from '@app/api/infrastructure/activity/ActivityEvents';
+import {activityStreamEnabled} from '@app/api/infrastructure/activity/ActivityStreamSetting';
 import {
 	renderSharedListMetrics,
 	startSharedListWatch,
 	stopSharedListWatch,
 } from '@app/api/infrastructure/activity/SharedLists';
+import {
+	renderProductEventMetrics,
+	shutdownProductEvents,
+	startProductEvents,
+} from '@app/api/infrastructure/events/ProductEvents';
+import {startRequestOutcomeCounts, stopRequestOutcomeCounts} from '@app/api/infrastructure/events/RequestOutcomeCounts';
 import {filesystemObjectPath} from '@app/api/infrastructure/FilesystemStorageLayout';
 import {shutdownStorageChangeFeed} from '@app/api/infrastructure/StorageServiceFactory';
 import {JobLedgerRepository} from '@app/api/jobs/JobLedgerRepository';
@@ -249,12 +261,15 @@ export function createInitializer(
 						logger,
 					});
 				}
+				await startCassandraWriteCapture(config.cassandraWriteCapture, 'api');
 			} else if (config.database.backend === 'cassandra') {
 				logger.info('Using injected database query executor for tests');
 			}
 			const kvClient = getKVClient();
 			ipBanCache.setRefreshSubscriber(kvClient);
 			await initializeRefreshCache(ipBanCache, 'IP ban cache', logger);
+			ipBlockExemptEmailCache.setRefreshSubscriber(kvClient);
+			await initializeRefreshCache(ipBlockExemptEmailCache, 'IP block exempt email cache', logger);
 			const {urlBlocklistCache} = await import('@app/api/middleware/UrlBlocklistCache');
 			urlBlocklistCache.setRefreshSubscriber(kvClient);
 			const {getStorageService} = await import('@app/api/middleware/ServiceSingletons');
@@ -290,20 +305,27 @@ export function createInitializer(
 				setInjectedWorkerService(workerService);
 				jobQueue = {jsConnectionManager, queue, workerService, jobLedger};
 				logger.info('JetStream worker service initialized');
-				const connection = jsConnectionManager;
-				await startActivityEvents({
-					publisher: jetStreamActivityPublisher(connection.getJetStreamClient()),
-					kv: kvClient,
-					jsm: await connection.getJetStreamManager(),
-					spoolWhileMissing: !config.instance.selfHosted,
-				});
-				startRequestErrorTelemetry();
-				startSharedListWatch(connection.getJetStreamClient(), {selfHosted: config.instance.selfHosted});
-				unregisterMetricsSections.push(
-					registerMetricsSection(renderActivityMetrics),
-					registerMetricsSection(renderSharedListMetrics),
-				);
-				logger.info('Activity events initialized');
+				if (activityStreamEnabled()) {
+					const connection = jsConnectionManager;
+					await startActivityEvents({
+						publisher: jetStreamActivityPublisher(connection.getJetStreamClient()),
+						kv: kvClient,
+						jsm: await connection.getJetStreamManager(),
+						spoolWhileMissing: !config.instance.selfHosted,
+					});
+					startRequestErrorTelemetry();
+					startSharedListWatch(connection.getJetStreamClient(), {selfHosted: config.instance.selfHosted});
+					unregisterMetricsSections.push(
+						registerMetricsSection(renderActivityMetrics),
+						registerMetricsSection(renderSharedListMetrics),
+					);
+					logger.info('Activity events initialized');
+				}
+				if (startProductEvents({js: jsConnectionManager.getJetStreamClient(), kv: kvClient})) {
+					unregisterMetricsSections.push(registerMetricsSection(renderProductEventMetrics));
+					startRequestOutcomeCounts();
+					logger.info('Event publishing initialized');
+				}
 			}
 			await ensureDeletionQueueState(getKVAccountDeletionQueue(), logger);
 			logger.info('Initializing search indexes...');
@@ -361,6 +383,8 @@ export function createShutdown(config: APIConfig, logger: LoggerInterface): () =
 		stopSharedListWatch();
 		for (const unregister of unregisterMetricsSections.splice(0)) unregister();
 		await shutdownActivityEvents();
+		stopRequestOutcomeCounts();
+		await shutdownProductEvents();
 		jobQueue = null;
 		if (jsConnectionManager) {
 			try {
@@ -417,6 +441,11 @@ export function createShutdown(config: APIConfig, logger: LoggerInterface): () =
 				}
 				break;
 			case 'cassandra':
+				try {
+					await stopCassandraWriteCapture();
+				} catch (error) {
+					logger.error({error}, 'Error stopping Cassandra write capture');
+				}
 				try {
 					await shutdownCassandra();
 					logger.info('Cassandra client shut down');

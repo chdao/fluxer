@@ -61,6 +61,7 @@
 	"donation_confirmation": {
 		"amount_label": "",
 		"amount_value": "",
+		"cancel_note": "",
 		"cta": "",
 		"currency_label": "",
 		"date_label": "",
@@ -98,6 +99,7 @@
 		"subject": ""
 	},
 	"donation_receipt": {
+		"cancel_note": "",
 		"date_label": "",
 		"date_value": "",
 		"document_attached": "",
@@ -606,6 +608,7 @@
 		"form_title": "",
 		"gift_note": "",
 		"heading": "",
+		"held_gift_note": "",
 		"intro": "",
 		"invoice_label": "",
 		"manage_link": "",
@@ -617,9 +620,12 @@
 		"preheader": "",
 		"product_label": "",
 		"product_value": "",
+		"quantity_label": "",
+		"quantity_value": "",
 		"reverse_charge": "",
 		"seller": "",
 		"signoff": "",
+		"six_month_gift_product_value": "",
 		"subject": "",
 		"tax_added": "",
 		"tax_included": "",
@@ -648,6 +654,7 @@
 		"product_value": "",
 		"refund_label": "",
 		"signoff": "",
+		"six_month_gift_product_value": "",
 		"subject": ""
 	},
 	"plutonium_renewal_notice": {

@@ -101,6 +101,7 @@ export interface DesktopInfo {
 	portable: boolean;
 	flatpak: boolean;
 	flatpakAppId: string | null;
+	shellUpdates?: 'app' | 'download' | 'package-manager';
 	chromiumRuntime: ChromiumRuntimeInfo;
 }
 
@@ -396,6 +397,8 @@ export interface ElectronAPI {
 	onWindowLiveResizeChange?(callback: (isResizing: boolean) => void): () => void;
 	onWindowMaximizeChange?(callback: (isMaximized: boolean) => void): () => void;
 	windowIsMaximized?(): Promise<boolean>;
+	windowIsShown?(): Promise<boolean>;
+	onWindowShownChange?(callback: (shown: boolean) => void): () => void;
 	popoutSetAlwaysOnTop?(key: string, flag: boolean): Promise<boolean>;
 	popoutFocus?(key: string): Promise<boolean>;
 	cssEditorWindow?: true;
@@ -413,6 +416,7 @@ export interface ElectronAPI {
 	downloadDismiss?(id: string): void;
 	downloadsClear?(): void;
 	passkeyIsSupported?(): Promise<boolean>;
+	passkeySupportsPhone?(): Promise<boolean>;
 	passkeyRegister?(
 		options: unknown,
 		requestContext?: {pin?: string; instanceKey?: string},

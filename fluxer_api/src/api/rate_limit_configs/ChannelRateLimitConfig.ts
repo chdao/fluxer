@@ -181,8 +181,4 @@ export const ChannelRateLimitConfigs = {
 		bucket: 'voice:soundboard:send::user_id',
 		config: {limit: 10, windowMs: ms('10 seconds')},
 	} as RouteRateLimitConfig,
-	VOICE_P2P_CONNECTION_REPORTS: {
-		bucket: 'voice:p2p:connection_reports',
-		config: {limit: 10, windowMs: ms('1 minute')},
-	} as RouteRateLimitConfig,
 } as const;

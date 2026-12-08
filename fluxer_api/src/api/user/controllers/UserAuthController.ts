@@ -24,6 +24,7 @@ import type {HonoApp} from '@app/api/types/HonoEnv';
 import {getLocalCredential} from '@app/api/user/AccountTier';
 import {assertValidTotpSetupCode} from '@app/api/user/services/UserAuth';
 import {isSsoUserWithoutPassword} from '@app/api/user/UserHelpers';
+import {requireRequestClientIp} from '@app/api/utils/RequestClientIp';
 import {Validator} from '@app/api/Validator';
 import {LocalCredentialKinds} from '@fluxer/constants/src/AccountTierConstants';
 import {ValidationErrorCodes} from '@fluxer/constants/src/ValidationErrorCodes';
@@ -118,6 +119,7 @@ export function UserAuthController(app: HonoApp) {
 				body.mfa_method || !user.totpSecret ? body : {...body, mfa_method: 'totp' as const, mfa_code: body.code};
 			const sudoResult = await requireSudoMode(ctx, user, sudoBody);
 			await ctx.get('userAuthRequestService').disableTotp({user, data: body, sudoContext: sudoResult});
+			await ctx.get('userAuthRequestService').authorizeNetworkAfterMfaOff(user, requireRequestClientIp(ctx));
 			return ctx.body(null, 204);
 		},
 	);
@@ -508,6 +510,7 @@ export function UserAuthController(app: HonoApp) {
 			const body = ctx.req.valid('json');
 			await requireSudoMode(ctx, user, body);
 			await ctx.get('userAuthRequestService').deleteWebAuthnCredential({user, credentialId: credential_id});
+			await ctx.get('userAuthRequestService').authorizeNetworkAfterMfaOff(user, requireRequestClientIp(ctx));
 			return ctx.body(null, 204);
 		},
 	);
@@ -598,13 +601,15 @@ export function UserAuthController(app: HonoApp) {
 			security: ['bearerToken', 'sessionToken'],
 			tags: ['Users'],
 			description:
-				'Choose whether registered passkeys are required as a second factor when signing in with email and password. Enabling requires at least one registered credential and mints backup codes when the account has none. Requires sudo mode verification.',
+				'Choose whether registered passkeys are required as a second factor when signing in with email and password. Enabling requires a passkey check in the same request (mfa_method webauthn with webauthn_response and webauthn_challenge from the sudo WebAuthn options) and mints backup codes when the account has none. Disabling requires sudo mode verification.',
 		}),
 		async (ctx) => {
 			const user = ctx.get('user');
 			const body = ctx.req.valid('json');
-			await requireSudoMode(ctx, user, body);
-			return ctx.json(await ctx.get('userAuthRequestService').setWebAuthnTwoFactor({user, data: body}));
+			await requireSudoMode(ctx, user, body, {requirePasskey: body.enabled});
+			const result = await ctx.get('userAuthRequestService').setWebAuthnTwoFactor({user, data: body});
+			await ctx.get('userAuthRequestService').authorizeNetworkAfterMfaOff(user, requireRequestClientIp(ctx));
+			return ctx.json(result);
 		},
 	);
 	app.get(

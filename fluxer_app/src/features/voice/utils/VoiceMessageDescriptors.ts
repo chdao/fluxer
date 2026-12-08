@@ -91,9 +91,25 @@ export const INCOMING_CALL_ACCEPT_ACTION_DESCRIPTOR = msg({
 	comment:
 		'Button label for accepting an incoming direct call. Means answering a ringing call, not approving a request.',
 });
-export const INCOMING_CALL_REJECT_ACTION_DESCRIPTOR = msg({
-	message: 'Reject',
-	comment: 'Button label for rejecting an incoming direct call.',
+export const INCOMING_CALL_DECLINE_ACTION_DESCRIPTOR = msg({
+	message: 'Decline',
+	context: 'incoming-call-action',
+	comment:
+		'Button label for declining an incoming direct call. The caller stops ringing you and the call goes on without you.',
+});
+export const INCOMING_VIDEO_CALL_DESCRIPTOR = msg({
+	message: 'Incoming video call',
+	comment: 'Status line under the caller name while a DM or group DM video call is ringing for you.',
+});
+export const INCOMING_CALL_FROM_DESCRIPTOR = msg({
+	message: 'Incoming call from {name}',
+	comment:
+		'Screen reader announcement and dialog label when a call starts ringing for you. {name} is the person or group calling.',
+});
+export const INCOMING_VIDEO_CALL_FROM_DESCRIPTOR = msg({
+	message: 'Incoming video call from {name}',
+	comment:
+		'Screen reader announcement and dialog label when a video call starts ringing for you. {name} is the person or group calling.',
 });
 export const INCOMING_CALL_IGNORE_ACTION_DESCRIPTOR = msg({
 	message: 'Ignore',
@@ -401,7 +417,7 @@ export const VOICE_P2P_ALWAYS_AGREE_DESCRIPTOR = msg({
 export const VOICE_P2P_ALWAYS_AGREE_SETTING_DESCRIPTOR = msg({
 	message: 'Join P2P calls without asking',
 	comment:
-		'Switch label in the keyboard accessibility settings. When on, joining a peer-to-peer call skips the confirmation dialog.',
+		'Switch label and settings search entry. When on, joining a peer-to-peer call skips the confirmation dialog.',
 });
 export const VOICE_P2P_ALWAYS_AGREE_SETTING_DESCRIPTION_DESCRIPTOR = msg({
 	message: 'Other participants in a P2P call can see your IP address.',

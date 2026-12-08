@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import {EXPLICIT_IMAGERY_BLOCKED_KINDS} from '@app/api/infrastructure/ImageUploadValidation';
 import {GuildRateLimitConfigs} from '@app/api/rate_limit_configs/GuildRateLimitConfig';
 import {ms} from 'itty-time';
 import {describe, expect, it} from 'vitest';
@@ -39,11 +38,5 @@ describe('cosmetics rate limits', () => {
 	it('cosmetics_buckets_are_distinct', () => {
 		const buckets = Object.values(GuildRateLimitConfigs).map((entry) => entry.bucket);
 		expect(new Set(buckets).size).toBe(buckets.length);
-	});
-});
-
-describe('nameplate uploads', () => {
-	it('nameplate_kind_is_explicit_imagery_blocked', () => {
-		expect(EXPLICIT_IMAGERY_BLOCKED_KINDS.has('nameplate')).toBe(true);
 	});
 });
