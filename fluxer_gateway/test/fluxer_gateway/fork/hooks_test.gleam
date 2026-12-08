@@ -11,7 +11,36 @@ import gleam/dynamic.{type Dynamic}
 import gleam/list
 import gleam/string
 
-const hooks: List(#(String, String)) = []
+const hooks: List(#(String, String)) = [
+  #(
+    "src/fluxer_gateway/core/guild_create.gleam",
+    "|> list.append(user_tag.partial_field(fields, restricted))",
+  ),
+  #(
+    "src/fluxer_gateway/guild/user_data.gleam",
+    "user_tag.member_user(current, author, author_wire, when_absent)",
+  ),
+  #("src/fluxer_gateway/guild/user_data.gleam", "user_tag.KeepsHeld,"),
+  #("src/fluxer_gateway/guild/user_data.gleam", "user_tag.TakesOff,"),
+  #("src/fluxer_gateway/presence/profile.gleam", "  System,\n  Tag,\n"),
+  #("src/fluxer_gateway/presence/profile.gleam", "Tag -> \"tag\""),
+  #(
+    "src/fluxer_gateway/presence/profile.gleam",
+    "Tag -> json_tree.canonical(raw) |> result.try(user_tag.profile_field)",
+  ),
+  #(
+    "src/fluxer_gateway/presence/profile.gleam",
+    "|> list.key_set(Tag, user_tag.off())",
+  ),
+  #(
+    "src/fluxer_gateway/presence/profile.gleam",
+    "pair != #(Tag, user_tag.off())",
+  ),
+  #(
+    "src/fluxer_gateway/presence/profile.gleam",
+    "user_tag.keep_held(current.fields, update.fields, Tag)",
+  ),
+]
 
 @external(erlang, "file", "read_file")
 fn read_file(path: String) -> Result(BitArray, Dynamic)

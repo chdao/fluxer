@@ -4,6 +4,7 @@ import fluxer_gateway/core/id.{type GuildId}
 import fluxer_gateway/core/member
 import fluxer_gateway/core/raw_json.{type RawJson}
 import fluxer_gateway/core/user
+import fluxer_gateway/fork/user_tag
 import fluxer_gateway/guild/data/decode as data_decode
 import fluxer_gateway/guild/members.{type MembersTable}
 import fluxer_gateway/util/decode as edge
@@ -29,7 +30,13 @@ pub fn refresh_author(
       decode.run(event, decode.at(["author"], decode.dynamic))
       |> option.from_result
       |> option.then(fn(author) {
-        refresh(table, guild, author, fn() { data_decode.raw(author) })
+        refresh(
+          table,
+          guild,
+          author,
+          fn() { data_decode.raw(author) },
+          user_tag.KeepsHeld,
+        )
       })
     _ -> None
   }
@@ -42,7 +49,13 @@ pub fn refresh_user(
 ) -> Option(Dynamic) {
   edge.decode_json(user_wire)
   |> option.from_result
-  |> option.then(refresh(table, guild, _, fn() { raw_json.wrap(user_wire) }))
+  |> option.then(refresh(
+    table,
+    guild,
+    _,
+    fn() { raw_json.wrap(user_wire) },
+    user_tag.TakesOff,
+  ))
 }
 
 fn refresh(
@@ -50,6 +63,7 @@ fn refresh(
   guild: GuildId,
   author: Dynamic,
   author_wire: fn() -> RawJson,
+  when_absent: user_tag.WhenAbsent,
 ) -> Option(Dynamic) {
   use user_id <- option.then(
     data_decode.user_id_of(author, ["id"]) |> option.from_result,
@@ -58,7 +72,12 @@ fn refresh(
   let current =
     raw_json.read(user.wire(member.user(row)), decode.dynamic)
     |> result.unwrap(dynamic.nil())
-  case differs(current, author), data_decode.decode_user(author) {
+  let #(author, author_wire, tag_changed) =
+    user_tag.member_user(current, author, author_wire, when_absent)
+  case
+    tag_changed || differs(current, author),
+    data_decode.decode_user(author)
+  {
     True, Ok(fresh) -> {
       let previous = member.wire(row)
       let wire =
