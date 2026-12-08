@@ -12,7 +12,7 @@ import fluxer_gateway/core/session.{
   StartUnavailable, StartUnknownError,
 }
 import fluxer_gateway/core/user
-import fluxer_gateway/fork/activities_store
+import fluxer_gateway/fork/activities_identify
 import fluxer_gateway/gateway/client_library
 import fluxer_gateway/gateway/start_gate
 import fluxer_gateway/session/control
@@ -132,6 +132,7 @@ fn sweep_registry() -> Nil {
   registry.sweep_dead()
   |> list.each(fn(row) {
     let #(ref, pid) = row
+    activities_identify.ended(ref)
     process_registry.unregister_pid(process_registry.sessions, ref.id, pid)
   })
 }
@@ -167,7 +168,10 @@ fn handle(shard: Shard, message: Message) -> actor.Next(Shard, Message) {
       }
     Fetched(token, result) ->
       case dict.get(shard.pending, token) {
-        Error(Nil) -> actor.continue(shard)
+        Error(Nil) -> {
+          activities_identify.unless_started(result)
+          actor.continue(shard)
+        }
         Ok(pending) -> {
           process.demonitor_process(pending.worker_monitor)
           process.demonitor_process(pending.socket_monitor)
@@ -304,7 +308,7 @@ fn fetch_seed(
         Error(seed.ShardingRequired) -> Error(StartShardingRequired)
         Ok(found) ->
           admit(found)
-          |> result.map(activities_store.at_identify(_, identify.presence))
+          |> result.map(activities_identify.at_identify(_, identify.presence))
       }
   }
 }
@@ -404,6 +408,7 @@ fn finish(
       }
     }
   }
+  activities_identify.unless_started(result)
   process.send(pending.settled, Nil)
   shard
 }
@@ -585,6 +590,7 @@ fn on_down(shard: Shard, down: Down) -> Shard {
         Ok(ref) -> {
           leases.release(pid)
           registry.remove(ref)
+          activities_identify.ended(ref)
           process_registry.unregister_pid(
             process_registry.sessions,
             ref.id,

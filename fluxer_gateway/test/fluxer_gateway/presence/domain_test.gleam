@@ -232,12 +232,12 @@ pub fn custom_status_visible_test() {
 
 pub fn payload_wire_test() {
   let shown = display.new(status: Idle, mobile: False, afk: True)
-  payload.status_wire(shown, <<"null">>, <<"{\"id\":1}">>)
+  payload.status_wire(shown, <<"null">>, <<"{\"id\":1}">>, <<"[]">>)
   |> should.equal(<<
-    "{\"afk\":true,\"custom_status\":null,\"mobile\":false,\"status\":\"idle\",\"user\":{\"id\":1}}",
+    "{\"activities\":[],\"afk\":true,\"custom_status\":null,\"mobile\":false,\"status\":\"idle\",\"user\":{\"id\":1}}",
   >>)
   payload.forced_offline_wire(9)
   |> should.equal(<<
-    "{\"afk\":false,\"custom_status\":null,\"mobile\":false,\"status\":\"offline\",\"user\":{\"id\":\"9\"}}",
+    "{\"activities\":[],\"afk\":false,\"custom_status\":null,\"mobile\":false,\"status\":\"offline\",\"user\":{\"id\":\"9\"}}",
   >>)
 }

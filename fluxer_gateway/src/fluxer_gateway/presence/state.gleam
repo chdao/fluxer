@@ -9,6 +9,7 @@ import fluxer_gateway/core/session.{
   type SessionId, type SessionInbox, type SessionRef, Dispatch, PresenceFrame,
   PresenceRebound, Terminate, TerminatedByRpc,
 }
+import fluxer_gateway/fork/activities_out as fork_activities
 import fluxer_gateway/presence/custom_status.{type CustomStatus}
 import fluxer_gateway/presence/dispatch_id.{type DispatchId, type Recent}
 import fluxer_gateway/presence/display.{type Display}
@@ -588,6 +589,15 @@ fn publish(
     sessions.flatten(state.sessions, invisible: state.settings_invisible)
   let external = display.external(shown)
   let #(key, wire) = visible_custom_status(state, shown, now_ms)
+  let key =
+    fork_activities.publish_key(
+      key,
+      state.user,
+      state.sessions,
+      state.settings_invisible,
+      profile.restricted(state.profile),
+      shown,
+    )
   let published = Published(external, key, wire)
   let #(state, timer) = rearm(state, now_ms, fired)
   let #(state, sent) = case force || state.last != Some(published) {
@@ -909,6 +919,7 @@ fn removed(
   gone: List(SessionId),
   now_ms: Int,
 ) -> #(State(monitor), List(Effect(monitor))) {
+  fork_activities.forget(state.user, gone)
   let #(state, published) =
     publish(State(..state, sessions: next), now_ms, False, False)
   case sessions.is_empty(next) {
@@ -1258,6 +1269,7 @@ fn user_update(
   now_ms: Int,
 ) -> #(State(monitor), List(Effect(monitor))) {
   let change = profile.apply_update(state.profile, updated)
+  fork_activities.restrict(state.user, profile.restricted(change.profile))
   let #(state, sent) = case change.differs, state.last {
     True, Some(published) ->
       case display.is_visible(published.display) {
@@ -1461,6 +1473,7 @@ fn finish_termination(
   now_ms: Int,
 ) -> #(State(monitor), List(Effect(monitor))) {
   let #(next, gone) = sessions.remove_by_ids(state.sessions, done.removed)
+  fork_activities.forget(state.user, done.removed)
   let demonitors =
     list.map(gone, fn(e) { Demonitor(sessions.entry_monitor(e)) })
   let state = State(..state, sessions: next)

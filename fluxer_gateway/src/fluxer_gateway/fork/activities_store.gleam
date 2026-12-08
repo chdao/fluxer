@@ -2,8 +2,9 @@
 
 // Presence activities, the session side (spec §4.6, In): what each session
 // set, as validated by the API, kept in one node-local ETS table. The session
-// process writes its own row (op 3, and Identify before READY); the presence
-// process reads the rows of its sessions when it publishes (Task 10).
+// process writes its own row (op 3, and Identify before READY, through
+// `activities_identify`); the presence process reads the rows of its
+// sessions when it publishes (`activities_out`).
 //
 // A row is `#(#(user, session), input, validated, seq)`: the input as the
 // client sent it (with its `steam_app_id`, so a changed app id is a changed
@@ -11,6 +12,11 @@
 // id), and a node-wide sequence (larger is set later). Unchanged input costs
 // no RPC; input the API refuses, or a validation that fails or passes its
 // deadline, stores none and is remembered, so it is not asked again.
+//
+// A row lives as long as its session on this node: the session manager's
+// shard, which monitors every session, forgets it when the session process
+// goes (closed, crashed, killed or handed off), and an Identify whose
+// session never started forgets its row (both in `activities_identify`).
 //
 // Activities do not cross nodes: a session moved to another node has no row
 // there until its client's next op 3 (spec §4.6, differences from Erlang).
@@ -21,15 +27,13 @@ import fluxer_gateway/core/id.{type UserId}
 import fluxer_gateway/core/json_tree
 import fluxer_gateway/core/raw_json
 import fluxer_gateway/core/session.{type SessionId}
-import fluxer_gateway/core/user
 import fluxer_gateway/fork/activities.{type Activities}
-import fluxer_gateway/session/seed.{type Seed}
 import fluxer_gateway/util/table.{type Table}
 import gleam/dynamic.{type Dynamic}
 import gleam/dynamic/decode
 import gleam/erlang/atom
+import gleam/erlang/process.{type Pid}
 import gleam/list
-import gleam/option.{type Option, None, Some}
 import gleam/result
 
 // The validation RPC's deadline, with no retry (plan, decision 5). The
@@ -101,6 +105,48 @@ pub fn forget(user: UserId, session: SessionId) -> Nil {
   table.delete(store(), #(user, session))
 }
 
+// What a user's presence last showed (spec §4.6, `{user} -> shown bytes`),
+// and the presence process that showed it. Written by that process when it
+// publishes. A row whose owner is gone is stale: readers ignore it, and the
+// presence manager deletes it when it sees the owner go
+// (`forget_shown_of/2`). Its key is tagged, so `rows/1` never sees it.
+pub type Shown {
+  Shown(activities: Activities, owner: Pid)
+}
+
+type ShownRow =
+  #(#(atom.Atom, UserId), Activities, Pid)
+
+fn shown_key(user: UserId) -> #(atom.Atom, UserId) {
+  #(atom.create("fork_activities_shown"), user)
+}
+
+pub fn put_shown(user: UserId, shown: Shown) -> Nil {
+  case ensure() {
+    True -> {
+      let row: ShownRow = #(shown_key(user), shown.activities, shown.owner)
+      table.insert(store(), row)
+    }
+    False -> Nil
+  }
+}
+
+pub fn get_shown(user: UserId) -> Result(Shown, Nil) {
+  let rows: List(ShownRow) = table.lookup(store(), shown_key(user))
+  case rows {
+    [#(_, activities, owner), ..] -> Ok(Shown(activities:, owner:))
+    [] -> Error(Nil)
+  }
+}
+
+// Deletes the user's shown row only when `owner` wrote it: a presence that
+// replaced it since keeps its own.
+pub fn forget_shown_of(user: UserId, owner: Pid) -> Nil {
+  let spec = [#(#(shown_key(user), atom.create("_"), owner), [], [True])]
+  let _ = table.select_delete(store(), spec)
+  Nil
+}
+
 // The next sequence: node-wide, increasing.
 pub fn next_seq() -> Int {
   unique_integer([Monotonic, Positive])
@@ -114,16 +160,6 @@ pub fn op3(user: UserId, session: SessionId, data: Dynamic) -> Nil {
     Ok(value) -> set(user, session, value)
     Error(_) -> Nil
   }
-}
-
-// Identify's `presence.activities`, once the session RPC answered: validated
-// before the session starts, so READY and the first presence carry them.
-pub fn at_identify(found: Seed, presence: Option(Dynamic)) -> Seed {
-  case presence {
-    Some(data) -> op3(user.id(found.user), found.id, data)
-    None -> Nil
-  }
-  found
 }
 
 // Stores what `value` (an `activities` value as a client sent it) validates

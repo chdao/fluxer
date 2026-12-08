@@ -4,6 +4,7 @@ import fluxer_gateway/core/dispatch_facts.{type DispatchFacts}
 import fluxer_gateway/core/id.{type UserId}
 import fluxer_gateway/core/presence.{type Presence}
 import fluxer_gateway/core/raw_json.{type RawJson}
+import fluxer_gateway/fork/activities_out as fork_activities
 import fluxer_gateway/presence/display.{type Display}
 import fluxer_gateway/presence/payload
 import fluxer_gateway/presence/version.{type Version}
@@ -35,7 +36,13 @@ pub fn status_changed(
   custom_status custom_status: BitArray,
   user_wire user_wire: BitArray,
 ) -> PresenceEvent {
-  let wire = payload.status_wire(shown, custom_status, user_wire)
+  let wire =
+    payload.status_wire(
+      shown,
+      custom_status,
+      user_wire,
+      fork_activities.wire(user, shown),
+    )
   PresenceEvent(
     kind: StatusChanged,
     user:,

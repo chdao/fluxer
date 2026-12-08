@@ -16,9 +16,15 @@ fn quoted(text: String) -> BitArray {
   <<"\"":utf8, text:utf8, "\"":utf8>>
 }
 
-fn guild_head(shown: Display, custom_status: BitArray) -> BitArray {
+fn guild_head(
+  shown: Display,
+  custom_status: BitArray,
+  activities: BitArray,
+) -> BitArray {
   bit_array.concat([
-    <<"{\"afk\":":utf8>>,
+    <<"{\"activities\":":utf8>>,
+    activities,
+    <<",\"afk\":":utf8>>,
     bool(display.afk(shown)),
     <<",\"custom_status\":":utf8>>,
     custom_status,
@@ -42,9 +48,10 @@ pub fn status_wire(
   shown: Display,
   custom_status: BitArray,
   user_wire: BitArray,
+  activities: BitArray,
 ) -> BitArray {
   bit_array.append(
-    guild_head(shown, custom_status),
+    guild_head(shown, custom_status, activities),
     guild_tail(shown, user_wire),
   )
 }
@@ -52,7 +59,7 @@ pub fn status_wire(
 pub fn forced_offline_wire(user: Int) -> BitArray {
   bit_array.concat([
     <<
-      "{\"afk\":false,\"custom_status\":null,\"mobile\":false,\"status\":\"offline\",\"user\":{\"id\":":utf8,
+      "{\"activities\":[],\"afk\":false,\"custom_status\":null,\"mobile\":false,\"status\":\"offline\",\"user\":{\"id\":":utf8,
     >>,
     quoted(id.write(user)),
     <<"}}":utf8>>,

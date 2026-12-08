@@ -71,7 +71,7 @@ const hooks: List(#(String, String)) = [
   ),
   #(
     "src/fluxer_gateway/session/manager/shard.gleam",
-    "|> result.map(activities_store.at_identify(_, identify.presence))",
+    "|> result.map(activities_identify.at_identify(_, identify.presence))",
   ),
   #(
     "src/fluxer_gateway/app/application.gleam",
@@ -107,6 +107,58 @@ const hooks: List(#(String, String)) = [
   #(
     "src/fluxer_gateway/guild/presence/row.gleam",
     "guild_activities.field(row.activities),",
+  ),
+  // Task 10: activities out, the presence side (spec §4.6, Out).
+  #("src/fluxer_gateway/presence/state.gleam", "fork_activities.publish_key("),
+  #(
+    "src/fluxer_gateway/presence/state.gleam",
+    "fork_activities.forget(state.user, gone)",
+  ),
+  #(
+    "src/fluxer_gateway/presence/state.gleam",
+    "fork_activities.forget(state.user, done.removed)",
+  ),
+  #(
+    "src/fluxer_gateway/presence/manager.gleam",
+    "fork_activities.presence_ended(user, pid)",
+  ),
+  // A session's row lives as long as its session process on this node.
+  #(
+    "src/fluxer_gateway/session/manager/shard.gleam",
+    "Error(Nil) -> {\n          activities_identify.unless_started(result)\n",
+  ),
+  #(
+    "src/fluxer_gateway/session/manager/shard.gleam",
+    "  activities_identify.unless_started(result)\n  process.send(pending.settled, Nil)\n",
+  ),
+  #(
+    "src/fluxer_gateway/session/manager/shard.gleam",
+    "registry.remove(ref)\n          activities_identify.ended(ref)\n",
+  ),
+  #(
+    "src/fluxer_gateway/session/manager/shard.gleam",
+    "let #(ref, pid) = row\n    activities_identify.ended(ref)\n",
+  ),
+  #(
+    "src/fluxer_gateway/presence/state.gleam",
+    "fork_activities.restrict(state.user, profile.restricted(change.profile))",
+  ),
+  #(
+    "src/fluxer_gateway/presence/event.gleam",
+    "fork_activities.wire(user, shown)",
+  ),
+  #("src/fluxer_gateway/presence/payload.gleam", "  activities: BitArray,\n"),
+  #(
+    "src/fluxer_gateway/presence/payload.gleam",
+    "<<\"{\\\"activities\\\":\":utf8>>,",
+  ),
+  #(
+    "src/fluxer_gateway/presence/payload.gleam",
+    "\"{\\\"activities\\\":[],\\\"afk\\\":false,",
+  ),
+  #(
+    "src/fluxer_gateway/session/guilds.gleam",
+    "let fields = [fork_activities.session_field(state.user_id), ..fields]",
   ),
   // Task 9: the crash report filter is installed at start (spec §4.7).
   #("src/fluxer_gateway/app/application.gleam", "fork_redact.install()"),
