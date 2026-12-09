@@ -19507,6 +19507,7 @@
 							"feature_higher_video_quality",
 							"feature_member_cosmetics",
 							"feature_per_guild_profiles",
+							"feature_preset_banners",
 							"feature_unread_counts",
 							"feature_voice_entrance_sounds",
 							"guild_visit_history_days_unverified",
@@ -26099,6 +26100,11 @@
 						"description": "The flag banner the member wears here: an upper-case ISO 3166-1 alpha-2 code, EU, UN, or an ISO 3166-2 subdivision code such as CA-QC, as stored. Clients draw the flag themselves, only for codes they have art for (otherwise they show the member as if no flag were worn). Present only when the member wears one, the community shows flag banners (nameplate_flags bit 2 clear) and flag banners are on for the member; otherwise absent. It never changes nameplate",
 						"type": "string",
 						"pattern": "^[A-Z]{2}(?:-[A-Z0-9]{1,3})?$"
+					},
+					"preset": {
+						"description": "The built-in name banner the member wears here: a lower-case code such as ocean. Clients draw it themselves, only for codes they have a recipe for (otherwise they show the member as if no preset were worn). Present only when the member wears a listed one and member cosmetics and preset banners are both on for the member; otherwise absent. Never sent together with flag. It never changes nameplate",
+						"type": "string",
+						"pattern": "^[a-z][a-z0-9_]{1,15}$"
 					}
 				},
 				"required": ["nameplate", "name_font"],

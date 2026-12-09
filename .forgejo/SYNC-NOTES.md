@@ -665,6 +665,79 @@ the `UnreadCount*` tests,
 
 Deploying it: `.forgejo/DEPLOY-unread-counts.md`.
 
+## Fork protocol: preset banners (re-check on every upstream sync)
+
+Preset banners (charles/fluxer-native, "Preset name banners"): a member wears one of twenty built-in
+name banners per community. It is not a picture: the server stores and sends only a short lower-case
+code, and clients draw it from a recipe they ship. No table, no job kind, no route, no event, no DDL.
+On every upstream merge, check that upstream has not taken any of these values, and that the
+upstream files below keep the fork's hunks:
+
+- **Limit key** `feature_preset_banners` (scope `user`, category `features`, toggle, default 1 stock
+  and restricted) in `LIMIT_KEYS`, `LIMIT_KEY_SCOPES`, `LimitConfigMetadata.ts`, `LimitDefaults.ts`;
+  read through `fluxer_api/src/api/cosmetics/PresetBannerAvailability.ts`
+  (`PRESET_BANNERS_FEATURE_KEY`, `presetBannersAvailable`, `userMayWearPresetBanner`). No trait, no
+  admin clear field, no community switch. **If upstream adds a limit key with that name, rename the
+  fork's.**
+- **Constants** in `CosmeticsConstants.ts`: `PRESET_BANNER_CODES` (the twenty codes, in order; frozen:
+  the client checks its recipes against them), `PRESET_BANNER_CODE_PATTERN` (`^[a-z][a-z0-9_]{1,15}$`),
+  `isPresetBannerCode`.
+- **Column** `guild_members.preset_banner` (text; model field `presetBanner`) in `GuildTypes.ts`,
+  `models/GuildMember.ts`, the two new-member writers (`GuildMemberOperationsService.ts`,
+  `GuildOperationsService.ts`, which write `preset_banner: null`) and
+  `tools/dev/cassandra_target_schema.json`. **Merge member row writers by hand**, as for
+  `flag_banner`.
+- **Standing choice**: the column `user_cosmetics_defaults.preset` (`CosmeticsTypes.ts`,
+  `CosmeticsDefaultRepository.ts`, `CosmeticsDefaults.ts`), applied on a join only where the member
+  wears neither a flag nor a preset there.
+- **Request and response fields**: `preset` on `MemberCosmeticsUpdateRequest` (the schema
+  `PresetBannerCodeType`), `cosmetics.preset` on `MemberCosmeticsResponse` (`GuildMemberSchemas.ts`),
+  `preset`/`preset_displayed` on `MyGuildCosmeticsResponse`, `features.preset_banners`
+  (`InstanceSchemas.ts`, `InstanceController.ts`). `MemberCosmeticsResetRequest` has **no** preset
+  field: `nameplate: true` and the empty body clear it (`CosmeticsService.resetCosmetics`), and
+  the audit entry has a change on `preset`.
+- **The one-of rule** in `chosenColumns` (`CosmeticsService.ts`), the one function that builds the
+  member row: a preset code clears `flag_banner`, a flag code clears `preset_banner`, `null` clears
+  only its own column; `refusesFlagAndPreset` (`WearCheck.ts`) refuses both codes in one request with
+  `INVALID_FORM_BODY` on `preset` before anything is written. **If upstream ever reshapes the member
+  row writers, keep every write going through `chosenColumns`.**
+- **"Use everywhere" job**: the payload key `preset: true` (the code stays in the request's
+  `cosmetics:everywhere:<user>` record as `presetValue`), and the cross-field supersede in
+  `fieldsOfChoice` (a preset request supersedes an earlier flag request and the reverse).
+- **Payloads**: `resolvePreset` in `MemberCosmeticsView.ts` (listed code, `feature_preset_banners` on
+  for the member; reads no guild).
+- **Capability**: `preset_banners` in the API's `ENABLED_GATEWAY_FEATURES` (last) and in
+  `disabledGatewayFeatures` when `!presetBannersAvailable()` (`RpcService.ts`). On the gateway side it
+  is the last entry of the opt-in list. **The gateway is no longer the Erlang one after the
+  2026-12-08 upstream sync** (`sync-upstream-2026-12-08`: upstream rewrote the gateway in Gleam).
+  This branch was cut from the pre-sync Erlang `main`, so its change to
+  `session_ready_dispatch:opt_in_gateway_features/0` and its eunit
+  `fluxer_gateway/test/preset_banners_features_tests.erl` exist only on the Erlang gateway. The Gleam
+  port (fork branch `feat-gateway-gleam`, its spec section 9) carries `preset_banners` in its opt-in
+  list from its first commit. When this branch is rebased onto the synced `main`, **drop both Erlang
+  files** and keep the API side; the port's `fork/preset_banners_test.gleam` checks READY against
+  this branch's fixtures.
+- **Fixtures** `packages/constants/fixtures/preset_banners/` are vendored by the client byte for
+  byte: change them only together with the client (and its `SOURCE` hashes).
+- Regenerate `fluxer_api/src/api/openapi/openapi.json` and `fluxer_admin/openapi-admin.json` after
+  the merge (never hand-merge them).
+
+Upstream files the branch changes: `packages/constants/src/{CosmeticsConstants.ts,LimitConfigMetadata.ts}`,
+`packages/limits/src/LimitDefaults.ts`,
+`packages/schema/src/domains/{cosmetics/CosmeticsSchemas.ts,guild/GuildMemberSchemas.ts,instance/InstanceSchemas.ts}`,
+`fluxer_api/src/api/{database/types/GuildTypes.ts,database/types/CosmeticsTypes.ts,models/GuildMember.ts,instance/InstanceController.ts,rpc/RpcService.ts}`,
+`fluxer_api/src/api/guild/services/{data/GuildOperationsService.ts,member/GuildMemberOperationsService.ts}`,
+`tools/dev/cassandra_target_schema.json`, the generated `openapi.json` and `openapi-admin.json`, the
+`fluxer_docs` pages `http-api/member-cosmetics.mdx`, `http-api/guild-members.mdx`,
+`http-api/instance.mdx`, `gateway/events.md`, and (pre-sync only, dropped at the rebase)
+`fluxer_gateway/src/session/session_ready_dispatch.erl`. Fork-only files it changes:
+`fluxer_api/src/api/cosmetics/{CosmeticsController.ts,CosmeticsService.ts,CosmeticsEverywhere.ts,CosmeticsDefaults.ts,CosmeticsDefaultRepository.ts,MemberCosmeticsView.ts,WearCheck.ts}`.
+Fork-only files it adds: `fluxer_api/src/api/cosmetics/PresetBannerAvailability.ts`, the
+`PresetBanner*` tests, `packages/constants/fixtures/preset_banners/`, and (pre-sync only)
+`fluxer_gateway/test/preset_banners_features_tests.erl`.
+
+Deploying it: `.forgejo/DEPLOY-preset-banners.md`.
+
 ## Rollback
 
 1. Before applying: dump Postgres (`backups/`, as in the README) — it holds every

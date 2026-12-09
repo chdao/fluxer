@@ -97,6 +97,9 @@ describe('personal name banners OpenAPI documents', () => {
 			// Flag banners (FlagBannersOpenApi.test.ts).
 			'flag',
 			'flag_displayed',
+			// Preset banners (PresetBannersOpenApi.test.ts).
+			'preset',
+			'preset_displayed',
 		]);
 
 		// Changed request and response fields.

@@ -70,6 +70,7 @@ What a member wears in one guild's member list. See [Member cosmetics](/http-api
 | nameplate | ?object | The banner shown: `id` (snowflake), `asset` (the image hash, starting with `a_` when animated) and `personal` (`true`, only when it is the member's own [personal name banner](/http-api/member-cosmetics/#personal-name-banners); otherwise left out), or null |
 | name_font | ?object | The name font: `id` (snowflake), `asset` (the file hash), `format` (`ttf` or `otf`) and `family` (the family name to register it under), or null |
 | flag? | string | The member's [flag banner](/http-api/member-cosmetics/#flag-banners) code, such as `CA` or `CA-QC`, which clients draw themselves. Present only when the member wears one here, the guild shows flag banners and the member may show one; otherwise absent. A member who wears only a flag has `nameplate` and `name_font` null |
+| preset? | string | The member's [preset banner](/http-api/member-cosmetics/#preset-banners) code, such as `ocean`, which clients draw themselves. Present only when the member wears a listed one here and may show one; otherwise absent. Never sent together with `flag`. A member who wears only a preset has `nameplate` and `name_font` null |
 
 The banner image is at `{media}/nameplates/{id}/{asset without a_}.webp`, and the font file at `{media}/cosmetic-fonts/{id}/{asset}.{format}`.
 
