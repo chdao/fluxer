@@ -6,6 +6,7 @@ import type {AgePolicyConfig} from '@app/api/config/APIConfig';
 import {flagBannersAvailable} from '@app/api/cosmetics/FlagBannerAvailability';
 import {memberCosmeticsAvailable} from '@app/api/cosmetics/MemberCosmeticsView';
 import {personalNameplatesAvailable} from '@app/api/cosmetics/PersonalNameplateAvailability';
+import {presetBannersAvailable} from '@app/api/cosmetics/PresetBannerAvailability';
 import {gameIconsAvailable} from '@app/api/game_icons/GameIconAvailability';
 import type {NatsGifProvider} from '@app/api/gif/NatsGifProvider';
 import {guildTagsAvailable} from '@app/api/guild_tag/GuildTagAvailability';
@@ -152,6 +153,7 @@ function buildDiscoveryStaticInput(
 			guild_tags: guildTagsAvailable(),
 			soundboard: true,
 			unread_counts: unreadCountsAvailable(),
+			preset_banners: presetBannersAvailable(),
 			account_identity: runtime.accountIdentity.mode,
 			tag_style: runtime.accountIdentity.tagStyle,
 			identifier_first: signIn.identifierFirst,

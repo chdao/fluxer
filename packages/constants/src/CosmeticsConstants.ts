@@ -381,3 +381,46 @@ const FLAG_BANNER_CODE_SET: ReadonlySet<string> = new Set(FLAG_BANNER_ALL_CODES)
 export function isFlagBannerCode(value: unknown): value is FlagBannerCode {
 	return typeof value === 'string' && FLAG_BANNER_CODE_PATTERN.test(value) && FLAG_BANNER_CODE_SET.has(value);
 }
+
+/**
+ * Preset name banners: the built-in banners a member may wear. Not a picture: the server stores and sends only the
+ * code, and every client draws the banner from a recipe it ships. In the order clients show them; a code is never
+ * renamed or reused, and adding one is a change to this list plus client art.
+ */
+export const PRESET_BANNER_CODES = Object.freeze([
+	'borealis',
+	'sunset',
+	'ocean',
+	'ember',
+	'forest',
+	'dusk',
+	'grape',
+	'carbon',
+	'blueprint',
+	'halftone',
+	'awning',
+	'starfield',
+	'topo',
+	'synthwave',
+	'graphite',
+	'crimson',
+	'cobalt',
+	'emerald',
+	'gold',
+	'pearl',
+] as const);
+
+export type PresetBannerCode = (typeof PRESET_BANNER_CODES)[number];
+
+/** The shape of a preset banner code on the wire: 2 to 16 characters, lower case, so never a flag code's shape. */
+export const PRESET_BANNER_CODE_PATTERN = /^[a-z][a-z0-9_]{1,15}$/;
+
+const PRESET_BANNER_CODE_SET: ReadonlySet<string> = new Set(PRESET_BANNER_CODES);
+
+/**
+ * Whether `value` is a preset banner code: exactly the shape of `PRESET_BANNER_CODE_PATTERN` and a member of
+ * `PRESET_BANNER_CODES`. The one check every request, stored row and payload goes through.
+ */
+export function isPresetBannerCode(value: unknown): value is PresetBannerCode {
+	return typeof value === 'string' && PRESET_BANNER_CODE_PATTERN.test(value) && PRESET_BANNER_CODE_SET.has(value);
+}

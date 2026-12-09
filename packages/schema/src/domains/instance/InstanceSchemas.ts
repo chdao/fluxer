@@ -334,6 +334,12 @@ export const InstanceFeaturesSchema = z
 			.describe(
 				"Whether the instance counts unread messages: READY's read states may carry unread_count and unread_through for sessions that identify with the UNREAD_COUNTS flag, and POST /read-states/unread-counts answers counts. Clients trust only READY's gateway_features entry unread_counts. Missing means false",
 			),
+		preset_banners: z
+			.boolean()
+			.optional()
+			.describe(
+				'Whether the instance supports preset banners: members may wear a built-in name banner (the preset field of the member cosmetics routes), which clients draw themselves. Missing means false',
+			),
 		account_deletion_grace_period_hours: z
 			.number()
 			.int()

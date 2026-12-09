@@ -55,8 +55,10 @@ describe('unread counts capability', () => {
 	it('session_data_opts_in_to_unread_counts_last', async () => {
 		// The gateway lists `unread_counts` in READY only when the API's session data names it, so a gateway newer
 		// than the API never advertises counts the API cannot give.
+		// Opt-ins are appended: unread counts came after the community banner switches, and preset banners after it.
 		const features = (await sessionReady()).enabled_gateway_features ?? [];
-		expect(features.at(-1)).toBe('unread_counts');
+		expect(features.indexOf('unread_counts')).toBe(features.indexOf('nameplate_switches_external') + 1);
+		expect(features.at(-1)).toBe('preset_banners');
 	});
 
 	it('session_rpc_accepts_unread_counts_capable', async () => {

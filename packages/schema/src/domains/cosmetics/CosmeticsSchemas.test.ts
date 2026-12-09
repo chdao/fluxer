@@ -115,7 +115,16 @@ describe('personal nameplate responses', () => {
 			['animated', 'asset', 'id', 'slot', 'worn_in_count'].sort(),
 		);
 		expect(Object.keys(MyGuildCosmeticsResponse.shape).sort()).toEqual(
-			['flag', 'flag_displayed', 'name_font_id', 'nameplate_id', 'personal_displayed', 'personal_nameplate_id'].sort(),
+			[
+				'flag',
+				'flag_displayed',
+				'name_font_id',
+				'nameplate_id',
+				'personal_displayed',
+				'personal_nameplate_id',
+				'preset',
+				'preset_displayed',
+			].sort(),
 		);
 	});
 

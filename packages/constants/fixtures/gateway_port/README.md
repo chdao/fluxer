@@ -14,7 +14,7 @@ The contract between the API and the fork's Gleam gateway (`.forgejo/specs/2026-
   exactly the API's `enabled_gateway_features` and `disabled_gateway_features` then (a key left out is absent from the
   answer); `cases[].gateway_features` is READY's list a gateway makes of that answer. The API never sends
   `gateway_features`, and READY never carries the two API keys.
-  - `default`: the instance's default limits. READY lists the eight features.
+  - `default`: the instance's default limits. READY lists the nine features (`preset_banners` last).
   - `game_icons_at_zero`: `feature_game_icons` at 0. The API names `game_icons` as disabled and READY leaves it out.
 - `session_request_unread.json`: the keys a gateway puts on the `session` RPC request for a client that identified with
   bit 30 (`UNREAD_COUNTS`, Flaxative's `flags: 14 | (1 << 30)`). The gateway sends at least these (beside `token`,

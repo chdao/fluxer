@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import {PRESET_BANNER_CODE_PATTERN} from '@fluxer/constants/src/CosmeticsConstants';
 import {GuildMemberProfileFlags, GuildMemberProfileFlagsDescriptions} from '@fluxer/constants/src/GuildConstants';
 import {UserPartialResponse} from '@fluxer/schema/src/domains/user/UserResponseSchemas';
 import {
@@ -46,6 +47,13 @@ export const MemberCosmeticsResponse = z.object({
 		.optional()
 		.describe(
 			'The flag banner the member wears here: an upper-case ISO 3166-1 alpha-2 code, EU, UN, or an ISO 3166-2 subdivision code such as CA-QC, as stored. Clients draw the flag themselves, only for codes they have art for (otherwise they show the member as if no flag were worn). Present only when the member wears one, the community shows flag banners (nameplate_flags bit 2 clear) and flag banners are on for the member; otherwise absent. It never changes nameplate',
+		),
+	preset: z
+		.string()
+		.regex(PRESET_BANNER_CODE_PATTERN)
+		.optional()
+		.describe(
+			'The built-in name banner the member wears here: a lower-case code such as ocean. Clients draw it themselves, only for codes they have a recipe for (otherwise they show the member as if no preset were worn). Present only when the member wears a listed one and member cosmetics and preset banners are both on for the member; otherwise absent. Never sent together with flag. It never changes nameplate',
 		),
 });
 

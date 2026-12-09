@@ -7,6 +7,7 @@ import {
 	NAMEPLATE_NAME_MAX,
 	NAMEPLATE_NAME_MIN,
 	PERSONAL_NAMEPLATES_CEILING,
+	PRESET_BANNER_CODES,
 } from '@fluxer/constants/src/CosmeticsConstants';
 import {GuildIdParam} from '@fluxer/schema/src/domains/common/CommonParamSchemas';
 import {UserPartialResponse} from '@fluxer/schema/src/domains/user/UserResponseSchemas';
@@ -100,6 +101,17 @@ export const FlagBannerCodeType = z
 	);
 
 /**
+ * A preset name banner: one of the lower-case codes of `PRESET_BANNER_CODES`, a built-in banner every client draws
+ * from a recipe it ships. Other text and unlisted codes are refused (`INVALID_FORM_BODY` on the field). The enum is
+ * `PRESET_BANNER_CODES`, the list `isPresetBannerCode` checks.
+ */
+export const PresetBannerCodeType = z
+	.enum(PRESET_BANNER_CODES)
+	.describe(
+		'A built-in name banner: one of the listed lower-case codes (borealis, sunset, ocean, ...), which clients draw themselves. Clients draw only the codes they have a recipe for',
+	);
+
+/**
  * `PUT /guilds/{g}/members/@me/cosmetics` and "set everywhere": an omitted field is unchanged, null takes the
  * item off.
  */
@@ -119,6 +131,11 @@ export const MemberCosmeticsUpdateRequest = z.object({
 		.optional()
 		.describe(
 			'A flag banner: an upper-case ISO 3166-1 alpha-2 code, EU, UN, or a listed ISO 3166-2 subdivision code such as CA-QC, that clients draw themselves. It never changes which name banner is shown. null removes it, omit to keep it',
+		),
+	preset: PresetBannerCodeType.nullable()
+		.optional()
+		.describe(
+			'A built-in name banner that clients draw themselves. It never changes which name banner is reported (nameplate). A member wears at most one of flag and preset: setting one takes the other off, and a request may not set both. null removes it, omit to keep it',
 		),
 });
 
@@ -338,6 +355,15 @@ export const MyGuildCosmeticsResponse = z.object({
 		.optional()
 		.describe(
 			'Whether a flag banner is displayed here: the community displays them (HIDE_FLAGS clear) and member cosmetics and flag banners are both on for you. Absent only from servers without flag banners',
+		),
+	preset: PresetBannerCodeType.nullable()
+		.optional()
+		.describe('The built-in name banner you chose here, or null. Absent only from servers without preset banners'),
+	preset_displayed: z
+		.boolean()
+		.optional()
+		.describe(
+			'Whether a built-in name banner is displayed here: member cosmetics and preset banners are both on for you. Absent only from servers without preset banners',
 		),
 });
 

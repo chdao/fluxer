@@ -112,6 +112,7 @@ describe('game icons capability', () => {
 				'personal_nameplates',
 				'flag_banners',
 				'nameplate_switches_external',
+				'preset_banners',
 			]);
 		});
 		await withFeaturesOff(['feature_member_cosmetics'], async () => {
@@ -120,6 +121,7 @@ describe('game icons capability', () => {
 				'personal_nameplates',
 				'flag_banners',
 				'nameplate_switches_external',
+				'preset_banners',
 			]);
 		});
 		expect((await sessionReady()).disabled_gateway_features).toBeUndefined();

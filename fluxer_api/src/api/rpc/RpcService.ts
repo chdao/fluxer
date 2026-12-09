@@ -33,6 +33,7 @@ import {
 import {flagBannersAvailable} from '@app/api/cosmetics/FlagBannerAvailability';
 import {type MemberCosmeticsGuild, memberCosmeticsAvailable} from '@app/api/cosmetics/MemberCosmeticsView';
 import {personalNameplatesAvailable} from '@app/api/cosmetics/PersonalNameplateAvailability';
+import {presetBannersAvailable} from '@app/api/cosmetics/PresetBannerAvailability';
 import {createNetworkBlockError, type NetworkBlock} from '@app/api/enforcement/NetworkBlockError';
 import {getChannelThreadsConfig, isTainted, type ThreadViewer} from '@app/api/experiment/ChannelThreadsGate';
 import {mapFavoriteMemeToResponse} from '@app/api/favorite_meme/FavoriteMemeModel';
@@ -253,6 +254,8 @@ function disabledGatewayFeatures(user: User): {disabled_gateway_features?: Array
 	if (!memberCosmeticsAvailable()) disabled.push('nameplate_switches_external');
 	// Per session: a user at 0 gets no counts and no route, so their READY does not list the feature either.
 	if (!unreadCountsAvailable() || !userMayGetUnreadCounts(user)) disabled.push('unread_counts');
+	// Per instance, as flags: a user at 0 still takes their preset off, and their saves say MISSING_PERMISSIONS.
+	if (!presetBannersAvailable()) disabled.push('preset_banners');
 	return disabled.length > 0 ? {disabled_gateway_features: disabled} : {};
 }
 
@@ -260,7 +263,7 @@ function disabledGatewayFeatures(user: User): {disabled_gateway_features?: Array
  * The session data's `enabled_gateway_features`: the opt-in gateway features this API serves. The gateway lists
  * an opt-in feature in READY only when this names it (and `disabled_gateway_features` does not), so a gateway
  * newer than the API never advertises routes the API lacks (personal name banners, plan Decision 8; flag banners;
- * community tags; unread counts).
+ * community tags; unread counts; preset banners).
  */
 const ENABLED_GATEWAY_FEATURES: ReadonlyArray<string> = Object.freeze([
 	'personal_nameplates',
@@ -268,6 +271,7 @@ const ENABLED_GATEWAY_FEATURES: ReadonlyArray<string> = Object.freeze([
 	'guild_tags',
 	'nameplate_switches_external',
 	'unread_counts',
+	'preset_banners',
 ]);
 
 export class RpcService {

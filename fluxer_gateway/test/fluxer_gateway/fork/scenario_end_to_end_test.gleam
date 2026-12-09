@@ -121,7 +121,8 @@ pub fn flaxative_end_to_end_test_() {
       == json_tree.canonical(pair.1)
   })
 
-  // READY: the eight features, no API key, the read states untouched.
+  // READY: the nine features (`preset_banners` last), no API key, the read
+  // states untouched.
   let ready_keys = json_tree.fields(ready_a) |> result.unwrap([])
   assert list.key_find(ready_keys, "enabled_gateway_features") == Error(Nil)
   assert list.key_find(ready_keys, "disabled_gateway_features") == Error(Nil)
@@ -130,7 +131,7 @@ pub fn flaxative_end_to_end_test_() {
   assert list.length(
       json_tree.items(default.gateway_features) |> result.unwrap([]),
     )
-    == 8
+    == 9
   assert canonical_at(ready_a, ["read_states"])
     == json_tree.canonical(read_tree(
       client <> "ready_unread_counts_read_states.json",

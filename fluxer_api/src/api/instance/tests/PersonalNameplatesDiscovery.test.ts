@@ -215,6 +215,7 @@ describe('personal nameplates capability', () => {
 				'personal_nameplates',
 				'flag_banners',
 				'nameplate_switches_external',
+				'preset_banners',
 			]);
 		});
 		await withLimits({max_personal_nameplates: 3}, async () => {
@@ -230,6 +231,7 @@ describe('personal nameplates capability', () => {
 			'guild_tags',
 			'nameplate_switches_external',
 			'unread_counts',
+			'preset_banners',
 		]);
 		await withLimits({max_personal_nameplates: 0, feature_member_cosmetics: 0, feature_game_icons: 0}, async () => {
 			expect((await sessionReady()).enabled_gateway_features).toEqual([
@@ -238,6 +240,7 @@ describe('personal nameplates capability', () => {
 				'guild_tags',
 				'nameplate_switches_external',
 				'unread_counts',
+				'preset_banners',
 			]);
 		});
 	});
@@ -264,6 +267,7 @@ describe('personal nameplates capability', () => {
 					'guild_tags',
 					'nameplate_switches_external',
 					'unread_counts',
+					'preset_banners',
 				]);
 				expect((await sessionReady(withTrait)).disabled_gateway_features).toBeUndefined();
 			},
