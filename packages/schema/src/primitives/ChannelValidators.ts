@@ -6,6 +6,7 @@ import {
 	ChannelTypes,
 } from '@fluxer/constants/src/ChannelConstants';
 import {ValidationErrorCodes} from '@fluxer/constants/src/ValidationErrorCodes';
+import {mapChannelNameText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import {
 	createInt32EnumType,
 	createNamedLiteralUnion,
@@ -80,12 +81,14 @@ export const ChannelNameType = z
 		}
 		const normalized = normalizeString(value);
 		return (
-			normalized
-				.toLowerCase()
-				.replace(WHITESPACE_REGEX, '-')
-				.split('')
-				.filter((char) => !DISALLOWED_CHARS.has(char))
-				.join('') || '-'
+			mapChannelNameText(normalized, (text) =>
+				text
+					.toLowerCase()
+					.replace(WHITESPACE_REGEX, '-')
+					.split('')
+					.filter((char) => !DISALLOWED_CHARS.has(char))
+					.join(''),
+			) || '-'
 		);
 	})
 	.pipe(withStringLengthRangeValidation(z.string(), 1, 100, ValidationErrorCodes.STRING_LENGTH_INVALID));

@@ -14,6 +14,7 @@ import {type IARSubmission, ReportType} from '@app/api/report/ReportModels';
 import {type SystemDmDeps, systemDmBody, trySendSystemDm} from '@app/api/user/services/SystemDmMessage';
 import {UserFlags} from '@fluxer/constants/src/UserConstants';
 import type {ReportItemOutcome} from '@fluxer/schema/src/domains/admin/AdminSchemas';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import {emailLinkUrls, renderEmailTemplateText, reportResolvedSlots} from '@pkgs/email/src/EmailService';
 import type {ReportReference} from '@pkgs/email/src/email_i18n/EmailI18nTypes';
 
@@ -64,7 +65,7 @@ export function reportReference(report: IARSubmission): ReportReference {
 					...reference,
 					target: 'message_community',
 					communityName: report.reportedGuildName,
-					channelName: report.reportedChannelName,
+					channelName: channelNamePlainText(report.reportedChannelName),
 				};
 			}
 			return {...reference, target: 'message'};

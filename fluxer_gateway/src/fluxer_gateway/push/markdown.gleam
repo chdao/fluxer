@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import fluxer_gateway/push/channel_name
 import gleam/dict.{type Dict}
 import gleam/dynamic.{type Dynamic}
 import gleam/list
@@ -51,7 +52,11 @@ fn native(
     context.include_link_urls,
     bounded_names(context.users),
     bounded_names(context.roles),
-    bounded_names(context.channels),
+    bounded_names(
+      dict.map_values(context.channels, fn(_id, name) {
+        channel_name.plain(name)
+      }),
+    ),
   )
 }
 
