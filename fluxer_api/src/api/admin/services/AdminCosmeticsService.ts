@@ -47,7 +47,7 @@ import {URLType} from '@fluxer/schema/src/primitives/UrlValidators';
 const FONT_CONTENT_TYPES = {ttf: 'font/ttf', otf: 'font/otf'} as const;
 const LICENCE_FIELDS = ['licence', 'licence_url', 'attribution'] as const;
 /** How long after a font is hidden its clearing job (and so its file deletion) runs: past every process cache. */
-export const FONT_DELETION_DELAY_MS = FONT_CACHE_TTL_MS + 5_000;
+const FONT_DELETION_DELAY_MS = FONT_CACHE_TTL_MS + 5_000;
 
 export interface AdminCosmeticsServiceDeps {
 	cosmetics: Pick<CosmeticsService, 'deleteGuildNameplate'>;

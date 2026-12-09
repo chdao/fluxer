@@ -123,7 +123,7 @@ import {ms} from 'itty-time';
  * the encoder through one community. Counted only for uploads that passed the permission and count checks, so
  * nobody can use up a community's budget without being allowed to upload there.
  */
-export const GUILD_NAMEPLATE_UPLOADS = {limit: 10, windowMs: ms('10 minutes')} as const;
+const GUILD_NAMEPLATE_UPLOADS = {limit: 10, windowMs: ms('10 minutes')} as const;
 
 /**
  * The per-user limits on wearing, instance limits an admin sets on the limits page, each counted per minute. They
@@ -134,7 +134,7 @@ const MEMBER_COSMETICS_USER_LIMITS = {
 	saves: {key: 'member_cosmetics_saves_per_minute', fallback: MEMBER_COSMETICS_SAVES_PER_MINUTE},
 	everywhere: {key: 'member_cosmetics_everywhere_per_minute', fallback: MEMBER_COSMETICS_EVERYWHERE_PER_MINUTE},
 } as const;
-export const MEMBER_COSMETICS_USER_LIMIT_WINDOW_MS = ms('60 seconds');
+const MEMBER_COSMETICS_USER_LIMIT_WINDOW_MS = ms('60 seconds');
 
 /** Who asks to wear something, as the controller knows them. */
 export interface CosmeticsCaller {

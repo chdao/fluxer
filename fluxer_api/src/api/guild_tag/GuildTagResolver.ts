@@ -250,7 +250,7 @@ async function tryResolveWornTags(
 }
 
 /** `tryResolveWornTags`, with a failure answered as "no tags" (the `tag` key is then left out). Never rejects. */
-export async function resolveWornTags(userIds: Iterable<string | UserID>): Promise<Map<string, UserGuildTagResponse>> {
+async function resolveWornTags(userIds: Iterable<string | UserID>): Promise<Map<string, UserGuildTagResponse>> {
 	return (await tryResolveWornTags(userIds)) ?? new Map();
 }
 

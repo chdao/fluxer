@@ -33,7 +33,7 @@ export function normalizeUpdateFeedUrl(raw: string | null | undefined): string |
 	return trimmed.replace(/\/+$/u, '');
 }
 
-export function updateFeedManifestName(platform: string, arch: string): string {
+function updateFeedManifestName(platform: string, arch: string): string {
 	return `latest-${platform}-${arch}.json`;
 }
 
@@ -56,7 +56,7 @@ export function updateFeedReleasesPage(feedUrl: string): string | null {
 	return match ? match[1] : null;
 }
 
-export interface UpdateFeedManifestFile {
+interface UpdateFeedManifestFile {
 	readonly url: string | null;
 	readonly sha256: string | null;
 }

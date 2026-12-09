@@ -27,7 +27,7 @@ export interface SfntTable {
 	data: Buffer;
 }
 
-export interface Sfnt {
+interface Sfnt {
 	sfntVersion: number;
 	tables: Array<SfntTable>;
 }
@@ -55,7 +55,7 @@ export function readDirectory(bytes: Buffer): Array<DirectoryRecord> {
 	return records;
 }
 
-export function readSfnt(bytes: Buffer): Sfnt {
+function readSfnt(bytes: Buffer): Sfnt {
 	return {
 		sfntVersion: bytes.readUInt32BE(0),
 		tables: readDirectory(bytes).map((record) => ({
@@ -66,7 +66,7 @@ export function readSfnt(bytes: Buffer): Sfnt {
 }
 
 /** Lays the tables out after the directory, each 4-byte aligned, in the order given. */
-export function writeSfnt(font: Sfnt): Buffer {
+function writeSfnt(font: Sfnt): Buffer {
 	const numTables = font.tables.length;
 	const directoryEnd = HEADER_SIZE + numTables * RECORD_SIZE;
 	let size = directoryEnd;
@@ -147,7 +147,7 @@ export interface NameRecordInput {
 }
 
 /** The PostScript name `buildNameTable` puts first when the records name none (fontdb needs one). */
-export const TEST_POSTSCRIPT_NAME = 'TestFont-Regular';
+const TEST_POSTSCRIPT_NAME = 'TestFont-Regular';
 
 /**
  * A format-0 `name` table. Platforms 0 and 3 are UTF-16BE; platform 1 is single-byte. Unless the records
@@ -221,7 +221,7 @@ export const FORBIDDEN_TABLES = [
 ] as const;
 
 /** What the validator must answer for a mutant: a reason, acceptance, or only "some result". */
-export type Expectation = FontReasonCode | 'ok' | 'any';
+type Expectation = FontReasonCode | 'ok' | 'any';
 
 export interface Mutant {
 	label: string;

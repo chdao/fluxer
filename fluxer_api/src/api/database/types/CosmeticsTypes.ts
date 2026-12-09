@@ -165,7 +165,7 @@ export const FONT_WEARER_COLUMNS = ['font_id', 'guild_id', 'user_id'] as const s
 	keyof FontWearerRow
 >;
 
-export type CosmeticFontFormat = 'ttf' | 'otf';
+type CosmeticFontFormat = 'ttf' | 'otf';
 
 /** `cosmetic_fonts`, `PRIMARY KEY ((scope), font_id)`; scope is always `INSTANCE_SCOPE`. */
 export interface CosmeticFontRow {

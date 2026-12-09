@@ -11,13 +11,13 @@ import {
 } from '@fluxer/constants/src/SoundboardConstants';
 import type {SoundboardSoundResponse} from '@fluxer/schema/src/domains/guild/GuildSoundboardSchemas';
 
-export const SOUNDBOARD_SOUND_PATH_PREFIX = 'soundboard-sounds';
+const SOUNDBOARD_SOUND_PATH_PREFIX = 'soundboard-sounds';
 
 export function soundboardSoundS3Key(guildId: GuildID, hash: string, extension: string): string {
 	return `${SOUNDBOARD_SOUND_PATH_PREFIX}/${guildId}/${hash}.${extension}`;
 }
 
-export function soundboardSoundCdnUrl(sound: GuildSoundboardSound): string {
+function soundboardSoundCdnUrl(sound: GuildSoundboardSound): string {
 	return `${Config.endpoints.media}/${soundboardSoundS3Key(sound.guildId, sound.hash, sound.extension)}`;
 }
 

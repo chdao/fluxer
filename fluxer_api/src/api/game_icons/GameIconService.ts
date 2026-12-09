@@ -57,7 +57,7 @@ import type {GameIconRef} from '@fluxer/schema/src/domains/user/GameIconSchemas'
 import type {IKVProvider} from '@pkgs/kv_client/src/IKVProvider';
 import type {IWorkerService} from '@pkgs/worker/src/contracts/IWorkerService';
 
-export {gameIconCdnUrl, gameIconStorageKey} from '@app/api/game_icons/GameIconBlobs';
+export {gameIconStorageKey} from '@app/api/game_icons/GameIconBlobs';
 
 const SOURCE: GameIconSource = 'steam';
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -75,7 +75,7 @@ const FLIGHT_MAX_MS = 2 * GAME_ICON_LOCK_TTL_S * 1000;
  */
 const COVER_WAIT_BUDGET_MARGIN_MS = 100;
 /** How long `block` and `unblock` wait for a running fetch: the lock's lifetime plus a margin. */
-export const BLOCK_LOCK_WAIT_MS = (GAME_ICON_LOCK_TTL_S + 5) * 1000;
+const BLOCK_LOCK_WAIT_MS = (GAME_ICON_LOCK_TTL_S + 5) * 1000;
 
 /**
  * Steam requests one `fetchImage` is charged for: the primary host and, after a transport error or 5xx, the
@@ -120,7 +120,7 @@ const GAME_COVER_RETRY_MS = GAME_ICON_FAILED_MAX_MS;
 /** Blobs no row may use any more, with the time they stopped being used: collected by the sweep. */
 const BLOB_CANDIDATES_KEY = `game_icon:blob_candidates:${SOURCE}`;
 
-export const REFRESH_GAME_ICON_TASK = 'refreshGameIcon' satisfies WorkerTaskName;
+const REFRESH_GAME_ICON_TASK = 'refreshGameIcon' satisfies WorkerTaskName;
 
 /** Most overdue first, then by app id (an `ok` row always has a check time; none counts as the oldest). */
 function byOverdue(a: GameIconRow, b: GameIconRow): number {

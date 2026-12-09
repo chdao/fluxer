@@ -87,7 +87,7 @@ export interface RetiredPicture {
 /** What the cron did with a due retired picture: deleted it, or kept it because a row names it again. */
 export type RetiredOutcome = 'deleted' | 'kept';
 
-export function parseRetiredKey(key: string): RetiredPicture | null {
+function parseRetiredKey(key: string): RetiredPicture | null {
 	const match = RETIRED_KEY.exec(key);
 	if (!match) return null;
 	return {key, nameplateId: BigInt(match[1]!), digest: match[2]!};

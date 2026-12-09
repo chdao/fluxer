@@ -52,7 +52,7 @@ export interface DisplayWalks {
  * row is written, whether or not `GUILD_UPDATE` went out.
  */
 /** The bits a `nameplate_flags` request without `nameplate_flags_mask` sets: bit 0 only, as before flag banners. */
-export const LEGACY_NAMEPLATE_FLAGS_MASK = NAMEPLATE_FLAGS.HIDE_PERSONAL_NAMEPLATES;
+const LEGACY_NAMEPLATE_FLAGS_MASK = NAMEPLATE_FLAGS.HIDE_PERSONAL_NAMEPLATES;
 
 export class PersonalDisplaySwitch {
 	constructor(private readonly deps: PersonalDisplaySwitchDeps) {}

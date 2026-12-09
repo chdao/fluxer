@@ -80,7 +80,7 @@ function invalidFormat(): InputValidationError {
  */
 export const NAMEPLATE_ENCODE_CONCURRENCY = 2;
 export const NAMEPLATE_ENCODE_QUEUE_MAX = 8;
-export const NAMEPLATE_ENCODE_QUEUE_WAIT_MS = 15_000;
+const NAMEPLATE_ENCODE_QUEUE_WAIT_MS = 15_000;
 const ENCODE_RETRY_AFTER_SECONDS = 5;
 
 function encoderBusy(): ServiceUnavailableError {
@@ -184,7 +184,7 @@ function storageKey(nameplateId: bigint, hash: string): string {
  * it is read only for today's still URL `nameplates/{id}/{digest}.webp`, and only while the animation itself is
  * stored. No code lists or deletes `nameplates/` by prefix, and none lists this one.
  */
-export const NAMEPLATE_STILL_PREFIX = 'nameplate-stills';
+const NAMEPLATE_STILL_PREFIX = 'nameplate-stills';
 
 export function nameplateStillKey(nameplateId: bigint, hash: string): string {
 	return `${NAMEPLATE_STILL_PREFIX}/${nameplateId}/${stripAnimationPrefix(hash)}`;

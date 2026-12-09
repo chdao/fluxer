@@ -11,7 +11,7 @@ import type {User} from '@app/api/models/User';
 import type {LimitKey} from '@fluxer/constants/src/LimitConfigMetadata';
 import type {LimitConfigSnapshot} from '@fluxer/limits/src/LimitTypes';
 
-export const UNREAD_COUNTS_FEATURE_KEY = 'feature_unread_counts' satisfies LimitKey;
+const UNREAD_COUNTS_FEATURE_KEY = 'feature_unread_counts' satisfies LimitKey;
 
 /** Whether unread counts can work for at least someone: discovery's `features.unread_counts`. */
 export function unreadCountsAvailable(snapshot: LimitConfigSnapshot | null = currentLimitSnapshot()): boolean {

@@ -46,7 +46,7 @@ const fontCache = new Map<string, {expiresAt: number; row: Promise<CosmeticFontR
  * What a community banner worn in another community depends on in its source community, read at most this often
  * per source (READY and member lists map many wearers of few sources).
  */
-export const SOURCE_CACHE_TTL_MS = 10_000;
+const SOURCE_CACHE_TTL_MS = 10_000;
 const SOURCE_CACHE_MAX_ENTRIES = 1024;
 /** Whether a source community lets its banners show in other communities now (null: the community is gone). */
 const sourceCache = new Map<string, {expiresAt: number; shown: Promise<boolean>}>();

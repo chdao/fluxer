@@ -49,11 +49,11 @@ import type {IWorkerService} from '@pkgs/worker/src/contracts/IWorkerService';
 
 export const BACKFILL_NAMEPLATE_STILLS_TASK = 'backfillNameplateStills' satisfies WorkerTaskName;
 export const BACKFILL_PROGRESS_KEY = 'nameplate_stills_backfill:progress';
-export const BACKFILL_LOCK_KEY = 'nameplate_stills_backfill:lock';
+const BACKFILL_LOCK_KEY = 'nameplate_stills_backfill:lock';
 /** Rows one job reads and works through. */
 export const BACKFILL_PAGE_SIZE = 25;
 /** The pause after each banner a job worked on, so the backfill never takes the worker's CPU or storage for long. */
-export const BACKFILL_PAUSE_MS = 200;
+const BACKFILL_PAUSE_MS = 200;
 /** A running backfill whose progress has not moved for this long has lost its job; a trigger takes it over. */
 export const BACKFILL_STALE_MS = 5 * 60 * 1000;
 const LOCK_TTL_S = 60;

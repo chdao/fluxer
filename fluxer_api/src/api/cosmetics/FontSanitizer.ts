@@ -18,7 +18,7 @@ import path from 'node:path';
 
 export const OTS_SANITIZE_BINARY = 'ots-sanitize';
 /** A 1 MiB font takes OTS milliseconds; anything near this is a pathological file. */
-export const OTS_SANITIZE_TIMEOUT_MS = 10_000;
+const OTS_SANITIZE_TIMEOUT_MS = 10_000;
 /** OTS prints a line or two; a flood of output is treated like a refusal, not buffered. */
 const OUTPUT_LIMIT_BYTES = 64 * 1024;
 /** How much of OTS's message goes into the log. */

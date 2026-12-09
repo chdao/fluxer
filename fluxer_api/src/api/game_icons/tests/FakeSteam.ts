@@ -63,7 +63,7 @@ export function isCoverUrl(url: string): boolean {
 	return new URL(url).pathname.startsWith('/store_item_assets/');
 }
 /** The `content-type` Steam answered the recorded lookups with (2026-11-28). */
-export const RECORDED_STEAM_CONTENT_TYPE = 'application/json; charset=UTF-8';
+const RECORDED_STEAM_CONTENT_TYPE = 'application/json; charset=UTF-8';
 
 /** Every URL any fake of this test file was asked for, in order. */
 export const allRequestedSteamUrls: Array<string> = [];
@@ -98,7 +98,7 @@ export class FakeSteamUnfurler extends NoopUnfurlerService {
 }
 
 /** What the media proxy's metadata endpoint says about one image; `null` is the proxy's "could not fetch". */
-export type MediaAnswer = MediaProxyMetadataResponse | null;
+type MediaAnswer = MediaProxyMetadataResponse | null;
 type MediaScript = (url: string) => MediaAnswer | Promise<MediaAnswer>;
 
 /** `IMediaService` whose external `getMetadata` answers from a script; other request types are the test ones. */

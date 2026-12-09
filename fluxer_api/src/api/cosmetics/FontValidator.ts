@@ -76,7 +76,7 @@ function refuse(reason: FontReasonCode): FontValidation {
 }
 
 /** Folds case, compatibility forms and runs of whitespace, for family comparisons. */
-export function normaliseFamily(family: string): string {
+function normaliseFamily(family: string): string {
 	return family.normalize('NFKC').toLowerCase().replace(/\s+/gu, ' ').trim();
 }
 

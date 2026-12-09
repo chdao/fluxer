@@ -38,7 +38,7 @@ export function walkEntry(kind: GuildTagWalk, guildId: bigint): GuildTagLedgerEn
 const LEDGER_ENTRY = /^(tag_gone|reconcile):(\d{1,20})$/;
 
 /** The walk and community a ledger entry names, or null for an entry this code does not know. */
-export function parseGuildTagLedgerEntry(entry: string): {kind: GuildTagWalk; guildId: bigint} | null {
+function parseGuildTagLedgerEntry(entry: string): {kind: GuildTagWalk; guildId: bigint} | null {
 	const match = LEDGER_ENTRY.exec(entry);
 	return match ? {kind: match[1] as GuildTagWalk, guildId: BigInt(match[2]!)} : null;
 }

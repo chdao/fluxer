@@ -6,7 +6,7 @@ import {ValidationErrorCodes} from '@fluxer/constants/src/ValidationErrorCodes';
 import {InputValidationError} from '@fluxer/errors/src/domains/core/InputValidationError';
 import {hasChannelNamePlainEmoji, resolveSubmittedChannelName} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 
-export const CHANNEL_NAME_MAX_LENGTH = 100;
+const CHANNEL_NAME_MAX_LENGTH = 100;
 
 export interface GuildEmojiSource {
 	listEmojis(guildId: GuildID): Promise<Array<GuildEmoji>>;

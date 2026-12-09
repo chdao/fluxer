@@ -180,7 +180,7 @@ export interface PersonalCosmeticsClearer {
 }
 
 /** What the personal jobs need besides the member writes. */
-export interface PersonalCleanupDeps {
+interface PersonalCleanupDeps {
 	members: PersonalCosmeticsClearer;
 	/** The job ledger: a finished job's entry is removed, so the cron does not queue it again. */
 	ledger: Pick<PersonalRetirement, 'ledgerDone'>;

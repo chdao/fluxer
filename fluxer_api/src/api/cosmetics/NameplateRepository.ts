@@ -26,7 +26,7 @@ const GET_MANY_BY_ID = GuildNameplatesById.select({
 /** Every by-id row, one page at a time: the one walk over all banners (the name banner stills backfill). */
 const SCAN_BY_ID = GuildNameplatesById.select({});
 /** The most ids one `getManyById` statement names; a longer list is read in chunks of this size. */
-export const BY_ID_READ_CHUNK = 100;
+const BY_ID_READ_CHUNK = 100;
 const WEARERS_IN_GUILD_FIRST = perLimit((limit) =>
 	NameplateWearers.select({
 		where: [NameplateWearers.where.eq('nameplate_id'), NameplateWearers.where.eq('guild_id')],

@@ -23,7 +23,7 @@ import type {VoiceStatusApiSettings, VoiceStatusPayload} from '@electron/common/
 import {app, BrowserWindow} from 'electron';
 import log from 'electron-log';
 
-export const STATUS_API_PATH = '/status';
+const STATUS_API_PATH = '/status';
 const STATUS_API_PORTS: Record<BuildChannel, number> = {
 	stable: 21863,
 	canary: 21864,
@@ -425,7 +425,7 @@ export function regenerateStatusApiTokenAndApply(): VoiceStatusApiSettings {
 	return getStatusApiSettings();
 }
 
-export function closeStatusApiClients(): void {
+function closeStatusApiClients(): void {
 	for (const client of clients) {
 		closeClient(client);
 	}

@@ -12,7 +12,7 @@ import type {LimitKey} from '@fluxer/constants/src/LimitConfigMetadata';
 import {UserTraits} from '@fluxer/constants/src/UserTraitConstants';
 import type {LimitConfigSnapshot} from '@fluxer/limits/src/LimitTypes';
 
-export const GUILD_TAGS_FEATURE_KEY = 'feature_guild_tags' satisfies LimitKey;
+const GUILD_TAGS_FEATURE_KEY = 'feature_guild_tags' satisfies LimitKey;
 
 /**
  * Whether community tags can work for at least someone under this configuration: discovery's `features.guild_tags`,

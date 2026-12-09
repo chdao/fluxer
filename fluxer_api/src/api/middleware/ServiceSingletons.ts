@@ -774,7 +774,7 @@ export function resetServiceSingletonsForTesting(): void {
 	});
 	clearSingletonsForTesting();
 }
-export const getGuildTagRepository = singleton(() => new GuildTagRepository());
+const getGuildTagRepository = singleton(() => new GuildTagRepository());
 /** Community tags, over the current services (made per use, so injected services apply). */
 export function getGuildTagService(): GuildTagService {
 	return new GuildTagService({

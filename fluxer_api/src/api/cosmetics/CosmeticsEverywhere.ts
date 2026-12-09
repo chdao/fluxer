@@ -87,7 +87,7 @@ const ApplyEverywherePayload = z.object({
 });
 
 /** The job as a worker payload: ids as decimal strings; an omitted field is absent, a removal is null. */
-export function applyEverywhereJobToPayload(job: ApplyEverywhereJob): Record<string, unknown> {
+function applyEverywhereJobToPayload(job: ApplyEverywhereJob): Record<string, unknown> {
 	const payload: Record<string, unknown> = {
 		requestId: job.requestId.toString(),
 		userId: job.userId.toString(),
@@ -132,7 +132,7 @@ export type EverywhereState = ICacheService;
  * How long a request's records live. A job first delivered or redelivered later than this writes nothing: by
  * then it is stale, and the user can ask again.
  */
-export const EVERYWHERE_RECORD_TTL_SECONDS = 24 * 60 * 60;
+const EVERYWHERE_RECORD_TTL_SECONDS = 24 * 60 * 60;
 
 /**
  * Per field, the id of a "set everywhere" request as a decimal string. `flagValue` is the flag banner code (or null)
