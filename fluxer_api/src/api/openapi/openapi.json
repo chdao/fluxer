@@ -35052,6 +35052,10 @@
 						"$ref": "#/components/schemas/SnowflakeStringType"
 					},
 					"name": {"description": "The name of the channel", "type": ["string", "null"]},
+					"rich_name": {
+						"description": "The channel name with custom emoji as `<:name:id>` / `<a:name:id>` tokens. Present only when the name holds a custom emoji; `name` then shows each one as `:name:`",
+						"type": "string"
+					},
 					"topic": {"description": "The topic of the channel", "type": ["string", "null"]},
 					"url": {
 						"description": "The URL associated with the channel",
@@ -40575,6 +40579,10 @@
 						"$ref": "#/components/schemas/SnowflakeStringType"
 					},
 					"name": {"description": "The name of the channel", "type": ["string", "null"]},
+					"rich_name": {
+						"description": "The channel name with custom emoji as `<:name:id>` / `<a:name:id>` tokens. Present only when the name holds a custom emoji; `name` then shows each one as `:name:`",
+						"type": "string"
+					},
 					"topic": {"description": "The topic of the channel", "type": ["string", "null"]},
 					"url": {
 						"description": "The URL associated with the channel",
@@ -40940,6 +40948,10 @@
 						"$ref": "#/components/schemas/SnowflakeStringType"
 					},
 					"name": {"description": "The name of the channel", "type": ["string", "null"]},
+					"rich_name": {
+						"description": "The channel name with custom emoji as `<:name:id>` / `<a:name:id>` tokens. Present only when the name holds a custom emoji; `name` then shows each one as `:name:`",
+						"type": "string"
+					},
 					"topic": {"description": "The topic of the channel", "type": ["string", "null"]},
 					"url": {
 						"description": "The URL associated with the channel",
@@ -45184,6 +45196,10 @@
 						"$ref": "#/components/schemas/SnowflakeStringType"
 					},
 					"name": {"description": "The name of the channel", "type": ["string", "null"]},
+					"rich_name": {
+						"description": "The channel name with custom emoji as `<:name:id>` / `<a:name:id>` tokens. Present only when the name holds a custom emoji; `name` then shows each one as `:name:`",
+						"type": "string"
+					},
 					"type": {"$ref": "#/components/schemas/ChannelType"},
 					"recipients": {
 						"description": "The recipients of the DM channel",

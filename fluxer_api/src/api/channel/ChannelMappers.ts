@@ -11,6 +11,7 @@ import type {
 	ChannelPartialResponse,
 	ChannelResponse,
 } from '@fluxer/schema/src/domains/channel/ChannelSchemas';
+import {channelNameResponseFields} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 
 interface MapChannelToResponseParams {
 	channel: Channel;
@@ -36,7 +37,7 @@ function serializeMessageableFields(channel: Channel) {
 function serializeGuildChannelFields(channel: Channel) {
 	return {
 		guild_id: channel.guildId?.toString(),
-		name: channel.name ?? undefined,
+		...channelNameResponseFields(channel.name ?? undefined),
 		position: channel.position ?? undefined,
 		permission_overwrites: serializePermissionOverwrites(channel),
 	};
@@ -156,7 +157,7 @@ function serializeGroupDMChannel(channel: Channel): ChannelResponse {
 	return {
 		...serializeBaseChannelFields(channel),
 		...serializeMessageableFields(channel),
-		name: channel.name ?? null,
+		...channelNameResponseFields(channel.name ?? null),
 		icon: channel.iconHash ?? null,
 		owner_id: channel.ownerId ? channel.ownerId.toString() : null,
 		nicks: nicknameMap.size > 0 ? nicks : undefined,
@@ -232,7 +233,7 @@ export async function mapChannelToResponse(params: MapChannelToResponseParams): 
 				...serializeBaseChannelFields(channel),
 				...serializeMessageableFields(channel),
 				guild_id: channel.guildId?.toString(),
-				name: channel.name ?? undefined,
+				...channelNameResponseFields(channel.name ?? undefined),
 				topic: channel.topic,
 				url: channel.url ?? undefined,
 				icon: channel.iconHash ?? null,
@@ -248,7 +249,7 @@ export async function mapChannelToResponse(params: MapChannelToResponseParams): 
 export function mapChannelToPartialResponse(channel: Channel): ChannelPartialResponse {
 	return {
 		id: channel.id.toString(),
-		name: channel.name,
+		...channelNameResponseFields(channel.name),
 		type: channel.type,
 	};
 }

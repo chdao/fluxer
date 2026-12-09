@@ -5,6 +5,7 @@ import {
 	channelNameEmojiTokensByName,
 	channelNameFromPlainText,
 	channelNamePlainText,
+	channelNameResponseFields,
 	findChannelNameEmojiQuery,
 	hasChannelNameEmoji,
 	insertIntoChannelName,
@@ -167,5 +168,17 @@ describe('channelNameFromPlainText', () => {
 		expect(channelNameFromPlainText(text, known, {resolve, maxLength: 100})).toBe(
 			`${'x'.repeat(70)} :aa: <:bb:1234567890>`,
 		);
+	});
+});
+
+describe('channelNameResponseFields', () => {
+	it('sends the plain name and the token form only when there are tokens', () => {
+		expect(channelNameResponseFields('General Zod <a:PlantRub:1561987686485458968>')).toEqual({
+			name: 'General Zod :PlantRub:',
+			rich_name: 'General Zod <a:PlantRub:1561987686485458968>',
+		});
+		expect(channelNameResponseFields('general :x: 🎉')).toEqual({name: 'general :x: 🎉'});
+		expect(channelNameResponseFields(null)).toEqual({name: null});
+		expect(channelNameResponseFields(undefined)).toEqual({name: undefined});
 	});
 });

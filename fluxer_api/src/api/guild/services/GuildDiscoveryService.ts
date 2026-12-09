@@ -39,6 +39,7 @@ import {DiscoveryInsufficientMembersError} from '@fluxer/errors/src/domains/disc
 import {DiscoveryNotDiscoverableError} from '@fluxer/errors/src/domains/discovery/DiscoveryNotDiscoverableError';
 import type {GuildSearchFilters} from '@fluxer/schema/src/contracts/search/SearchDocumentTypes.jsx';
 import type {DiscoveryApplicationPatchRequest} from '@fluxer/schema/src/domains/guild/GuildDiscoverySchemas';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 
 function sanitizeTags(tags: ReadonlyArray<string> | null | undefined): Array<string> {
 	if (!tags || tags.length === 0) return [];
@@ -375,7 +376,11 @@ export class GuildDiscoveryService {
 		}
 		return {
 			guild: {id: guild.id.toString(), name: guild.name, icon: guild.iconHash},
-			channel: {id: channel.id.toString(), name: channel.name, type: channel.type},
+			channel: {
+				id: channel.id.toString(),
+				name: channel.name && channelNamePlainText(channel.name),
+				type: channel.type,
+			},
 		};
 	}
 

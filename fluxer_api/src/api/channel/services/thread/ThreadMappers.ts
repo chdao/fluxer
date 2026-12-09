@@ -8,6 +8,7 @@ import {THREAD_MEMBER_COUNT_DISPLAY_CAP, THREAD_ONLY_CHANNEL_TYPES} from '@fluxe
 import type {ThreadChannelResponse} from '@fluxer/schema/src/domains/channel/ThreadRequestSchemas';
 import type {ThreadMemberResponse, ThreadMemberRpcResponse} from '@fluxer/schema/src/domains/channel/ThreadSchemas';
 import type {GuildMemberResponse} from '@fluxer/schema/src/domains/guild/GuildMemberSchemas';
+import {channelNameResponseFields} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 
 export interface ThreadView {
 	channel: Channel;
@@ -64,7 +65,7 @@ export function mapThreadToResponse(view: ThreadView, viewerMember?: ThreadMembe
 		guild_id: channel.guildId?.toString(),
 		parent_id: channel.parentId?.toString() ?? null,
 		owner_id: channel.ownerId?.toString() ?? null,
-		name: channel.name ?? null,
+		...channelNameResponseFields(channel.name ?? null),
 		last_message_id: channel.lastMessageId?.toString() ?? null,
 		last_pin_timestamp: channel.lastPinTimestamp?.toISOString() ?? null,
 		rate_limit_per_user: channel.rateLimitPerUser ?? 0,

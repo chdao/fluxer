@@ -150,3 +150,15 @@ export function channelNameFromPlainText(
 		})
 		.join('');
 }
+
+/**
+ * The name fields of a channel object sent to clients: `name` is the plain text (`:name:` for each
+ * custom emoji) so clients that do not know the token format still read it well, and `rich_name`
+ * is the stored name with tokens, present only when the name holds at least one token.
+ */
+export function channelNameResponseFields<T extends string | null | undefined>(
+	name: T,
+): {name: T | string; rich_name?: string} {
+	if (typeof name !== 'string' || !hasChannelNameEmoji(name)) return {name};
+	return {name: channelNamePlainText(name), rich_name: name};
+}

@@ -25203,6 +25203,10 @@
 						"allOf": [{"$ref": "#/components/schemas/SnowflakeStringType"}]
 					},
 					"name": {"description": "The name of the channel", "nullable": true, "type": "string"},
+					"rich_name": {
+						"description": "The channel name with custom emoji as `<:name:id>` / `<a:name:id>` tokens. Present only when the name holds a custom emoji; `name` then shows each one as `:name:`",
+						"type": "string"
+					},
 					"topic": {"description": "The topic of the channel", "nullable": true, "type": "string"},
 					"url": {
 						"description": "The URL associated with the channel",

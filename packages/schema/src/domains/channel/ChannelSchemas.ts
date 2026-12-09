@@ -59,6 +59,12 @@ export const ChannelResponse = z.object({
 	id: SnowflakeStringType.describe('The unique identifier (snowflake) for this channel'),
 	guild_id: SnowflakeStringType.optional().describe('The ID of the guild this channel belongs to'),
 	name: z.string().nullish().describe('The name of the channel'),
+	rich_name: z
+		.string()
+		.optional()
+		.describe(
+			'The channel name with custom emoji as `<:name:id>` / `<a:name:id>` tokens. Present only when the name holds a custom emoji; `name` then shows each one as `:name:`',
+		),
 	topic: z.string().nullish().describe('The topic of the channel'),
 	url: z.url().nullish().describe('The URL associated with the channel'),
 	icon: z.string().nullish().describe('The icon hash of the channel (for group DMs)'),
@@ -139,6 +145,12 @@ const ChannelPartialRecipientResponse = z.object({
 export const ChannelPartialResponse = z.object({
 	id: SnowflakeStringType.describe('The unique identifier (snowflake) for this channel'),
 	name: z.string().nullish().describe('The name of the channel'),
+	rich_name: z
+		.string()
+		.optional()
+		.describe(
+			'The channel name with custom emoji as `<:name:id>` / `<a:name:id>` tokens. Present only when the name holds a custom emoji; `name` then shows each one as `:name:`',
+		),
 	type: ChannelTypeSchema.describe('The type of the channel'),
 	recipients: z
 		.array(ChannelPartialRecipientResponse)

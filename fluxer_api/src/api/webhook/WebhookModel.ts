@@ -12,6 +12,7 @@ import type {Webhook} from '@app/api/models/Webhook';
 import {Permissions, WebhookTypes, type WebhookTypeValue} from '@fluxer/constants/src/ChannelConstants';
 import {DELETED_USER_ID} from '@fluxer/constants/src/UserConstants';
 import type {WebhookResponse, WebhookTokenResponse} from '@fluxer/schema/src/domains/webhook/WebhookSchemas';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 
 export function mapWebhookToTokenResponse(webhook: Webhook): WebhookTokenResponse {
 	return {
@@ -97,7 +98,7 @@ async function resolveWebhookSource({
 		});
 		return {
 			source_guild: {id: sourceGuildId.toString(), name: guild.name, icon: guild.icon ?? null},
-			source_channel: {id: sourceChannelId.toString(), name: channel.name ?? ''},
+			source_channel: {id: sourceChannelId.toString(), name: channelNamePlainText(channel.name ?? '')},
 		};
 	} catch (error) {
 		Logger.warn(
