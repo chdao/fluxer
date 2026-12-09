@@ -1,7 +1,7 @@
 # Upstream sync 2026-12-08 (branch `sync-upstream-2026-12-08`)
 
 Fork-only notes, newest sync first. Nothing here has been deployed. Deploy steps:
-`.forgejo/DEPLOY-upstream-2026-12-08.md`.
+`.forgejo/DEPLOY-upstream-2026-12-08.md`, with `.forgejo/DEPLOY-gateway-gleam.md` for the gateway.
 
 | | Upstream commit | Date | Upstream API calver |
 | --- | --- | --- | --- |
@@ -15,23 +15,65 @@ Fork-only notes, newest sync first. Nothing here has been deployed. Deploy steps
   gateway (`05172ea74`), so upstream images of `b28fa1fec` are code-identical for every service the
   fork does not build.
 
-## The gateway is not merged (blocker)
+## The gateway: ported to Gleam
 
 Upstream rewrote `fluxer_gateway` from Erlang to Gleam (`41d2d0afb`, #4254, 2026-11-23) and deleted
-every Erlang module the fork had changed. The merge takes upstream's Gleam gateway unchanged, so this
-tree's gateway has **none** of the fork's gateway work: the soundboard, member cosmetics and guild tag
-events (unknown guild events are dropped with "guild dispatch dropped unknown event"), READY
-`gateway_features` (opt-in features, `disabled_gateway_features`), game icon activity parsing,
-validation and redaction, `nameplate_flags` in the guild copy, `tag` in partial users and presences,
-and the unread count identify flag (bit 30, `unread_counts_capable`). The fork's whole Erlang diff
-against the old base is kept as `.forgejo/gateway-fork-erlang.patch` (38 files, the reference for a
-port). Until the port is done: do not build or deploy this tree's gateway image. The per-feature
-checklists below still name the Erlang files; read them against the patch.
+every Erlang module the fork had changed. The merge took upstream's Gleam gateway unchanged; the
+fork's gateway features were then ported onto it on `feat-gateway-gleam` (spec
+`.forgejo/specs/2026-12-08-gateway-gleam-port-design.md`, plan
+`.forgejo/plans/2026-12-08-gateway-gleam-port.md`; deploy `.forgejo/DEPLOY-gateway-gleam.md`). The
+gateway image of this tree has every fork gateway feature again: the soundboard, member cosmetics
+and guild tag events (with the passive bypass), `VOICE_CHANNEL_EFFECT_SEND`, READY
+`gateway_features` (no API feature keys in READY), the unread counts identify bit, `tag` on users
+and presences, presence activities with game icons (validated by the API, never a `steam_app_id`
+on a presence), crash report redaction, and `nameplate_flags`, guild `tag` and member `cosmetics`
+in the guild copy. The per-feature sections below name the Gleam hooks.
 
-The API side of every feature is merged and tested. The fork's API sends the same RPC data as
-before; upstream's API changes to the gateway contract are additions only (stage methods answered
-"Unknown method" by an older gateway are mapped to `StageUnavailableError`), so the fork's current
-Erlang gateway image is expected to keep working with this API (not tested against a live gateway).
+How the port is laid out, and the rules for the next upstream sync (spec §7):
+
+- **One directory.** Fork code lives in `fluxer_gateway/src/fluxer_gateway/fork/` (`events`,
+  `gateway_features`, `user_tag`, `activities`, `activities_store`, `activities_identify`,
+  `activities_out`, `guild_activities`, `redact`) plus one Erlang module,
+  `fluxer_gateway/src/fluxer_gateway_fork_redact.erl` (a logger filter must be an Erlang fun).
+  Tests in `fluxer_gateway/test/fluxer_gateway/fork/`, client fixture copies in
+  `fluxer_gateway/test/fixtures/fork/` (`SOURCE` names the client commit). Upstream never touches
+  these; they merge clean.
+- **Hooks.** Each upstream file has the smallest call into `fork/` that works, nothing reformatted
+  or moved: `guild/sessions/passive.gleam` (`gate/1`, `bypasses/3`), `session/seed.gleam`
+  (`from_api`), `gateway/identify.gleam`, `core/session.gleam` (`IdentifyFlags.unread_counts`),
+  `session/manager/shard.gleam` (`unread_counts_capable`, activities at Identify, a session's
+  activity row ended with its session), `core/guild_create.gleam` (`partial_fields`: `tag`),
+  `guild/user_data.gleam` (`tag` on member users), `presence/profile.gleam` (the `Tag` field),
+  `gateway/codec.gleam` (op 3 `activities`), `session/server.gleam` (`apply_presence`),
+  `session/guilds.gleam` (`session_presence`), `presence/state.gleam`, `presence/manager.gleam`,
+  `presence/payload.gleam`, `presence/event.gleam` (activities out), `guild/presence/row.gleam`
+  (activities on guild presences and member lists), `app/application.gleam` (the activity table and
+  the log filter).
+- **Hook inventory test.** `fork/hooks_test.gleam` lists each hook as a file and the text of its
+  call. A merge that takes upstream's side of a conflict in one of those files fails it by name
+  instead of silently switching a feature off. On a conflict, keep upstream's change and put the
+  hook back; when upstream moved the code, move the hook and update its line in `hooks_test`.
+- **Wire epoch.** No type in `test/fluxer_gateway/docs/wire_epoch_test.gleam`'s cross-node list
+  was changed, so `test/fixtures/wire_epoch*.txt` stay upstream's. If a later fork change must
+  touch one of those types, stop and decide first: an appended fork epoch conflicts on every sync.
+- **Registries to re-check each sync:** identify bit 30; the five guild event names and
+  `VOICE_CHANNEL_EFFECT_SEND`; the `gateway_features` names; READY keys `gateway_features`,
+  `enabled_gateway_features`, `disabled_gateway_features`; the presence key `activities`; the user
+  key `tag`. If upstream adds its own `activities` to presences, the fork's side table goes and the
+  fork keeps only its validation and icon rules.
+- **Single node.** Activities live in a node-local table (`fork/activities_store.gleam`, ETS) and
+  do not cross gateway nodes; the fork runs one gateway replica with clustering off.
+- **Tests per sync.** The whole gateway suite (`scripts/gleam.sh test`, no filter) and the bouncer
+  packages' tests, in the toolchain image built from the gateway Dockerfile's build stage (about 26
+  minutes, 2 GB). The fork's CI runs only `fork/` and `wire_epoch` before each gateway image build.
+
+The fork's old Erlang diff (`.forgejo/gateway-fork-erlang.patch`) is no longer a reference for any
+checklist here; it is kept only until the first deploy of the Gleam gateway is confirmed, then
+deleted.
+
+The API side of every feature is merged and tested; the API contract with the gateway is pinned on
+both sides by `packages/constants/fixtures/gateway_port/` (`GatewayPortContract.test.ts` in the API,
+`fork/scenario_end_to_end_test.gleam` in the gateway).
 
 ## Checked on this sync
 
@@ -222,8 +264,12 @@ which vendors the OpenAPI document) rather than upstream's:
   `member_cosmetics_everywhere_per_minute` (the last two checked in `CosmeticsService`, with the
   routes' own limits `MEMBER_COSMETICS_UPDATE` / `MEMBER_COSMETICS_EVERYWHERE` at 60 a minute as
   a backstop).
-- Gateway event `GUILD_NAMEPLATES_UPDATE` (`event_atoms.erl`, `session_passive.erl`) and the
-  READY `gateway_features` entry `member_cosmetics`; discovery `features.member_cosmetics`.
+- Gateway event `GUILD_NAMEPLATES_UPDATE` (passes upstream's `guild/dispatch/event.gleam` as any
+  well-formed name; passive sessions get it through `fork/events.gleam` `passes_passive`, hooked in
+  `guild/sessions/passive.gleam`) and the READY `gateway_features` entry `member_cosmetics`
+  (`fork/gateway_features.gleam` `always_on`); discovery `features.member_cosmetics`. Members'
+  `cosmetics` pass through the Gleam guild copy as raw wire (no hook; pinned by
+  `fork/guild_copy_test.gleam`).
 - Logical tables `guild_nameplates`, `guild_nameplates_by_id`, `nameplate_wearers`,
   `font_wearers`, `cosmetic_fonts`; fields `guild_members.nameplate_id / nameplate_hash /
   nameplate_source_guild_id / name_font_id / name_font_hash` and `guilds.nameplate_blocklist`.
@@ -281,15 +327,21 @@ not taken any of these values, and that the upstream files below still have the 
   against the lane's `maxAckPending`.
   `ProcessAssetDeletionQueue.ts` has a `game-icons/` branch: a queued `game-icons/…` key is
   deleted only if `isGameIconStorageKeyReferenced` says no row uses it when the queue runs.
-- **Gateway**: `presence_activities:parse_input` keeps a valid `steam_app_id` and drops any
-  client `icon`; the new `parse_validated` (used by `visible/3` and by
-  `presence_activities_validation.erl` on the API's answer) keeps a well-formed `icon` and drops
-  `steam_app_id`. `format_status/1` in `presence.erl` and `session.erl` redacts activities and
-  any `steam_app_id` from crash reports and `sys:get_status` (`presence_activities:redact_status/1`).
-  `maybe_handle_activities/3` in `presence_update.erl` takes the validation fun (a test seam).
-  READY `gateway_features` gains `game_icons` (`session_ready_dispatch.erl`), removed through
-  the session data's `disabled_gateway_features` (`game_icons` there when the feature is off for
-  everyone or for the session's user); discovery `features.game_icons`.
+- **Gateway** (Gleam, `fluxer_gateway/src/fluxer_gateway/fork/`): `activities.gleam`
+  `parse_input` keeps a valid `steam_app_id` and drops any client `icon`; `parse_validated` (on
+  the API's `validate_activities` answer) keeps a well-formed `icon` and drops `steam_app_id`.
+  Validation runs in the session process (`activities_store.op3`, hooked in
+  `session/server.gleam` `apply_presence`; at Identify `activities_identify.at_identify`, hooked in
+  `session/manager/shard.gleam`), 2 s deadline, no retry; rows live in a node-local ETS table
+  (`activities_store.gleam`). The presence side publishes them (`activities_out.gleam`, hooked in
+  `presence/state.gleam`, `presence/manager.gleam`, `presence/event.gleam`, `presence/payload.gleam`,
+  `session/guilds.gleam`); the guild side carries them on presences and member lists
+  (`guild_activities.gleam`, hooked in `guild/presence/row.gleam`). `redact.gleam` and
+  `fluxer_gateway_fork_redact.erl` (a primary logger filter installed from `app/application.gleam`)
+  take any `steam_app_id` out of crash reports. READY `gateway_features` has `game_icons`
+  (`gateway_features.gleam`), removed through the session data's `disabled_gateway_features`
+  (`game_icons` there when the feature is off for everyone or for the session's user); discovery
+  `features.game_icons`.
 - **Media proxy**: `game-icons/<source>/<16 hex>.webp` as `AssetKind::GameIcon`
   (`asset_path.rs`, `constants.rs` 16..64 px, never enlarged; `stored/mod.rs` no `size` serves
   the stored file; `cache_key.rs` `game_icon`). `/_metadata` takes a new external option
@@ -316,10 +368,8 @@ Every upstream file the branch changes (new files are fork-only and not listed):
 - Packages: `constants/src/LimitConfigMetadata.ts`, `limits/src/LimitDefaults.ts`,
   `schema/src/domains/instance/InstanceSchemas.ts`,
   `schema/src/domains/user/PresenceActivitySchemas.ts` and its `.test.ts`.
-- Gateway: `src/presence/presence.erl`, `src/presence/presence_activities.erl`,
-  `src/presence/presence_update.erl`, `src/session/session.erl`,
-  `src/session/session_ready_dispatch.erl`, `src/utils/presence_activities_validation.erl`,
-  `test/member_cosmetics_features_tests.erl`, `test/presence_activities_tests.erl`.
+- Gateway: the hooks of the gateway port (top of this file, "The gateway: ported to Gleam"); the
+  activity rules are fork-only files under `src/fluxer_gateway/fork/`.
 - Media proxy: `src/constants.rs`, `src/server/asset_path.rs`, `src/server/external/fetch.rs`,
   `src/server/external/mod.rs`, `src/server/media_operations/{failure,input,mod}.rs`,
   `src/server/routes/{dispatch,internal}.rs`, `src/server/self_origin.rs`,
@@ -392,9 +442,11 @@ upstream files below still have the fork's hunks:
   `cosmetics:personal:{userId}` (10 s).
 - **Gateway opt-in key**: the RPC session data carries `enabled_gateway_features:
   ["personal_nameplates"]` (`RpcService.ts`, `RpcSchemas.ts`), and `disabled_gateway_features`
-  adds `personal_nameplates` when it is off for everyone. `session_ready_dispatch.erl` lists an
-  opt-in feature in READY only when the API names it there, and drops both keys from READY;
-  `guild_data_normalize.erl` keeps `nameplate_flags` as an integer guild field. Discovery
+  adds `personal_nameplates` when it is off for everyone. The gateway's
+  `fork/gateway_features.gleam` (hooked in `session/seed.gleam` `from_api`) lists an opt-in
+  feature in READY only when the API names it there, and drops both keys from READY; the Gleam
+  guild copy keeps `nameplate_flags` as sent (raw guild properties, no hook; pinned by
+  `fork/guild_copy_test.gleam`). Discovery
   `features.personal_nameplates` (`InstanceController.ts`, `InstanceSchemas.ts`).
 - **Wire**: `cosmetics.nameplate.personal: true` (`GuildMemberSchemas.ts`); guild
   `nameplate_flags`, always sent, 0 included (`GuildModel.ts`, `GuildResponseSchemas.ts`,
@@ -432,7 +484,7 @@ listed):
   `schema/src/domains/guild/GuildRequestSchemas.ts`,
   `schema/src/domains/guild/GuildResponseSchemas.ts`,
   `schema/src/domains/instance/InstanceSchemas.ts`, `schema/src/domains/rpc/RpcSchemas.ts`.
-- Gateway: `src/session/session_ready_dispatch.erl`, `src/guild/guild_data_normalize.erl`.
+- Gateway: `src/fluxer_gateway/session/seed.gleam` (the `gateway_features` hook).
 - Media proxy: `src/server/asset_path.rs` (a contract test only, no behaviour change).
 - Admin: `src/api/types/common.rs`, `src/templates/pages/user_detail_tabs/account.rs`, and the
   generated `openapi-admin.json`.
@@ -471,7 +523,7 @@ upstream has not taken any of these values, and that the upstream files below ke
 - **Jobs**: clearing-job kind `flag_display_changed` and ledger entry `flag_display:<guild>` in
   `personal_nameplate:jobs`; the "use everywhere" payload key `flag: true` (the code is in the
   request's `cosmetics:everywhere:<user>` record as `flagValue`).
-- **Gateway**: `flag_banners` in `session_ready_dispatch:opt_in_gateway_features/0`; the API adds it
+- **Gateway**: `flag_banners` in `fork/gateway_features.gleam` `opt_in/0`; the API adds it
   to `ENABLED_GATEWAY_FEATURES` in `RpcService.ts`.
 - **Fixtures** `packages/constants/fixtures/flag_banners/` are vendored by the client: change them
   only together with the client.
@@ -502,15 +554,19 @@ keep the fork's hunks:
 - **Visibility**: `GuildTagEligibility.tagVisibleToOthers` mirrors who `mapUserToPartialResponse`
   hides or restricts. **If upstream changes those rules, change it too.**
 - **Admin route** `POST /admin/guild-tags/reconciles` (`GuildAdminController`).
-- **Events**: `GUILD_TAG_UPDATE` (API `GatewayDispatchEvent`, gateway `event_atoms`,
-  `session_passive` bypass); worker task `clearGuildTagWearers` (lane config and registry); the
+- **Events**: `GUILD_TAG_UPDATE` (API `GatewayDispatchEvent`; gateway passive bypass in
+  `fork/events.gleam`, hooked in `guild/sessions/passive.gleam`); worker task
+  `clearGuildTagWearers` (lane config and registry); the
   ledger `guild_tag:jobs` drained by a pass in `settlePersonalNameplates`.
 - **Hooks**: `GuildRepository.deleteMember` and `.delete`, `InviteRepository.delete`,
   `EmojiService.deleteEmoji`, `AdminAssetPurgeService` (`GuildTagHooks.ts`).
-- **Gateway**: `tag` in `user_utils:partial_user_fields/0` (with `normalize_tag/1`, dropped for
-  `profile_restricted`), `presence_payload:presence_user/1` (no `tag: null` on presences) and in
-  `session_manager_shard_drain:build_user_data/1`; `guild_tags` in
-  `session_ready_dispatch:opt_in_gateway_features/0`; the API's `ENABLED_GATEWAY_FEATURES`.
+- **Gateway**: `fork/user_tag.gleam` (`normalize`: known keys only, `null` means off, anything
+  else absent; none for a restricted profile), hooked in `core/guild_create.gleam`
+  `partial_fields` (READY `users`), `presence/profile.gleam` (the `Tag` field of presence users,
+  never `tag: null`, an update without the key keeps the held tag) and `guild/user_data.gleam`
+  (member users: an author's absent `tag` keeps it, a presence user's absent `tag` takes it off);
+  the guild's own `tag` passes through the guild copy; `guild_tags` in
+  `fork/gateway_features.gleam` `opt_in/0`; the API's `ENABLED_GATEWAY_FEATURES`.
 - **Admin**: clear field `guild_tag` (users, with `enforcement.profile_field.guild_tag` in the 43
   locales) and `tag` (guilds, `ClearGuildFieldsRequest`).
 - **Fixtures** `packages/constants/fixtures/guild_tags/` are vendored by the client: change them
@@ -527,14 +583,16 @@ write on the message path. On every upstream merge, check that upstream has not 
 values, and that the upstream files below keep the fork's hunks:
 
 - **Identify flag bit 30**: `GatewayIdentifyFlags.UNREAD_COUNTS = 1 << 30`
-  (`packages/constants/src/GatewayConstants.ts`) and `?IDENTIFY_FLAG_UNREAD_COUNTS` (`16#40000000`)
-  in `session_manager_shard_drain.erl`. Upstream uses bits 1 to 3; bit 30 was picked far from them.
+  (`packages/constants/src/GatewayConstants.ts`) and `flag_unread_counts` (`0x4000_0000`) in the
+  gateway's `gateway/identify.gleam`, read into `IdentifyFlags.unread_counts`
+  (`core/session.gleam`). Upstream uses bits 1 to 4 (bit 4, `STAGE_CHANNELS`, since the 2026-12-08
+  sync); bit 30 was picked far from them.
   **If upstream ever assigns bit 30, move the fork's bit and the client's `IDENTIFY_FLAGS` together**:
   Flaxative sets it on every server, so an upstream meaning for bit 30 would be switched on by it.
 - **Session RPC**: `unread_counts_capable` on the session request (`RpcSchemas.ts`), added by
-  `add_unread_counts_capable/2` around the request built in `build_session_rpc_request/2`
-  (`session_manager_shard_drain.erl`, split out of `do_fetch_rpc_data/2` for the eunit test), next to
-  `guild_visits_capable`. Read in `RpcService.handleRpcRequest` as `unreadCountsCapable`.
+  `add_flag("unread_counts_capable", identify.flags.unread_counts)` in the gateway's
+  `session/manager/shard.gleam` `fetch_seed`, next to `guild_visits_capable`. Read in
+  `RpcService.handleRpcRequest` as `unreadCountsCapable`.
 - **Read state keys** `unread_count` (0..=100) and `unread_through` (snowflake string), optional, on
   `ReadStateResponse` in `packages/schema/src/domains/gateway/GatewaySchemas.ts` and on the RPC copy
   in `RpcSchemas.ts`; written by `mapReadStateResponse`'s optional second argument
@@ -544,7 +602,7 @@ values, and that the upstream files below keep the fork's hunks:
   `READ_STATE_UNREAD_COUNTS` (bucket `read_state:unread_counts`, 10 per 10 s) in
   `MiscRateLimitConfig.ts`.
 - **Capability**: discovery `features.unread_counts` (`InstanceController.ts`, `InstanceSchemas.ts`);
-  `unread_counts` in `session_ready_dispatch:opt_in_gateway_features/0` (last) and in the API's
+  `unread_counts` in the gateway's `fork/gateway_features.gleam` `opt_in/0` and in the API's
   `ENABLED_GATEWAY_FEATURES` (`RpcService.ts`). It is an opt-in feature: a gateway lists it only when
   the API behind it does.
 - **Off switch**: the limit key `feature_unread_counts` (default 1; `LimitConfigMetadata.ts`,
@@ -598,12 +656,12 @@ Upstream files the branch changes: `packages/constants/src/GatewayConstants.ts`,
 `fluxer_api/src/api/{instance/InstanceController.ts,middleware/ServiceSingletons.ts,rate_limit_configs/MiscRateLimitConfig.ts,rpc/RpcService.ts}`,
 `fluxer_api/src/api/read_state/{ReadStateController.ts,ReadStateRepository.ts,ReadStateRequestService.ts,ReadStateResponseMapper.ts,ReadStateService.ts}`,
 `fluxer_api/src/api/channel/repositories/message/MessageDataRepository.ts`,
-`fluxer_gateway/src/session/{session_manager_shard_drain.erl,session_ready_dispatch.erl}`, the
+`fluxer_gateway/src/fluxer_gateway/{gateway/identify.gleam,core/session.gleam,session/manager/shard.gleam,session/seed.gleam}`, the
 `fluxer_docs` pages `http-api/read-states.mdx`, `http-api/instance.mdx`, `gateway/commands.md`,
 `gateway/events.md`. Fork-only files: `packages/constants/src/UnreadCountConstants.ts`,
 `fluxer_api/src/api/read_state/UnreadCountService.ts`, `fluxer_api/src/api/read_state/UnreadCountAvailability.ts`,
 the `UnreadCount*` tests,
-`fluxer_gateway/test/unread_counts_features_tests.erl`.
+`fluxer_gateway/test/fluxer_gateway/fork/unread_counts_test.gleam`.
 
 Deploying it: `.forgejo/DEPLOY-unread-counts.md`.
 

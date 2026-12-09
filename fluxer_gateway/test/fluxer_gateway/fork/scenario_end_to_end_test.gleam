@@ -8,7 +8,8 @@
 // One client identifies with Flaxative's flags (`14 | (1 << 30)`) and a
 // Steam activity in its presence, app id included, and sits passive in a
 // large community: its session request, its READY, the five fork guild
-// events and `VOICE_CHANNEL_EFFECT_SEND`. A second client, a friend, sees the
+// events (and not an upstream event gated to live sessions, so it is really
+// passive) and `VOICE_CHANNEL_EFFECT_SEND`. A second client, a friend, sees the
 // first one's presence (icon and cover, no app id, its `tag`) and then its
 // op 3 without an activity. No frame either client receives names a Steam
 // app id. (Flaxative itself leaves the app id out of Identify and sends it
@@ -52,6 +53,10 @@ const guild_events = [
   #("GUILD_NAMEPLATES_UPDATE", "guild_nameplates_update.json"),
   #("GUILD_TAG_UPDATE", "guild_tag_update_forked.json"),
 ]
+
+// Upstream gates it to live sessions; a passive session in a large community
+// misses it (`events_test.a_passive_session_still_misses_an_unlisted_event`).
+const not_bypassing = "GUILD_EMOJIS_UPDATE"
 
 // The contract's feature cases: READY lists `gateway_features` for each
 // session answer the API gives, and neither API key.
@@ -154,6 +159,14 @@ pub fn flaxative_end_to_end_test_() {
   assert canonical_at(seen, ["activities"]) == expected_activities()
   assert canonical_at(seen, ["user", "tag"]) == expected_tag()
 
+  // The first client is really passive: an event upstream gates to live
+  // sessions, sent before the fork's five, never reaches it.
+  assert guild_dispatch(
+    community.id,
+    not_bypassing,
+    "{\"guild_id\":\"" <> int.to_string(community.id) <> "\",\"emojis\":[]}",
+  )
+
   // The five fork guild events reach the passive first client, as the
   // client fixtures.
   list.each(guild_events, fn(pair) {
@@ -163,10 +176,10 @@ pub fn flaxative_end_to_end_test_() {
       payload_for(pair.1, community.id),
     )
   })
+  let fork_names = list.map(guild_events, fn(pair) { pair.0 })
   let #(a, received) =
-    await_events(a, list.map(guild_events, fn(pair) { pair.0 }), [])
-  assert list.map(received, fn(pair) { pair.0 })
-    == list.map(guild_events, fn(pair) { pair.0 })
+    await_events(a, [not_bypassing, ..fork_names], fork_names, [])
+  assert list.map(received, fn(pair) { pair.0 }) == fork_names
   list.each(list.zip(received, guild_events), fn(both) {
     let #(#(_, data), #(_, name)) = both
     assert json_tree.canonical(data)
@@ -505,14 +518,16 @@ fn await_dispatch(
   }
 }
 
-// The dispatches named in `names`, in the order they arrive, until each has
-// come once.
+// The dispatches named in `names`, in the order they arrive, until each of
+// `until` has come.
 fn await_events(
   socket: ws.Client,
   names: List(String),
+  until: List(String),
   acc: List(#(String, JsonTree)),
 ) -> #(ws.Client, List(#(String, JsonTree))) {
-  case list.length(acc) == list.length(names) {
+  let seen = list.map(acc, fn(pair) { pair.0 })
+  case list.all(until, list.contains(seen, _)) {
     True -> #(socket, list.reverse(acc))
     False -> {
       let #(socket, text) = next_text(socket)
@@ -524,11 +539,11 @@ fn await_events(
             True -> {
               let data =
                 json_tree.field(tree, "d") |> result.unwrap(json_tree.Null)
-              await_events(socket, names, [#(name, data), ..acc])
+              await_events(socket, names, until, [#(name, data), ..acc])
             }
-            False -> await_events(socket, names, acc)
+            False -> await_events(socket, names, until, acc)
           }
-        Error(Nil) -> await_events(socket, names, acc)
+        Error(Nil) -> await_events(socket, names, until, acc)
       }
     }
   }

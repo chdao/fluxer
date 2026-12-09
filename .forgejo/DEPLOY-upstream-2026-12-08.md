@@ -10,32 +10,22 @@ What ships: branch `sync-upstream-2026-12-08` of `charles/fluxer` (local only, i
 calver `2026.1208.185402`, so fork image tags become `2026.1208.185402-sb.<sha9>`. Checklist and
 conflict notes: the top section of `.forgejo/SYNC-NOTES.md`.
 
-## Read first: the gateway is not ported
+## Read first: the gateway deploys with the rest
 
-Upstream rewrote the gateway in Gleam (#4254). This branch contains upstream's Gleam gateway with
-**none** of the fork's gateway work (soundboard, member cosmetics and guild tag events, READY
-`gateway_features`, game icon activities, guild tags in partial users, unread counts in READY).
-The fork's Erlang diff is kept as `.forgejo/gateway-fork-erlang.patch` for the port.
-
-- **Do not build or deploy this branch's `gateway` image.** Deployed, it would silently switch off
-  every fork feature that needs the gateway (Flaxative and the web app would see no soundboard plays,
-  no banner/tag updates, no unread counts, no `gateway_features`).
-- **Recommended:** port the gateway first, then deploy everything together with these notes.
-- **If deploying before the port:** keep the current fork gateway image (`fluxer-gateway:
-  2026.1120.185209-sb.7ee00f0f0`, Erlang) running against the new API. Upstream's API-to-gateway
-  changes are additions only (stage methods; an older gateway's "Unknown method" becomes "stages
-  unavailable"), and no RPC field was removed. This pairing was **not** tested against a live
-  gateway: try it on a copy first if you can. Stage channels stay unavailable with it.
-
-The rest of this note assumes the second path (everything new except the gateway). With a ported
-gateway, add it to step 3 as for the other fork images.
+Upstream rewrote the gateway in Gleam (#4254). The fork's gateway features are ported onto it
+(branch `feat-gateway-gleam`, merged into this branch through the fork PR; spec
+`.forgejo/specs/2026-12-08-gateway-gleam-port-design.md`). **The gateway now deploys with every other
+fork image, from the same commit**, and its own steps are in `.forgejo/DEPLOY-gateway-gleam.md`
+(manifest patch, one replica, strategy Recreate, checks). Merge the port before deploying this
+branch; never run the Gleam gateway against the pre-sync API, nor plan on the Erlang gateway
+(`…-sb.7ee00f0f0`) under the synced API (expected to work, never run).
 
 ## What changes, per image
 
 | Image | Changes | Pinned by this deploy? |
 | --- | --- | --- |
 | api (also runs the worker) | 495 upstream commits: stages, hashed bans and login networks, IP and contact-log retention, exact reaction counts, admin access revocation, many fixes; every fork API feature kept | yes |
-| gateway | upstream Gleam rewrite, fork features missing | **no**: stays on `…-sb.7ee00f0f0` |
+| gateway | upstream Gleam rewrite with the fork's gateway features ported (`DEPLOY-gateway-gleam.md`) | yes |
 | media-proxy | upstream ingest speed-ups and fixes; fork game icons and name banners kept | yes |
 | app-proxy-self-hosted | the web app at upstream `05172ea74` (stages, new call card, …) with the fork's soundboard UI; CSP built-ins reduced to the natural TTS hosts | yes |
 | admin | upstream admin changes (ban pages, admin key revocation, account tab); fork cosmetics pages kept | yes |
@@ -44,21 +34,22 @@ gateway, add it to step 3 as for the other fork images.
 
 ## 0. Images
 
-Merge first (push the branch, PR into `main`, merge): the push to `main` builds the five fork
-images. Or push the branch and dispatch the build for four of them (from `~/src/fluxer-native`):
+Merge first (the gateway port into this branch, then this branch into `main`): the push to `main`
+builds the five fork images, the gateway after its fork tests pass. Or push the branch and
+dispatch the build (from `~/src/fluxer-native`):
 
 ```sh
 tools/fj.sh POST /repos/charles/fluxer/actions/workflows/build-images.yaml/dispatches \
-  '{"ref":"sync-upstream-2026-12-08","inputs":{"images":"api media-proxy app-proxy-self-hosted admin"}}'
+  '{"ref":"sync-upstream-2026-12-08","inputs":{"images":"api gateway media-proxy app-proxy-self-hosted admin"}}'
 ```
 
 `TAG=2026.1208.185402-sb.<sha9 of the built commit>`.
 
-**Do not use `scripts/pin-images.sh "$TAG"`**: it would also move the gateway to this branch's
-Gleam image. Pin by hand (step 3). Record the digests once built:
+`scripts/pin-images.sh "$TAG"` is safe again: it moves the gateway to the ported Gleam image with
+the other fork images, which this deploy wants. Record the digests once built:
 
 ```sh
-for i in api media-proxy app-proxy-self-hosted admin; do
+for i in api gateway media-proxy app-proxy-self-hosted admin; do
   docker buildx imagetools inspect registry.forked.io/charles/fluxer-$i:$TAG | grep -m1 Digest
 done
 for i in snowflakes users gifs messages unfurl push static; do
@@ -75,6 +66,7 @@ that does not touch that service. If `v1` has moved past a release you have not 
 | Image | Tag / revision | Digest |
 | --- | --- | --- |
 | api | | |
+| gateway | | |
 | media-proxy | | |
 | app-proxy-self-hosted | | |
 | admin | | |
@@ -134,14 +126,15 @@ and old community-ban emails/IPs stop being used. The dump is the only way back 
 
 ```sh
 cd ~/projects/fluxer
-sed -i -E "s#(image: registry\.forked\.io/charles/fluxer-(api|media-proxy|app-proxy-self-hosted|admin)):[^@\" ]+\$#\1:$TAG#" k8s/50-core.yaml
+patch -p1 < <fork>/.forgejo/k8s-changes-gateway-gleam.patch   # dry-run first; DEPLOY-gateway-gleam.md section 2
+scripts/pin-images.sh "$TAG"
 # upstream images: replace each ghcr.io/fluxerapp/fluxer-<svc>:v1@sha256:<old> with the digest recorded in step 0
 diff -ru k8s.bak-$STAMP-pre-upstream-1208 k8s
 ```
 
-- Check: the diff shows two `fluxer-api` lines (api, worker), one each for media-proxy,
+- Check: the diff shows two `fluxer-api` lines (api, worker), one each for gateway, media-proxy,
   app-proxy-self-hosted and admin ending in `:$TAG`, the seven upstream digests changed, and the
-  **gateway line unchanged** (`…-sb.7ee00f0f0`).
+  gateway deployment with one replica and `strategy: {type: Recreate}`.
 
 ## 4. Apply
 
@@ -150,18 +143,19 @@ Not `scripts/apply.sh` (it regenerates secrets) and not `scripts/upgrade.sh`.
 ```sh
 cd ~/projects/fluxer
 kubectl apply -f k8s/40-svc.yaml -f k8s/50-core.yaml
-for d in snowflakes users gifs messages unfurl api worker media-proxy push static-proxy app-proxy admin; do
+for d in snowflakes users gifs messages unfurl api worker gateway media-proxy push static-proxy app-proxy admin; do
   kubectl -n fluxer rollout status deployment "$d" --timeout=10m
 done
 ```
 
-(The gateway is not in the list and does not restart.)
 Order if rolling by hand: upstream services first (users and messages before the API that calls
-them), then api and worker, then media-proxy, app-proxy, admin.
+them), then api and worker, then the gateway (never before the new API), then media-proxy,
+app-proxy, admin.
 
 - Check: no `CrashLoopBackOff`; `kubectl -n fluxer logs deploy/api --since=10m | grep -i 'FLUXER_ADDRESS_HASH_SECRET'`
   prints nothing (a missing secret fails start-up with that name).
-- Clients: websockets stay up (gateway untouched). REST calls during the API roll may fail briefly.
+- Clients: every websocket drops once when the gateway restarts; Flaxative and the web app
+  reconnect and identify again. REST calls during the API roll may fail briefly.
   The web app reloads to the new bundle on its next load.
 
 ## 5. Database and data retention
@@ -213,7 +207,8 @@ runs at start as before. What changes in the data:
    `guild_tags`, `unread_counts`).
 2. Sign in from Flaxative and the web app; play a soundboard sound in a voice channel; change a
    name banner and a community tag; open a community with unread messages (Flaxative shows counts).
-   All of these need the old gateway still running (step 3 left it).
+   All of these go through the ported gateway; its own checks (READY features, a passive
+   session, game icons, no `steam_app_id` in its log) are in `DEPLOY-gateway-gleam.md` section 4.
 3. Admin panel: Users, Bans and the Cosmetics pages open; create and lift a test community ban.
 4. `kubectl -n fluxer logs deploy/worker --since=1h | grep -iE 'ttl|expired|error'` shows the TTL pass
    finishing without errors.
@@ -224,9 +219,9 @@ No route Flaxative calls was removed or changed incompatibly. Upstream removed o
 `GET /harvest-downloads/{id}`, `GET /users/@me/harvest/{id}[/download]`,
 `DELETE /oauth2/@me/authorizations/{applicationId}` and the operator pass waitlist routes; Flaxative
 uses none of them (they appear only in its vendored OpenAPI copy). `/users/@me` gains
-`date_of_birth_skippable` (additive). Gateway protocol (old gateway kept): unchanged. With the
-Gleam gateway, Flaxative would lose every fork gateway feature (see the top of this note); its
-gateway client itself (`v=1`, `zstd-stream`, identify flags) would still connect.
+`date_of_birth_skippable` (additive). Gateway protocol: unchanged (`v=1`, `zstd-stream`, identify
+flags, the fork's events and `gateway_features`), equal as JSON to what the Erlang fork gateway
+sent; only key order differs.
 
 ## 7. Rollback
 
@@ -236,6 +231,8 @@ cp -a k8s.bak-<stamp>-pre-upstream-1208/*.yaml k8s/
 kubectl apply -f k8s/40-svc.yaml -f k8s/50-core.yaml
 ```
 
+- This puts every image back together, the Erlang gateway (`…-sb.7ee00f0f0`) and its deployment
+  as they were included; roll back all of them or none (`DEPLOY-gateway-gleam.md` section 5).
 - The old API ignores the new tables and the new secret (leave the secret in place).
 - Lost for good without the dump: contact change logs deleted by the TTL pass; community bans
   created while the new code ran keep only their account part for the old code (their email/IP are
@@ -263,4 +260,6 @@ kubectl apply -f k8s/40-svc.yaml -f k8s/50-core.yaml
 - `biome ci`: clean (one existing warning). `.forgejo/tests/build_images_workflow.test.sh`:
   `patch_applies_to_a_copy` fails because the member-cosmetics patch is already applied to
   `~/projects/fluxer` (not caused by this branch); the other cases pass.
-- Gateway: not built or tested (upstream's code, unchanged by the fork; see the top of this note).
+- Gateway: the port's checks are in `DEPLOY-gateway-gleam.md` ("Checks run on the branch") and
+  the fork PR's report: the whole upstream suite plus the fork's tests, the bouncer packages, a
+  clean build with no warning.
