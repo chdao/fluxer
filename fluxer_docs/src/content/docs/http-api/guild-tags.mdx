@@ -81,7 +81,7 @@ A user who wears a tag carries `tag` in these places; a user who wears none has 
 - DM and group DM `recipients`, and relationships;
 - user profiles (`GET /users/{user_id}/profile`'s `user`).
 
-The current user's own object ([Get current user](/http-api/users/#get-current-user), READY's `user`, [User Update](/gateway/events/#user-update)) carries `tag`, an object or null, with two exceptions. While the user's profile is hidden or restricted, READY's `user` and User Update carry null, because the gateway publishes them to others; Get current user and [Get my guild tag](#get-my-guild-tag) still answer the choice. When the server could not read tags (a storage failure), the key is left out of these three, never null: keep the one you hold. Other routes that answer the current user's object (Modify current user and the like) leave it out: keep the one you hold.
+The current user's own object ([Get current user](/http-api/users/current-user/#get-current-user), READY's `user`, [User Update](/gateway/events/#user-update)) carries `tag`, an object or null, with two exceptions. While the user's profile is hidden or restricted, READY's `user` and User Update carry null, because the gateway publishes them to others; Get current user and [Get my guild tag](#get-my-guild-tag) still answer the choice. When the server could not read tags (a storage failure), the key is left out of these three, never null: keep the one you hold. Other routes that answer the current user's object (Modify current user and the like) leave it out: keep the one you hold.
 
 A user whose profile is hidden or restricted, or whose account is deleted, carries no `tag` on any user object others receive. On those, a storage failure also looks like no tag.
 
