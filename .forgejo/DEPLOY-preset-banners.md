@@ -6,8 +6,10 @@ command run, and no request sent to `fluxer.forked.io`.
 
 What ships: the server half of "Preset name banners" (charles/fluxer-native, spec
 `docs/superpowers/specs/2026-12-08-flaxative-preset-banners-design.md`, plan
-`docs/superpowers/plans/2026-12-08-flaxative-preset-banners.md`), branch `feat-preset-banners` of
-`charles/fluxer`, cut from `main` at `f8cc1930e`. A member picks one of twenty built-in name banners
+`docs/superpowers/plans/2026-12-08-flaxative-preset-banners.md`), branch `presets-rebased` of
+`charles/fluxer`: the preset commits of `feat-preset-banners` (cut from the pre-sync `main` at
+`f8cc1930e`) replayed onto `sync-upstream-2026-12-08` (`7e445947a`, the upstream sync plus the
+fork's Gleam gateway port). A member picks one of twenty built-in name banners
 (gradients, patterns, plain tones) and Flaxative draws it behind the name from a recipe it ships. It
 is **not a picture**: the server stores and sends only a code (`ocean`, `borealis`, ...; the list is
 `PRESET_BANNER_CODES` in `packages/constants/src/CosmeticsConstants.ts`). Nothing is uploaded,
@@ -30,40 +32,35 @@ patch, no environment variable, no secret, no new outbound host, no trait, no ad
 community switch. One limit key, `feature_preset_banners`, on by default: nothing to set to turn the
 feature on.
 
-## Before anything: rebase onto the synced `main`
+## It deploys with the upstream sync and the Gleam gateway
 
-This branch was cut from the **pre-sync** `main` (`f8cc1930e`), whose gateway is the fork's Erlang
-gateway. The fork is being synced with upstream (branch `sync-upstream-2026-12-08`), and upstream has
-**rewritten the gateway in Gleam**. The fork's gateway features are being ported to that Gleam
-gateway on the fork branch `feat-gateway-gleam`, which carries `preset_banners` in its opt-in list
-from its first commit (its spec, sections 4.2 and 9). The port has no preset test of its own: this
-branch brings it at the rebase.
+This branch sits on top of `sync-upstream-2026-12-08`, so it ships **together with** the upstream
+sync and the fork's Gleam gateway port: deploy it with (or after) that sync, following
+`.forgejo/DEPLOY-upstream-2026-12-08.md` and `.forgejo/DEPLOY-gateway-gleam.md` (gateway strategy
+`Recreate`, one gateway replica, and the rest of their check-by-eye list). It cannot go onto the
+pre-sync Erlang deployment on its own; the old pre-sync branch `feat-preset-banners` is kept only
+for reference.
 
-So **do not deploy this branch as it is** once the sync has landed. The order is:
+The rebase is done:
 
-1. The upstream sync merges into `main` (`sync-upstream-2026-12-08`).
-2. The Gleam port merges into `main` (`feat-gateway-gleam`): its gateway lists `preset_banners` in
-   READY as soon as an API names it.
-3. `feat-preset-banners` is **rebased onto that `main`**. Its Erlang gateway change is **dropped** at
-   the rebase: `fluxer_gateway/src/session/session_ready_dispatch.erl` (the `preset_banners` entry of
-   `opt_in_gateway_features/0`) and `fluxer_gateway/test/preset_banners_features_tests.erl`. In
-   their place the rebase **adds** one Gleam test,
-   `fluxer_gateway/test/fluxer_gateway/fork/preset_banners_test.gleam`, against this branch's
-   `packages/constants/fixtures/preset_banners/` files: READY's `gateway_features` with
-   `preset_banners` last, and `cosmetics.preset` passing through a member unchanged. Everything else
-   (API, packages, fixtures, docs) is kept; regenerate `openapi.json` and `openapi-admin.json` after
-   the rebase rather than resolving them by hand.
-4. Then build and deploy as below, from the rebased branch (or from `main` once it is merged).
-
-If the sync is abandoned and the Erlang gateway stays, this branch deploys as it is: its Erlang
-change is the gateway half.
+- The Erlang gateway change is gone with the Erlang gateway:
+  `fluxer_gateway/src/session/session_ready_dispatch.erl` (the `preset_banners` entry of
+  `opt_in_gateway_features/0`) and `fluxer_gateway/test/preset_banners_features_tests.erl` no longer
+  exist. The Gleam gateway lists `preset_banners` last among its opt-ins
+  (`fluxer_gateway/src/fluxer_gateway/fork/gateway_features.gleam`, from the port), so READY lists
+  it as soon as the API names it.
+- In their place one Gleam test, `fluxer_gateway/test/fluxer_gateway/fork/preset_banners_test.gleam`,
+  reads `packages/constants/fixtures/preset_banners/`: READY's `gateway_features` with
+  `preset_banners` last, and `cosmetics.preset` passing through a member unchanged.
+- API, packages, fixtures and docs are kept as they were, on top of upstream's code; both OpenAPI
+  documents were regenerated on the rebased tree, not merged by hand.
 
 ## What changes, per image
 
 | Image | Changes | Needed? |
 | --- | --- | --- |
 | api (also runs the worker) | the column `guild_members.preset_banner` (text); the standing choice's field `user_cosmetics_defaults.preset`; `preset` on `PUT /guilds/{g}/members/@me/cosmetics` and `PUT /users/@me/cosmetics/everywhere` (same per-user limits as the other fields); the one-of rule with `flag` in the row builder; `preset` and `preset_displayed` on `GET /guilds/{g}/members/@me/cosmetics`; `cosmetics.preset` in member payloads; the moderator reset's `nameplate: true` and empty body also take the preset off (audit change `preset`); the limit key `feature_preset_banners`; `features.preset_banners` in discovery, `preset_banners` in the session data's `enabled_gateway_features` (and in `disabled_gateway_features` when off for everyone). Worker: the "use everywhere" job carries the mark `preset: true` (the code stays in the request's Valkey record) | yes |
-| gateway | READY lists `preset_banners` in `gateway_features` only when the API's session data opts in and does not disable it (the gateway keeps a fixed list of opt-in names, so a new name needs a gateway that has it). After the rebase this is the Gleam gateway of the sync plus the port, which already has the name; this branch adds only its Gleam test (`fork/preset_banners_test.gleam`), no gateway code. `cosmetics.preset` passes through unchanged | yes, a gateway that has the name |
+| gateway | READY lists `preset_banners` in `gateway_features` only when the API's session data opts in and does not disable it (the gateway keeps a fixed list of opt-in names, so a new name needs a gateway that has it). That is the Gleam gateway of the sync plus the port, which already has the name; this branch adds only its Gleam test (`fork/preset_banners_test.gleam`), no gateway code. `cosmetics.preset` passes through unchanged | yes, a gateway that has the name |
 | admin | only the regenerated `openapi-admin.json` (the Limits page lists the new key from the API's metadata); no new control | rolls with the tag |
 | media-proxy | nothing | no behaviour change |
 | app-proxy-self-hosted | nothing | no behaviour change |
@@ -74,7 +71,7 @@ that tag**: dispatch `build-images.yaml` with an empty `images` input (all five)
 
 ## 0. Images (done by the orchestrator or by you, not by an agent)
 
-Dispatch `build-images.yaml` on the rebased branch (`workflow_dispatch`, empty `images`) and record
+Dispatch `build-images.yaml` on `presets-rebased` (`workflow_dispatch`, empty `images`) and record
 the tag and the digests here. The moving `:soundboard` tag is pushed only from `refs/heads/main`, so
 a branch build leaves it alone.
 
@@ -90,7 +87,7 @@ Below, `TAG` is that tag.
 
 ## 1. Merge (or deploy the branch tag)
 
-Either merge the rebased `feat-preset-banners` into `main` on `charles/fluxer` (a push to `main`
+Either merge `presets-rebased` (with the sync under it) into `main` on `charles/fluxer` (a push to `main`
 builds again and moves `:soundboard`; deploy that new `main` tag then), or deploy the branch tag from
 step 0 as it is.
 
@@ -237,7 +234,27 @@ as it is**: its commits carry real e-mail addresses.
 - **Who pays:** about 20 bytes on a wearer's member payload; one more field on rows that are read
   anyway; no job, no storage, no media.
 
-## Checks run on the branch (by the agent, before this note)
+## Checks run on `presets-rebased` (by the agent, after the rebase)
+
+On the preset commits replayed onto `sync-upstream-2026-12-08` (`7e445947a`), no services, Node 22:
+
+- `TZ=UTC vitest run` of the whole `fluxer_api`: 732 of 734 files pass; the 2 failing files
+  (`worker/tasks/HarvestUserData.test.ts`, `worker/tests/ThreadMaintenanceSweeps.test.ts`) are the
+  environment failure noted below (Node 22 lacks `fs.promises.mkdtempDisposable`). Every cosmetics,
+  instance, preset, flag, nameplate and discovery test passes, and `rpc/tests/GatewayPortContract.test.ts`.
+- `typecheck` and `build` of `fluxer_api`; `@fluxer/constants`, `@fluxer/schema` and `@fluxer/limits`
+  tests; `biome check` on every touched file; `astro check` in `fluxer_docs`.
+- `pnpm openapi:generate` on the rebased tree (both documents regenerated, not merged by hand);
+  rexctl `scripts/gen-adminapi.sh` and `go test ./...` in `golang:1.27` with a throwaway module cache:
+  no file changed.
+- Gateway, in the toolchain image: `gleam format --check src test`, and
+  `FLUXER_TEST_ONLY=fluxer_gateway/fork/,docs/wire_epoch scripts/gleam.sh test` (153 passed, the new
+  `fork/preset_banners_test.gleam` included).
+- The gateway port's contract fixture `packages/constants/fixtures/gateway_port/session_answer_features.json`
+  now has `preset_banners` last in both cases' API answer and READY list (READY lists nine features),
+  and `scenario_end_to_end_test.gleam` counts nine.
+
+## Checks run on the pre-sync branch `feat-preset-banners` (by the agent, before this note)
 
 On `feat-preset-banners` (`251290550`, tasks 1 to 3) with this note's commit (no services;
 in-memory harness; Node 22):
@@ -264,6 +281,6 @@ in-memory harness; Node 22):
   cache, nothing installed on the host), `scripts/gen-adminapi.sh`, `go run ./internal/instance/shipped`
   and `go test ./...` all ran clean and left no file changed (checked again with the review-fix commit
   that follows this note's).
-- **Not run:** the gateway eunit (`preset_banners_features_tests`): rebar3 needed its dependencies
-  and the machine had no network at the time. It passed in task 1, the Erlang files have not changed
-  since, and they are dropped at the rebase onto the synced `main` anyway.
+- **Not run there:** the gateway eunit (`preset_banners_features_tests`): rebar3 needed its
+  dependencies and the machine had no network at the time. It passed in task 1; the Erlang files are
+  gone since the rebase, replaced by the Gleam test above.

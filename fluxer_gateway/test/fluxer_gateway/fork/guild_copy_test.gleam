@@ -51,9 +51,9 @@ const cosmetic_members = [
   #(4, "personal_nameplates/member_with_personal.json"),
 ]
 
-/// The keys no shared fixture on this branch carries: an instance font and a
-/// preset banner (the preset banners branch's
-/// `preset_banners/member_with_preset.json` has `"preset": "ocean"`).
+/// An instance font (no shared fixture carries one) and a preset banner (as
+/// `preset_banners/member_with_preset.json` does, which `preset_banners_test`
+/// reads).
 const font_and_preset =
   "{\"nameplate\":{\"id\":\"1445000000000000001\",\"asset\":\"a_5d41402a\",\"personal\":true},\"name_font\":{\"id\":\"1450000000000000001\",\"asset\":\"9f8e7d6c\",\"format\":\"ttf\",\"family\":\"Cube Sans\"},\"preset\":\"ocean\"}"
 

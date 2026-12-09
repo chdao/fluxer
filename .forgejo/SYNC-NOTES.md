@@ -710,18 +710,21 @@ upstream files below keep the fork's hunks:
   only.
 - **Capability**: `preset_banners` in the API's `ENABLED_GATEWAY_FEATURES` (last) and in
   `disabledGatewayFeatures` when `!presetBannersAvailable()` (`RpcService.ts`). On the gateway side it
-  is the last entry of the opt-in list. **The gateway is no longer the Erlang one after the
-  2026-12-08 upstream sync** (`sync-upstream-2026-12-08`: upstream rewrote the gateway in Gleam).
-  This branch was cut from the pre-sync Erlang `main`, so its change to
-  `session_ready_dispatch:opt_in_gateway_features/0` and its eunit
-  `fluxer_gateway/test/preset_banners_features_tests.erl` exist only on the Erlang gateway. The Gleam
-  port (fork branch `feat-gateway-gleam`, its spec section 9) carries `preset_banners` in its opt-in
-  list from its first commit, and nothing more for presets. When this branch is rebased onto the
-  synced `main`, **drop both Erlang files**, keep the API side, and **add** one Gleam test in their
-  place, `fluxer_gateway/test/fluxer_gateway/fork/preset_banners_test.gleam`, against this branch's
+  is the last entry of the opt-in list in
+  `fluxer_gateway/src/fluxer_gateway/fork/gateway_features.gleam` (the Gleam gateway of the
+  2026-12-08 upstream sync plus the fork's port, branch `sync-upstream-2026-12-08`; port spec
+  sections 4.2 and 9). The gateway has no other preset code: `cosmetics.preset` passes through a
+  member as raw wire. The branch was first cut from the pre-sync Erlang `main` (`f8cc1930e`) and is
+  now rebased onto the synced branch as `presets-rebased`: its Erlang change
+  (`session_ready_dispatch:opt_in_gateway_features/0`) and eunit
+  (`preset_banners_features_tests.erl`) are gone with the Erlang gateway. In their place the Gleam
+  test `fluxer_gateway/test/fluxer_gateway/fork/preset_banners_test.gleam` reads this branch's
   `packages/constants/fixtures/preset_banners/` files: READY's `gateway_features` with
-  `preset_banners` last, and `cosmetics.preset` passing through a member unchanged (the port spec,
-  sections 4.2 and 9).
+  `preset_banners` last (`ready_gateway_features.json`, also turned off by
+  `disabled_gateway_features`), and `cosmetics.preset` passing through a member unchanged
+  (`member_with_preset.json`, `wear_response.json`: guild load, GUILD_CREATE, READY, and
+  GUILD_MEMBER_UPDATE putting it on and taking it off). **If upstream reshapes the Gleam gateway's
+  READY or member copy, keep that test passing.**
 - **Fixtures** `packages/constants/fixtures/preset_banners/` are vendored by the client byte for
   byte: change them only together with the client (and its `SOURCE` hashes).
 - Regenerate `fluxer_api/src/api/openapi/openapi.json` and `fluxer_admin/openapi-admin.json` after
@@ -734,12 +737,11 @@ Upstream files the branch changes: `packages/constants/src/{CosmeticsConstants.t
 `fluxer_api/src/api/guild/services/{data/GuildOperationsService.ts,member/GuildMemberOperationsService.ts}`,
 `tools/dev/cassandra_target_schema.json`, the generated `openapi.json` and `openapi-admin.json`, the
 `fluxer_docs` pages `http-api/member-cosmetics.mdx`, `http-api/guild-members.mdx`,
-`http-api/instance.mdx`, `gateway/events.md`, and (pre-sync only, dropped at the rebase)
-`fluxer_gateway/src/session/session_ready_dispatch.erl`. Fork-only files it changes:
+`http-api/instance.mdx` and `gateway/events.md`. Fork-only files it changes:
 `fluxer_api/src/api/cosmetics/{CosmeticsController.ts,CosmeticsService.ts,CosmeticsEverywhere.ts,CosmeticsDefaults.ts,CosmeticsDefaultRepository.ts,MemberCosmeticsView.ts,WearCheck.ts}`.
 Fork-only files it adds: `fluxer_api/src/api/cosmetics/PresetBannerAvailability.ts`, the
-`PresetBanner*` tests, `packages/constants/fixtures/preset_banners/`, and (pre-sync only)
-`fluxer_gateway/test/preset_banners_features_tests.erl`.
+`PresetBanner*` tests, `packages/constants/fixtures/preset_banners/`, and the gateway test
+`fluxer_gateway/test/fluxer_gateway/fork/preset_banners_test.gleam`.
 
 Deploying it: `.forgejo/DEPLOY-preset-banners.md`.
 
