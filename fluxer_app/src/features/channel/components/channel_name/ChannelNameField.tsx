@@ -12,13 +12,18 @@ import {Input} from '@app/features/ui/components/form/FormInput';
 import FocusRing from '@app/features/ui/focus_ring/FocusRing';
 import {Popout} from '@app/features/ui/popover/PopoverPopout';
 import {
+	type ChannelNamePin,
+	channelNameEditRange,
+	channelNameEmojiMapLookup,
 	channelNameEmojiToken,
 	channelNameEmojiTokensByName,
 	channelNameFromPlainText,
-	channelNamePlainText,
+	channelNameGuildEmojiByName,
+	channelNamePlainTextWithPins,
 	findChannelNameEmojiQuery,
 	hasChannelNameEmoji,
 	insertIntoChannelName,
+	moveChannelNamePins,
 } from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import {useLingui} from '@lingui/react/macro';
 import {SmileyIcon} from '@phosphor-icons/react';
@@ -126,15 +131,18 @@ export const ChannelNameField = observer(function ChannelNameField({
 	const {i18n} = useLingui();
 	const {ref: _registerRef, onChange: _registerOnChange, onBlur: _registerOnBlur, ...registrationRest} = registration;
 	const inputRef = useRef<HTMLInputElement | null>(null);
+	// Each custom emoji in the input is a `:name:` pinned to its token, so two emoji of the same
+	// name keep their own ids; the name map is only the fallback for a `:name:` typed by hand.
 	const knownRef = useRef<Map<string, string> | null>(null);
 	knownRef.current ??= channelNameEmojiTokensByName(value);
-	const [shown, setShown] = useState(() => ({text: channelNamePlainText(value), saved: value}));
+	const [shown, setShown] = useState(() => ({...channelNamePlainTextWithPins(value), saved: value}));
 	if (shown.saved !== value) {
 		// The form changed the name itself (e.g. a reset): show it again and learn its tokens.
 		channelNameEmojiTokensByName(value, knownRef.current);
-		setShown({text: channelNamePlainText(value), saved: value});
+		setShown({...channelNamePlainTextWithPins(value), saved: value});
 	}
-	const text = shown.saved === value ? shown.text : channelNamePlainText(value);
+	const current = shown.saved === value ? shown : {...channelNamePlainTextWithPins(value), saved: value};
+	const text = current.text;
 	const savedRef = useRef(value);
 	savedRef.current = value;
 	// What react-hook-form holds as the field's element: it reads the saved name (with tokens),
@@ -159,27 +167,29 @@ export const ChannelNameField = observer(function ChannelNameField({
 		() => (query && dismissedAt !== query.start ? Emoji.search(channel, query.query, MAX_SUGGESTIONS) : []),
 		[channel, query?.query, query?.start, dismissedAt],
 	);
-	const resolveTypedEmoji = useCallback(
-		(name: string) => {
-			const emoji = Emoji.search(channel, name).find((candidate) => candidate.id && candidate.name === name);
-			return emoji?.id ? channelNameEmojiToken({id: emoji.id, name: emoji.name, animated: emoji.animated}) : null;
-		},
-		[channel],
-	);
+	// A hand-typed `:name:` resolves as the server does: this community's custom emoji of exactly
+	// that name, the lowest id when several share it.
+	const guildEmojis = channel?.guildId ? Emoji.getGuildEmoji(channel.guildId) : null;
+	const guildTokens = useMemo(() => channelNameGuildEmojiByName(guildEmojis ?? []), [guildEmojis]);
 	/**
 	 * Shows `nextText` and saves its token form. Returns false, changing nothing, if that would grow
 	 * the saved name past `maxLength` (as a native maxLength refuses typing, but counting tokens).
 	 */
 	const commit = useCallback(
-		(nextText: string, known: Map<string, string>) => {
-			const saved = channelNameFromPlainText(nextText, known, {resolve: resolveTypedEmoji, maxLength});
+		(nextText: string, pins: Array<ChannelNamePin>, known: Map<string, string>) => {
+			const saved = channelNameFromPlainText(nextText, {
+				pins,
+				known: channelNameEmojiMapLookup(known),
+				resolve: (name) => guildTokens.get(name),
+				maxLength,
+			});
 			if (maxLength != null && saved.length > maxLength && saved.length > value.length) return false;
 			knownRef.current = known;
-			setShown({text: nextText, saved});
+			setShown({text: nextText, pins, saved});
 			if (saved !== value) onValueChange(saved);
 			return true;
 		},
-		[maxLength, onValueChange, resolveTypedEmoji, value],
+		[guildTokens, maxLength, onValueChange, value],
 	);
 	const syncCursor = useCallback(() => {
 		const input = inputRef.current;
@@ -189,12 +199,18 @@ export const ChannelNameField = observer(function ChannelNameField({
 		(emoji: FlatEmoji, start: number, end: number) => {
 			const known = new Map(knownRef.current ?? []);
 			let insertText = channelNameTextForEmoji(emoji);
+			let token: string | null = null;
 			if (emoji.id && PLAIN_EMOJI_NAME_REGEX.test(emoji.name)) {
-				known.set(emoji.name, insertText);
+				token = insertText;
+				known.set(emoji.name, token);
 				insertText = `:${emoji.name}:`;
 			}
 			const next = insertIntoChannelName(text, start, end, insertText);
-			if (!commit(next.value, known)) return;
+			const from = next.cursor - insertText.length;
+			const to = from + text.length + insertText.length - next.value.length;
+			const pins = moveChannelNamePins(current.pins, from, to, insertText.length);
+			if (token) pins.push({start: from, end: next.cursor, token});
+			if (!commit(next.value, pins, known)) return;
 			setCursor(next.cursor);
 			setActiveIndex(0);
 			requestAnimationFrame(() => {
@@ -204,7 +220,7 @@ export const ChannelNameField = observer(function ChannelNameField({
 				input.setSelectionRange(next.cursor, next.cursor);
 			});
 		},
-		[commit, text],
+		[commit, current.pins, text],
 	);
 	const pickSuggestion = useCallback(
 		(emoji: FlatEmoji) => {
@@ -312,7 +328,10 @@ export const ChannelNameField = observer(function ChannelNameField({
 				registration.ref(element ? formFieldRef : null);
 			}}
 			onChange={(event) => {
-				if (!commit(event.target.value, knownRef.current ?? new Map())) return;
+				const nextText = event.target.value;
+				const edit = channelNameEditRange(text, nextText);
+				const pins = moveChannelNamePins(current.pins, edit.from, edit.to, edit.insertedLength);
+				if (!commit(nextText, pins, knownRef.current ?? new Map())) return;
 				setCursor(event.target.selectionStart);
 				setActiveIndex(0);
 			}}

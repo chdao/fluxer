@@ -1,16 +1,22 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {
+	channelNameEditRange,
+	channelNameEmojiMapLookup,
+	channelNameEmojiPositionalLookup,
 	channelNameEmojiToken,
 	channelNameEmojiTokensByName,
+	channelNameEmojiTokensInOrder,
 	channelNameFromPlainText,
 	channelNamePlainText,
+	channelNamePlainTextWithPins,
 	channelNameResponseFields,
 	findChannelNameEmojiQuery,
 	hasChannelNameEmoji,
 	hasChannelNamePlainEmoji,
 	insertIntoChannelName,
 	mapChannelNameText,
+	moveChannelNamePins,
 	parseChannelNameEmoji,
 	resolveSubmittedChannelName,
 } from '@fluxer/schema/src/primitives/ChannelNameEmoji';
@@ -103,73 +109,115 @@ describe('channel name field helpers', () => {
 
 describe('channelNameFromPlainText', () => {
 	const plantRub = '<a:PlantRub:1561987686485458968>';
+	const byName = (entries: Array<[string, string]>) => channelNameEmojiMapLookup(new Map(entries));
 
-	it('round-trips a name through its plain form', () => {
-		for (const name of [`General Zod ${plantRub}`, `<:blob:12>-x-<a:cat_2:34>`, `${plantRub}${plantRub}`]) {
-			const plain = channelNamePlainText(name);
-			expect(channelNameFromPlainText(plain, channelNameEmojiTokensByName(name))).toBe(name);
+	it('round-trips a name through its plain form and pins', () => {
+		for (const name of [
+			`General Zod ${plantRub}`,
+			`<:blob:12>-x-<a:cat_2:34>`,
+			`${plantRub}${plantRub}`,
+			'<:a_:1> <:a_:2> <a:a_:3>',
+		]) {
+			const {text, pins} = channelNamePlainTextWithPins(name);
+			expect(text).toBe(channelNamePlainText(name));
+			expect(channelNameFromPlainText(text, {pins})).toBe(name);
 		}
 		expect(channelNamePlainText(`General Zod ${plantRub}`)).toBe('General Zod :PlantRub:');
 	});
 
 	it('leaves names without tokens unchanged', () => {
 		for (const name of ['general', 'a :b: c', 'time: 12:30', '🎉 party', '::', ':PlantRub', 'x:y:z']) {
-			expect(channelNameFromPlainText(name, new Map())).toBe(name);
-			expect(channelNameFromPlainText(name, new Map(), {resolve: () => null})).toBe(name);
+			expect(channelNameFromPlainText(name)).toBe(name);
+			expect(channelNameFromPlainText(name, {resolve: () => null})).toBe(name);
 		}
 	});
 
 	it('keeps an unknown or literal :word: as text', () => {
-		const known = new Map([['PlantRub', plantRub]]);
-		expect(channelNameFromPlainText(':word: and :PlantRub:', known)).toBe(`:word: and ${plantRub}`);
-		expect(channelNameFromPlainText(':nope:', known, {resolve: () => undefined})).toBe(':nope:');
-		expect(channelNameFromPlainText(':word:PlantRub:', known)).toBe(`:word${plantRub}`);
-		expect(channelNameFromPlainText(':plantrub:', known)).toBe(':plantrub:');
+		const known = byName([['PlantRub', plantRub]]);
+		expect(channelNameFromPlainText(':word: and :PlantRub:', {known})).toBe(`:word: and ${plantRub}`);
+		expect(channelNameFromPlainText(':nope:', {known, resolve: () => undefined})).toBe(':nope:');
+		expect(channelNameFromPlainText(':word:PlantRub:', {known})).toBe(`:word${plantRub}`);
+		expect(channelNameFromPlainText(':plantrub:', {known})).toBe(':plantrub:');
 	});
 
 	it('resolves a typed name that is not known', () => {
 		const resolve = (name: string) => (name === 'blob' ? '<:blob:12>' : null);
-		expect(channelNameFromPlainText('a :blob: :zzz:', new Map(), {resolve})).toBe('a <:blob:12> :zzz:');
+		expect(channelNameFromPlainText('a :blob: :zzz:', {resolve})).toBe('a <:blob:12> :zzz:');
 	});
 
-	it('prefers the known token over the resolver', () => {
-		const known = new Map([['blob', '<:blob:99>']]);
-		expect(channelNameFromPlainText(':blob:', known, {resolve: () => '<:blob:12>'})).toBe('<:blob:99>');
+	it('prefers pins, then known tokens, then the resolver', () => {
+		const known = byName([['blob', '<:blob:99>']]);
+		const resolve = () => '<:blob:12>';
+		expect(channelNameFromPlainText(':blob:', {known, resolve})).toBe('<:blob:99>');
+		expect(
+			channelNameFromPlainText(':blob: :blob:', {known, resolve, pins: [{start: 7, end: 13, token: '<:blob:5>'}]}),
+		).toBe('<:blob:99> <:blob:5>');
 	});
 
 	it('never reads the inside of a token already in the text as :name:', () => {
-		const known = new Map([['blob', '<:blob:99>']]);
-		expect(channelNameFromPlainText('<:blob:12> :blob:', known)).toBe('<:blob:12> <:blob:99>');
+		const known = byName([['blob', '<:blob:99>']]);
+		expect(channelNameFromPlainText('<:blob:12> :blob:', {known})).toBe('<:blob:12> <:blob:99>');
 	});
 
-	it('uses the latest token when one name has several ids', () => {
-		expect(channelNameEmojiTokensByName('<:blob:1> <a:blob:2>').get('blob')).toBe('<a:blob:2>');
-		const known = channelNameEmojiTokensByName('<:blob:1>');
-		known.set('blob', '<:blob:3>');
-		expect(channelNameFromPlainText(':blob: :blob:', known)).toBe('<:blob:3> <:blob:3>');
+	it('keeps different ids for the same name when each is pinned', () => {
+		const pins = [
+			{start: 0, end: 6, token: '<:blob:1>'},
+			{start: 7, end: 13, token: '<a:blob:2>'},
+		];
+		expect(channelNameFromPlainText(':blob: :blob:', {pins})).toBe('<:blob:1> <a:blob:2>');
+	});
+
+	it('drops a pin whose text no longer matches', () => {
+		expect(channelNameFromPlainText(':blub:', {pins: [{start: 0, end: 6, token: '<:blob:1>'}]})).toBe(':blub:');
+	});
+
+	it('moves pins past edits and drops the ones an edit touches', () => {
+		const {text, pins} = channelNamePlainTextWithPins('<:a_:1> mid <:a_:2>');
+		expect(text).toBe(':a_: mid :a_:');
+		// Delete the first emoji: the second keeps its id.
+		const afterDelete = ' mid :a_:';
+		const edit = channelNameEditRange(text, afterDelete);
+		const moved = moveChannelNamePins(pins, edit.from, edit.to, edit.insertedLength);
+		expect(channelNameFromPlainText(afterDelete, {pins: moved})).toBe(' mid <:a_:2>');
+		// Type inside the text between them: both stay.
+		const typed = ':a_: mild :a_:';
+		const typedEdit = channelNameEditRange(text, typed);
+		expect(
+			channelNameFromPlainText(typed, {
+				pins: moveChannelNamePins(pins, typedEdit.from, typedEdit.to, typedEdit.insertedLength),
+			}),
+		).toBe('<:a_:1> mild <:a_:2>');
 	});
 
 	it('keeps resolved tokens within the length limit without cutting one', () => {
 		const resolve = (name: string) => `<:${name}:1234567890>`;
 		const text = `${'x'.repeat(80)} :aa: :bb:`;
 		// Each token is 12 characters longer than its :name:, so 90 + 12 would pass 100.
-		expect(channelNameFromPlainText(text, new Map(), {resolve, maxLength: 100})).toBe(text);
+		expect(channelNameFromPlainText(text, {resolve, maxLength: 100})).toBe(text);
 		const shorter = `${'x'.repeat(70)} :aa: :bb:`;
-		const saved = channelNameFromPlainText(shorter, new Map(), {resolve, maxLength: 100});
+		const saved = channelNameFromPlainText(shorter, {resolve, maxLength: 100});
 		expect(saved).toBe(`${'x'.repeat(70)} <:aa:1234567890> :bb:`);
 		expect(saved.length).toBeLessThanOrEqual(100);
-		expect(channelNameFromPlainText(shorter, new Map(), {resolve})).toBe(
-			`${'x'.repeat(70)} <:aa:1234567890> <:bb:1234567890>`,
+		expect(channelNameFromPlainText(shorter, {resolve})).toBe(`${'x'.repeat(70)} <:aa:1234567890> <:bb:1234567890>`);
+	});
+
+	it('always keeps known and pinned tokens, counting them against the limit first', () => {
+		const known = byName([['bb', '<:bb:1234567890>']]);
+		const resolve = (name: string) => `<:${name}:1234567890>`;
+		const text = `${'x'.repeat(70)} :aa: :bb:`;
+		expect(channelNameFromPlainText(text, {known, resolve, maxLength: 100})).toBe(
+			`${'x'.repeat(70)} :aa: <:bb:1234567890>`,
+		);
+		const pins = [{start: 76, end: 80, token: '<:bb:1234567890>'}];
+		expect(channelNameFromPlainText(text, {pins, resolve, maxLength: 100})).toBe(
+			`${'x'.repeat(70)} :aa: <:bb:1234567890>`,
 		);
 	});
 
-	it('always keeps known tokens, counting them against the limit first', () => {
-		const known = new Map([['bb', '<:bb:1234567890>']]);
-		const resolve = (name: string) => `<:${name}:1234567890>`;
-		const text = `${'x'.repeat(70)} :aa: :bb:`;
-		expect(channelNameFromPlainText(text, known, {resolve, maxLength: 100})).toBe(
-			`${'x'.repeat(70)} :aa: <:bb:1234567890>`,
-		);
+	it('looks tokens up by position', () => {
+		const lookup = channelNameEmojiPositionalLookup(channelNameEmojiTokensInOrder('<:a_:1> <:a_:2>'));
+		expect(channelNameFromPlainText(':a_: :a_: :a_:', {known: lookup})).toBe('<:a_:1> <:a_:2> <:a_:2>');
+		expect(channelNameEmojiTokensByName('<:blob:1> <a:blob:2>').get('blob')).toBe('<a:blob:2>');
 	});
 });
 
@@ -191,6 +239,12 @@ describe('resolveSubmittedChannelName', () => {
 		{id: '20', name: 'blob', animated: true},
 		{id: 40n, name: 'cat', animated: false},
 	];
+
+	it('restores same-named emoji with different ids by position', () => {
+		const currentName = '<:a_:1> <:a_:2>';
+		expect(resolveSubmittedChannelName(':a_: :a_:', {currentName, guildEmojis})).toBe(currentName);
+		expect(resolveSubmittedChannelName(':a_: x :a_: :a_:', {currentName})).toBe('<:a_:1> x <:a_:2> <:a_:2>');
+	});
 
 	it('restores tokens from the current name first', () => {
 		expect(resolveSubmittedChannelName('Zod :blob: :cat:', {currentName: 'x <:blob:99>', guildEmojis})).toBe(
