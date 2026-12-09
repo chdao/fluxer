@@ -482,6 +482,7 @@ export class GuildOperationsService {
 				name_font_hash: null,
 				personal_nameplate_id: null,
 				flag_banner: null,
+				preset_banner: null,
 				version: 1,
 			}),
 		);

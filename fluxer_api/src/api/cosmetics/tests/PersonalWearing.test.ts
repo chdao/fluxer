@@ -752,15 +752,17 @@ describe('Personal banners: wearing, the fallback, the reset, your own choices',
 			personal_displayed: true,
 			flag: null,
 			flag_displayed: true,
+			preset: null,
+			preset_displayed: true,
 		});
 		await wearBoth();
 		const mine = await myCosmetics().expect(HTTP_STATUS.OK).execute();
 		const shape = MyGuildCosmeticsResponseSchema.parse(fixture('my_guild_cosmetics.json'));
-		// The personal fixture predates flag banners: its keys are all in the answer, and the flag banners fixture
-		// (FlagBanners.test.ts) pins the two that came later.
+		// The personal fixture predates flag and preset banners: its keys are all in the answer, and the flag and
+		// preset banners fixtures (FlagBanners.test.ts, PresetBanners.test.ts) pin the four that came later.
 		expect(
 			Object.keys(mine)
-				.filter((key) => !key.startsWith('flag'))
+				.filter((key) => !key.startsWith('flag') && !key.startsWith('preset'))
 				.sort(),
 		).toEqual(Object.keys(shape).sort());
 		expect(MyGuildCosmeticsResponseSchema.parse(mine)).toEqual({
@@ -770,6 +772,8 @@ describe('Personal banners: wearing, the fallback, the reset, your own choices',
 			personal_displayed: true,
 			flag: null,
 			flag_displayed: true,
+			preset: null,
+			preset_displayed: true,
 		});
 
 		await setFlags(world.guild, NAMEPLATE_FLAGS.HIDE_PERSONAL_NAMEPLATES);

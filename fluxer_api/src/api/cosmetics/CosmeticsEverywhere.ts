@@ -170,13 +170,16 @@ export function everywhereChoiceChanges(choice: AnyChoice): boolean {
 	return chosenFields(choice).length > 0;
 }
 
-/** The fields a choice made in one community sets. */
+/**
+ * The fields a choice made in one community sets. A preset banner code sets the flag too (it takes the flag off,
+ * preset banners spec 4.3), so an earlier "set everywhere" of a flag does not put one back over it there.
+ */
 export function fieldsOfChoice(choice: CosmeticsChoice): ChosenFields {
 	return {
 		nameplate: choice.nameplateId !== undefined,
 		nameFont: choice.nameFontId !== undefined,
 		personal: choice.personalNameplateId !== undefined,
-		flag: choice.flag !== undefined,
+		flag: choice.flag !== undefined || choice.preset != null,
 	};
 }
 

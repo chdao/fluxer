@@ -4841,6 +4841,10 @@
 				{
 					"name": "flag_banner",
 					"type": "text"
+				},
+				{
+					"name": "preset_banner",
+					"type": "text"
 				}
 			],
 			"primary_key": "((guild_id), user_id)",

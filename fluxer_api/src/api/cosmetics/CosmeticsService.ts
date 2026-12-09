@@ -48,7 +48,14 @@ import type {NameplateRepository} from '@app/api/cosmetics/NameplateRepository';
 import {forgetPersonalById, primePersonalById} from '@app/api/cosmetics/PersonalNameplateCache';
 import type {PersonalNameplateRepository} from '@app/api/cosmetics/PersonalNameplateRepository';
 import type {PersonalRetirement} from '@app/api/cosmetics/PersonalRetirement';
-import {type CosmeticsChoice, WearCheck, type WearError, type WearOutcome} from '@app/api/cosmetics/WearCheck';
+import {userMayWearPresetBanner} from '@app/api/cosmetics/PresetBannerAvailability';
+import {
+	type CosmeticsChoice,
+	refusesFlagAndPreset,
+	WearCheck,
+	type WearError,
+	type WearOutcome,
+} from '@app/api/cosmetics/WearCheck';
 import type {NameplateRow} from '@app/api/database/types/CosmeticsTypes';
 import type {GuildMemberRow} from '@app/api/database/types/GuildTypes';
 import {mapGuildMemberToResponse} from '@app/api/guild/GuildModel';
@@ -79,6 +86,7 @@ import {Permissions} from '@fluxer/constants/src/ChannelConstants';
 import {
 	INSTANCE_SCOPE,
 	isFlagBannerCode,
+	isPresetBannerCode,
 	MAX_GUILD_NAMEPLATES,
 	MEMBER_COSMETICS_EVERYWHERE_PER_MINUTE,
 	MEMBER_COSMETICS_SAVES_PER_MINUTE,
@@ -533,7 +541,9 @@ export class CosmeticsService implements PersonalCosmeticsClearer {
 	 * is displayed here: the community's `HIDE_PERSONAL_NAMEPLATES` is clear and, when one is chosen, it passes the
 	 * checks viewers' payloads apply (owner, limit, blocklist, availability). `flag_displayed` is whether a flag
 	 * banner is: the community's `HIDE_FLAGS` is clear and both `feature_member_cosmetics` and `feature_flag_banners`
-	 * are on for the caller. Members only.
+	 * are on for the caller. `preset` is the stored preset banner code (null when none, or one no longer listed), and
+	 * `preset_displayed` whether one is shown: `feature_member_cosmetics` and `feature_preset_banners` both on for the
+	 * caller (no community switch). Members only.
 	 */
 	async getMyGuildCosmetics(guildId: GuildID, userId: UserID): Promise<MyGuildCosmeticsResponse> {
 		await this.gatewayService.getGuildData({userId, guildId});
@@ -549,6 +559,7 @@ export class CosmeticsService implements PersonalCosmeticsClearer {
 			(guild.nameplateFlags & NAMEPLATE_FLAGS.HIDE_FLAGS) === 0 &&
 			userMayWearCosmetics(caller) &&
 			userMayWearFlagBanner(caller);
+		const presetDisplayed = userMayWearCosmetics(caller) && userMayWearPresetBanner(caller);
 		let displayed = (guild.nameplateFlags & NAMEPLATE_FLAGS.HIDE_PERSONAL_NAMEPLATES) === 0;
 		if (displayed && member.personalNameplateId != null) {
 			const cosmetics = await resolveMemberCosmetics(member, createRequestCache(), guild);
@@ -561,6 +572,8 @@ export class CosmeticsService implements PersonalCosmeticsClearer {
 			personal_displayed: displayed,
 			flag: isFlagBannerCode(member.flagBanner) ? member.flagBanner : null,
 			flag_displayed: flagDisplayed,
+			preset: isPresetBannerCode(member.presetBanner) ? member.presetBanner : null,
+			preset_displayed: presetDisplayed,
 		};
 	}
 
@@ -572,7 +585,7 @@ export class CosmeticsService implements PersonalCosmeticsClearer {
 	/**
 	 * `PUT /guilds/{g}/members/@me/cosmetics`: checks the choice, then wears it in that community. After the membership
 	 * check, each save counts toward the user's `member_cosmetics_saves_per_minute` before the choice is checked or
-	 * anything is written.
+	 * anything is written. A choice with both a flag and a preset code is refused first, as an invalid body.
 	 */
 	async updateMyCosmetics(
 		guildId: GuildID,
@@ -580,6 +593,7 @@ export class CosmeticsService implements PersonalCosmeticsClearer {
 		choice: CosmeticsChoice,
 	): Promise<GuildMemberResponse> {
 		const userId = caller.user.id;
+		if (refusesFlagAndPreset(choice)) throw wearError('FLAG_AND_PRESET');
 		// Membership of the target community: a non-member gets UNKNOWN_GUILD, as for every guild route.
 		await this.gatewayService.getGuildData({userId, guildId});
 		await this.takeUserLimit('saves', caller);
@@ -679,8 +693,14 @@ export class CosmeticsService implements PersonalCosmeticsClearer {
 	 * for the fields it sets before the job is queued, so an earlier request's job, run late or redelivered,
 	 * cannot overwrite it. Each request counts toward the user's `member_cosmetics_everywhere_per_minute` first.
 	 */
-	async setCosmeticsEverywhere(caller: CosmeticsCaller, choice: CosmeticsChoice): Promise<CosmeticsEverywhereResponse> {
+	async setCosmeticsEverywhere(
+		caller: CosmeticsCaller,
+		requested: CosmeticsChoice,
+	): Promise<CosmeticsEverywhereResponse> {
 		const userId = caller.user.id;
+		if (refusesFlagAndPreset(requested)) throw wearError('FLAG_AND_PRESET');
+		// A preset banner is not yet worn "everywhere": only the both-codes refusal above applies to it here.
+		const {preset: _notYet, ...choice} = requested;
 		await this.takeUserLimit('everywhere', caller);
 		const guildIds = await this.members.userRepository.getUserGuildIds(userId);
 		const checked = await this.wearCheck.checkWearEverywhere(userId, guildIds, choice);
@@ -863,7 +883,8 @@ export class CosmeticsService implements PersonalCosmeticsClearer {
 			if (current.nameplateId != null) delete choice.nameplateId;
 			if (current.nameFontId != null) delete choice.nameFontId;
 			if (current.personalNameplateId != null) delete choice.personalNameplateId;
-			if (current.flagBanner != null) delete choice.flag;
+			// A flag is not put on over a preset worn here either: the row keeps one of the two.
+			if (current.flagBanner != null || current.presetBanner != null) delete choice.flag;
 			if (Object.keys(choice).length === 0) return null;
 			// Checked again once the wearer index lists this membership, as every wear is (#1453).
 			const written = await this.writeLocked(guildId, userId, current, chosenColumns(choice, checked), async () => {
@@ -882,9 +903,9 @@ export class CosmeticsService implements PersonalCosmeticsClearer {
 
 	/**
 	 * `DELETE /guilds/{g}/members/{u}/cosmetics`: a moderator with `MANAGE_NICKNAMES` (and above the member)
-	 * takes off the member's banner(s), font and/or flag banner in this community: `nameplate` both banner slots,
-	 * `personalNameplate` the personal one only, `flag` the flag banner. Recorded as `MEMBER_UPDATE` with changes on
-	 * `nameplate_id`, `personal_nameplate_id`, `name_font_id` and `flag`.
+	 * takes off the member's banner(s), font and/or flag banner in this community: `nameplate` both banner slots and
+	 * the preset banner, `personalNameplate` the personal one only, `flag` the flag banner. Recorded as
+	 * `MEMBER_UPDATE` with changes on `nameplate_id`, `personal_nameplate_id`, `name_font_id`, `flag` and `preset`.
 	 */
 	async resetCosmetics(
 		guildId: GuildID,
@@ -904,6 +925,8 @@ export class CosmeticsService implements PersonalCosmeticsClearer {
 			next.nameplate_id = null;
 			next.nameplate_hash = null;
 			next.nameplate_source_guild_id = null;
+			// A preset banner is a banner: "Reset banner" takes it off too (preset banners spec D7), no new field.
+			next.preset_banner = null;
 		}
 		const clearsPersonal = parts.nameplate || parts.personalNameplate;
 		if (clearsPersonal) next.personal_nameplate_id = null;
@@ -997,7 +1020,8 @@ export class CosmeticsService implements PersonalCosmeticsClearer {
 			(nextRow.nameplate_hash ?? null) !== (previousRow.nameplate_hash ?? null) ||
 			(nextRow.nameplate_source_guild_id ?? null) !== (previousRow.nameplate_source_guild_id ?? null) ||
 			(nextRow.name_font_hash ?? null) !== (previousRow.name_font_hash ?? null) ||
-			(nextRow.flag_banner ?? null) !== (previousRow.flag_banner ?? null);
+			(nextRow.flag_banner ?? null) !== (previousRow.flag_banner ?? null) ||
+			(nextRow.preset_banner ?? null) !== (previousRow.preset_banner ?? null);
 		if (!changed) return {previous: current, member: current, changed: false};
 		const addedNameplate = nameplateChanged ? (nextRow.nameplate_id ?? null) : null;
 		const addedFont = fontChanged ? (nextRow.name_font_id ?? null) : null;
@@ -1383,10 +1407,18 @@ function wearError(error: WearError): Error {
 			return new MissingPermissionsError();
 		case 'INVALID_FLAG':
 			return InputValidationError.fromCode('flag', ValidationErrorCodes.INVALID_FORMAT);
+		case 'INVALID_PRESET':
+		case 'FLAG_AND_PRESET':
+			return InputValidationError.fromCode('preset', ValidationErrorCodes.INVALID_FORMAT);
 	}
 }
 
-/** The member columns a checked choice writes: an omitted field is left alone. */
+/**
+ * The member columns a checked choice writes: an omitted field is left alone. The one function that builds the
+ * member row, so it keeps at most one of a flag and a preset banner (preset banners spec 4.3) for every writer: a
+ * preset code clears the flag, a flag code clears the preset, and `null` clears only its own column. A choice with
+ * both codes never gets here (`refusesFlagAndPreset`, and the wear check).
+ */
 function chosenColumns(choice: CosmeticsChoice, outcome: WearOutcome & {ok: true}): Partial<GuildMemberRow> {
 	const next: Partial<GuildMemberRow> = {};
 	if (choice.nameplateId !== undefined) {
@@ -1404,6 +1436,10 @@ function chosenColumns(choice: CosmeticsChoice, outcome: WearOutcome & {ok: true
 	if (choice.personalNameplateId !== undefined) next.personal_nameplate_id = outcome.personal?.nameplate_id ?? null;
 	// A flag banner is its code alone: nothing to index, nothing to denormalise.
 	if (choice.flag !== undefined) next.flag_banner = outcome.flag ?? null;
+	// A preset banner is its code alone too.
+	if (choice.preset !== undefined) next.preset_banner = outcome.preset ?? null;
+	if (next.flag_banner != null) next.preset_banner = null;
+	if (next.preset_banner != null) next.flag_banner = null;
 	return next;
 }
 
@@ -1442,6 +1478,7 @@ function serializeCosmeticsForAudit(member: GuildMember): Record<string, unknown
 		personal_nameplate_id: member.personalNameplateId?.toString() ?? null,
 		name_font_id: member.nameFontId?.toString() ?? null,
 		flag: member.flagBanner,
+		preset: member.presetBanner,
 	};
 }
 

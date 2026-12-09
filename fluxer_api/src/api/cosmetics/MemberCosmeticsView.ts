@@ -5,6 +5,7 @@ import {CosmeticFontRepository} from '@app/api/cosmetics/CosmeticFontRepository'
 import {FLAG_BANNERS_FEATURE_KEY, userMayWearFlagBanner} from '@app/api/cosmetics/FlagBannerAvailability';
 import {personalLimitMayBeBelow, personalNameplateLimit} from '@app/api/cosmetics/PersonalNameplateAvailability';
 import {getPersonalById} from '@app/api/cosmetics/PersonalNameplateCache';
+import {PRESET_BANNERS_FEATURE_KEY, userMayWearPresetBanner} from '@app/api/cosmetics/PresetBannerAvailability';
 import type {CosmeticFontRow} from '@app/api/database/types/CosmeticsTypes';
 import {isGuildUnavailable} from '@app/api/guild_tag/GuildTagRepository';
 import {Logger} from '@app/api/Logger';
@@ -21,6 +22,7 @@ import type {User} from '@app/api/models/User';
 import {
 	INSTANCE_SCOPE,
 	isFlagBannerCode,
+	isPresetBannerCode,
 	NAMEPLATE_FLAGS,
 	PERSONAL_SCOPE,
 } from '@fluxer/constants/src/CosmeticsConstants';
@@ -248,6 +250,25 @@ async function resolveFlag(
 }
 
 /**
+ * The member's preset banner as viewers receive it (preset name banners), or null to leave `preset` out: when the
+ * member wears none (or a code that is no longer listed), or when `feature_preset_banners` is off for the member.
+ * No community switch, so no guild is read. Free unless a limit rule can turn the feature off; then the member's
+ * user is read like the other checks. A failed read hides the preset and logs the user only; this never throws.
+ */
+async function resolvePreset(member: GuildMember, requestCache?: RequestCache): Promise<string | null> {
+	const code = member.presetBanner;
+	if (!isPresetBannerCode(code)) return null;
+	if (!featureMayBeOff(PRESET_BANNERS_FEATURE_KEY, currentLimitSnapshot())) return code;
+	try {
+		return userMayWearPresetBanner(await readMemberUser(BigInt(member.userId), requestCache)) ? code : null;
+	} catch (error) {
+		// The user only: never with the preset.
+		Logger.warn({error, userId: member.userId.toString()}, 'Failed to resolve feature_preset_banners');
+		return null;
+	}
+}
+
+/**
  * The member's personal banner as viewers receive it (personal banners spec 5.5), or null to show the `nameplate_id`
  * slot instead: when the community hides personal banners or blocks this one, or when the banner is not the member's
  * own available personal banner within their limit. Ownership is enforced here, whatever the member row says. A
@@ -342,7 +363,8 @@ async function resolveSlotNameplate(
  * `personal: true`), else the `nameplate_id` slot, the fallback, from its denormalised hash. `guild` is the
  * member's community when the caller holds it; otherwise it is read once per request, and only for a member who
  * wears a personal banner or a flag. `flag` is the flag banner code when it is shown (`resolveFlag`), else the key
- * is absent. A member who wears nothing costs no read, and this never throws.
+ * is absent; `preset` likewise the preset banner code (`resolvePreset`). A member who wears nothing costs no read,
+ * and this never throws.
  */
 export async function resolveMemberCosmetics(
 	member: GuildMember,
@@ -353,19 +375,22 @@ export async function resolveMemberCosmetics(
 	const hasNameplate = member.nameplateId != null && member.nameplateHash != null;
 	const hasFont = member.nameFontId != null && member.nameFontHash != null;
 	const hasFlag = member.flagBanner != null;
-	if (!hasPersonal && !hasNameplate && !hasFont && !hasFlag) return null;
+	const hasPreset = member.presetBanner != null;
+	if (!hasPersonal && !hasNameplate && !hasFont && !hasFlag && !hasPreset) return null;
 	if (!(await memberMayShowCosmetics(member, requestCache))) return null;
-	const [personal, nameFont, flag] = await Promise.all([
+	const [personal, nameFont, flag, preset] = await Promise.all([
 		hasPersonal ? resolvePersonalNameplate(member, requestCache, guild) : null,
 		hasFont ? resolveFont(member) : null,
 		hasFlag ? resolveFlag(member, requestCache, guild) : null,
+		hasPreset ? resolvePreset(member, requestCache) : null,
 	]);
-	// The flag never changes which banner is reported: `nameplate` is what it would be without one. A banner from
+	// The flag and the preset never change which banner is reported: `nameplate` is what it would be without one. A banner from
 	// another community shows only while that community lets it (`resolveSlotNameplate`).
 	const nameplate = personal ?? (hasNameplate ? await resolveSlotNameplate(member, requestCache, guild) : null);
-	if (!nameplate && !nameFont && !flag) return null;
+	if (!nameplate && !nameFont && !flag && !preset) return null;
 	const cosmetics: MemberCosmeticsResponse = {nameplate, name_font: nameFont};
 	if (flag) cosmetics.flag = flag;
+	if (preset) cosmetics.preset = preset;
 	return cosmetics;
 }
 

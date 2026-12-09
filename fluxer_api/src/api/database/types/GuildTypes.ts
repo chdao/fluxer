@@ -162,6 +162,11 @@ export interface GuildMemberRow {
 	 * written before it, read as no flag.
 	 */
 	flag_banner?: string | null;
+	/**
+	 * The worn preset banner's code (`PRESET_BANNER_CODES`, preset name banners); absent or null on rows written
+	 * before it, read as no preset. A row holds at most one of `flag_banner` and `preset_banner`.
+	 */
+	preset_banner?: string | null;
 	version: number;
 }
 
@@ -193,6 +198,7 @@ export const GUILD_MEMBER_COLUMNS = [
 	'name_font_hash',
 	'personal_nameplate_id',
 	'flag_banner',
+	'preset_banner',
 	'version',
 ] as const satisfies ReadonlyArray<keyof GuildMemberRow>;
 

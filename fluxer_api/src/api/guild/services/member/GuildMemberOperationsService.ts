@@ -575,6 +575,7 @@ export class GuildMemberOperationsService {
 			name_font_hash: null,
 			personal_nameplate_id: null,
 			flag_banner: null,
+			preset_banner: null,
 			version: 1,
 		});
 		// The member's standing "Use in all communities" choice (#1541), worn before GUILD_MEMBER_ADD so that event

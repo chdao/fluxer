@@ -6,6 +6,7 @@ import {userMayWearFlagBanner} from '@app/api/cosmetics/FlagBannerAvailability';
 import {userMayWearCosmetics} from '@app/api/cosmetics/MemberCosmeticsView';
 import type {NameplateRepository} from '@app/api/cosmetics/NameplateRepository';
 import {personalNameplateLimit} from '@app/api/cosmetics/PersonalNameplateAvailability';
+import {userMayWearPresetBanner} from '@app/api/cosmetics/PresetBannerAvailability';
 import type {CosmeticFontRow, NameplateByIdRow} from '@app/api/database/types/CosmeticsTypes';
 import type {GuildRepository} from '@app/api/guild/repositories/GuildRepository';
 import type {IGatewayService} from '@app/api/infrastructure/IGatewayService';
@@ -15,6 +16,7 @@ import type {UserRepository} from '@app/api/user/repositories/UserRepository';
 import {
 	INSTANCE_SCOPE,
 	isFlagBannerCode,
+	isPresetBannerCode,
 	NAMEPLATE_FLAGS,
 	PERSONAL_SCOPE,
 } from '@fluxer/constants/src/CosmeticsConstants';
@@ -28,6 +30,19 @@ export interface CosmeticsChoice {
 	personalNameplateId?: bigint | null;
 	/** A flag banner code (`FLAG_BANNER_ALL_CODES`, flag banners): drawn by clients, never a picture. */
 	flag?: string | null;
+	/**
+	 * A preset banner code (`PRESET_BANNER_CODES`, preset name banners): drawn by clients from a recipe they ship.
+	 * The member row keeps at most one of a flag and a preset (`refusesFlagAndPreset`, and the row builder).
+	 */
+	preset?: string | null;
+}
+
+/**
+ * Whether a choice names both a flag banner and a preset banner code (preset banners spec 4.3): refused whole with
+ * `INVALID_FORM_BODY` on `preset`, before anything is counted or written. `null` beside a code is not "both".
+ */
+export function refusesFlagAndPreset(choice: CosmeticsChoice): boolean {
+	return choice.flag != null && choice.preset != null;
 }
 
 export type WearError =
@@ -36,7 +51,11 @@ export type WearError =
 	| 'NAMEPLATE_BLOCKED_IN_GUILD'
 	| 'MISSING_PERMISSIONS'
 	/** A flag banner code that is not listed: reachable only from a job (requests are checked by their schema). */
-	| 'INVALID_FLAG';
+	| 'INVALID_FLAG'
+	/** A preset banner code that is not listed: reachable only from a job (requests are checked by their schema). */
+	| 'INVALID_PRESET'
+	/** Both a flag and a preset code in one choice (`refusesFlagAndPreset`). */
+	| 'FLAG_AND_PRESET';
 
 /**
  * The checked choice. `nameplate`, `personal` and `font` follow the choice: undefined is unchanged, null takes the
@@ -49,6 +68,7 @@ export type WearOutcome =
 			personal?: NameplateByIdRow | null;
 			font?: CosmeticFontRow | null;
 			flag?: string | null;
+			preset?: string | null;
 	  }
 	| {ok: false; error: WearError};
 
@@ -168,9 +188,11 @@ export class WearCheck {
 		const wantsFont = choice.nameFontId != null;
 		const wantsPersonal = choice.personalNameplateId != null;
 		const wantsFlag = choice.flag != null;
+		const wantsPreset = choice.preset != null;
+		if (wantsFlag && wantsPreset) return {ok: false, error: 'FLAG_AND_PRESET'};
 		let user: User | null = null;
 		// Taking things off is always allowed, even with the feature off.
-		if (wantsNameplate || wantsFont || wantsPersonal || wantsFlag) {
+		if (wantsNameplate || wantsFont || wantsPersonal || wantsFlag || wantsPreset) {
 			// Step 4 (and P1). Checked first: it refuses whatever is asked, so it reveals nothing about the ids.
 			user = await this.userRepository.findUnique(createUserID(userId));
 			if (!userMayWearCosmetics(user)) return {ok: false, error: 'MISSING_PERMISSIONS'};
@@ -183,6 +205,12 @@ export class WearCheck {
 				return {ok: false, error: 'MISSING_PERMISSIONS'};
 			}
 			if (!isFlagBannerCode(choice.flag)) return {ok: false, error: 'INVALID_FLAG'};
+		}
+		// Preset banners: `feature_preset_banners` on for the user, else the whole save is refused, before any id is
+		// read. No trait (preset banners spec D6). The code is checked by the request schema, and again here.
+		if (wantsPreset) {
+			if (!user || !userMayWearPresetBanner(user)) return {ok: false, error: 'MISSING_PERMISSIONS'};
+			if (!isPresetBannerCode(choice.preset)) return {ok: false, error: 'INVALID_PRESET'};
 		}
 		let nameplate: NameplateByIdRow | null | undefined = choice.nameplateId === null ? null : undefined;
 		if (wantsNameplate) {
@@ -222,6 +250,7 @@ export class WearCheck {
 		if (personal !== undefined) outcome.personal = personal;
 		if (font !== undefined) outcome.font = font;
 		if (choice.flag !== undefined) outcome.flag = choice.flag;
+		if (choice.preset !== undefined) outcome.preset = choice.preset;
 		return outcome;
 	}
 
