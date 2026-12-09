@@ -6,6 +6,7 @@ import {userMayWearFlagBanner} from '@app/api/cosmetics/FlagBannerAvailability';
 import {userMayWearCosmetics} from '@app/api/cosmetics/MemberCosmeticsView';
 import type {NameplateRepository} from '@app/api/cosmetics/NameplateRepository';
 import {personalNameplateLimit} from '@app/api/cosmetics/PersonalNameplateAvailability';
+import {userMayChoosePreset} from '@app/api/cosmetics/PersonalPresets';
 import {userMayWearPresetBanner} from '@app/api/cosmetics/PresetBannerAvailability';
 import type {CosmeticFontRow, NameplateByIdRow} from '@app/api/database/types/CosmeticsTypes';
 import type {GuildRepository} from '@app/api/guild/repositories/GuildRepository';
@@ -52,7 +53,10 @@ export type WearError =
 	| 'MISSING_PERMISSIONS'
 	/** A flag banner code that is not listed: reachable only from a job (requests are checked by their schema). */
 	| 'INVALID_FLAG'
-	/** A preset banner code that is not listed: reachable only from a job (requests are checked by their schema). */
+	/**
+	 * A preset banner code that is not listed, or a personal one the user does not own (the same answer, so nobody can
+	 * tell the two apart): reachable only from a job (requests are checked by their schema, per requester).
+	 */
 	| 'INVALID_PRESET'
 	/** Both a flag and a preset code in one choice (`refusesFlagAndPreset`). */
 	| 'FLAG_AND_PRESET';
@@ -207,10 +211,13 @@ export class WearCheck {
 			if (!isFlagBannerCode(choice.flag)) return {ok: false, error: 'INVALID_FLAG'};
 		}
 		// Preset banners: `feature_preset_banners` on for the user, else the whole save is refused, before any id is
-		// read. No trait (preset banners spec D6). The code is checked by the request schema, and again here.
+		// read. No trait (preset banners spec D6). The code is checked by the request schema, and again here. A
+		// personal code from anyone but its owners is refused as a code that does not exist (`PersonalPresets`).
 		if (wantsPreset) {
 			if (!user || !userMayWearPresetBanner(user)) return {ok: false, error: 'MISSING_PERMISSIONS'};
-			if (!isPresetBannerCode(choice.preset)) return {ok: false, error: 'INVALID_PRESET'};
+			if (!isPresetBannerCode(choice.preset) || !userMayChoosePreset(userId, choice.preset)) {
+				return {ok: false, error: 'INVALID_PRESET'};
+			}
 		}
 		let nameplate: NameplateByIdRow | null | undefined = choice.nameplateId === null ? null : undefined;
 		if (wantsNameplate) {

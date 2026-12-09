@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {
+	ALL_PRESET_BANNER_CODES,
 	FLAG_BANNER_CODE_PATTERN,
 	isFlagBannerCode,
+	isPersonalPresetBannerCode,
 	isPresetBannerCode,
+	PERSONAL_PRESET_BANNER_CODES,
 	PRESET_BANNER_CODE_PATTERN,
 	PRESET_BANNER_CODES,
 } from '@fluxer/constants/src/CosmeticsConstants';
@@ -70,6 +73,37 @@ describe('preset banner codes', () => {
 			{},
 		]) {
 			expect(isPresetBannerCode(value), JSON.stringify(value)).toBe(false);
+		}
+	});
+});
+
+describe('personal preset banner codes', () => {
+	it('the_personal_list_is_spacecity_alone', () => {
+		expect([...PERSONAL_PRESET_BANNER_CODES]).toEqual(['spacecity']);
+		expect(Object.isFrozen(PERSONAL_PRESET_BANNER_CODES)).toBe(true);
+	});
+
+	it('the_lists_do_not_overlap_and_all_is_shared_then_personal', () => {
+		for (const code of PERSONAL_PRESET_BANNER_CODES) {
+			expect((PRESET_BANNER_CODES as ReadonlyArray<string>).includes(code), code).toBe(false);
+		}
+		expect([...ALL_PRESET_BANNER_CODES]).toEqual([...PRESET_BANNER_CODES, ...PERSONAL_PRESET_BANNER_CODES]);
+		expect(new Set(ALL_PRESET_BANNER_CODES).size).toBe(ALL_PRESET_BANNER_CODES.length);
+		expect(Object.isFrozen(ALL_PRESET_BANNER_CODES)).toBe(true);
+	});
+
+	it('a_personal_code_is_a_preset_code_of_the_same_shape', () => {
+		for (const code of PERSONAL_PRESET_BANNER_CODES) {
+			expect(code, code).toMatch(PRESET_BANNER_CODE_PATTERN);
+			expect(isPresetBannerCode(code), code).toBe(true);
+			expect(isPersonalPresetBannerCode(code), code).toBe(true);
+			expect(isFlagBannerCode(code), code).toBe(false);
+		}
+	});
+
+	it('only_personal_codes_are_personal', () => {
+		for (const value of [...PRESET_BANNER_CODES, 'SpaceCity', 'spacecity ', 'nope', '', null, undefined, 7]) {
+			expect(isPersonalPresetBannerCode(value), JSON.stringify(value)).toBe(false);
 		}
 	});
 });

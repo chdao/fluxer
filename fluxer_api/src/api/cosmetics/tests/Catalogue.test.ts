@@ -116,6 +116,8 @@ describe('GET /cosmetics/catalogue', () => {
 			nameplates: [],
 			fonts: [],
 			limits: {max_guild_nameplates: 20, upload_max_bytes: 8_388_608},
+			// Personal preset banners (PersonalPresets.test.ts): none owned.
+			personal_presets: [],
 		});
 	});
 

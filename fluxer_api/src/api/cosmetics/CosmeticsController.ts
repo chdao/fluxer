@@ -2,6 +2,7 @@
 
 import {createGuildID, createUserID} from '@app/api/BrandedTypes';
 import type {CosmeticsCaller, CosmeticsService} from '@app/api/cosmetics/CosmeticsService';
+import {personalPresetsOf} from '@app/api/cosmetics/PersonalPresets';
 import {LoginRequired} from '@app/api/middleware/AuthMiddleware';
 import {getRateLimitClientId, RateLimitMiddleware} from '@app/api/middleware/RateLimitMiddleware';
 import {jsonAssetBodyLimit, RequestBodyLimit} from '@app/api/middleware/RequestBodyLimitMiddleware';
@@ -17,6 +18,7 @@ import {
 	MemberCosmeticsResetRequest,
 	MemberCosmeticsUpdateRequest,
 	MyGuildCosmeticsResponse,
+	memberCosmeticsUpdateRequestFor,
 	NameplateBlocklistRequest,
 	NameplateBlocklistResponse,
 	NameplateCreateRequest,
@@ -32,6 +34,14 @@ function cosmeticsCaller(ctx: Context<HonoEnv>): CosmeticsCaller {
 	return {user: ctx.get('user'), rateLimitClientId: getRateLimitClientId(ctx)};
 }
 
+/**
+ * The update body as the signed-in user may send it: of the personal preset codes, only their own (`PersonalPresets`).
+ * Any other personal code is refused by the validator exactly as text that is no code at all.
+ */
+function updateRequestForCaller(ctx: Context<HonoEnv>): typeof MemberCosmeticsUpdateRequest {
+	return memberCosmeticsUpdateRequestFor(personalPresetsOf(ctx.get('user').id));
+}
+
 /** Member cosmetics routes (spec 5.4). */
 export function CosmeticsController(app: HonoApp) {
 	app.get(
@@ -42,7 +52,7 @@ export function CosmeticsController(app: HonoApp) {
 			operationId: 'get_cosmetics_catalogue',
 			summary: 'Get the cosmetics catalogue',
 			description:
-				'The instance name banners and name fonts anyone may wear, and the default community banner limits. Fetched when a picker opens or an unknown font id is met; not a capability probe (read features.member_cosmetics in /.well-known/fluxer). There is no event for changes.',
+				'The instance name banners and name fonts anyone may wear, the default community banner limits, and the personal preset codes you may wear (personal_presets). Fetched when a picker opens or an unknown font id is met; not a capability probe (read features.member_cosmetics in /.well-known/fluxer). There is no event for changes.',
 			responseSchema: CosmeticsCatalogueResponse,
 			statusCode: 200,
 			security: ['botToken', 'bearerToken', 'sessionToken'],
@@ -50,7 +60,7 @@ export function CosmeticsController(app: HonoApp) {
 		}),
 		async (ctx) => {
 			const service: CosmeticsService = ctx.get('cosmeticsService');
-			return ctx.json(await service.getCatalogue());
+			return ctx.json(await service.getCatalogue(ctx.get('user').id));
 		},
 	);
 	app.get(
@@ -167,7 +177,7 @@ export function CosmeticsController(app: HonoApp) {
 		RateLimitMiddleware(RateLimitConfigs.MEMBER_COSMETICS_UPDATE),
 		LoginRequired,
 		Validator('param', GuildIdParam),
-		Validator('json', MemberCosmeticsUpdateRequest),
+		Validator('json', MemberCosmeticsUpdateRequest, {schemaFor: updateRequestForCaller}),
 		OpenAPI({
 			operationId: 'update_my_guild_member_cosmetics',
 			summary: 'Update my name banner and font in a guild',
@@ -202,7 +212,7 @@ export function CosmeticsController(app: HonoApp) {
 			operationId: 'get_my_guild_member_cosmetics',
 			summary: 'Get my name banner and font choices in a guild',
 			description:
-				'Your own choices in this guild, including those the member object does not show: the name banner (the fallback where personal banners are not displayed), the personal banner, the name font, and whether a personal banner is displayed here. Requires guild membership.',
+				'Your own choices in this guild, including those the member object does not show: the name banner (the fallback where personal banners are not displayed), the personal banner, the name font, whether a personal banner is displayed here, and the personal preset codes you may wear (personal_presets). Requires guild membership.',
 			responseSchema: MyGuildCosmeticsResponse,
 			statusCode: 200,
 			security: ['botToken', 'bearerToken', 'sessionToken'],
@@ -260,7 +270,7 @@ export function CosmeticsController(app: HonoApp) {
 		'/users/@me/cosmetics/everywhere',
 		RateLimitMiddleware(RateLimitConfigs.MEMBER_COSMETICS_EVERYWHERE),
 		LoginRequired,
-		Validator('json', MemberCosmeticsUpdateRequest),
+		Validator('json', MemberCosmeticsUpdateRequest, {schemaFor: updateRequestForCaller}),
 		OpenAPI({
 			operationId: 'update_my_cosmetics_everywhere',
 			summary: 'Use my name banner and font in all my guilds',

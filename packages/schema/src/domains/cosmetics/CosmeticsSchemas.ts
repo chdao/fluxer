@@ -7,6 +7,8 @@ import {
 	NAMEPLATE_NAME_MAX,
 	NAMEPLATE_NAME_MIN,
 	PERSONAL_NAMEPLATES_CEILING,
+	PERSONAL_PRESET_BANNER_CODES,
+	type PersonalPresetBannerCode,
 	PRESET_BANNER_CODES,
 } from '@fluxer/constants/src/CosmeticsConstants';
 import {GuildIdParam} from '@fluxer/schema/src/domains/common/CommonParamSchemas';
@@ -101,15 +103,19 @@ export const FlagBannerCodeType = z
 	);
 
 /**
- * A preset name banner: one of the lower-case codes of `PRESET_BANNER_CODES`, a built-in banner every client draws
- * from a recipe it ships. Other text and unlisted codes are refused (`INVALID_FORM_BODY` on the field). The enum is
- * `PRESET_BANNER_CODES`, the list `isPresetBannerCode` checks.
+ * A preset name banner: one of the lower-case codes of `PRESET_BANNER_CODES` or `PERSONAL_PRESET_BANNER_CODES`, a
+ * built-in banner every client draws from a recipe it ships. Other text and unlisted codes are refused
+ * (`INVALID_FORM_BODY` on the field). The enum is both lists, the codes `isPresetBannerCode` accepts. A request may
+ * name a personal code only when the requester owns it (`memberCosmeticsUpdateRequestFor`).
  */
 export const PresetBannerCodeType = z
-	.enum(PRESET_BANNER_CODES)
+	.enum([...PRESET_BANNER_CODES, ...PERSONAL_PRESET_BANNER_CODES] as const)
 	.describe(
-		'A built-in name banner: one of the listed lower-case codes (borealis, sunset, ocean, ...), which clients draw themselves. Clients draw only the codes they have a recipe for',
+		'A built-in name banner: one of the listed lower-case codes (borealis, sunset, ocean, ...), which clients draw themselves. Clients draw only the codes they have a recipe for. Personal codes (spacecity) are worn only by the users the instance assigns them to',
 	);
+
+const PRESET_UPDATE_DESCRIPTION =
+	'A built-in name banner that clients draw themselves. It never changes which name banner is reported (nameplate). A member wears at most one of flag and preset: setting one takes the other off, and a request may not set both. A personal code is accepted only from a user it is assigned to (personal_presets). null removes it, omit to keep it';
 
 /**
  * `PUT /guilds/{g}/members/@me/cosmetics` and "set everywhere": an omitted field is unchanged, null takes the
@@ -132,14 +138,36 @@ export const MemberCosmeticsUpdateRequest = z.object({
 		.describe(
 			'A flag banner: an upper-case ISO 3166-1 alpha-2 code, EU, UN, or a listed ISO 3166-2 subdivision code such as CA-QC, that clients draw themselves. It never changes which name banner is shown. null removes it, omit to keep it',
 		),
-	preset: PresetBannerCodeType.nullable()
-		.optional()
-		.describe(
-			'A built-in name banner that clients draw themselves. It never changes which name banner is reported (nameplate). A member wears at most one of flag and preset: setting one takes the other off, and a request may not set both. null removes it, omit to keep it',
-		),
+	preset: PresetBannerCodeType.nullable().optional().describe(PRESET_UPDATE_DESCRIPTION),
 });
 
 export type MemberCosmeticsUpdateRequest = z.infer<typeof MemberCosmeticsUpdateRequest>;
+
+const updateRequestsByOwnedCodes = new Map<string, typeof MemberCosmeticsUpdateRequest>();
+
+/**
+ * `MemberCosmeticsUpdateRequest` as one requester may send it: `preset` takes the shared codes and, of the personal
+ * codes, only `owned` (the requester's own). Any other personal code fails exactly as text that is no code at all
+ * does (`INVALID_FORM_BODY` on `preset`), so a request cannot tell a personal code from a non-code. With nothing
+ * owned it is the shared list alone.
+ */
+export function memberCosmeticsUpdateRequestFor(
+	owned: ReadonlyArray<PersonalPresetBannerCode>,
+): typeof MemberCosmeticsUpdateRequest {
+	const codes = PERSONAL_PRESET_BANNER_CODES.filter((code) => owned.includes(code));
+	const key = codes.join(',');
+	let schema = updateRequestsByOwnedCodes.get(key);
+	if (!schema) {
+		const preset = z
+			.enum([...PRESET_BANNER_CODES, ...codes] as [string, ...Array<string>])
+			.nullable()
+			.optional()
+			.describe(PRESET_UPDATE_DESCRIPTION);
+		schema = MemberCosmeticsUpdateRequest.extend({preset}) as unknown as typeof MemberCosmeticsUpdateRequest;
+		updateRequestsByOwnedCodes.set(key, schema);
+	}
+	return schema;
+}
 
 /** `DELETE /guilds/{g}/members/{u}/cosmetics`: the parts a moderator takes off; an empty body takes off all of them. */
 export const MemberCosmeticsResetRequest = z.object({
@@ -219,6 +247,9 @@ export const AdminCosmeticFontListResponse = z.array(AdminCosmeticFontResponse);
 
 export type AdminCosmeticFontListResponse = z.infer<typeof AdminCosmeticFontListResponse>;
 
+const PERSONAL_PRESETS_DESCRIPTION =
+	"The personal preset codes you may wear (built-in banners assigned to you by the instance), empty when none; never anyone else's. Absent only from servers without personal presets";
+
 /** `GET /cosmetics/catalogue`: the instance banners and fonts, and the community limits. */
 export const CosmeticsCatalogueResponse = z.object({
 	nameplates: NameplateListResponse.describe('The instance banners (guild_id null, no worn_by)'),
@@ -229,6 +260,7 @@ export const CosmeticsCatalogueResponse = z.object({
 			upload_max_bytes: z.number().int().min(0).describe('The largest banner upload, in bytes, before conversion'),
 		})
 		.describe('The default community banner limits'),
+	personal_presets: z.array(PresetBannerCodeType).optional().describe(PERSONAL_PRESETS_DESCRIPTION),
 });
 
 export type CosmeticsCatalogueResponse = z.infer<typeof CosmeticsCatalogueResponse>;
@@ -365,6 +397,7 @@ export const MyGuildCosmeticsResponse = z.object({
 		.describe(
 			'Whether a built-in name banner is displayed here: member cosmetics and preset banners are both on for you. Absent only from servers without preset banners',
 		),
+	personal_presets: z.array(PresetBannerCodeType).optional().describe(PERSONAL_PRESETS_DESCRIPTION),
 });
 
 export type MyGuildCosmeticsResponse = z.infer<typeof MyGuildCosmeticsResponse>;

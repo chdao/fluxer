@@ -122,6 +122,7 @@ describe('personal nameplate responses', () => {
 				'nameplate_id',
 				'personal_displayed',
 				'personal_nameplate_id',
+				'personal_presets',
 				'preset',
 				'preset_displayed',
 			].sort(),
