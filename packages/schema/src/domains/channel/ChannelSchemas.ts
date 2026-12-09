@@ -171,7 +171,10 @@ export interface ChannelOverwrite {
 export interface Channel {
 	readonly id: string;
 	readonly guild_id?: string;
+	/** Plain text: each custom emoji shows as `:name:`. */
 	readonly name?: string | null;
+	/** The name with custom emoji tokens; sent only when the name holds one. */
+	readonly rich_name?: string;
 	readonly topic?: string | null;
 	readonly url?: string | null;
 	readonly icon?: string | null;

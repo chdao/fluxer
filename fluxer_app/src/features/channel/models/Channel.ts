@@ -155,7 +155,8 @@ export class Channel {
 		this.instanceId = options?.instanceId ?? RuntimeConfig.localInstanceDomain;
 		this.id = channel.id;
 		this.guildId = channel.guild_id;
-		this.name = channel.name ?? undefined;
+		// The record keeps the name with custom emoji tokens; `name` on the wire is the plain form.
+		this.name = channel.rich_name ?? channel.name ?? undefined;
 		noteText(this.name);
 		this.topic = channel.topic ?? null;
 		this.url = channel.url ?? null;
@@ -329,7 +330,7 @@ export class Channel {
 			{
 				id: this.id,
 				guild_id: updates.guild_id ?? this.guildId,
-				name: updates.name !== undefined ? updates.name : this.name,
+				name: updates.name !== undefined ? (updates.rich_name ?? updates.name) : (updates.rich_name ?? this.name),
 				topic: updates.topic !== undefined ? updates.topic : this.topic,
 				url: updates.url !== undefined ? updates.url : this.url,
 				icon: updates.icon !== undefined ? updates.icon : this.icon,
