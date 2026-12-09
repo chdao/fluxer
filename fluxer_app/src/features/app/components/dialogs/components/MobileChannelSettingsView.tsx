@@ -4,6 +4,7 @@ import {MobileEntitySettingsView} from '@app/features/app/components/dialogs/sha
 import {MobileSettingsDangerItem} from '@app/features/app/components/dialogs/shared/MobileSettingsComponents';
 import {resolveSettingsTitle} from '@app/features/app/components/dialogs/shared/SettingsContentPresentation';
 import {ChannelIcon} from '@app/features/channel/components/ChannelIcon';
+import {ChannelNameText} from '@app/features/channel/components/channel_name/ChannelNameText';
 
 import {ChannelDeleteModal} from '@app/features/channel/components/modals/ChannelDeleteModal';
 import type {Channel} from '@app/features/channel/models/Channel';
@@ -90,7 +91,7 @@ export const MobileChannelSettingsView: React.FC<MobileChannelSettingsViewProps>
 							data-flx="app.mobile-channel-settings-view.channel-icon"
 						/>
 						<span className={channelStyles.channelNameText} data-flx="app.mobile-channel-settings-view.channel-name">
-							{channel.name}
+							<ChannelNameText name={channel.name} data-flx="mobile-channel-settings-view.channel-name-text-93" />
 						</span>
 					</span>
 				}

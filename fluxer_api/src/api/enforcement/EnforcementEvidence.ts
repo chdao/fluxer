@@ -13,6 +13,7 @@ import {type IARMessageContext, type IARSubmission, ReportType} from '@app/api/r
 import {ChannelTypes, MessageTypes} from '@fluxer/constants/src/ChannelConstants';
 import {ValidationErrorCodes} from '@fluxer/constants/src/ValidationErrorCodes';
 import {InputValidationError} from '@fluxer/errors/src/domains/core/InputValidationError';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import {snowflakeToDate} from '@fluxer/snowflake/src/Snowflake';
 
 function isAuthoredContent(type: number): boolean {
@@ -270,7 +271,7 @@ export async function resolveEvidenceLocations(
 			if (guild) {
 				channels.set(channelId.toString(), {
 					type: 'channel',
-					channelName: channel.name ?? '',
+					channelName: channelNamePlainText(channel.name ?? ''),
 					communityName: guild.name,
 				});
 			}

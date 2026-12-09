@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import styles from '@app/features/app/components/layout/ChannelItem.module.css';
+import {ChannelNameText} from '@app/features/channel/components/channel_name/ChannelNameText';
 import {useTextOverflow} from '@app/features/ui/hooks/useTextOverflow';
 import {Tooltip} from '@app/features/ui/tooltip/Tooltip';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import {clsx} from 'clsx';
 import {observer} from 'mobx-react-lite';
 import type React from 'react';
@@ -16,10 +18,12 @@ interface ChannelItemContentProps {
 	nameClassName?: string;
 	subtitle?: string | null;
 	subtitleRef?: React.Ref<HTMLSpanElement>;
+	isHovering?: boolean;
 }
 
 export const ChannelItemContent: React.FC<ChannelItemContentProps> = observer(
-	({icon, name, actions, isCategory = false, nameClassName, subtitle, subtitleRef}) => {
+	({icon, name, actions, isCategory = false, nameClassName, subtitle, subtitleRef, isHovering}) => {
+		const plainName = channelNamePlainText(name);
 		const nameRef = useRef<HTMLSpanElement>(null);
 		const isNameOverflowing = useTextOverflow(nameRef, {content: name});
 		if (isCategory) {
@@ -30,13 +34,17 @@ export const ChannelItemContent: React.FC<ChannelItemContentProps> = observer(
 						aria-hidden="true"
 						data-flx="app.channel-item-content.category-content"
 					>
-						<Tooltip text={isNameOverflowing && name ? name : ''} data-flx="app.channel-item-content.tooltip">
+						<Tooltip text={isNameOverflowing && plainName ? plainName : ''} data-flx="app.channel-item-content.tooltip">
 							<span
 								ref={nameRef}
 								className={clsx(styles.categoryName, nameClassName)}
 								data-flx="app.channel-item-content.category-name"
 							>
-								{name}
+								<ChannelNameText
+									name={name}
+									isHovering={isHovering}
+									data-flx="app.channel-item-content.category-name-text"
+								/>
 							</span>
 						</Tooltip>
 					</div>
@@ -49,21 +57,21 @@ export const ChannelItemContent: React.FC<ChannelItemContentProps> = observer(
 			);
 		}
 		const nameNode = (
-			<Tooltip text={isNameOverflowing && name ? name : ''} data-flx="app.channel-item-content.tooltip--3">
+			<Tooltip text={isNameOverflowing && plainName ? plainName : ''} data-flx="app.channel-item-content.tooltip--3">
 				<span
 					ref={nameRef}
 					className={clsx(styles.channelName, nameClassName)}
 					aria-hidden="true"
 					data-flx="app.channel-item-content.channel-name"
 				>
-					{name}
+					<ChannelNameText name={name} isHovering={isHovering} data-flx="app.channel-item-content.channel-name-text" />
 				</span>
 			</Tooltip>
 		);
 		return (
 			<>
 				{icon && (
-					<Tooltip text={name} data-flx="app.channel-item-content.tooltip--2">
+					<Tooltip text={plainName} data-flx="app.channel-item-content.tooltip--2">
 						<div aria-hidden="true" data-flx="app.channel-item-content.div">
 							{icon}
 						</div>

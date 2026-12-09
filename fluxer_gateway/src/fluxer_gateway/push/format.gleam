@@ -2,6 +2,7 @@
 
 import fluxer_gateway/config/settings as config
 import fluxer_gateway/core/id
+import fluxer_gateway/push/channel_name
 import fluxer_gateway/push/markdown.{type PreviewContext, PreviewContext}
 import fluxer_gateway/push/message.{
   type Author, type Embed, type Media, type Mention, type MessageData,
@@ -392,10 +393,11 @@ pub fn channel_url(
 
 pub fn channel_label(
   data: MessageData,
-  channel_name: Option(String),
+  name: Option(String),
 ) -> Option(String) {
-  case channel_name, thread_parent_name(data) {
-    Some(name), Some(parent) -> Some(name <> ", #" <> parent)
+  case channel_name.plain_option(name), thread_parent_name(data) {
+    Some(name), Some(parent) ->
+      Some(name <> ", #" <> channel_name.plain(parent))
     other, _ -> other
   }
 }

@@ -3,6 +3,7 @@
 import fluxer_gateway/config/settings as config
 import fluxer_gateway/core/id
 import fluxer_gateway/core/raw_json.{type RawJson}
+import fluxer_gateway/push/channel_name
 import fluxer_gateway/push/format
 import fluxer_gateway/push/image_url
 import fluxer_gateway/push/message.{type MessageCreate, type MessageData}
@@ -411,7 +412,8 @@ fn identity(
         _ -> "dm"
       }
       let name = case kind {
-        "group_dm" -> message.nonempty(create.channel_name)
+        "group_dm" ->
+          channel_name.plain_option(message.nonempty(create.channel_name))
         _ -> None
       }
       present([
@@ -456,17 +458,18 @@ fn with_badge(fields: List(#(String, Json))) -> List(#(String, Json)) {
 
 fn thread_fields(
   data: MessageData,
-  channel_name: Option(String),
+  name: Option(String),
 ) -> List(#(String, Json)) {
   case data.thread {
     None -> []
     Some(thread) -> {
-      let names = case channel_name {
+      let parent_name = channel_name.plain_option(thread.parent_name)
+      let names = case name {
         Some(name) -> [
-          #("channel_name", json.string(name)),
-          ..present([#("parent_name", thread.parent_name)])
+          #("channel_name", json.string(channel_name.plain(name))),
+          ..present([#("parent_name", parent_name)])
         ]
-        None -> present([#("parent_name", thread.parent_name)])
+        None -> present([#("parent_name", parent_name)])
       }
       let kind = case thread.forum_thread_created {
         True -> "forum_thread_created"

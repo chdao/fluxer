@@ -4,6 +4,7 @@ import * as Modal from '@app/features/app/components/dialogs/Modal';
 import {EXAMPLE_CHANNEL_NAME, EXAMPLE_URL} from '@app/features/app/config/I18nDisplayConstants';
 import {useFormSubmit} from '@app/features/app/hooks/useFormSubmit';
 import {ChannelIcon} from '@app/features/channel/components/ChannelIcon';
+import {ChannelNameField, emojiContextChannelId} from '@app/features/channel/components/channel_name/ChannelNameField';
 import {ChannelCreateAccessStep} from '@app/features/channel/components/modals/ChannelCreateAccessStep';
 import styles from '@app/features/channel/components/modals/ChannelCreateModal.module.css';
 import Channels from '@app/features/channel/state/Channels';
@@ -32,6 +33,7 @@ import {RadioGroup} from '@app/features/ui/radio_group/RadioGroup';
 import Users from '@app/features/user/state/Users';
 import StageChannels from '@app/features/voice/state/StageChannels';
 import {ChannelTypes, Permissions} from '@fluxer/constants/src/ChannelConstants';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import {msg} from '@lingui/core/macro';
 import {useLingui} from '@lingui/react/macro';
 import {LockSimpleIcon} from '@phosphor-icons/react';
@@ -104,7 +106,7 @@ export const ChannelCreateModal = observer(({guildId, parentId}: {guildId: strin
 		ageNote =
 			parentAgeSetting === null
 				? i18n._(NEW_CHANNEL_18_FROM_COMMUNITY_DESCRIPTOR)
-				: i18n._(NEW_CHANNEL_18_FROM_CATEGORY_DESCRIPTOR, {categoryName: parent?.name ?? ''});
+				: i18n._(NEW_CHANNEL_18_FROM_CATEGORY_DESCRIPTOR, {categoryName: channelNamePlainText(parent?.name ?? '')});
 	}
 	const onSubmit = async (data: FormInputs) => {
 		if (privateSelected && step === 'details') {
@@ -210,9 +212,14 @@ export const ChannelCreateModal = observer(({guildId, parentId}: {guildId: strin
 									data-flx="channel.channel-create-modal.controller"
 								/>
 							</section>
-							<Input
+							<ChannelNameField
 								data-flx="channel.channel-create-modal.input"
-								{...form.register('name')}
+								registration={form.register('name')}
+								value={form.watch('name') ?? ''}
+								onValueChange={(next) =>
+									form.setValue('name', next, {shouldDirty: true, shouldValidate: form.formState.isSubmitted})
+								}
+								emojiChannelId={emojiContextChannelId(parentId, guildId)}
 								autoComplete="off"
 								autoFocus={true}
 								error={form.formState.errors.name?.message}

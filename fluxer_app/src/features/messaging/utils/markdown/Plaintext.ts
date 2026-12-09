@@ -39,6 +39,7 @@ import Users from '@app/features/user/state/Users';
 import * as NicknameUtils from '@app/features/user/utils/NicknameUtils';
 import {ChannelTypes} from '@fluxer/constants/src/ChannelConstants';
 import type {ChannelMention} from '@fluxer/schema/src/domains/message/MessageResponseSchemas';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import type {I18n} from '@lingui/core';
 import {msg} from '@lingui/core/macro';
 
@@ -399,16 +400,16 @@ function renderMentionToPlaintext(node: MentionNode, options: PlaintextRenderOpt
 		case MentionKind.Channel: {
 			const channel = options.resolveFromStores === false ? undefined : Channels.getChannel(kind.id);
 			if (channel && COPYABLE_CHANNEL_MENTION_TYPES.has(channel.type)) {
-				return `#${channel.name}`;
+				return `#${channelNamePlainText(channel.name ?? '')}`;
 			}
 			const fallbackMention = options.mentionChannels?.find((mention) => mention.id === kind.id);
 			if (fallbackMention && COPYABLE_CHANNEL_MENTION_TYPES.has(fallbackMention.type)) {
-				return `#${fallbackMention.name}`;
+				return `#${channelNamePlainText(fallbackMention.name ?? '')}`;
 			}
 			if (!channel || !COPYABLE_CHANNEL_MENTION_TYPES.has(channel.type)) {
 				return `#${options.i18n._(UNKNOWN_CHANNEL_MENTION_LABEL)}`;
 			}
-			return `#${channel.name}`;
+			return `#${channelNamePlainText(channel.name ?? '')}`;
 		}
 		case MentionKind.Everyone:
 			return '@everyone';

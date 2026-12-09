@@ -3,6 +3,7 @@
 import {Divider} from '@app/features/channel/components/ChannelDivider';
 import {resolveChannelIcon} from '@app/features/channel/components/ChannelIcon';
 import {Message as MessageComponent} from '@app/features/channel/components/ChannelMessage';
+import {ChannelNameText} from '@app/features/channel/components/channel_name/ChannelNameText';
 import {SearchResultMessageList} from '@app/features/channel/components/SearchResultMessageList';
 import {SystemMessage} from '@app/features/channel/components/SystemMessage';
 import {SystemMessageUsername} from '@app/features/channel/components/SystemMessageUsername';
@@ -51,11 +52,11 @@ export const ThreadCreatedMessage = observer(({message}: {message: Message}) => 
 					onClick={(event) => openThreadFromEvent(thread, event)}
 					data-flx="threads.thread-created-message.system-message-link.open"
 				>
-					{threadName}
+					<ChannelNameText name={threadName} data-flx="threads.thread-created-message.thread-name-text" />
 				</button>
 			) : (
 				<span className={styles.threadName} data-flx="threads.thread-created-message.thread-name">
-					{threadName}
+					<ChannelNameText name={threadName} data-flx="threads.thread-created-message.thread-name-text--2" />
 				</span>
 			)}
 			<span data-flx="threads.thread-created-message.separator">{'. '}</span>

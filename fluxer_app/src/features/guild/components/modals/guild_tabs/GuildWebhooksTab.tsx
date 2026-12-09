@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {StatusSlate} from '@app/features/app/components/dialogs/shared/StatusSlate';
+import {ChannelNameText} from '@app/features/channel/components/channel_name/ChannelNameText';
 import Channels from '@app/features/channel/state/Channels';
 import {UNKNOWN_CHANNEL_DESCRIPTOR} from '@app/features/channel/utils/ChannelMessageDescriptors';
 import styles from '@app/features/guild/components/modals/guild_tabs/GuildWebhooksTab.module.css';
@@ -17,6 +18,7 @@ import type {Webhook} from '@app/features/webhook/models/Webhook';
 import Webhooks from '@app/features/webhook/state/Webhooks';
 import {Permissions} from '@fluxer/constants/src/ChannelConstants';
 import {WEBHOOK_CHANNEL_TYPES} from '@fluxer/constants/src/ThreadConstants';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import {msg} from '@lingui/core/macro';
 import {Trans, useLingui} from '@lingui/react/macro';
 import {RobotIcon, WarningCircleIcon} from '@phosphor-icons/react';
@@ -54,7 +56,10 @@ const GuildWebhooksTab: React.FC<{guildId: string}> = observer(({guildId}) => {
 		() =>
 			guildChannels
 				.filter((ch) => WEBHOOK_CHANNEL_TYPES.has(ch.type))
-				.map((ch) => ({id: ch.id, label: ch.name ?? i18n._(UNKNOWN_CHANNEL_DESCRIPTOR)})),
+				.map((ch) => ({
+					id: ch.id,
+					label: ch.name ? channelNamePlainText(ch.name) : i18n._(UNKNOWN_CHANNEL_DESCRIPTOR),
+				})),
 		[guildChannels, i18n.locale],
 	);
 	const channelNameMap = useMemo(() => {
@@ -64,8 +69,8 @@ const GuildWebhooksTab: React.FC<{guildId: string}> = observer(({guildId}) => {
 	}, [guildChannels, i18n.locale]);
 	const sortedWebhooks = useMemo(() => {
 		return [...webhooks].sort((a, b) => {
-			const channelA = channelNameMap.get(a.channelId) ?? '';
-			const channelB = channelNameMap.get(b.channelId) ?? '';
+			const channelA = channelNamePlainText(channelNameMap.get(a.channelId) ?? '');
+			const channelB = channelNamePlainText(channelNameMap.get(b.channelId) ?? '');
 			if (channelA.localeCompare(channelB) !== 0) {
 				return channelA.localeCompare(channelB, undefined, {numeric: true, sensitivity: 'base'});
 			}
@@ -201,7 +206,12 @@ const GuildWebhooksTab: React.FC<{guildId: string}> = observer(({guildId}) => {
 						</p>
 					</div>
 					{followerWebhookGroups.map((group) => {
-						const targetChannelName = group.channelName;
+						const targetChannelName = (
+							<ChannelNameText
+								name={group.channelName}
+								data-flx="guild.guild-tabs.guild-webhooks-tab.followed-group-channel-name"
+							/>
+						);
 						return (
 							<div
 								key={group.channelId}

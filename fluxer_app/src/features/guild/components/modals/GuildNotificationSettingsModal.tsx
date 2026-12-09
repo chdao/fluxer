@@ -5,6 +5,7 @@ import {EVERYONE_MENTION, HERE_MENTION} from '@app/features/app/config/I18nDispl
 import Authentication from '@app/features/auth/state/Authentication';
 import {ChannelIcon} from '@app/features/channel/components/ChannelIcon';
 import {renderChannelOption} from '@app/features/channel/components/ChannelOptionLabel';
+import {ChannelNameText} from '@app/features/channel/components/channel_name/ChannelNameText';
 import Channels from '@app/features/channel/state/Channels';
 import {MUTE_CHANNEL_DESCRIPTOR} from '@app/features/channel/utils/ChannelMessageDescriptors';
 import styles from '@app/features/guild/components/modals/GuildNotificationSettingsModal.module.css';
@@ -30,6 +31,7 @@ import {ChannelTypes} from '@fluxer/constants/src/ChannelConstants';
 import {MessageNotifications} from '@fluxer/constants/src/NotificationConstants';
 import {MentionReplyPreferences} from '@fluxer/constants/src/UserConstants';
 import type {ChannelId} from '@fluxer/schema/src/branded/WireIds';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import {msg} from '@lingui/core/macro';
 import {useLingui} from '@lingui/react/macro';
 import {XIcon} from '@phosphor-icons/react';
@@ -172,7 +174,7 @@ export const GuildNotificationSettingsModal = observer(({guildId}: {guildId: str
 	const channelOptions: Array<ChannelOption> = [
 		...categories.map((cat) => ({
 			value: cat.id,
-			label: cat.name || '',
+			label: channelNamePlainText(cat.name || ''),
 			isCategory: true,
 		})),
 		...channels
@@ -181,7 +183,7 @@ export const GuildNotificationSettingsModal = observer(({guildId}: {guildId: str
 				const category = ch.parentId ? categories.find((c) => c.id === ch.parentId) : null;
 				return {
 					value: ch.id,
-					label: ch.name || '',
+					label: channelNamePlainText(ch.name || ''),
 					categoryName: category?.name ?? undefined,
 					isCategory: false,
 				};
@@ -495,14 +497,24 @@ export const GuildNotificationSettingsModal = observer(({guildId}: {guildId: str
 															className={styles.channelName}
 															data-flx="guild.guild-notification-settings-modal.channel-name"
 														>
-															{channel.name ?? ''}
+															<ChannelNameText
+																name={channel.name ?? ''}
+																data-flx="guild-notification-settings-modal.channel-name-text-498"
+															/>
 														</span>
 														{!isCategory && (
 															<span
 																className={styles.categoryName}
 																data-flx="guild.guild-notification-settings-modal.category-name"
 															>
-																{category ? (category.name ?? '') : i18n._(NO_CATEGORY_FALLBACK_DESCRIPTOR)}
+																{category ? (
+																	<ChannelNameText
+																		name={category.name ?? ''}
+																		data-flx="guild.guild-notification-settings-modal.category-name-text"
+																	/>
+																) : (
+																	i18n._(NO_CATEGORY_FALLBACK_DESCRIPTOR)
+																)}
 															</span>
 														)}
 													</div>

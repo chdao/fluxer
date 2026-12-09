@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import {ChannelNameText} from '@app/features/channel/components/channel_name/ChannelNameText';
 import FocusRing from '@app/features/ui/focus_ring/FocusRing';
 import {ArrowLeftIcon} from '@app/features/ui/icons/DirectionalIcons';
 import styles from '@app/features/voice/components/PiPOverlay.module.css';
@@ -40,7 +41,7 @@ export function PiPHeader({channelName, onReturnToCall}: PiPHeaderProps) {
 								className={styles.returnToCallLabel}
 								data-flx="voice.pi-p-overlay.pi-p-overlay-inner.return-to-call-label"
 							>
-								{channelName}
+								<ChannelNameText name={channelName} data-flx="voice.pi-p-overlay.pi-p-header.channel-name-text" />
 							</span>
 						</button>
 					</FocusRing>

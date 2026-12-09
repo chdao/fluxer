@@ -11,6 +11,7 @@ import {SystemMessageUtils} from '@app/features/messaging/utils/SystemMessageUti
 import ChannelThreads from '@app/features/threads/state/ChannelThreads';
 import * as DateUtils from '@app/features/user/utils/DateFormatting';
 import * as NicknameUtils from '@app/features/user/utils/NicknameUtils';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import type {I18n} from '@lingui/core';
 import {msg} from '@lingui/core/macro';
 
@@ -118,7 +119,7 @@ const describeThread = (message: Message, i18n: I18n): string | null => {
 	const thread = ChannelThreads.getThread(message.id);
 	if (!thread || thread.parentId !== message.channelId) return null;
 	return i18n._(THREAD_DESCRIPTOR, {
-		threadName: thread.name ?? '',
+		threadName: channelNamePlainText(thread.name ?? ''),
 		messageCount: i18n._(MESSAGE_COUNT_DESCRIPTOR, {count: thread.messageCount}),
 	});
 };

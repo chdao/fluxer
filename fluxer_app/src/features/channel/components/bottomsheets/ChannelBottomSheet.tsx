@@ -10,6 +10,7 @@ import type {Guild} from '@app/features/guild/models/Guild';
 import {useMuteSheet} from '@app/features/notification/hooks/useMuteSheet';
 import {useChannelMenuData} from '@app/features/ui/action_menu/items/ChannelMenuData';
 import {MenuBottomSheet} from '@app/features/ui/menu_bottom_sheet/MenuBottomSheet';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import {msg} from '@lingui/core/macro';
 import {useLingui} from '@lingui/react/macro';
 import {observer} from 'mobx-react-lite';
@@ -43,7 +44,7 @@ export const ChannelBottomSheet: React.FC<ChannelBottomSheetProps> = observer(({
 				isOpen={isOpen}
 				onClose={onClose}
 				groups={groups}
-				title={channel.name ?? i18n._(CHANNEL_OPTIONS_DESCRIPTOR)}
+				title={channel.name ? channelNamePlainText(channel.name) : i18n._(CHANNEL_OPTIONS_DESCRIPTOR)}
 				data-flx="channel.channel-bottom-sheet.menu-bottom-sheet"
 			/>
 			<MuteDurationSheet

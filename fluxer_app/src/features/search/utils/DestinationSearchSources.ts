@@ -25,6 +25,7 @@ import {canJoinThreadChannel} from '@app/features/threads/utils/ThreadActionRule
 import Users from '@app/features/user/state/Users';
 import {ChannelTypes, isGuildVoiceLikeChannelType, Permissions} from '@fluxer/constants/src/ChannelConstants';
 import {RelationshipTypes} from '@fluxer/constants/src/UserConstants';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import type {I18n} from '@lingui/core';
 import {compareStructural, computed, type IComputedValue} from 'mobx';
 
@@ -116,6 +117,12 @@ export function isForwardableThread(thread: Channel): boolean {
 	return ThreadMemberships.isMember(thread.id) || canJoinThreadChannel(thread);
 }
 
+/** The parent's name as forward search matches it: custom emoji tokens as `:name:`. */
+function forwardParentName(channel: Channel): string | null {
+	const parentName = channel.parentId == null ? null : Channels.getChannel(channel.parentId)?.name;
+	return parentName == null ? null : channelNamePlainText(parentName);
+}
+
 function buildForwardChannelCandidates(includeThreadOnlyChannels: boolean): ReadonlyArray<ForwardChannelCandidate> {
 	const candidates: Array<ForwardChannelCandidate> = [];
 	for (const channel of Channels.allChannels) {
@@ -128,8 +135,8 @@ function buildForwardChannelCandidates(includeThreadOnlyChannels: boolean): Read
 						hasFrecency: false,
 						id: channel.id,
 						kind: 'text',
-						name: channel.name ?? '',
-						parentName: channel.parentId == null ? null : (Channels.getChannel(channel.parentId)?.name ?? null),
+						name: channelNamePlainText(channel.name ?? ''),
+						parentName: forwardParentName(channel),
 					}),
 				);
 			}
@@ -153,8 +160,8 @@ function buildForwardChannelCandidates(includeThreadOnlyChannels: boolean): Read
 				hasFrecency: ChannelFrecency.scoreFor(channel.id) > 0,
 				id: channel.id,
 				kind: isVoice ? 'voice' : 'text',
-				name: channel.name ?? '',
-				parentName: channel.parentId == null ? null : (Channels.getChannel(channel.parentId)?.name ?? null),
+				name: channelNamePlainText(channel.name ?? ''),
+				parentName: forwardParentName(channel),
 			}),
 		);
 	}

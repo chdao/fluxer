@@ -8,6 +8,7 @@ import {
 } from '@app/features/channel/utils/ChannelDeleteModalUtils';
 import {Button} from '@app/features/ui/button/Button';
 import * as ModalCommands from '@app/features/ui/commands/ModalCommands';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import {Trans, useLingui} from '@lingui/react/macro';
 import {observer} from 'mobx-react-lite';
 import {useState} from 'react';
@@ -36,13 +37,18 @@ export const ChannelDeleteModal = observer(({channelId}: ChannelDeleteModalProps
 						{isCategory ? (
 							<Trans comment="Destructive confirmation for deleting a channel category.">
 								Are you sure you want to delete{' '}
-								<strong data-flx="channel.channel-delete-modal.strong">{channel.name}</strong>? This cannot be undone.
+								<strong data-flx="channel.channel-delete-modal.strong">
+									{channelNamePlainText(channel.name ?? '')}
+								</strong>
+								? This cannot be undone.
 							</Trans>
 						) : (
 							<Trans comment="Destructive confirmation for deleting a channel.">
 								Are you sure you want to delete{' '}
-								<strong data-flx="channel.channel-delete-modal.strong--2">{channel.name}</strong>? This cannot be
-								undone.
+								<strong data-flx="channel.channel-delete-modal.strong--2">
+									{channelNamePlainText(channel.name ?? '')}
+								</strong>
+								? This cannot be undone.
 							</Trans>
 						)}
 					</Modal.Description>

@@ -65,6 +65,7 @@ import {
 	ENTER_FULLSCREEN_DESCRIPTOR,
 	EXIT_FULLSCREEN_DESCRIPTOR,
 } from '@app/features/voice/utils/VoiceSharedMessageDescriptors';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import {useLingui} from '@lingui/react/macro';
 import {isTrackReference} from '@livekit/components-react';
 import {CornersInIcon, CornersOutIcon} from '@phosphor-icons/react';
@@ -230,7 +231,7 @@ export const CompactVoiceCallViewInner: React.FC<CompactVoiceCallViewProps> = ob
 			const didOpen = PopoutWindowManager.openCallPopout({
 				channelId: channel.id,
 				guildId: channel.guildId ?? null,
-				title: channel.name ?? i18n._(VOICE_CALL_TITLE_DESCRIPTOR),
+				title: channel.name ? channelNamePlainText(channel.name) : i18n._(VOICE_CALL_TITLE_DESCRIPTOR),
 			});
 			if (didOpen && isVoiceCallAppFullscreen) {
 				void exitVoiceCallAppFullscreen();

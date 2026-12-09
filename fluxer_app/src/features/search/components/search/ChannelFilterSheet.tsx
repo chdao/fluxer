@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {ChannelIcon} from '@app/features/channel/components/ChannelIcon';
+import {ChannelNameText} from '@app/features/channel/components/channel_name/ChannelNameText';
 import type {Channel} from '@app/features/channel/models/Channel';
 import Channels from '@app/features/channel/state/Channels';
 import {PASSWORD_MANAGER_IGNORE_ATTRIBUTES} from '@app/features/platform/utils/PasswordManagerAutocomplete';
@@ -10,6 +11,7 @@ import {BottomSheet} from '@app/features/ui/bottom_sheet/BottomSheet';
 import {Button} from '@app/features/ui/button/Button';
 import {Scroller} from '@app/features/ui/components/Scroller';
 import {GUILD_TEXT_BASED_CHANNEL_TYPES} from '@fluxer/constants/src/ChannelConstants';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import {msg} from '@lingui/core/macro';
 import {Trans, useLingui} from '@lingui/react/macro';
 import {CheckIcon, MagnifyingGlassIcon, XIcon} from '@phosphor-icons/react';
@@ -53,7 +55,10 @@ export const ChannelFilterSheet: React.FC<ChannelFilterSheetProps> = observer(
 			if (!searchTerm.trim()) {
 				return availableChannels.slice(0, 100);
 			}
-			return matchSorter(availableChannels, searchTerm, {keys: ['name']}).slice(0, 100);
+			return matchSorter(availableChannels, searchTerm, {keys: [(c) => channelNamePlainText(c.name ?? '')]}).slice(
+				0,
+				100,
+			);
 		}, [availableChannels, searchTerm]);
 		const toggleChannel = (channelId: string) => {
 			if (selectedChannelIds.includes(channelId)) {
@@ -139,11 +144,21 @@ export const ChannelFilterSheet: React.FC<ChannelFilterSheetProps> = observer(
 											/>
 											<div className={styles.info} data-flx="search.search.channel-filter-sheet.channel-info">
 												<span className={styles.name} data-flx="search.search.channel-filter-sheet.channel-name">
-													{channelOption.name || <Trans>Unnamed channel</Trans>}
+													{channelOption.name ? (
+														<ChannelNameText
+															name={channelOption.name}
+															data-flx="search.search.channel-filter-sheet.channel-name-text"
+														/>
+													) : (
+														<Trans>Unnamed channel</Trans>
+													)}
 												</span>
 												{parent?.name && (
 													<span className={styles.subtitle} data-flx="search.search.channel-filter-sheet.category-name">
-														{parent.name}
+														<ChannelNameText
+															name={parent.name}
+															data-flx="search.search.channel-filter-sheet.category-name-text"
+														/>
 													</span>
 												)}
 											</div>

@@ -64,6 +64,7 @@ import {
 	Permissions,
 } from '@fluxer/constants/src/ChannelConstants';
 import {MessageNotifications} from '@fluxer/constants/src/NotificationConstants';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import type {MessageDescriptor} from '@lingui/core';
 import {msg} from '@lingui/core/macro';
 import {useLingui} from '@lingui/react/macro';
@@ -392,7 +393,7 @@ export const DeleteChannelMenuItem: React.FC<ChannelMenuItemProps> = observer(({
 	const handleDeleteChannel = useCallback(() => {
 		onClose();
 		const channelType = i18n._(deleteChannelTypeDescriptor(channel.type));
-		const channelLabel = channel.name ? `#${channel.name}` : i18n._(THIS_CHANNEL_DESCRIPTOR);
+		const channelLabel = channel.name ? `#${channelNamePlainText(channel.name)}` : i18n._(THIS_CHANNEL_DESCRIPTOR);
 		ModalCommands.push(
 			modal(() => (
 				<ConfirmModal

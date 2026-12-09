@@ -38,6 +38,7 @@ import {ChannelTypes} from '@fluxer/constants/src/ChannelConstants';
 import {QuickSwitcherResultTypes} from '@fluxer/constants/src/QuickSwitcherConstants';
 import {RelationshipTypes} from '@fluxer/constants/src/UserConstants';
 import {DAYS_PER_WEEK, MS_PER_DAY} from '@fluxer/date_utils/src/DateConstants';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import * as SnowflakeUtils from '@fluxer/snowflake/src/SnowflakeUtils';
 import type {I18n} from '@lingui/core';
 import {msg} from '@lingui/core/macro';
@@ -132,8 +133,12 @@ export function buildChannelCandidate(
 			const guild = getGuild(channel.guildId);
 			const parent = channel.isThread() && channel.parentId ? Channels.getChannel(channel.parentId) : undefined;
 			const title = channel.name ? channel.name : i18n._(UNKNOWN_CHANNEL_DESCRIPTOR);
-			const subtitle = parent?.name ? `${parent.name} · ${guild?.name ?? ''}` : guild?.name;
-			const searchValues = [channel.name ?? '', parent?.name ?? '', guild?.name ?? ''].filter(Boolean);
+			const subtitle = parent?.name ? `${channelNamePlainText(parent.name)} · ${guild?.name ?? ''}` : guild?.name;
+			const searchValues = [
+				channelNamePlainText(channel.name ?? ''),
+				channelNamePlainText(parent?.name ?? ''),
+				guild?.name ?? '',
+			].filter(Boolean);
 			const baseWeight = getChannelRecency(channel);
 			const sortWeight = getChannelSortWeight(channel.id, baseWeight);
 			return {
@@ -153,9 +158,12 @@ export function buildChannelCandidate(
 			const guild = getGuild(channel.guildId);
 			const title = channel.name ? channel.name : i18n._(UNKNOWN_CHANNEL_DESCRIPTOR);
 			const subtitle = guild?.name;
-			const searchValues = [channel.name ?? '', channel.topic ?? '', guild?.name ?? '', channel.parentId ?? ''].filter(
-				Boolean,
-			);
+			const searchValues = [
+				channelNamePlainText(channel.name ?? ''),
+				channel.topic ?? '',
+				guild?.name ?? '',
+				channel.parentId ?? '',
+			].filter(Boolean);
 			const baseWeight = getChannelRecency(channel);
 			const sortWeight = getChannelSortWeight(channel.id, baseWeight);
 			return {
@@ -175,7 +183,7 @@ export function buildChannelCandidate(
 			const guild = getGuild(channel.guildId);
 			const title = channel.name ?? i18n._(VOICE_CHANNEL_DESCRIPTOR);
 			const subtitle = guild?.name;
-			const searchValues = [channel.name ?? '', guild?.name ?? ''].filter(Boolean);
+			const searchValues = [channelNamePlainText(channel.name ?? ''), guild?.name ?? ''].filter(Boolean);
 			const baseWeight = getChannelRecency(channel);
 			const sortWeight = getChannelSortWeight(channel.id, baseWeight);
 			return {

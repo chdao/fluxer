@@ -19,6 +19,7 @@ import {
 	PREFIX_HINTS,
 	type QuickSwitcherSection,
 	renderIcon,
+	renderQuickSwitcherResultTitle,
 	renderSectionHeaderContent,
 	useQuickSwitcherEscapeIntent,
 	useQuickSwitcherInputFocus,
@@ -249,7 +250,7 @@ const ResultRow = observer(
 									className={quickStyles.optionTitle}
 									data-flx="search.quick-switcher.quick-switcher-modal.result-row.div--7"
 								>
-									{executableResult.title}
+									{renderQuickSwitcherResultTitle(executableResult)}
 								</div>
 								{mentionCount > 0 && (
 									<span

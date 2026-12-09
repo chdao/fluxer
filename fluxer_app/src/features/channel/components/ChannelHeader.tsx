@@ -59,6 +59,7 @@ import {
 	isStaffToolsButtonVisible,
 	StaffToolsButton,
 } from '@app/features/channel/components/channel_header_components/UtilityButtons';
+import {ChannelNameText} from '@app/features/channel/components/channel_name/ChannelNameText';
 import {useChannelSearchState} from '@app/features/channel/components/channel_view/useChannelSearchState';
 import {MessageSearchBar} from '@app/features/channel/components/message_search_bar/MessageSearchBar';
 import {ChannelTopicModal} from '@app/features/channel/components/modals/ChannelTopicModal';
@@ -139,6 +140,7 @@ import {VOICE_CALL_DESCRIPTOR} from '@app/features/voice/utils/VoiceMessageDescr
 import {ME} from '@fluxer/constants/src/AppConstants';
 import {ChannelTypes} from '@fluxer/constants/src/ChannelConstants';
 import {RelationshipTypes} from '@fluxer/constants/src/UserConstants';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import {useLingui} from '@lingui/react/macro';
 import {
 	DotsThreeIcon,
@@ -327,7 +329,9 @@ export const ChannelHeader = observer(
 		} else if (isGroupDM && groupDMName) {
 			channelDetailsLabel = i18n._(OPEN_GROUP_DETAILS_FOR_DESCRIPTOR, {groupDMName});
 		} else {
-			channelDetailsLabel = i18n._(OPEN_CHANNEL_DETAILS_FOR_DESCRIPTOR, {channelName});
+			channelDetailsLabel = i18n._(OPEN_CHANNEL_DETAILS_FOR_DESCRIPTOR, {
+				channelName: channelNamePlainText(channelName),
+			});
 		}
 		const userProfileLabel = directMessageName
 			? i18n._(OPEN_PROFILE_FOR_DESCRIPTOR, {directMessageName})
@@ -756,7 +760,7 @@ export const ChannelHeader = observer(
 								data-flx="channel.channel-header.group-dm-avatar"
 							/>
 							<Tooltip
-								text={isGroupDMNameOverflowing && groupDMName ? groupDMName : ''}
+								text={isGroupDMNameOverflowing && groupDMName ? channelNamePlainText(groupDMName) : ''}
 								data-flx="channel.channel-header.tooltip--2"
 							>
 								<span
@@ -764,7 +768,7 @@ export const ChannelHeader = observer(
 									className={styles.channelName}
 									data-flx="channel.channel-header.channel-name--2"
 								>
-									{groupDMName}
+									<ChannelNameText name={groupDMName} data-flx="channel.channel-header.group-dm-name-text" />
 								</span>
 							</Tooltip>
 							<CaretRightIcon
@@ -783,7 +787,7 @@ export const ChannelHeader = observer(
 								data-flx="channel.channel-header.channel-icon"
 							/>
 							<Tooltip
-								text={isGuildChannelNameOverflowing && channelName ? channelName : ''}
+								text={isGuildChannelNameOverflowing && channelName ? channelNamePlainText(channelName) : ''}
 								data-flx="channel.channel-header.tooltip--3"
 							>
 								<span
@@ -791,7 +795,7 @@ export const ChannelHeader = observer(
 									className={styles.channelName}
 									data-flx="channel.channel-header.channel-name--3"
 								>
-									{channelName}
+									<ChannelNameText name={channelName} data-flx="channel.channel-header.channel-name-text--1" />
 								</span>
 							</Tooltip>
 							<CaretRightIcon
@@ -883,7 +887,7 @@ export const ChannelHeader = observer(
 								/>
 								<div className={styles.dmNameWrapper} data-flx="channel.channel-header.dm-name-wrapper--3">
 									<Tooltip
-										text={isGroupDMNameOverflowing && groupDMName ? groupDMName : ''}
+										text={isGroupDMNameOverflowing && groupDMName ? channelNamePlainText(groupDMName) : ''}
 										data-flx="channel.channel-header.tooltip--6"
 									>
 										<span
@@ -891,7 +895,7 @@ export const ChannelHeader = observer(
 											className={clsx(styles.channelName, styles.groupDmChannelName)}
 											data-flx="channel.channel-header.channel-name--6"
 										>
-											{groupDMName}
+											<ChannelNameText name={groupDMName} data-flx="channel.channel-header.group-dm-name-text" />
 										</span>
 									</Tooltip>
 								</div>
@@ -914,7 +918,7 @@ export const ChannelHeader = observer(
 							data-flx="channel.channel-header.channel-icon--2"
 						/>
 						<Tooltip
-							text={isGuildChannelNameOverflowing && channelName ? channelName : ''}
+							text={isGuildChannelNameOverflowing && channelName ? channelNamePlainText(channelName) : ''}
 							data-flx="channel.channel-header.tooltip--7"
 						>
 							<span
@@ -922,7 +926,7 @@ export const ChannelHeader = observer(
 								className={styles.channelName}
 								data-flx="channel.channel-header.channel-name--7"
 							>
-								{channelName}
+								<ChannelNameText name={channelName} data-flx="channel.channel-header.channel-name-text--2" />
 							</span>
 						</Tooltip>
 					</div>
@@ -948,7 +952,7 @@ export const ChannelHeader = observer(
 							data-flx="channel.channel-header.channel-icon--3"
 						/>
 						<Tooltip
-							text={isGuildChannelNameOverflowing && channelName ? channelName : ''}
+							text={isGuildChannelNameOverflowing && channelName ? channelNamePlainText(channelName) : ''}
 							data-flx="channel.channel-header.tooltip--8"
 						>
 							<span
@@ -956,7 +960,7 @@ export const ChannelHeader = observer(
 								className={styles.channelName}
 								data-flx="channel.channel-header.channel-name--8"
 							>
-								{channelName}
+								<ChannelNameText name={channelName} data-flx="channel.channel-header.channel-name-text--3" />
 							</span>
 						</Tooltip>
 						{!isMobile && (

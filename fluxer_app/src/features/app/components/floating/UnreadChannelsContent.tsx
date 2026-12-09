@@ -47,6 +47,7 @@ import UserGuildSettings from '@app/features/user/state/UserGuildSettings';
 import UserSettings from '@app/features/user/state/UserSettings';
 import {MessagePreviewContext} from '@fluxer/constants/src/ChannelConstants';
 import type {Message as WireMessage} from '@fluxer/schema/src/domains/message/MessageResponseSchemas';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import {compare as compareSnowflakes, extractTimestamp} from '@fluxer/snowflake/src/SnowflakeUtils';
 import {msg} from '@lingui/core/macro';
 import {useLingui} from '@lingui/react/macro';
@@ -384,7 +385,7 @@ function useBulkChannelPreviews(channels: ReadonlyArray<Channel>): Map<string, C
 
 function getChannelHeadingText(channel: Channel): string {
 	if (channel.isPrivate()) return ChannelUtils.getDMDisplayName(channel);
-	return channel.name?.trim() || ChannelUtils.getName(channel);
+	return channelNamePlainText(channel.name?.trim() || ChannelUtils.getName(channel));
 }
 
 const UnreadChannelCard = observer(function UnreadChannelCard({

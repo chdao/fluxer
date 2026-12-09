@@ -20,6 +20,7 @@ import {
 	INVITED_NOTICE_DESCRIPTOR,
 } from '@app/features/voice/utils/StageMessageDescriptors';
 import {isStageChannelId} from '@app/features/voice/utils/StageUtils';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import {useLingui} from '@lingui/react/macro';
 import {MicrophoneStageIcon, UserIcon} from '@phosphor-icons/react';
 import {clsx} from 'clsx';
@@ -56,7 +57,7 @@ const StageInviteModal = observer(function StageInviteModal() {
 	const lastInvite = useRef(invite);
 	if (invite) lastInvite.current = invite;
 	const shownInvite = lastInvite.current;
-	const channelName = shownInvite ? (Channels.getChannel(shownInvite.channelId)?.name ?? '') : '';
+	const channelName = shownInvite ? channelNamePlainText(Channels.getChannel(shownInvite.channelId)?.name ?? '') : '';
 	const respond = (action: (guildId: string, channelId: string) => Promise<boolean>) => {
 		if (!invite) return;
 		setPending(true);

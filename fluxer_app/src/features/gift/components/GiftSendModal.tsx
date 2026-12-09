@@ -52,6 +52,7 @@ import Users from '@app/features/user/state/Users';
 import {blockIfAccountLimited} from '@app/features/user/utils/AccountLimitUtils';
 import {Permissions} from '@fluxer/constants/src/ChannelConstants';
 import {GIFT_BULK_LINK_MAX_COUNT} from '@fluxer/schema/src/domains/premium/GiftCodeSchemas';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import * as SnowflakeUtils from '@fluxer/snowflake/src/SnowflakeUtils';
 import type {MessageDescriptor} from '@lingui/core';
 import {msg} from '@lingui/core/macro';
@@ -803,7 +804,7 @@ export const GiftSendModal = observer(function GiftSendModal({
 						>
 							{channelIsPrivate
 								? i18n._(SEND_DESCRIPTOR)
-								: i18n._(POST_IN_CHANNEL_DESCRIPTOR, {channelName: channel.name ?? ''})}
+								: i18n._(POST_IN_CHANNEL_DESCRIPTOR, {channelName: channelNamePlainText(channel.name ?? '')})}
 						</Button>
 					) : (
 						target === 'person' &&

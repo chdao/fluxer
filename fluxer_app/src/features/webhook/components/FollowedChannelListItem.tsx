@@ -3,6 +3,7 @@
 import {showGenericErrorModal} from '@app/features/app/components/alerts/GenericErrorModalCommands';
 import {ConfirmModal} from '@app/features/app/components/dialogs/ConfirmModal';
 import {renderChannelOption} from '@app/features/channel/components/ChannelOptionLabel';
+import {ChannelNameText} from '@app/features/channel/components/channel_name/ChannelNameText';
 import {getFollowerWebhookTargetChannels} from '@app/features/channel/utils/ChannelFollowUtils';
 import {UNKNOWN_CHANNEL_DESCRIPTOR} from '@app/features/channel/utils/ChannelMessageDescriptors';
 import {SOMETHING_WENT_WRONG_DESCRIPTOR} from '@app/features/i18n/utils/CommonMessageDescriptors';
@@ -18,6 +19,7 @@ import * as WebhookCommands from '@app/features/webhook/commands/WebhookCommands
 import followedStyles from '@app/features/webhook/components/FollowedChannelListItem.module.css';
 import styles from '@app/features/webhook/components/WebhookListItem.module.css';
 import type {Webhook} from '@app/features/webhook/models/Webhook';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import {msg} from '@lingui/core/macro';
 import {Trans, useLingui} from '@lingui/react/macro';
 import {CaretDownIcon, LinkBreakIcon} from '@phosphor-icons/react';
@@ -84,7 +86,10 @@ export const FollowedChannelListItem: React.FC<FollowedChannelListItemProps> = o
 			webhook.guildId,
 			sourceChannel?.id ?? null,
 			webhook.channelId,
-		).map((channel) => ({id: channel.id, label: channel.name ?? i18n._(UNKNOWN_CHANNEL_DESCRIPTOR)}));
+		).map((channel) => ({
+			id: channel.id,
+			label: channel.name ? channelNamePlainText(channel.name) : i18n._(UNKNOWN_CHANNEL_DESCRIPTOR),
+		}));
 		const avatarUrl = useMemo(
 			() => AvatarUtils.getWebhookAvatarURL({id: webhook.id, avatar: webhook.avatar}, false),
 			[webhook.id, webhook.avatar],
@@ -122,7 +127,12 @@ export const FollowedChannelListItem: React.FC<FollowedChannelListItemProps> = o
 			);
 		}, [i18n, webhook.id, webhook.name]);
 		const sourceGuildName = sourceGuild?.name ?? '';
-		const sourceChannelName = sourceChannel?.name ?? '';
+		const sourceChannelName = (
+			<ChannelNameText
+				name={sourceChannel?.name ?? ''}
+				data-flx="webhook.followed-channel-list-item.source-channel-name-text"
+			/>
+		);
 		return (
 			<div className={styles.container} data-flx="webhook.followed-channel-list-item.container">
 				<FocusRing offset={-2} data-flx="webhook.followed-channel-list-item.focus-ring">

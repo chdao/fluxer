@@ -8,6 +8,7 @@ import {formatTimestamp} from '@app/features/messaging/utils/markdown/DateFormat
 import {TimestampStyle} from '@app/features/messaging/utils/markdown/parser/Enums';
 import Users from '@app/features/user/state/Users';
 import * as NicknameUtils from '@app/features/user/utils/NicknameUtils';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import type {I18n} from '@lingui/core';
 import {msg} from '@lingui/core/macro';
 
@@ -99,7 +100,7 @@ function formatRoleMention(roleId: string, guildId: string | null, i18n: I18n): 
 
 function formatChannelMention(channelId: string, i18n: I18n): string {
 	const channel = Channels.getChannel(channelId);
-	return channel?.name ?? i18n._(UNKNOWN_CHANNEL_DESCRIPTOR);
+	return channel?.name ? channelNamePlainText(channel.name) : i18n._(UNKNOWN_CHANNEL_DESCRIPTOR);
 }
 
 function formatTimestampForTts(timestamp: number, style: string | undefined, i18n: I18n): string {

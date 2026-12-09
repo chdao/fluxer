@@ -23,6 +23,7 @@ import {useChannelHoverPreload} from '@app/features/app/hooks/useChannelHoverPre
 import {useMergeRefs} from '@app/features/app/hooks/useMergeRefs';
 import * as LinkChannelCommands from '@app/features/channel/commands/LinkChannelCommands';
 import {ChannelIcon} from '@app/features/channel/components/ChannelIcon';
+import {ChannelNameText} from '@app/features/channel/components/channel_name/ChannelNameText';
 import type {Channel} from '@app/features/channel/models/Channel';
 import Channels from '@app/features/channel/state/Channels';
 import {UNKNOWN_CHANNEL_DESCRIPTOR} from '@app/features/channel/utils/ChannelMessageDescriptors';
@@ -385,7 +386,10 @@ const FavoriteChannelResolvedItem = observer(
 					className={favoritesChannelListStyles.displayName}
 					data-flx="app.favorites-channel-list-content.favorite-channel-item.span--2"
 				>
-					{displayName}
+					<ChannelNameText
+						name={displayName}
+						data-flx="app.favorites-channel-list-content.favorite-channel-item.name-text"
+					/>
 				</span>
 				<div
 					className={favoritesChannelListStyles.actionsContainer}

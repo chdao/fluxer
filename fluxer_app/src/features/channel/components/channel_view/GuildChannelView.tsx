@@ -16,6 +16,7 @@ import {ChannelMembers} from '@app/features/channel/components/ChannelMembers';
 import {Messages} from '@app/features/channel/components/ChannelMessages';
 import {ChannelSearchResults} from '@app/features/channel/components/ChannelSearchResults';
 import {ChannelTextarea} from '@app/features/channel/components/ChannelTextarea';
+import {ChannelNameText} from '@app/features/channel/components/channel_name/ChannelNameText';
 import {ChannelCompactCallSurface} from '@app/features/channel/components/channel_view/ChannelCompactCallSurface';
 import {ChannelViewScaffold} from '@app/features/channel/components/channel_view/ChannelViewScaffold';
 import {useChannelSearchState} from '@app/features/channel/components/channel_view/useChannelSearchState';
@@ -74,6 +75,7 @@ import {useFluxerDocumentTitle} from '@app/features/window/hooks/useFluxerDocume
 import Window from '@app/features/window/state/Window';
 import {AccountVerificationNeeds, TierGatedActions} from '@fluxer/constants/src/AccountTierConstants';
 import {ChannelTypes, Permissions} from '@fluxer/constants/src/ChannelConstants';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import {msg} from '@lingui/core/macro';
 import {useLingui} from '@lingui/react/macro';
 import {clsx} from 'clsx';
@@ -154,7 +156,7 @@ const VoiceChannelJoinEmptyState = observer(function VoiceChannelJoinEmptyState(
 						className={styles.voiceJoinEmptyTitle}
 						data-flx="channel.channel-view.guild-channel-view.voice-channel-join-empty-state.voice-join-empty-title"
 					>
-						{channelName}
+						<ChannelNameText name={channelName} data-flx="guild-channel-view.channel-name-text-157" />
 					</h2>
 				)}
 				{voiceLocked ? (
@@ -407,7 +409,9 @@ export const GuildChannelView = observer(({channelId, guildId}: GuildChannelView
 			document.removeEventListener('keydown', handleGlobalKeydown, options);
 		};
 	}, [isSearchActive, searchState]);
-	const channelTitlePart = channel ? `${channel.isVoiceLike() ? '' : '#'}${channel.name ?? ''}` : null;
+	const channelTitlePart = channel
+		? `${channel.isVoiceLike() ? '' : '#'}${channelNamePlainText(channel.name ?? '')}`
+		: null;
 	const guildTitlePart = guild ? guild.name : null;
 	useFluxerDocumentTitle(channel ? [channelTitlePart, guildTitlePart] : undefined);
 	if (!(guild && channel)) {

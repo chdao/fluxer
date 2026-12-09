@@ -3,6 +3,7 @@
 import Authentication from '@app/features/auth/state/Authentication';
 import {ChannelIcon} from '@app/features/channel/components/ChannelIcon';
 import styles from '@app/features/channel/components/ChannelSourcePreview.module.css';
+import {ChannelNameText} from '@app/features/channel/components/channel_name/ChannelNameText';
 import type {Channel} from '@app/features/channel/models/Channel';
 import Channels from '@app/features/channel/state/Channels';
 import * as ChannelUtils from '@app/features/channel/utils/ChannelUtils';
@@ -18,6 +19,7 @@ import Users from '@app/features/user/state/Users';
 import * as AvatarUtils from '@app/features/user/utils/AvatarUtils';
 import {MEDIA_PROXY_ICON_SIZE_DEFAULT} from '@fluxer/constants/src/MediaProxyAssetSizes';
 import type {MediaProxyImageSize} from '@fluxer/constants/src/MediaProxyImageSizes';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import {msg, plural} from '@lingui/core/macro';
 import {useLingui} from '@lingui/react/macro';
 import {UserIcon, UsersIcon} from '@phosphor-icons/react';
@@ -253,7 +255,9 @@ export const ChannelSourcePreview = observer(function ChannelSourcePreview({
 								weight="bold"
 								data-flx="channel.channel-source-preview.subtext-chevron"
 							/>
-							<span data-flx="channel.channel-source-preview.span--2">{category.name}</span>
+							<span data-flx="channel.channel-source-preview.span--2">
+								<ChannelNameText name={category.name} data-flx="channel.channel-source-preview.category-name-text" />
+							</span>
 						</span>
 					),
 					subtextTone: 'muted' as SubtextTone,
@@ -265,10 +269,14 @@ export const ChannelSourcePreview = observer(function ChannelSourcePreview({
 	}, [category?.name, channel, guild, isGroupDm, i18n.locale]);
 	const nameContent = (
 		<span className={styles.nameText} data-flx="channel.channel-source-preview.name-text">
-			{displayName}
+			{isUserDm ? (
+				displayName
+			) : (
+				<ChannelNameText name={displayName} data-flx="channel.channel-source-preview.display-name-text" />
+			)}
 		</span>
 	);
-	const nameAriaLabel = i18n._(JUMP_TO_DESCRIPTOR, {displayName});
+	const nameAriaLabel = i18n._(JUMP_TO_DESCRIPTOR, {displayName: channelNamePlainText(displayName)});
 	const renderNameAction = () => {
 		if (onClick) {
 			return (

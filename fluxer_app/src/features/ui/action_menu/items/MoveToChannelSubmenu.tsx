@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {showVoiceMemberModerationFailedModal} from '@app/features/app/components/alerts/VoiceMemberModerationFailedModal';
+import {ChannelNameText} from '@app/features/channel/components/channel_name/ChannelNameText';
 import Channels from '@app/features/channel/state/Channels';
 import * as VoiceStateCommands from '@app/features/devtools/commands/VoiceStateCommands';
 import * as GuildMemberCommands from '@app/features/member/commands/GuildMemberCommands';
@@ -123,7 +124,10 @@ export const MoveToChannelSubmenu: React.FC<MoveToChannelSubmenuProps> = observe
 								onClick={() => handleMoveToChannel(channel.id)}
 								data-flx="ui.action-menu.items.move-to-channel-submenu.menu-item.move-to-channel"
 							>
-								{channel.name}
+								<ChannelNameText
+									name={channel.name}
+									data-flx="ui.action-menu.move-to-channel-submenu.channel-name-text"
+								/>
 							</MenuItem>
 						))}
 					</MenuGroup>

@@ -53,6 +53,7 @@ import * as ToastCommands from '@app/features/ui/commands/ToastCommands';
 import type {MenuGroupType, MenuSheetItem} from '@app/features/ui/menu_bottom_sheet/MenuBottomSheet';
 import UserSettings from '@app/features/user/state/UserSettings';
 import * as FormUtils from '@app/lib/forms';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import type {I18n} from '@lingui/core';
 import {useLingui} from '@lingui/react/macro';
 import {ArchiveIcon, ArrowsOutSimpleIcon, LockSimpleIcon, LockSimpleOpenIcon, SignInIcon} from '@phosphor-icons/react';
@@ -81,7 +82,7 @@ function confirmDeleteThread(i18n: I18n, thread: Channel): void {
 		modal(() => (
 			<ConfirmModal
 				title={i18n._(D.DELETE_THREAD_DESCRIPTOR)}
-				description={i18n._(D.DELETE_THREAD_CONFIRM_DESCRIPTOR, {threadName: thread.name ?? ''})}
+				description={i18n._(D.DELETE_THREAD_CONFIRM_DESCRIPTOR, {threadName: channelNamePlainText(thread.name ?? '')})}
 				primaryText={i18n._(D.DELETE_THREAD_DESCRIPTOR)}
 				primaryVariant="danger"
 				onPrimary={async () => {
@@ -103,7 +104,9 @@ function confirmLeavePrivateThread(i18n: I18n, thread: Channel): void {
 		modal(() => (
 			<ConfirmModal
 				title={i18n._(D.LEAVE_PRIVATE_THREAD_TITLE_DESCRIPTOR)}
-				description={i18n._(D.LEAVE_PRIVATE_THREAD_CONFIRM_DESCRIPTOR, {threadName: thread.name ?? ''})}
+				description={i18n._(D.LEAVE_PRIVATE_THREAD_CONFIRM_DESCRIPTOR, {
+					threadName: channelNamePlainText(thread.name ?? ''),
+				})}
 				primaryText={i18n._(D.LEAVE_THREAD_DESCRIPTOR)}
 				primaryVariant="danger"
 				onPrimary={() => run(i18n, () => ThreadCommands.leaveThread(thread))}

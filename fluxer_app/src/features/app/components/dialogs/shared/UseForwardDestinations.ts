@@ -48,6 +48,7 @@ import {GuildNSFWLevel, GuildOperations} from '@fluxer/constants/src/GuildConsta
 import {CHANNEL_RATE_LIMIT_PER_USER_MAX} from '@fluxer/constants/src/LimitConstants';
 import type {MessageEmbed} from '@fluxer/schema/src/domains/message/EmbedSchemas';
 import type {MessageAttachment} from '@fluxer/schema/src/domains/message/MessageResponseSchemas';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import type {I18n} from '@lingui/core';
 import {msg} from '@lingui/core/macro';
 import {useLingui} from '@lingui/react/macro';
@@ -267,7 +268,10 @@ function isSlowmodeActive(option: ForwardDestinationOption): boolean {
 
 function formatGuildChannelDetail(guild: Guild | undefined, channel: Channel): string | null {
 	let categoryName: string | undefined;
-	if (channel.parentId != null) categoryName = Channels.getChannel(channel.parentId)?.name;
+	if (channel.parentId != null) {
+		const parentName = Channels.getChannel(channel.parentId)?.name;
+		categoryName = parentName ? channelNamePlainText(parentName) : undefined;
+	}
 	const detail = [guild?.name, categoryName].filter(Boolean).join(' • ');
 	return detail === '' ? null : detail;
 }

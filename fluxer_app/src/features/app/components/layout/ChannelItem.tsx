@@ -31,6 +31,7 @@ import {CategoryBottomSheet} from '@app/features/channel/components/bottomsheets
 import {ChannelBottomSheet} from '@app/features/channel/components/bottomsheets/ChannelBottomSheet';
 import {ChannelIcon} from '@app/features/channel/components/ChannelIcon';
 import {Typing} from '@app/features/channel/components/ChannelTyping';
+import {ChannelNameText} from '@app/features/channel/components/channel_name/ChannelNameText';
 import {ChannelCreateModal} from '@app/features/channel/components/modals/ChannelCreateModal';
 import {getTypingText, usePresentableTypingUsers} from '@app/features/channel/components/TypingUsers';
 import type {Channel} from '@app/features/channel/models/Channel';
@@ -78,6 +79,7 @@ import {
 	STAGE_WAITING_TITLE_DESCRIPTOR,
 } from '@app/features/voice/utils/StageMessageDescriptors';
 import {ChannelTypes, isGuildVoiceLikeChannelType, Permissions} from '@fluxer/constants/src/ChannelConstants';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import {msg} from '@lingui/core/macro';
 import {useLingui} from '@lingui/react/macro';
 import {CaretDownIcon, ChatTeardropIcon, GearIcon, PlusIcon, UserPlusIcon} from '@phosphor-icons/react';
@@ -164,6 +166,7 @@ export const ChannelItemCore: React.FC<ChannelItemCoreProps> = observer(
 	({channel, isSelected = false, forceHover = false, typingIndicator, className}) => {
 		const channelLabelRef = useRef<HTMLSpanElement>(null);
 		const isChannelNameOverflowing = useTextOverflow(channelLabelRef, {content: channel.name});
+		const plainName = channelNamePlainText(channel.name);
 		return (
 			<div
 				className={clsx(
@@ -174,7 +177,7 @@ export const ChannelItemCore: React.FC<ChannelItemCoreProps> = observer(
 				)}
 				data-flx="app.channel-item.channel-item-core.channel-item-core"
 			>
-				<Tooltip text={channel.name} data-flx="app.channel-item.channel-item-core.tooltip">
+				<Tooltip text={plainName} data-flx="app.channel-item.channel-item-core.tooltip">
 					<div aria-hidden="true" data-flx="app.channel-item.channel-item-core.div">
 						<ChannelIcon
 							channel={channel}
@@ -187,7 +190,7 @@ export const ChannelItemCore: React.FC<ChannelItemCoreProps> = observer(
 					</div>
 				</Tooltip>
 				<Tooltip
-					text={isChannelNameOverflowing ? channel.name : ''}
+					text={isChannelNameOverflowing ? plainName : ''}
 					data-flx="app.channel-item.channel-item-core.tooltip--2"
 				>
 					<span
@@ -195,7 +198,7 @@ export const ChannelItemCore: React.FC<ChannelItemCoreProps> = observer(
 						className={styles.channelItemLabel}
 						data-flx="app.channel-item.channel-item-core.channel-item-label"
 					>
-						{channel.name}
+						<ChannelNameText name={channel.name} data-flx="app.channel-item.channel-item-core.channel-name-text" />
 					</span>
 				</Tooltip>
 				<div className={styles.channelItemActions} data-flx="app.channel-item.channel-item-core.channel-item-actions">
@@ -520,7 +523,7 @@ export const ChannelItem = observer(
 		} else {
 			channelKindLabel = i18n._(CHANNEL_DESCRIPTOR);
 		}
-		const ariaLabelParts = [channel.name, channelKindLabel];
+		const ariaLabelParts = [channelNamePlainText(channel.name ?? ''), channelKindLabel];
 		if (channelIsStage && StageChannels.isLive(channel.id)) ariaLabelParts.push(i18n._(STAGE_LIVE_STATE_DESCRIPTOR));
 		if (shouldShowSelectedState) ariaLabelParts.push(i18n._(SELECTED_DESCRIPTOR));
 		if (channelIsCategory)
@@ -845,6 +848,7 @@ export const ChannelItem = observer(
 				<ChannelItemContent
 					icon={channelIconNode}
 					name={channel.name ?? ''}
+					isHovering={isPointerHovered}
 					actions={channelActionsNode}
 					isCategory={channelIsCategory}
 					subtitle={stageLine}

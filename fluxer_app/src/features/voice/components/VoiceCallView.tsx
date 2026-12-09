@@ -6,6 +6,7 @@ import channelHeaderStyles from '@app/features/channel/components/ChannelHeader.
 import {ChannelIcon} from '@app/features/channel/components/ChannelIcon';
 import {ChannelHeaderIcon} from '@app/features/channel/components/channel_header_components/ChannelHeaderIcon';
 import {InboxButton, StaffToolsButton} from '@app/features/channel/components/channel_header_components/UtilityButtons';
+import {ChannelNameText} from '@app/features/channel/components/channel_name/ChannelNameText';
 import type {Channel} from '@app/features/channel/models/Channel';
 import {
 	ADD_TO_FAVORITES_DESCRIPTOR,
@@ -85,6 +86,7 @@ import {
 	EXIT_FULLSCREEN_DESCRIPTOR,
 } from '@app/features/voice/utils/VoiceSharedMessageDescriptors';
 import {ME} from '@fluxer/constants/src/AppConstants';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import {msg, plural} from '@lingui/core/macro';
 import {useLingui} from '@lingui/react/macro';
 import {ChartBarIcon, CornersInIcon, CornersOutIcon, ListIcon, PhoneIcon, StarIcon} from '@phosphor-icons/react';
@@ -589,7 +591,7 @@ const VoiceCallViewInner = observer(
 											className={channelHeaderStyles.channelName}
 											data-flx="voice.voice-call-view.voice-call-view-inner.span"
 										>
-											{channel.name ?? ''}
+											<ChannelNameText name={channel.name ?? ''} data-flx="voice-call-view.channel-name-text-592" />
 										</span>
 									</div>
 								</div>
@@ -765,7 +767,7 @@ const VoiceCallViewInner = observer(
 						<BottomSheet
 							isOpen={isCallSheetOpen}
 							onClose={handleCloseCallSheet}
-							title={channel.name ?? i18n._(VOICE_CALL_DESCRIPTOR)}
+							title={channel.name ? channelNamePlainText(channel.name) : i18n._(VOICE_CALL_DESCRIPTOR)}
 							snapPoints={[0.35, 0.65, 0.95]}
 							disablePadding
 							surface="primary"
@@ -910,7 +912,7 @@ const VoiceCallPendingView = observer(function VoiceCallPendingView({
 								data-flx="voice.voice-call-view.voice-call-pending-view.channel-icon"
 							/>
 							<span className={channelHeaderStyles.channelName} data-flx="voice.voice-call-view.pending.channel-name">
-								{channel.name ?? ''}
+								<ChannelNameText name={channel.name ?? ''} data-flx="voice-call-view.channel-name-text-913" />
 							</span>
 						</div>
 					</div>

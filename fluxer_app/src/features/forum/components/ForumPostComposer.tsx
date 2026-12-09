@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import {channelNameTextForEmoji} from '@app/features/channel/components/channel_name/ChannelNameField';
+import {ChannelNameText} from '@app/features/channel/components/channel_name/ChannelNameText';
 import {
 	type ChannelTextareaControls,
 	LexicalChannelTextareaContent,
@@ -7,7 +9,6 @@ import {
 import type {Channel} from '@app/features/channel/models/Channel';
 import {EmojiPickerPopout} from '@app/features/emoji/components/popouts/EmojiPickerPopout';
 import type {FlatEmoji} from '@app/features/emoji/types/EmojiTypes';
-import {getSkinTonedSurrogate} from '@app/features/expressions/utils/SkinToneUtils';
 import * as ForumCommands from '@app/features/forum/commands/ForumCommands';
 import styles from '@app/features/forum/components/Forum.module.css';
 import {ForumComposerTags} from '@app/features/forum/components/ForumTagPicker';
@@ -36,6 +37,7 @@ import MobileLayout from '@app/features/ui/state/MobileLayout';
 import {Tooltip} from '@app/features/ui/tooltip/Tooltip';
 import Users from '@app/features/user/state/Users';
 import {THREAD_NAME_MAX_LENGTH} from '@fluxer/constants/src/ThreadConstants';
+import {hasChannelNameEmoji} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import {hasVisibleContent as hasVisibleMessageContent} from '@fluxer/schema/src/primitives/MessageValidators';
 import * as SnowflakeUtils from '@fluxer/snowflake/src/SnowflakeUtils';
 import {useLingui} from '@lingui/react/macro';
@@ -132,7 +134,7 @@ export const ForumPostComposer = observer(({forum, onClose}: ForumPostComposerPr
 			controlsRef.current?.insertEmoji(emoji);
 			return;
 		}
-		const text = getSkinTonedSurrogate(emoji) || `:${emoji.name}:`;
+		const text = channelNameTextForEmoji(emoji) || `:${emoji.name}:`;
 		const start = input.selectionStart ?? input.value.length;
 		const end = input.selectionEnd ?? start;
 		const next = `${input.value.slice(0, start)}${text}${input.value.slice(end)}`;
@@ -180,6 +182,15 @@ export const ForumPostComposer = observer(({forum, onClose}: ForumPostComposerPr
 					</button>
 				</FocusRing>
 			</div>
+			{hasChannelNameEmoji(title) && (
+				<span
+					className={styles.composerTitlePreview}
+					aria-hidden={true}
+					data-flx="forum.forum-post-composer.title-preview"
+				>
+					<ChannelNameText name={title} data-flx="forum.forum-post-composer.title-preview-text" />
+				</span>
+			)}
 			<div
 				className={clsx(styles.composerBody, preview && styles.composerBodyHidden)}
 				data-flx="forum.forum-post-composer.composer-body"

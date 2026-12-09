@@ -88,6 +88,7 @@ import {VOICE_P2P_START_CALL_DESCRIPTOR} from '@app/features/voice/utils/VoiceMe
 import {getMutedText} from '@app/lib/overlay/OverlayContextMenu';
 import {ME} from '@fluxer/constants/src/AppConstants';
 import {ChannelTypes, isGuildVoiceLikeChannelType, Permissions} from '@fluxer/constants/src/ChannelConstants';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import {msg} from '@lingui/core/macro';
 import {useLingui} from '@lingui/react/macro';
 import {useMemo} from 'react';
@@ -371,7 +372,7 @@ export function useChannelMenuData(
 				);
 			},
 			handleDeleteChannel: () => {
-				const channelLabel = `#${channel.name ?? channel.id}`;
+				const channelLabel = `#${channelNamePlainText(channel.name ?? channel.id)}`;
 				ModalCommands.pushAfterBottomSheetClose(
 					onClose,
 					modal(() => (

@@ -4,6 +4,7 @@ import {DesktopEntitySettingsView} from '@app/features/app/components/dialogs/sh
 import {resolveSettingsTitle} from '@app/features/app/components/dialogs/shared/SettingsContentPresentation';
 import {SettingsModalSidebarItem} from '@app/features/app/components/dialogs/shared/SettingsModalLayout';
 import {ChannelIcon} from '@app/features/channel/components/ChannelIcon';
+import {ChannelNameText} from '@app/features/channel/components/channel_name/ChannelNameText';
 import {ChannelDeleteModal} from '@app/features/channel/components/modals/ChannelDeleteModal';
 import type {Channel} from '@app/features/channel/models/Channel';
 import styles from '@app/features/guild/components/modals/GuildSettingsModal.module.css';
@@ -103,7 +104,7 @@ export const DesktopChannelSettingsView: React.FC<DesktopChannelSettingsViewProp
 							data-flx="app.desktop-channel-settings-view.channel-name-icon"
 						/>
 						<span className={styles.channelNameText} data-flx="app.desktop-channel-settings-view.channel-name">
-							{channel.name}
+							<ChannelNameText name={channel.name} data-flx="desktop-channel-settings-view.channel-name-text-106" />
 						</span>
 					</span>
 				}

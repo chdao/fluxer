@@ -25,6 +25,7 @@ import {blockIfAccountLimited} from '@app/features/user/utils/AccountLimitUtils'
 import * as NicknameUtils from '@app/features/user/utils/NicknameUtils';
 import {ChannelTypes} from '@fluxer/constants/src/ChannelConstants';
 import {RelationshipTypes} from '@fluxer/constants/src/UserConstants';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import * as SnowflakeUtils from '@fluxer/snowflake/src/SnowflakeUtils';
 import {Trans, useLingui} from '@lingui/react/macro';
 import {MagnifyingGlassIcon} from '@phosphor-icons/react';
@@ -60,7 +61,7 @@ export const useRecipientItems = () => {
 						user,
 						type: 'dm',
 						channelId: channel.id,
-						channelName: channel.name,
+						channelName: channelNamePlainText(channel.name ?? ''),
 					});
 					friendIds.delete(recipientId);
 				}

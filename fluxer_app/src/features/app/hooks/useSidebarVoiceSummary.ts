@@ -16,6 +16,7 @@ import StageOptimisticRoles from '@app/features/voice/state/StageOptimisticRoles
 import StageStartDraft from '@app/features/voice/state/StageStartDraft';
 import {isStageChannelId} from '@app/features/voice/utils/StageUtils';
 import {Permissions} from '@fluxer/constants/src/ChannelConstants';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import {useRef} from 'react';
 
 export const SidebarVoiceSummaryScope = Object.freeze({
@@ -92,7 +93,7 @@ function resolveVisibleLiveStages(guildId: string): Array<VisibleLiveStage> {
 		if (!channel?.isStage() || !isChannelVisible(channel.id)) continue;
 		stages.push({
 			channelId: channel.id,
-			title: instance.topic.trim() || (channel.name ?? ''),
+			title: instance.topic.trim() || channelNamePlainText(channel.name ?? ''),
 			position: channel.position ?? 0,
 		});
 	}

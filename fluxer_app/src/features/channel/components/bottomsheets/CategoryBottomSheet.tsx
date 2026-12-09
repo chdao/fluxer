@@ -6,6 +6,7 @@ import {MUTE_CATEGORY_DESCRIPTOR, UNMUTE_CATEGORY_DESCRIPTOR} from '@app/feature
 import {useMuteSheet} from '@app/features/notification/hooks/useMuteSheet';
 import {useCategoryMenuData} from '@app/features/ui/action_menu/items/CategoryMenuData';
 import {MenuBottomSheet} from '@app/features/ui/menu_bottom_sheet/MenuBottomSheet';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import {msg} from '@lingui/core/macro';
 import {useLingui} from '@lingui/react/macro';
 import {observer} from 'mobx-react-lite';
@@ -41,7 +42,7 @@ export const CategoryBottomSheet: React.FC<CategoryBottomSheetProps> = observer(
 				isOpen={isOpen}
 				onClose={onClose}
 				groups={groups}
-				title={category.name ?? i18n._(CATEGORY_OPTIONS_DESCRIPTOR)}
+				title={category.name ? channelNamePlainText(category.name) : i18n._(CATEGORY_OPTIONS_DESCRIPTOR)}
 				data-flx="channel.category-bottom-sheet.menu-bottom-sheet"
 			/>
 			<MuteDurationSheet

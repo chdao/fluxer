@@ -3,6 +3,7 @@
 import * as Modal from '@app/features/app/components/dialogs/Modal';
 import selectorStyles from '@app/features/app/components/dialogs/shared/SelectorModalStyles.module.css';
 import {ChannelIcon} from '@app/features/channel/components/ChannelIcon';
+import {ChannelNameText} from '@app/features/channel/components/channel_name/ChannelNameText';
 import type {Channel} from '@app/features/channel/models/Channel';
 import Channels from '@app/features/channel/state/Channels';
 import styles from '@app/features/expressions/components/modals/AddFavoriteChannelModal.module.css';
@@ -19,6 +20,7 @@ import {Input} from '@app/features/ui/components/form/FormInput';
 import {Scroller} from '@app/features/ui/components/Scroller';
 import UserGuildSettings from '@app/features/user/state/UserGuildSettings';
 import {ChannelTypes, isGuildVoiceLikeChannelType} from '@fluxer/constants/src/ChannelConstants';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import {msg} from '@lingui/core/macro';
 import {useLingui} from '@lingui/react/macro';
 import {MagnifyingGlassIcon} from '@phosphor-icons/react';
@@ -96,7 +98,12 @@ export const AddFavoriteChannelModal = observer(({categoryId}: {categoryId?: str
 			if (hideMutedChannels && UserGuildSettings.isCategoryOrChannelMuted(selectedGuild.id, channel.id)) {
 				continue;
 			}
-			if (query && !channel.name?.toLowerCase().includes(query)) {
+			if (
+				query &&
+				!channelNamePlainText(channel.name ?? '')
+					.toLowerCase()
+					.includes(query)
+			) {
 				continue;
 			}
 			let categoryName: string | null = null;
@@ -198,7 +205,14 @@ export const AddFavoriteChannelModal = observer(({categoryId}: {categoryId?: str
 															className={styles.categoryHeader}
 															data-flx="expressions.add-favorite-channel-modal.category-header"
 														>
-															{categoryName || i18n._(UNCATEGORIZED_DESCRIPTOR)}
+															{categoryName ? (
+																<ChannelNameText
+																	name={categoryName}
+																	data-flx="expressions.add-favorite-channel-modal.category-name-text"
+																/>
+															) : (
+																i18n._(UNCATEGORIZED_DESCRIPTOR)
+															)}
 														</div>
 													)}
 													<div
@@ -219,7 +233,10 @@ export const AddFavoriteChannelModal = observer(({categoryId}: {categoryId?: str
 															className={styles.channelName}
 															data-flx="expressions.add-favorite-channel-modal.channel-name"
 														>
-															{channel.name}
+															<ChannelNameText
+																name={channel.name}
+																data-flx="add-favorite-channel-modal.channel-name-text-222"
+															/>
 														</span>
 														<div
 															className={styles.channelActions}

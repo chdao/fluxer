@@ -2,6 +2,7 @@
 
 import RuntimeConfig from '@app/features/app/state/RuntimeConfig';
 import {ChannelIcon} from '@app/features/channel/components/ChannelIcon';
+import {ChannelNameText} from '@app/features/channel/components/channel_name/ChannelNameText';
 import Channels from '@app/features/channel/state/Channels';
 import {
 	EXPIRES_DESCRIPTOR,
@@ -199,11 +200,15 @@ export const InviteListItem: React.FC<{
 					/>
 					<div className={styles.channelInfo} data-flx="invite.invite-list-item.channel-info">
 						<span className={styles.channelName} data-flx="invite.invite-list-item.channel-name">
-							{channel.name}
+							<ChannelNameText name={channel.name} data-flx="invite-list-item.channel-name-text-202" />
 						</span>
 						{channel.type !== ChannelTypes.GUILD_CATEGORY && (
 							<span className={styles.categoryName} data-flx="invite.invite-list-item.category-name">
-								{category ? category.name : i18n._(NO_CATEGORY_DESCRIPTOR)}
+								{category ? (
+									<ChannelNameText name={category.name} data-flx="invite.invite-list-item.category-name-text" />
+								) : (
+									i18n._(NO_CATEGORY_DESCRIPTOR)
+								)}
 							</span>
 						)}
 					</div>

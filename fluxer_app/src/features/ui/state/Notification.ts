@@ -49,6 +49,7 @@ import {MessageNotifications} from '@fluxer/constants/src/NotificationConstants'
 import {StatusTypes} from '@fluxer/constants/src/StatusConstants';
 import {RelationshipTypes} from '@fluxer/constants/src/UserConstants';
 import type {Message as WireMessage} from '@fluxer/schema/src/domains/message/MessageResponseSchemas';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import type {I18n} from '@lingui/core';
 import {msg} from '@lingui/core/macro';
 import {LRUCache} from 'lru-cache';
@@ -301,7 +302,7 @@ class NotificationState {
 			case ChannelTypes.GUILD_VOICE:
 			case ChannelTypes.GUILD_STAGE_VOICE: {
 				const guild = channel.guildId ? Guilds.getGuild(channel.guildId) : null;
-				const channelLabel = `${isGuildVoiceLikeChannelType(channel.type) ? '' : '#'}${channel.name}`;
+				const channelLabel = `${isGuildVoiceLikeChannelType(channel.type) ? '' : '#'}${channelNamePlainText(channel.name ?? '')}`;
 				const context = guild ? `${channelLabel}, ${guild.name}` : channelLabel;
 				if (useMacOSNotificationPresentation) {
 					subtitle = context;
@@ -317,7 +318,11 @@ class NotificationState {
 				const guild = channel.guildId ? Guilds.getGuild(channel.guildId) : null;
 				const context =
 					formatNewPostNotificationSuffix(i18n, channel, message.id) ??
-					[`#${channel.name}`, parent ? `#${parent.name}` : null, guild?.name ?? null]
+					[
+						`#${channelNamePlainText(channel.name ?? '')}`,
+						parent ? `#${channelNamePlainText(parent.name ?? '')}` : null,
+						guild?.name ?? null,
+					]
 						.filter((part) => part != null)
 						.join(', ');
 				if (useMacOSNotificationPresentation) {
@@ -328,7 +333,7 @@ class NotificationState {
 				break;
 			}
 			case ChannelTypes.GROUP_DM: {
-				const groupDmName = channel.name || i18n._(GROUP_DM_DESCRIPTOR);
+				const groupDmName = channel.name ? channelNamePlainText(channel.name) : i18n._(GROUP_DM_DESCRIPTOR);
 				if (useMacOSNotificationPresentation) {
 					subtitle = groupDmName;
 				} else {
@@ -373,7 +378,11 @@ class NotificationState {
 			return;
 		}
 		ScreenReaderAnnouncements.announce(
-			i18n._(MENTION_ANNOUNCEMENT_DESCRIPTOR, {authorName, channelName: channel.name ?? '', messageText}),
+			i18n._(MENTION_ANNOUNCEMENT_DESCRIPTOR, {
+				authorName,
+				channelName: channelNamePlainText(channel.name ?? ''),
+				messageText,
+			}),
 		);
 	}
 

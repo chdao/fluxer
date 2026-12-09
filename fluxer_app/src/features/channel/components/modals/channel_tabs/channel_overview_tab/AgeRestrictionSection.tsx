@@ -8,6 +8,7 @@ import type {Guild} from '@app/features/guild/models/Guild';
 import {resolveEffectiveChannelMatureContent} from '@app/features/messaging/utils/ContentWarningUtils';
 import {RadioGroup} from '@app/features/ui/radio_group/RadioGroup';
 import {ChannelTypes} from '@fluxer/constants/src/ChannelConstants';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import type {MessageDescriptor} from '@lingui/core';
 import {msg} from '@lingui/core/macro';
 import {useLingui} from '@lingui/react/macro';
@@ -124,7 +125,7 @@ function fromChoice(choice: Choice): boolean | null {
 }
 
 function followerLabel(channel: Channel): string {
-	const name = channel.name ?? '';
+	const name = channelNamePlainText(channel.name ?? '');
 	if (channel.type === ChannelTypes.GUILD_VOICE || channel.type === ChannelTypes.GUILD_STAGE_VOICE) return name;
 	return `#${name}`;
 }
@@ -184,7 +185,8 @@ export const AgeRestrictionSection = observer(({form, channel, guild}: AgeRestri
 	const isCategory = channel.type === ChannelTypes.GUILD_CATEGORY;
 	const inherited = resolveEffectiveChannelMatureContent({...channel, nsfwOverride: null} as Channel, guild);
 	const fromCategory = inherited.source === 'parent';
-	const categoryName = fromCategory && channel.parentId ? (Channels.getChannel(channel.parentId)?.name ?? '') : '';
+	const categoryName =
+		fromCategory && channel.parentId ? channelNamePlainText(Channels.getChannel(channel.parentId)?.name ?? '') : '';
 	const communityIs18 = guild?.nsfw ?? false;
 	const label = i18n._(isCategory ? WHO_CAN_OPEN_CATEGORY_DESCRIPTOR : WHO_CAN_OPEN_CHANNEL_DESCRIPTOR);
 	return (

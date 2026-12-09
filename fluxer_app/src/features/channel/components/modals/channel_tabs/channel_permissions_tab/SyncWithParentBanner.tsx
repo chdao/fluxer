@@ -3,6 +3,7 @@
 import styles from '@app/features/channel/components/modals/channel_tabs/ChannelPermissionsTab.module.css';
 import type {Channel} from '@app/features/channel/models/Channel';
 import {Button} from '@app/features/ui/button/Button';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import {Trans} from '@lingui/react/macro';
 import {clsx} from 'clsx';
 import type React from 'react';
@@ -39,7 +40,7 @@ export const SyncWithParentBanner: React.FC<SyncWithParentBannerProps> = ({
 					<Trans>
 						This channel is synced with the parent category{' '}
 						<strong data-flx={`channel.channel-tabs.channel-permissions-tab.strong${strongSyncedSuffix}`}>
-							{parentChannel?.name}
+							{channelNamePlainText(parentChannel?.name ?? '')}
 						</strong>
 						.
 					</Trans>
@@ -47,7 +48,7 @@ export const SyncWithParentBanner: React.FC<SyncWithParentBannerProps> = ({
 					<Trans>
 						This channel is not synced with the parent category{' '}
 						<strong data-flx={`channel.channel-tabs.channel-permissions-tab.strong${strongUnsyncedSuffix}`}>
-							{parentChannel?.name}
+							{channelNamePlainText(parentChannel?.name ?? '')}
 						</strong>
 						.
 					</Trans>

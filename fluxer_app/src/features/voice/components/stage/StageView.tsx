@@ -3,6 +3,7 @@
 import Accessibility from '@app/features/accessibility/state/Accessibility';
 import Authentication from '@app/features/auth/state/Authentication';
 import {ChannelIcon} from '@app/features/channel/components/ChannelIcon';
+import {ChannelNameText} from '@app/features/channel/components/channel_name/ChannelNameText';
 import type {Channel} from '@app/features/channel/models/Channel';
 import Permission from '@app/features/permissions/state/Permission';
 import * as PermissionUtils from '@app/features/permissions/utils/PermissionUtils';
@@ -93,6 +94,7 @@ import {canModerateStage} from '@app/features/voice/utils/StageUtils';
 import {parseVoiceParticipantIdentity} from '@app/features/voice/utils/VoiceParticipantIdentity';
 import {Permissions} from '@fluxer/constants/src/ChannelConstants';
 import {isStageModerator} from '@fluxer/constants/src/StageConstants';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import {useLingui} from '@lingui/react/macro';
 import {
 	isTrackReference,
@@ -423,7 +425,9 @@ const StageWaiting = observer(function StageWaiting({
 							className={clsx(tokens.liveButton, styles.liveJoinButton)}
 							disabled={locked || prejoin.submitting}
 							onClick={prejoin.onJoin}
-							aria-label={i18n._(JOIN_STAGE_CHANNEL_LABEL_DESCRIPTOR, {channel: channel.name ?? ''})}
+							aria-label={i18n._(JOIN_STAGE_CHANNEL_LABEL_DESCRIPTOR, {
+								channel: channelNamePlainText(channel.name ?? ''),
+							})}
 							data-flx="voice.stage.stage-view.stage-waiting.button.join"
 						>
 							{i18n._(JOIN_STAGE_DESCRIPTOR)}
@@ -479,7 +483,7 @@ const StagePrejoin = observer(function StagePrejoin({
 					data-flx="voice.stage.stage-view.stage-prejoin.preview-tiles"
 				/>
 				<h2 className={styles.prejoinHeading} data-flx="voice.stage.stage-view.stage-prejoin.heading">
-					{channel.name}
+					<ChannelNameText name={channel.name} data-flx="stage-view.channel-name-text-482" />
 				</h2>
 				<p className={styles.prejoinSummary} data-flx="voice.stage.stage-view.stage-prejoin.prejoin-summary">
 					{summary}
@@ -490,7 +494,9 @@ const StagePrejoin = observer(function StagePrejoin({
 						className={clsx(tokens.liveButton, styles.liveJoinButton)}
 						disabled={locked || submitting}
 						onClick={onJoin}
-						aria-label={i18n._(JOIN_STAGE_CHANNEL_LABEL_DESCRIPTOR, {channel: channel.name ?? ''})}
+						aria-label={i18n._(JOIN_STAGE_CHANNEL_LABEL_DESCRIPTOR, {
+							channel: channelNamePlainText(channel.name ?? ''),
+						})}
 						data-flx="voice.stage.stage-view.stage-prejoin.button.join"
 					>
 						{i18n._(JOIN_STAGE_DESCRIPTOR)}

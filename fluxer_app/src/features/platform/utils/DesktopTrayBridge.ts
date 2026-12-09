@@ -19,6 +19,7 @@ import VoiceRuntime from '@app/features/voice/engine/VoiceRuntime';
 import {selectVoiceEngineV2AppConnectionWithFallback} from '@app/features/voice/engine/v2/VoiceEngineV2AppSelectors';
 import LocalVoiceState from '@app/features/voice/state/LocalVoiceState';
 import {type StatusType, StatusTypes} from '@fluxer/constants/src/StatusConstants';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import {reaction} from 'mobx';
 
 const logger = new Logger('DesktopTrayBridge');
@@ -34,7 +35,7 @@ export function resolvePresenceStatus(): StatusType {
 function resolveVoiceChannelLabel(channelId: string | null): string | null {
 	if (!channelId) return null;
 	const channel = Channels.getChannel(channelId);
-	return channel?.name ?? null;
+	return channel?.name ? channelNamePlainText(channel.name) : null;
 }
 
 function toTrayStatus(status: StatusType): 'online' | 'idle' | 'dnd' | 'invisible' | null {

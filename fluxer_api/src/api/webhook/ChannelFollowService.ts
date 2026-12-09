@@ -35,6 +35,7 @@ import {InvalidFollowTargetChannelError} from '@fluxer/errors/src/domains/channe
 import {FeatureTemporarilyDisabledError} from '@fluxer/errors/src/domains/core/FeatureTemporarilyDisabledError';
 import type {ChannelFollowerStatsResponse} from '@fluxer/schema/src/domains/channel/ChannelFollowSchemas';
 import type {GuildResponse} from '@fluxer/schema/src/domains/guild/GuildResponseSchemas';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import {WebhookNameType} from '@fluxer/schema/src/primitives/UserValidators';
 import type {ICacheService} from '@pkgs/cache/src/ICacheService';
 
@@ -211,7 +212,7 @@ export class ChannelFollowService {
 		userId: UserID;
 		targetChannel: GuildChannel;
 	}): string {
-		const channelName = source.name ?? '';
+		const channelName = channelNamePlainText(source.name ?? '');
 		const candidates = [`${sourceGuild.name} #${channelName}`, `#${channelName}`];
 		let lastError: unknown = null;
 		for (const candidate of candidates) {

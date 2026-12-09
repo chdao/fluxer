@@ -19,6 +19,7 @@ import {
 	handleContextMenu,
 	type QuickSwitcherSection,
 	renderIcon,
+	renderQuickSwitcherResultTitle,
 	renderSectionHeaderContent,
 	useQuickSwitcherInputFocus,
 } from '@app/features/search/utils/QuickSwitcherModalUtils';
@@ -214,7 +215,7 @@ const ResultRow = observer(
 							data-flx="search.quick-switcher-bottom-sheet.result-row.option-text"
 						>
 							<div className={styles.optionTitle} data-flx="search.quick-switcher-bottom-sheet.result-row.option-title">
-								{executableResult.title}
+								{renderQuickSwitcherResultTitle(executableResult)}
 							</div>
 							{executableResult.subtitle && (
 								<div

@@ -2,6 +2,7 @@
 
 import {GroupDMAvatar} from '@app/features/app/components/shared/GroupDMAvatar';
 import {ChannelIcon, resolveChannelIcon} from '@app/features/channel/components/ChannelIcon';
+import {ChannelNameText} from '@app/features/channel/components/channel_name/ChannelNameText';
 import type {Channel} from '@app/features/channel/models/Channel';
 import * as ChannelUtils from '@app/features/channel/utils/ChannelUtils';
 import type {VoiceState} from '@app/features/gateway/types/GatewayVoiceTypes';
@@ -44,6 +45,7 @@ import {canViewStreamPreview} from '@app/features/voice/utils/StreamPreviewPermi
 import {buildVoiceParticipantIdentity} from '@app/features/voice/utils/VoiceParticipantIdentity';
 import {ME} from '@fluxer/constants/src/AppConstants';
 import {ChannelTypes, Permissions} from '@fluxer/constants/src/ChannelConstants';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import {msg} from '@lingui/core/macro';
 import {Trans, useLingui} from '@lingui/react/macro';
 import {PhoneIcon} from '@phosphor-icons/react';
@@ -354,7 +356,7 @@ const VoiceActivityContext: React.FC<VoiceActivityContextProps> = observer(({cha
 	if (!channel || !channelId) return null;
 	if (guild && guildId) {
 		const guildName = guild.name ?? '';
-		const channelName = channel.name ?? '';
+		const channelName = channelNamePlainText(channel.name ?? '');
 		const contextName = guildName && channelName ? `${guildName} · ${channelName}` : (guildName || channelName).trim();
 		return (
 			<button
@@ -398,7 +400,10 @@ const VoiceActivityContext: React.FC<VoiceActivityContextProps> = observer(({cha
 					className={styles.contextChannelName}
 					data-flx="user.profile.voice-activity-card.voice-activity-context.context-channel-name"
 				>
-					{channel.name}
+					<ChannelNameText
+						name={channel.name}
+						data-flx="user.profile.voice-activity-card.voice-activity-context.channel-name-text"
+					/>
 				</span>
 			</button>
 		);

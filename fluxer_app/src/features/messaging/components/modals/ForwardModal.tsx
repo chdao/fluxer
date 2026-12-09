@@ -13,6 +13,7 @@ import {
 } from '@app/features/app/components/dialogs/shared/UseForwardDestinations';
 import {Limits} from '@app/features/app/utils/UserLimits';
 import * as PrivateChannelCommands from '@app/features/channel/commands/PrivateChannelCommands';
+import {ChannelNameText} from '@app/features/channel/components/channel_name/ChannelNameText';
 import {MessageCharacterCounter} from '@app/features/channel/components/MessageCharacterCounter';
 import type {Channel} from '@app/features/channel/models/Channel';
 import Channels from '@app/features/channel/state/Channels';
@@ -46,6 +47,7 @@ import type {User} from '@app/features/user/models/User';
 import Users from '@app/features/user/state/Users';
 import {blockIfAccountLimited, showAccountLimitedModal} from '@app/features/user/utils/AccountLimitUtils';
 import {MAX_MESSAGE_LENGTH_PREMIUM} from '@fluxer/constants/src/LimitConstants';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import type {I18n} from '@lingui/core';
 import {msg} from '@lingui/core/macro';
 import {Trans, useLingui} from '@lingui/react/macro';
@@ -178,10 +180,15 @@ function resolveCommentBlockedNotice(
 	}
 	if (slowmodeEnabledOptions.length === 1) {
 		return i18n._(COMMENTS_ARE_DISABLED_BECAUSE_SLOWMODE_IS_ON_IN_DESCRIPTOR, {
-			forwardChannelDisplayName: slowmodeEnabledOptions[0].displayName,
+			forwardChannelDisplayName: forwardOptionPlainName(slowmodeEnabledOptions[0]),
 		});
 	}
 	return i18n._(COMMENTS_ARE_DISABLED_BECAUSE_ONE_OR_MORE_SELECTED_DESCRIPTOR);
+}
+
+/** A destination's name for translated strings: channel names show custom emoji as `:name:`. */
+function forwardOptionPlainName(option: ForwardDestinationOption): string {
+	return option.user ? option.displayName : channelNamePlainText(option.displayName);
 }
 
 function resolveSendBlockedNotice(
@@ -193,7 +200,7 @@ function resolveSendBlockedNotice(
 	}
 	if (slowmodeActiveOptions.length === 1) {
 		return i18n._(WAITING_FOR_SLOWMODE_IN_TO_EXPIRE_DESCRIPTOR, {
-			forwardChannelDisplayName: slowmodeActiveOptions[0].displayName,
+			forwardChannelDisplayName: forwardOptionPlainName(slowmodeActiveOptions[0]),
 		});
 	}
 	return i18n._(WAITING_FOR_SLOWMODE_IN_ONE_OR_MORE_SELECTED_DESCRIPTOR);
@@ -435,7 +442,14 @@ export const ForwardModal = observer(
 														/>
 														<div className={selectorStyles.itemInfo} data-flx="messaging.forward-modal.div--6">
 															<span className={selectorStyles.itemName} data-flx="messaging.forward-modal.span">
-																{option.displayName}
+																{option.user ? (
+																	option.displayName
+																) : (
+																	<ChannelNameText
+																		name={option.displayName}
+																		data-flx="messaging.forward-modal.channel-name-text"
+																	/>
+																)}
 															</span>
 															{secondaryText != null && (
 																<span

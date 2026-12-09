@@ -19,6 +19,7 @@ import * as ContextMenuCommands from '@app/features/ui/commands/ContextMenuComma
 import {MentionBadge} from '@app/features/ui/components/MentionBadge';
 import {MenuBottomSheet} from '@app/features/ui/menu_bottom_sheet/MenuBottomSheet';
 import MobileLayout from '@app/features/ui/state/MobileLayout';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import {clsx} from 'clsx';
 import {observer} from 'mobx-react-lite';
 import type React from 'react';
@@ -36,7 +37,7 @@ const ThreadMenuSheet = observer(({thread, onClose}: {thread: Channel; onClose: 
 		<MenuBottomSheet
 			isOpen={true}
 			onClose={onClose}
-			title={thread.name ?? undefined}
+			title={thread.name ? channelNamePlainText(thread.name) : undefined}
 			groups={groups}
 			data-flx="threads.sidebar-thread-list.thread-menu-sheet.menu-bottom-sheet"
 		/>
@@ -94,7 +95,7 @@ const SidebarThreadRow = observer(({thread, isLast, isSelected}: SidebarThreadRo
 				)}
 				isSelected={isSelected}
 				aria-current={isSelected ? 'page' : undefined}
-				aria-label={thread.name ?? ''}
+				aria-label={channelNamePlainText(thread.name ?? '')}
 				onClick={handleClick}
 				onContextMenu={handleContextMenu}
 				onLongPress={MobileLayout.enabled ? () => setMenuOpen(true) : undefined}

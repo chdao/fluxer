@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import {ChannelNameText} from '@app/features/channel/components/channel_name/ChannelNameText';
 import {
 	OPEN_ANIMATED_GIF_IN_FULL_VIEW_DESCRIPTOR,
 	OPEN_ANIMATED_GIF_VIDEO_IN_FULL_VIEW_DESCRIPTOR,
@@ -334,7 +335,7 @@ export const ForumPostCard = observer(({forum, post, grid}: ForumPostCardProps) 
 										)}
 									</div>
 									<div className={styles.cardTitle} data-flx="forum.forum-post-card.card-title">
-										{post.name}
+										<ChannelNameText name={post.name} data-flx="forum-post-card.channel-name-text-337" />
 									</div>
 									{preview != null && (
 										<div className={styles.cardPreview} data-flx="forum.forum-post-card.card-preview">

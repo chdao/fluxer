@@ -7,6 +7,7 @@ import type {FormInputs} from '@app/features/guild/utils/guild_tabs/GuildOvervie
 import type {ComboboxOption} from '@app/features/ui/components/form/FormCombobox';
 import {Switch} from '@app/features/ui/components/form/FormSwitch';
 import {CompactComboboxRow} from '@app/features/user/components/modals/tabs/components/CompactComboboxRow';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import {msg} from '@lingui/core/macro';
 import {Trans, useLingui} from '@lingui/react/macro';
 import type React from 'react';
@@ -45,7 +46,7 @@ export const SystemWelcomeSection: React.FC<{
 			{value: null, label: i18n._(NO_SYSTEM_CHANNEL_DESCRIPTOR)},
 			...textChannels.map((channel) => ({
 				value: channel.id,
-				label: channel.name ?? i18n._(UNNAMED_CHANNEL_DESCRIPTOR),
+				label: channel.name ? channelNamePlainText(channel.name) : i18n._(UNNAMED_CHANNEL_DESCRIPTOR),
 			})),
 		],
 		[textChannels, i18n.locale],

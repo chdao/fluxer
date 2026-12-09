@@ -16,6 +16,7 @@ import LocalVoiceState from '@app/features/voice/state/LocalVoiceState';
 import {isParticipantVoicePermissionMuted} from '@app/features/voice/utils/VoicePermissionUtils';
 import type {VoiceStatusConnectionState, VoiceStatusParticipant, VoiceStatusPayload} from '@app/types/electron.d';
 import {ME} from '@fluxer/constants/src/AppConstants';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import {compareStructural, reaction} from 'mobx';
 
 const logger = new Logger('DesktopVoiceStatusBridge');
@@ -137,10 +138,15 @@ function buildVoiceStatus(): VoiceStatusPayload {
 			guildId,
 			guildName: guildId ? (Guilds.getGuild(guildId)?.name ?? null) : null,
 			channelId,
-			channelName: Channels.getChannel(channelId)?.name ?? null,
+			channelName: plainChannelName(Channels.getChannel(channelId)?.name),
 			participants: Array.from(byUser.values()).sort(compareParticipants),
 		},
 	};
+}
+
+/** Companion apps get channel names as plain text: custom emoji tokens become `:name:`. */
+function plainChannelName(name: string | null | undefined): string | null {
+	return name == null ? null : channelNamePlainText(name);
 }
 
 export function initializeDesktopVoiceStatusBridge(): (() => void) | null {

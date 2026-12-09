@@ -13,6 +13,7 @@ import sharedStyles from '@app/features/app/components/bottomsheets/shared.modul
 import {LongPressable} from '@app/features/app/components/LongPressable';
 import {Message as MessageComponent} from '@app/features/channel/components/ChannelMessage';
 import {CollapsedMessageVisibilityProvider} from '@app/features/channel/components/CollapsedMessageVisibilityContext';
+import {ChannelNameText} from '@app/features/channel/components/channel_name/ChannelNameText';
 import {MessageActionBottomSheet} from '@app/features/channel/components/MessageActionBottomSheet';
 import type {MessageGroupRenderWrapperProps} from '@app/features/channel/components/MessageGroup';
 import {countSearchResultChannels} from '@app/features/channel/components/SearchResultGrouping';
@@ -67,6 +68,7 @@ import {Scroller, type ScrollerHandle} from '@app/features/ui/components/Scrolle
 import Users from '@app/features/user/state/Users';
 import * as NicknameUtils from '@app/features/user/utils/NicknameUtils';
 import {MessagePreviewContext} from '@fluxer/constants/src/ChannelConstants';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import {Trans, useLingui} from '@lingui/react/macro';
 import {observer} from 'mobx-react-lite';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
@@ -347,7 +349,7 @@ export const ChannelSearchBottomSheet: React.FC<ChannelSearchBottomSheetProps> =
 			if (inChannelIds.length === 0) return '';
 			if (inChannelIds.length === 1) {
 				const inChannel = Channels.getChannel(inChannelIds[0]);
-				return inChannel?.name ? `#${inChannel.name}` : i18n._(MESSAGE_1_CHANNEL_DESCRIPTOR);
+				return inChannel?.name ? `#${channelNamePlainText(inChannel.name)}` : i18n._(MESSAGE_1_CHANNEL_DESCRIPTOR);
 			}
 			return i18n._(CHANNELS_DESCRIPTOR, {length: inChannelIds.length});
 		};
@@ -621,7 +623,10 @@ export const ChannelSearchBottomSheet: React.FC<ChannelSearchBottomSheetProps> =
 																className={styles.channelName}
 																data-flx="channel.channel-search-bottom-sheet.render-content.channel-name"
 															>
-																{messageChannel.name || i18n._(UNNAMED_CHANNEL_DESCRIPTOR)}
+																<ChannelNameText
+																	name={messageChannel.name || i18n._(UNNAMED_CHANNEL_DESCRIPTOR)}
+																	data-flx="channel-search-bottom-sheet.channel-name-text"
+																/>
 															</span>
 														</div>
 													)}

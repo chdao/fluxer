@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {ChannelIcon} from '@app/features/channel/components/ChannelIcon';
+import {ChannelNameText} from '@app/features/channel/components/channel_name/ChannelNameText';
 import type {Channel} from '@app/features/channel/models/Channel';
 import Channels from '@app/features/channel/state/Channels';
 import * as NavigationCommands from '@app/features/navigation/commands/NavigationCommands';
@@ -24,7 +25,7 @@ export const ThreadParentCrumb = observer(({thread, iconClassName}: {thread: Cha
 				>
 					<ChannelIcon channel={parent} className={iconClassName} data-flx="threads.thread-parent-crumb.channel-icon" />
 					<span className={styles.crumbName} data-flx="threads.thread-parent-crumb.crumb-name">
-						{parent.name}
+						<ChannelNameText name={parent.name} data-flx="thread-parent-crumb.channel-name-text-27" />
 					</span>
 				</button>
 			</FocusRing>
