@@ -109,6 +109,8 @@ export interface UserCosmeticsDefaultRow {
 	name_font_id?: bigint | null;
 	personal_slot?: number | null;
 	flag?: string | null;
+	/** A preset banner code (preset name banners); never set together with `flag`. Old rows read as none. */
+	preset?: string | null;
 	updated_at: Date;
 }
 
@@ -119,6 +121,7 @@ export const USER_COSMETICS_DEFAULT_COLUMNS = [
 	'name_font_id',
 	'personal_slot',
 	'flag',
+	'preset',
 	'updated_at',
 ] as const satisfies ReadonlyArray<keyof UserCosmeticsDefaultRow>;
 

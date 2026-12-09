@@ -6572,6 +6572,10 @@
 					"type": "text"
 				},
 				{
+					"name": "preset",
+					"type": "text"
+				},
+				{
 					"name": "updated_at",
 					"type": "timestamp"
 				}

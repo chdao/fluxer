@@ -14,6 +14,8 @@
  *   one community stays; the default is not applied again to existing memberships.
  * - Display switches (hide personal banners, hide flags) stay display-side: the default is written, and the
  *   community's switch decides what is shown, as for any save.
+ * - It keeps at most one of a flag and a preset banner (preset banners spec 4.3): a code for one takes the other
+ *   off the default, as it does on a member row.
  */
 
 import type {GuildID, UserID} from '@app/api/BrandedTypes';
@@ -33,7 +35,10 @@ export interface DefaultUpdate extends EverywhereChoice {
 	nameplateSourceGuildId?: bigint | null;
 }
 
-/** The row after `update`: each field it sets replaced (null clears it), the others kept. */
+/**
+ * The row after `update`: each field it sets replaced (null clears it), the others kept. A flag code clears the
+ * preset and a preset code the flag (one of the two, preset banners spec 4.3).
+ */
 export function mergeDefault(
 	userId: bigint,
 	previous: UserCosmeticsDefaultRow | null,
@@ -47,6 +52,7 @@ export function mergeDefault(
 		name_font_id: previous?.name_font_id ?? null,
 		personal_slot: previous?.personal_slot ?? null,
 		flag: previous?.flag ?? null,
+		preset: previous?.preset ?? null,
 		updated_at: now,
 	};
 	if (update.nameplateId !== undefined) {
@@ -56,12 +62,21 @@ export function mergeDefault(
 	if (update.nameFontId !== undefined) next.name_font_id = update.nameFontId;
 	if (update.personalSlot !== undefined) next.personal_slot = update.personalSlot;
 	if (update.flag !== undefined) next.flag = update.flag;
+	if (update.preset !== undefined) next.preset = update.preset;
+	if (update.flag != null) next.preset = null;
+	if (update.preset != null) next.flag = null;
 	return next;
 }
 
 /** Whether a default row names nothing at all (it is then deleted rather than kept). */
 export function defaultIsEmpty(row: UserCosmeticsDefaultRow): boolean {
-	return row.nameplate_id == null && row.name_font_id == null && row.personal_slot == null && row.flag == null;
+	return (
+		row.nameplate_id == null &&
+		row.name_font_id == null &&
+		row.personal_slot == null &&
+		row.flag == null &&
+		row.preset == null
+	);
 }
 
 /**

@@ -26,6 +26,7 @@ export class CosmeticsDefaultRepository {
 				name_font_id: row.name_font_id ?? null,
 				personal_slot: row.personal_slot ?? null,
 				flag: row.flag ?? null,
+				preset: row.preset ?? null,
 				updated_at: row.updated_at,
 			}),
 		);

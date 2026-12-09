@@ -693,28 +693,27 @@ export class CosmeticsService implements PersonalCosmeticsClearer {
 	 * for the fields it sets before the job is queued, so an earlier request's job, run late or redelivered,
 	 * cannot overwrite it. Each request counts toward the user's `member_cosmetics_everywhere_per_minute` first.
 	 */
-	async setCosmeticsEverywhere(
-		caller: CosmeticsCaller,
-		requested: CosmeticsChoice,
-	): Promise<CosmeticsEverywhereResponse> {
+	async setCosmeticsEverywhere(caller: CosmeticsCaller, choice: CosmeticsChoice): Promise<CosmeticsEverywhereResponse> {
 		const userId = caller.user.id;
-		if (refusesFlagAndPreset(requested)) throw wearError('FLAG_AND_PRESET');
-		// A preset banner is not yet worn "everywhere": only the both-codes refusal above applies to it here.
-		const {preset: _notYet, ...choice} = requested;
+		if (refusesFlagAndPreset(choice)) throw wearError('FLAG_AND_PRESET');
 		await this.takeUserLimit('everywhere', caller);
 		const guildIds = await this.members.userRepository.getUserGuildIds(userId);
 		const checked = await this.wearCheck.checkWearEverywhere(userId, guildIds, choice);
 		if (!checked.ok) throw wearError(checked.error);
 		// The job names the personal banner by its slot, never its id: it also carries the user id (lesson b). For the
-		// same reason it only marks the flag banner: the code stays in the request's record, which the job reads.
+		// same reason it only marks the flag and preset banners: the codes stay in the request's record, which the job
+		// reads.
 		const jobChoice: EverywhereJobChoice = {};
 		if (choice.nameplateId !== undefined) jobChoice.nameplateId = choice.nameplateId;
 		if (choice.nameFontId !== undefined) jobChoice.nameFontId = choice.nameFontId;
 		if (choice.personalNameplateId !== undefined) jobChoice.personalSlot = checked.outcome.personal?.slot ?? null;
 		if (choice.flag !== undefined) jobChoice.flag = true;
+		if (choice.preset !== undefined) jobChoice.preset = true;
 		if (everywhereChoiceChanges(jobChoice)) {
-			const {flag: _marked, ...recorded} = jobChoice;
-			const record: EverywhereChoice = choice.flag !== undefined ? {...recorded, flag: choice.flag} : recorded;
+			const {flag: _flagMarked, preset: _presetMarked, ...recorded} = jobChoice;
+			const record: EverywhereChoice = {...recorded};
+			if (choice.flag !== undefined) record.flag = choice.flag;
+			if (choice.preset !== undefined) record.preset = choice.preset;
 			// The standing choice (#1541), for communities joined or created from now on. Written before the communities
 			// are listed again below: a membership made meanwhile either reads this default when it is made, or is in
 			// that second list and so in this request's job.
@@ -851,9 +850,10 @@ export class CosmeticsService implements PersonalCosmeticsClearer {
 	 * Wears the user's standing choice in a membership just made (#1541), before the membership is announced, and
 	 * answers the member as written, or null when nothing was worn (no default, every field refused there, or the
 	 * membership already gone). Each field is checked on its own with this community's wear check, so one refused
-	 * field (a blocked banner, a source community left, the flag feature off) leaves the others worn. Only fields the
-	 * member row does not already set are written: a choice made in the community is never overwritten. Dispatches
-	 * nothing: the caller's `GUILD_MEMBER_ADD` (or the new community's state) carries the result.
+	 * field (a blocked banner, a source community left, the flag or preset feature off) leaves the others worn. Only
+	 * fields the member row does not already set are written: a choice made in the community is never overwritten,
+	 * and neither a flag nor a preset is put on where either is worn. Dispatches nothing: the caller's
+	 * `GUILD_MEMBER_ADD` (or the new community's state) carries the result.
 	 */
 	async wearDefaultOnJoin(guildId: GuildID, userId: UserID): Promise<GuildMember | null> {
 		const stored = await this.members.defaults.get(userId);
@@ -866,6 +866,8 @@ export class CosmeticsService implements PersonalCosmeticsClearer {
 			if (personalId != null) candidates.push({personalNameplateId: personalId});
 		}
 		if (stored.flag != null) candidates.push({flag: stored.flag});
+		// Checked on its own like the others: off for the user (or a code no longer listed) leaves the rest worn.
+		if (stored.preset != null) candidates.push({preset: stored.preset});
 		const choice: CosmeticsChoice = {};
 		const checked: WearOutcome & {ok: true} = {ok: true};
 		for (const candidate of candidates) {
@@ -885,6 +887,8 @@ export class CosmeticsService implements PersonalCosmeticsClearer {
 			if (current.personalNameplateId != null) delete choice.personalNameplateId;
 			// A flag is not put on over a preset worn here either: the row keeps one of the two.
 			if (current.flagBanner != null || current.presetBanner != null) delete choice.flag;
+			// Nor a preset over a flag or a preset worn here.
+			if (current.flagBanner != null || current.presetBanner != null) delete choice.preset;
 			if (Object.keys(choice).length === 0) return null;
 			// Checked again once the wearer index lists this membership, as every wear is (#1453).
 			const written = await this.writeLocked(guildId, userId, current, chosenColumns(choice, checked), async () => {
@@ -940,6 +944,7 @@ export class CosmeticsService implements PersonalCosmeticsClearer {
 			nameFont: parts.nameFont,
 			personal: clearsPersonal,
 			flag: parts.flag,
+			preset: parts.nameplate,
 		});
 		if (!changed) return;
 		await this.contentHelpers.guildAuditLogService.record({
@@ -1286,6 +1291,7 @@ export class CosmeticsService implements PersonalCosmeticsClearer {
 						nameFont: false,
 						personal: false,
 						flag: true,
+						preset: false,
 					},
 				);
 				return changed;
@@ -1446,11 +1452,14 @@ function chosenColumns(choice: CosmeticsChoice, outcome: WearOutcome & {ok: true
 /**
  * A "set everywhere" job's live choice as the wear check takes it: the personal slot becomes the id it held when
  * the job started (`personalId`), or the whole write is refused (null) when a personal banner is to be worn and
- * the slot is no longer active. A null slot takes the personal banner off.
+ * the slot is no longer active. A null slot takes the personal banner off. A preset banner code no longer listed is
+ * left out and the rest is worn (refused, null, when nothing else is left).
  */
 function wornChoice(live: EverywhereChoice, personalId: bigint | null): CosmeticsChoice | null {
 	const choice: CosmeticsChoice = {};
 	if (live.flag !== undefined) choice.flag = live.flag;
+	if (live.preset === null || isPresetBannerCode(live.preset)) choice.preset = live.preset;
+	else if (live.preset !== undefined && Object.keys(live).length === 1) return null;
 	if (live.nameplateId !== undefined) choice.nameplateId = live.nameplateId;
 	if (live.nameFontId !== undefined) choice.nameFontId = live.nameFontId;
 	if (live.personalSlot === null) choice.personalNameplateId = null;
