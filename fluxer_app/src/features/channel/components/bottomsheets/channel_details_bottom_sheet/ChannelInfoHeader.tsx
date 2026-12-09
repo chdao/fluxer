@@ -5,6 +5,7 @@ import styles from '@app/features/channel/components/bottomsheets/ChannelDetails
 import {ChannelTopicSection} from '@app/features/channel/components/bottomsheets/channel_details_bottom_sheet/ChannelTopicSection';
 import {ChannelIcon} from '@app/features/channel/components/ChannelIcon';
 import {UserTag} from '@app/features/channel/components/ChannelUserTag';
+import {ChannelNameText} from '@app/features/channel/components/channel_name/ChannelNameText';
 import type {Channel} from '@app/features/channel/models/Channel';
 import * as ChannelUtils from '@app/features/channel/utils/ChannelUtils';
 import {PERSONAL_NOTES_DESCRIPTOR} from '@app/features/i18n/utils/CommonMessageDescriptors';
@@ -153,7 +154,7 @@ export const ChannelInfoHeader: React.FC<ChannelInfoHeaderProps> = ({
 							className={styles.channelNameIcon}
 							data-flx="channel.channel-details-bottom-sheet.channel-info-header.channel-name-icon"
 						/>
-						{channel.name}
+						<ChannelNameText name={channel.name} data-flx="channel-info-header.channel-name-text-156" />
 					</span>
 				</h2>
 				<p

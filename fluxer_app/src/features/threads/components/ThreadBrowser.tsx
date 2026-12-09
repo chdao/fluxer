@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {ChannelIcon} from '@app/features/channel/components/ChannelIcon';
+import {ChannelNameText} from '@app/features/channel/components/channel_name/ChannelNameText';
 import type {Channel} from '@app/features/channel/models/Channel';
 import Channels from '@app/features/channel/state/Channels';
 import {
@@ -71,7 +72,7 @@ const ThreadBrowserItem = observer(({thread, onOpen}: {thread: Channel; onOpen: 
 				data-flx="threads.thread-browser.thread-browser-item.item.open"
 			>
 				<span className={styles.itemName} data-flx="threads.thread-browser.thread-browser-item.item-name">
-					{thread.name}
+					<ChannelNameText name={thread.name} data-flx="thread-browser.channel-name-text-74" />
 				</span>
 				<span className={styles.itemMeta} data-flx="threads.thread-browser.thread-browser-item.item-meta">
 					{thread.isPrivateThread() && (

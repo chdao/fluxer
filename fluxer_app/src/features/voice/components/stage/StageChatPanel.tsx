@@ -2,6 +2,7 @@
 
 import {ChannelChatLayout} from '@app/features/channel/components/ChannelChatLayout';
 import {ChannelPinsButton} from '@app/features/channel/components/channel_header_components/ChannelPinsButton';
+import {ChannelNameText} from '@app/features/channel/components/channel_name/ChannelNameText';
 import type {Channel} from '@app/features/channel/models/Channel';
 import {CLOSE_DESCRIPTOR} from '@app/features/i18n/utils/CommonMessageDescriptors';
 import {remFromPx} from '@app/features/theme/layout/RemFromPx';
@@ -40,7 +41,7 @@ export const StageChatPanel = observer(function StageChatPanel({
 						data-flx="voice.stage.stage-chat-panel.title-icon"
 					/>
 					<span className={requestStyles.titleText} data-flx="voice.stage.stage-chat-panel.title-text">
-						{channel.name}
+						<ChannelNameText name={channel.name} data-flx="stage-chat-panel.channel-name-text-43" />
 					</span>
 				</h2>
 				<div className={requestStyles.headerActions} data-flx="voice.stage.stage-chat-panel.header-actions">

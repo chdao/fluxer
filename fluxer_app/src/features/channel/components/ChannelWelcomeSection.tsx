@@ -2,6 +2,7 @@
 
 import {ChannelIcon} from '@app/features/channel/components/ChannelIcon';
 import styles from '@app/features/channel/components/ChannelWelcomeSection.module.css';
+import {ChannelNameText} from '@app/features/channel/components/channel_name/ChannelNameText';
 import {DMWelcomeSection} from '@app/features/channel/components/direct_message/DMWelcomeSection';
 import {GroupDMWelcomeSection} from '@app/features/channel/components/direct_message/GroupDMWelcomeSection';
 import {PersonalNotesWelcomeSection} from '@app/features/channel/components/direct_message/PersonalNotesWelcomeSection';
@@ -46,7 +47,9 @@ export const ChannelWelcomeSection = observer(({channel}: ChannelWelcomeSectionP
 	if (channel.isThread()) {
 		return <ThreadWelcomeSection thread={channel} data-flx="channel.channel-welcome-section.thread-welcome-section" />;
 	}
-	const channelDisplayName = `#${channel.name ?? ''}`;
+	const channelDisplayName = (
+		<ChannelNameText name={`#${channel.name ?? ''}`} data-flx="channel.channel-welcome-section.channel-name-text" />
+	);
 	const visitor = Users.currentUser;
 	const visitHistoryLimited =
 		channel.guildId != null &&

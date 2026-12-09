@@ -2,6 +2,7 @@
 
 import * as LinkChannelCommands from '@app/features/channel/commands/LinkChannelCommands';
 import {ChannelIcon} from '@app/features/channel/components/ChannelIcon';
+import {ChannelNameText} from '@app/features/channel/components/channel_name/ChannelNameText';
 import {PreloadableUserPopout} from '@app/features/channel/components/PreloadableUserPopout';
 import type {Channel} from '@app/features/channel/models/Channel';
 import Channels from '@app/features/channel/state/Channels';
@@ -129,7 +130,10 @@ function InteractiveChannelMention({channel, roleDescription}: InteractiveChanne
 					/>
 					data-flx="messaging.markdown.renderers.mention-renderer.interactive-channel-mention.mention-label"
 				>
-					{channel.name}
+					<ChannelNameText
+						name={channel.name}
+						data-flx="messaging.markdown.renderers.mention-renderer.channel-name-text--1"
+					/>
 				</MentionLabel>
 			</span>
 		</FocusRing>
@@ -279,7 +283,10 @@ export const MentionRenderer = observer(function MentionRenderer({
 								/>
 								data-flx="messaging.markdown.renderers.mention-renderer.mention-label--7"
 							>
-								{fallbackMention.name}
+								<ChannelNameText
+									name={fallbackMention.name}
+									data-flx="messaging.markdown.renderers.mention-renderer.channel-name-text--2"
+								/>
 							</MentionLabel>
 						</span>
 					);
@@ -289,7 +296,10 @@ export const MentionRenderer = observer(function MentionRenderer({
 			if (channel.type === ChannelTypes.GUILD_CATEGORY) {
 				return (
 					<span key={id} data-flx="messaging.markdown.renderers.mention-renderer.span--7">
-						#{channel.name}
+						<ChannelNameText
+							name={`#${channel.name ?? ''}`}
+							data-flx="messaging.markdown.renderers.mention-renderer.channel-name-text--3"
+						/>
 					</span>
 				);
 			}
@@ -317,7 +327,10 @@ export const MentionRenderer = observer(function MentionRenderer({
 							/>
 							data-flx="messaging.markdown.renderers.mention-renderer.mention-label--8"
 						>
-							{channel.name}
+							<ChannelNameText
+								name={channel.name}
+								data-flx="messaging.markdown.renderers.mention-renderer.channel-name-text--4"
+							/>
 						</MentionLabel>
 					</span>
 				);

@@ -2,6 +2,7 @@
 
 import {PRODUCT_NAME} from '@app/features/app/config/ProductConstants';
 import {formatNumber} from '@app/features/i18n/utils/IntlCache';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 
 interface BadgeState {
 	mentionCount: number;
@@ -17,7 +18,7 @@ const buildDocumentTitle = (parts: ReadonlyArray<string>): string => {
 	if (!parts.length) {
 		return titleProductName;
 	}
-	return [titleProductName, ...parts].join(' | ');
+	return [titleProductName, ...parts.map(channelNamePlainText)].join(' | ');
 };
 const applyBadgePrefix = (baseTitle: string, badge: BadgeState): string => {
 	if (badge.mentionCount > 0) {

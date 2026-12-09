@@ -13,6 +13,7 @@ import ThreadMemberships from '@app/features/threads/state/ThreadMemberships';
 import {canJoinThreadChannel, canWriteInThread} from '@app/features/threads/utils/ThreadActionRules';
 import * as D from '@app/features/threads/utils/ThreadMessageDescriptors';
 import {Button} from '@app/features/ui/button/Button';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import {useLingui} from '@lingui/react/macro';
 import {ArchiveIcon, LockSimpleIcon} from '@phosphor-icons/react';
 import {observer} from 'mobx-react-lite';
@@ -71,7 +72,11 @@ export const ThreadComposerArea = observer(({thread}: {thread: Channel}) => {
 			)}
 			<ChannelTextarea
 				channel={thread}
-				placeholder={post ? i18n._(PostD.SEND_MESSAGE_IN_POST_DESCRIPTOR, {name: thread.name ?? ''}) : undefined}
+				placeholder={
+					post
+						? i18n._(PostD.SEND_MESSAGE_IN_POST_DESCRIPTOR, {name: channelNamePlainText(thread.name ?? '')})
+						: undefined
+				}
 				data-flx="threads.thread-composer-area.channel-textarea"
 			/>
 		</>

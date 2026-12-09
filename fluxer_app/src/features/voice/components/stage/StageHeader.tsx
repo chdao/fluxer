@@ -3,6 +3,7 @@
 import {UserSettingsModal} from '@app/features/app/components/dialogs/LoadableSettingsModals';
 import headerStyles from '@app/features/channel/components/ChannelHeader.module.css';
 import {ChannelIcon} from '@app/features/channel/components/ChannelIcon';
+import {ChannelNameText} from '@app/features/channel/components/channel_name/ChannelNameText';
 import type {Channel} from '@app/features/channel/models/Channel';
 import {GuildNotificationSettingsModal} from '@app/features/guild/components/modals/GuildNotificationSettingsModal';
 import {
@@ -487,7 +488,7 @@ export const StageHeader = observer(function StageHeader({
 					data-flx="voice.stage.stage-header.channel-icon"
 				/>
 				<h1 className={styles.title} data-flx="voice.stage.stage-header.title">
-					{title}
+					<ChannelNameText name={title} data-flx="voice.stage.stage-header.channel-name-text" />
 				</h1>
 				{topic && (
 					<>

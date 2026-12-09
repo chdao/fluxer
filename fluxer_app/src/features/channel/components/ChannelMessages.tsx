@@ -74,6 +74,7 @@ import VoiceRuntime from '@app/features/voice/engine/VoiceRuntime';
 import Window from '@app/features/window/state/Window';
 import {Permissions} from '@fluxer/constants/src/ChannelConstants';
 import {MAX_MESSAGES_PER_CHANNEL} from '@fluxer/constants/src/LimitConstants';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import {extractTimestamp} from '@fluxer/snowflake/src/SnowflakeUtils';
 import {msg} from '@lingui/core/macro';
 import {useLingui} from '@lingui/react/macro';
@@ -857,7 +858,7 @@ const CachedMessages = observer(function CachedMessages({channel, allowAutoAck =
 	);
 	const messageListLabel = channel.isPrivate()
 		? i18n._(MESSAGES_WITH_DESCRIPTOR, {recipientName: ChannelDisplayUtils.getDMDisplayName(channel)})
-		: i18n._(MESSAGES_IN_CHANNEL_DESCRIPTOR, {channelName: channel.name ?? ''});
+		: i18n._(MESSAGES_IN_CHANNEL_DESCRIPTOR, {channelName: channelNamePlainText(channel.name ?? '')});
 	const composerStatusVisible = usePresentableTypingUsers(channel).length > 0 || channel.rateLimitPerUser > 0;
 	const topFillerVisible = selectChannelMessagesFillerVisible({
 		reducedMotion: Accessibility.useReducedMotion,

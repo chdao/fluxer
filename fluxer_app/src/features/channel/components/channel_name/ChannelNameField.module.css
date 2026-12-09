@@ -1,0 +1,71 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+.emojiButton {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 1.75rem;
+	height: 1.75rem;
+	padding: 0;
+	border: none;
+	border-radius: 0.375rem;
+	background: none;
+	color: var(--text-tertiary);
+	cursor: pointer;
+}
+
+.emojiButton:hover {
+	background-color: var(--background-modifier-hover);
+	color: var(--text-primary);
+}
+
+.suggestions {
+	display: flex;
+	flex-direction: column;
+	margin-top: 0.25rem;
+	padding: 0.25rem;
+	border: 0.0625rem solid var(--background-modifier-accent);
+	border-radius: 0.5rem;
+	background-color: var(--background-secondary);
+}
+
+.suggestion {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	padding: 0.25rem 0.5rem;
+	border: none;
+	border-radius: 0.25rem;
+	background: none;
+	color: var(--text-primary);
+	font: inherit;
+	text-align: start;
+	cursor: pointer;
+}
+
+.suggestionActive {
+	background-color: var(--background-modifier-hover);
+}
+
+.suggestionIcon {
+	width: 1.25rem;
+	height: 1.25rem;
+	object-fit: contain;
+}
+
+.suggestionSurrogate {
+	width: 1.25rem;
+	font-size: 1.125rem;
+	line-height: 1.25rem;
+	text-align: center;
+}
+
+.preview {
+	display: block;
+	margin-top: 0.375rem;
+	overflow: hidden;
+	color: var(--text-secondary);
+	font-size: 0.875rem;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}

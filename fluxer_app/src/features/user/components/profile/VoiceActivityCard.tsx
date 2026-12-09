@@ -2,6 +2,7 @@
 
 import {GroupDMAvatar} from '@app/features/app/components/shared/GroupDMAvatar';
 import {ChannelIcon, resolveChannelIcon} from '@app/features/channel/components/ChannelIcon';
+import {ChannelNameText} from '@app/features/channel/components/channel_name/ChannelNameText';
 import type {Channel} from '@app/features/channel/models/Channel';
 import * as ChannelUtils from '@app/features/channel/utils/ChannelUtils';
 import type {VoiceState} from '@app/features/gateway/types/GatewayVoiceTypes';
@@ -398,7 +399,10 @@ const VoiceActivityContext: React.FC<VoiceActivityContextProps> = observer(({cha
 					className={styles.contextChannelName}
 					data-flx="user.profile.voice-activity-card.voice-activity-context.context-channel-name"
 				>
-					{channel.name}
+					<ChannelNameText
+						name={channel.name}
+						data-flx="user.profile.voice-activity-card.voice-activity-context.channel-name-text"
+					/>
 				</span>
 			</button>
 		);

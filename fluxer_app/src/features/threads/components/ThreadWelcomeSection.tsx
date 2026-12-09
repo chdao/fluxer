@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {ChannelIcon} from '@app/features/channel/components/ChannelIcon';
+import {ChannelNameText} from '@app/features/channel/components/channel_name/ChannelNameText';
 import type {Channel} from '@app/features/channel/models/Channel';
 import {getPostForum} from '@app/features/forum/utils/ForumChannelUtils';
 import styles from '@app/features/threads/components/ThreadWelcomeSection.module.css';
@@ -24,7 +25,7 @@ export const ThreadWelcomeSection = observer(({thread}: {thread: Channel}) => {
 				/>
 			</div>
 			<h1 className={styles.heading} data-flx="threads.thread-welcome-section.heading">
-				{thread.name}
+				<ChannelNameText name={thread.name} data-flx="thread-welcome-section.channel-name-text-27" />
 			</h1>
 			{owner && (
 				<p className={styles.description} data-flx="threads.thread-welcome-section.description">

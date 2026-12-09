@@ -5,6 +5,7 @@ import Channels from '@app/features/channel/state/Channels';
 import Guilds from '@app/features/guild/state/Guilds';
 import {useParams} from '@app/features/platform/components/router/RouterReact';
 import {useThreadFetchOnMiss} from '@app/features/threads/hooks/useThreadFetchOnMiss';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import {msg} from '@lingui/core/macro';
 import {Trans, useLingui} from '@lingui/react/macro';
 import {SmileySadIcon} from '@phosphor-icons/react';
@@ -62,7 +63,11 @@ export const ChannelLayout = observer(({children}: ChannelLayoutProps) => {
 	return (
 		<main
 			className={styles.channelLayoutContainer}
-			aria-label={channel ? i18n._(CHANNEL_2_DESCRIPTOR, {channelName: channel.name}) : i18n._(CHANNEL_DESCRIPTOR)}
+			aria-label={
+				channel
+					? i18n._(CHANNEL_2_DESCRIPTOR, {channelName: channelNamePlainText(channel.name ?? '')})
+					: i18n._(CHANNEL_DESCRIPTOR)
+			}
 			data-flx="channel.channel-layout.channel-layout-container"
 		>
 			{children}

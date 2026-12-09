@@ -16,6 +16,7 @@ import * as ModalCommands from '@app/features/ui/commands/ModalCommands';
 import {Form} from '@app/features/ui/components/form/Form';
 import {Input} from '@app/features/ui/components/form/FormInput';
 import {ChannelTypes} from '@fluxer/constants/src/ChannelConstants';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import {msg} from '@lingui/core/macro';
 import {Trans, useLingui} from '@lingui/react/macro';
 import {observer} from 'mobx-react-lite';
@@ -53,7 +54,7 @@ export const ChannelDuplicateModal = observer(({guildId, channel}: ChannelDuplic
 		onSubmit,
 		defaultErrorField: 'name',
 	});
-	const channelLabel = channel.name ? `#${channel.name}` : i18n._(THIS_CHANNEL_DESCRIPTOR);
+	const channelLabel = channel.name ? `#${channelNamePlainText(channel.name)}` : i18n._(THIS_CHANNEL_DESCRIPTOR);
 	let helperText: React.ReactNode;
 	if (channel.isStage()) {
 		helperText = (

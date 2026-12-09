@@ -5,6 +5,7 @@ import {EVERYONE_MENTION, HERE_MENTION} from '@app/features/app/config/I18nDispl
 import Authentication from '@app/features/auth/state/Authentication';
 import {ChannelIcon} from '@app/features/channel/components/ChannelIcon';
 import {renderChannelOption} from '@app/features/channel/components/ChannelOptionLabel';
+import {ChannelNameText} from '@app/features/channel/components/channel_name/ChannelNameText';
 import Channels from '@app/features/channel/state/Channels';
 import {MUTE_CHANNEL_DESCRIPTOR} from '@app/features/channel/utils/ChannelMessageDescriptors';
 import styles from '@app/features/guild/components/modals/GuildNotificationSettingsModal.module.css';
@@ -495,7 +496,10 @@ export const GuildNotificationSettingsModal = observer(({guildId}: {guildId: str
 															className={styles.channelName}
 															data-flx="guild.guild-notification-settings-modal.channel-name"
 														>
-															{channel.name ?? ''}
+															<ChannelNameText
+																name={channel.name ?? ''}
+																data-flx="guild-notification-settings-modal.channel-name-text-498"
+															/>
 														</span>
 														{!isCategory && (
 															<span

@@ -1,0 +1,14 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+.emoji {
+	display: inline-block;
+	width: 1.25em;
+	height: 1.25em;
+	margin: 0 0.05em;
+	object-fit: contain;
+	vertical-align: -0.3em;
+}
+
+.fallback {
+	white-space: pre;
+}

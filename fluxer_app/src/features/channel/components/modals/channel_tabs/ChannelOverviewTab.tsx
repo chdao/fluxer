@@ -9,6 +9,7 @@ import type {ChannelRtcRegion} from '@app/features/channel/commands/ChannelComma
 import * as ChannelCommands from '@app/features/channel/commands/ChannelCommands';
 import {showChannelErrorModal} from '@app/features/channel/components/alerts/ChannelErrorModalUtils';
 import {VoiceRegionsLoadFailedModal} from '@app/features/channel/components/alerts/VoiceRegionsLoadFailedModal';
+import {ChannelNameField} from '@app/features/channel/components/channel_name/ChannelNameField';
 import styles from '@app/features/channel/components/modals/channel_tabs/ChannelOverviewTab.module.css';
 import {AgeRestrictionSection} from '@app/features/channel/components/modals/channel_tabs/channel_overview_tab/AgeRestrictionSection';
 import {
@@ -441,9 +442,14 @@ const ChannelOverviewTab: React.FC<{channelId: string}> = observer(({channelId})
 			<Form form={form} onSubmit={handleSave} data-flx="channel.channel-tabs.channel-overview-tab.form.save">
 				{showGeneralSection && (
 					<div className={styles.settingsGroup} data-flx="channel.channel-tabs.channel-overview-tab.settings-group">
-						<Input
+						<ChannelNameField
 							data-flx="channel.channel-tabs.channel-overview-tab.input.text"
-							{...form.register('name')}
+							registration={form.register('name')}
+							value={form.watch('name') ?? ''}
+							onValueChange={(next) =>
+								form.setValue('name', next, {shouldDirty: true, shouldValidate: form.formState.isSubmitted})
+							}
+							emojiChannelId={channelId}
 							type="text"
 							label={isCategory ? i18n._(CATEGORY_NAME_DESCRIPTOR) : i18n._(CHANNEL_NAME_DESCRIPTOR)}
 							placeholder={isCategory ? i18n._(MY_CATEGORY_DESCRIPTOR) : EXAMPLE_GENERAL_CHANNEL_NAME}

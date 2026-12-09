@@ -3,13 +3,13 @@
 import * as Modal from '@app/features/app/components/dialogs/Modal';
 import {useFormSubmit} from '@app/features/app/hooks/useFormSubmit';
 import * as ChannelCommands from '@app/features/channel/commands/ChannelCommands';
+import {ChannelNameField, emojiContextChannelId} from '@app/features/channel/components/channel_name/ChannelNameField';
 import styles from '@app/features/channel/components/modals/ChannelCreateModal.module.css';
 import Guilds from '@app/features/guild/state/Guilds';
 import {CANCEL_DESCRIPTOR, CREATE_CATEGORY_DESCRIPTOR} from '@app/features/i18n/utils/CommonMessageDescriptors';
 import {Button} from '@app/features/ui/button/Button';
 import * as ModalCommands from '@app/features/ui/commands/ModalCommands';
 import {Form} from '@app/features/ui/components/form/Form';
-import {Input} from '@app/features/ui/components/form/FormInput';
 import {ChannelTypes} from '@fluxer/constants/src/ChannelConstants';
 import {msg} from '@lingui/core/macro';
 import {useLingui} from '@lingui/react/macro';
@@ -63,9 +63,14 @@ export const CategoryCreateModal = observer(({guildId}: {guildId: string}) => {
 				/>
 				<Modal.Content data-flx="channel.category-create-modal.modal-content">
 					<Modal.ContentLayout data-flx="channel.category-create-modal.modal-content-layout">
-						<Input
+						<ChannelNameField
 							data-flx="channel.category-create-modal.input"
-							{...form.register('name')}
+							registration={form.register('name')}
+							value={form.watch('name') ?? ''}
+							onValueChange={(next) =>
+								form.setValue('name', next, {shouldDirty: true, shouldValidate: form.formState.isSubmitted})
+							}
+							emojiChannelId={emojiContextChannelId(null, guildId)}
 							autoComplete="off"
 							autoFocus={true}
 							error={form.formState.errors.name?.message}

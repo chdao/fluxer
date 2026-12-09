@@ -51,6 +51,7 @@ import {useCopyLinkHandler} from '@app/lib/copy-link';
 import {GuildFeatures} from '@fluxer/constants/src/GuildConstants';
 import {MAX_INVITE_AGE_SECONDS, MAX_INVITE_USES} from '@fluxer/constants/src/LimitConstants';
 import type {Invite} from '@fluxer/schema/src/domains/invite/InviteSchemas';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import {msg} from '@lingui/core/macro';
 import {Trans, useLingui} from '@lingui/react/macro';
 import {MagnifyingGlassIcon, WarningCircleIcon, WarningIcon} from '@phosphor-icons/react';
@@ -383,7 +384,7 @@ const InviteModalContent = observer(function InviteModalContent({
 							<Trans>
 								Recipients will be taken to {renderChannelIcon(channel)}{' '}
 								<span className={styles.channelName} data-flx="invite.invite-modal.channel-name">
-									{channel.name}
+									{channelNamePlainText(channel.name ?? '')}
 								</span>
 							</Trans>
 						</p>

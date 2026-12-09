@@ -2,6 +2,7 @@
 
 import * as LinkChannelCommands from '@app/features/channel/commands/LinkChannelCommands';
 import {ChannelIcon} from '@app/features/channel/components/ChannelIcon';
+import {ChannelNameText} from '@app/features/channel/components/channel_name/ChannelNameText';
 import type {Channel} from '@app/features/channel/models/Channel';
 import Channels from '@app/features/channel/state/Channels';
 import {getDMDisplayName, getName} from '@app/features/channel/utils/ChannelUtils';
@@ -570,7 +571,7 @@ const DiscoverableJumpLinkMention = observer(function DiscoverableJumpLinkMentio
 						className={jumpLinkStyles.name}
 						data-flx="messaging.markdown.renderers.link-renderer.discoverable-jump-link-mention.channel-name"
 					>
-						{channel.name ?? channel.id}
+						<ChannelNameText name={channel.name ?? channel.id} data-flx="link-renderer.channel-name-text-573" />
 					</span>
 				</span>
 			)}

@@ -5,6 +5,7 @@ import {slideBy, slideIn, useChannelListScrollElement} from '@app/features/app/c
 import styles from '@app/features/app/components/layout/StageLiveCard.module.css';
 import {StageSpeakerSlot, stageSpeakerLine} from '@app/features/app/components/layout/StageSidebarSummary';
 import {ChannelIcon} from '@app/features/channel/components/ChannelIcon';
+import {ChannelNameText} from '@app/features/channel/components/channel_name/ChannelNameText';
 import type {Channel} from '@app/features/channel/models/Channel';
 import Channels from '@app/features/channel/state/Channels';
 import type {Guild} from '@app/features/guild/models/Guild';
@@ -286,7 +287,7 @@ const StageLiveCardBody = observer(function StageLiveCardBody({
 						<ChannelIcon channel={channel} className={styles.metaIcon} data-flx="app.stage-live-card.channel-icon" />
 					</span>
 					<span className={styles.channelName} title={channelName} data-flx="app.stage-live-card.channel-name">
-						{channelName}
+						<ChannelNameText name={channelName} data-flx="stage-live-card.channel-name-text-289" />
 					</span>
 					<span className={styles.separator} aria-hidden={true} data-flx="app.stage-live-card.separator" />
 					<HeadphonesIcon

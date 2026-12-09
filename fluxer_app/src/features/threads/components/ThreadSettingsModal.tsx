@@ -2,6 +2,7 @@
 
 import * as Modal from '@app/features/app/components/dialogs/Modal';
 import {useFormSubmit} from '@app/features/app/hooks/useFormSubmit';
+import {ChannelNameField} from '@app/features/channel/components/channel_name/ChannelNameField';
 import styles from '@app/features/channel/components/modals/ChannelCreateModal.module.css';
 import {SettingsControlRow} from '@app/features/channel/components/modals/channel_tabs/channel_overview_tab/SettingsControlRow';
 import {SlowmodeControl} from '@app/features/channel/components/modals/channel_tabs/channel_overview_tab/SlowmodeControl';
@@ -18,7 +19,6 @@ import * as D from '@app/features/threads/utils/ThreadMessageDescriptors';
 import {Button} from '@app/features/ui/button/Button';
 import * as ModalCommands from '@app/features/ui/commands/ModalCommands';
 import {Form} from '@app/features/ui/components/form/Form';
-import {Input} from '@app/features/ui/components/form/FormInput';
 import {Switch} from '@app/features/ui/components/form/FormSwitch';
 import {RadioGroup} from '@app/features/ui/radio_group/RadioGroup';
 import {DEFAULT_THREAD_AUTO_ARCHIVE_DURATION, THREAD_NAME_MAX_LENGTH} from '@fluxer/constants/src/ThreadConstants';
@@ -73,9 +73,14 @@ export const ThreadSettingsModal = observer(({threadId}: {threadId: string}) => 
 					data-flx="threads.thread-settings-modal.modal-header"
 				/>
 				<Modal.Content contentClassName={styles.content} data-flx="threads.thread-settings-modal.modal-content">
-					<Input
+					<ChannelNameField
 						data-flx="threads.thread-settings-modal.input.name"
-						{...form.register('name')}
+						registration={form.register('name')}
+						value={form.watch('name') ?? ''}
+						onValueChange={(next) =>
+							form.setValue('name', next, {shouldDirty: true, shouldValidate: form.formState.isSubmitted})
+						}
+						emojiChannelId={thread.id}
 						autoComplete="off"
 						disabled={!canRename}
 						error={form.formState.errors.name?.message}

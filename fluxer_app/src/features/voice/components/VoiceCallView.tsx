@@ -6,6 +6,7 @@ import channelHeaderStyles from '@app/features/channel/components/ChannelHeader.
 import {ChannelIcon} from '@app/features/channel/components/ChannelIcon';
 import {ChannelHeaderIcon} from '@app/features/channel/components/channel_header_components/ChannelHeaderIcon';
 import {InboxButton, StaffToolsButton} from '@app/features/channel/components/channel_header_components/UtilityButtons';
+import {ChannelNameText} from '@app/features/channel/components/channel_name/ChannelNameText';
 import type {Channel} from '@app/features/channel/models/Channel';
 import {
 	ADD_TO_FAVORITES_DESCRIPTOR,
@@ -589,7 +590,7 @@ const VoiceCallViewInner = observer(
 											className={channelHeaderStyles.channelName}
 											data-flx="voice.voice-call-view.voice-call-view-inner.span"
 										>
-											{channel.name ?? ''}
+											<ChannelNameText name={channel.name ?? ''} data-flx="voice-call-view.channel-name-text-592" />
 										</span>
 									</div>
 								</div>
@@ -910,7 +911,7 @@ const VoiceCallPendingView = observer(function VoiceCallPendingView({
 								data-flx="voice.voice-call-view.voice-call-pending-view.channel-icon"
 							/>
 							<span className={channelHeaderStyles.channelName} data-flx="voice.voice-call-view.pending.channel-name">
-								{channel.name ?? ''}
+								<ChannelNameText name={channel.name ?? ''} data-flx="voice-call-view.channel-name-text-913" />
 							</span>
 						</div>
 					</div>

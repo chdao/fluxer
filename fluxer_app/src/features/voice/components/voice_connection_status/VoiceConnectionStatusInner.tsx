@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {Routes} from '@app/app/Routes';
+import {ChannelNameText} from '@app/features/channel/components/channel_name/ChannelNameText';
 import type {Channel} from '@app/features/channel/models/Channel';
 import Channels from '@app/features/channel/state/Channels';
 import * as ChannelUtils from '@app/features/channel/utils/ChannelUtils';
@@ -45,6 +46,7 @@ import {VOICE_DISCONNECT_DESCRIPTOR, VOICE_IN_CHAT_DESCRIPTOR} from '@app/featur
 import {isStageVideoAllowed} from '@app/features/voice/utils/VoicePermissionUtils';
 import {getActiveVoiceProcessingMode} from '@app/features/voice/utils/VoiceProcessingProfile';
 import {Permissions} from '@fluxer/constants/src/ChannelConstants';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import {msg} from '@lingui/core/macro';
 import {useLingui} from '@lingui/react/macro';
 import {ArrowClockwiseIcon, DesktopIcon, DeviceMobileIcon, PhoneXIcon, UsersIcon, XIcon} from '@phosphor-icons/react';
@@ -348,7 +350,7 @@ const ResolvedVoiceConnectionStatusInner = observer(function ResolvedVoiceConnec
 						<Link
 							to={channelRoute}
 							className={styles.channelSourceLink}
-							aria-label={i18n._(JUMP_TO_DESCRIPTOR, {channelSourceLabel})}
+							aria-label={i18n._(JUMP_TO_DESCRIPTOR, {channelSourceLabel: channelNamePlainText(channelSourceLabel)})}
 							onContextMenu={handleVoiceConnectionStatusContextMenu}
 							data-flx="voice.voice-connection-status.voice-connection-status-inner.channel-source-link.voice-connection-status-context-menu"
 						>
@@ -357,7 +359,10 @@ const ResolvedVoiceConnectionStatusInner = observer(function ResolvedVoiceConnec
 									className={styles.channelSourceText}
 									data-flx="voice.voice-connection-status.voice-connection-status-inner.channel-source-text"
 								>
-									{channelDisplayName}
+									<ChannelNameText
+										name={channelDisplayName}
+										data-flx="voice.voice-connection-status.voice-connection-status-inner.channel-name-text--1"
+									/>
 								</span>
 							) : (
 								<span
@@ -368,7 +373,10 @@ const ResolvedVoiceConnectionStatusInner = observer(function ResolvedVoiceConnec
 										className={styles.channelSourceChannel}
 										data-flx="voice.voice-connection-status.voice-connection-status-inner.channel-source-channel"
 									>
-										{channelDisplayName}
+										<ChannelNameText
+											name={channelDisplayName}
+											data-flx="voice.voice-connection-status.voice-connection-status-inner.channel-name-text--2"
+										/>
 									</span>
 									<span
 										className={styles.channelSourceSeparator}

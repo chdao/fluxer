@@ -9,6 +9,7 @@ import {PopoutTitlebar} from '@app/features/ui/popout_window/PopoutTitlebar';
 import styles from '@app/features/ui/popout_window/PopoutWindow.module.css';
 import {mountMirroredDocument, type StylesheetExclude} from '@app/features/ui/popout_window/PopoutWindowDocument';
 import {isDesktop} from '@app/features/ui/utils/NativeUtils';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import type React from 'react';
 import {useCallback, useEffect, useRef, useState} from 'react';
 
@@ -127,7 +128,7 @@ export const PopoutWindow: React.FC<PopoutWindowProps> = ({
 	}, [windowGeneration, windowKey]);
 	useEffect(() => {
 		if (!target || target.childWindow.closed) return;
-		target.childWindow.document.title = title;
+		target.childWindow.document.title = channelNamePlainText(title);
 	}, [target, title]);
 	const handleCloseClick = useCallback(() => {
 		if (!target || target.childWindow.closed) {

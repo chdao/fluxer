@@ -47,6 +47,7 @@ import {
 	UNMUTE_DESCRIPTOR,
 } from '@app/features/voice/utils/VoiceSharedMessageDescriptors';
 import {VOICE_CHANNEL_CAMERA_USER_LIMIT} from '@fluxer/constants/src/LimitConstants';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import {msg} from '@lingui/core/macro';
 import {useLingui} from '@lingui/react/macro';
 import {observer} from 'mobx-react-lite';
@@ -182,7 +183,7 @@ export const VoiceLobbyBottomSheet = observer(function VoiceLobbyBottomSheet({
 		<BottomSheet
 			isOpen={isOpen}
 			onClose={onClose}
-			title={channel.name}
+			title={channelNamePlainText(channel.name ?? '')}
 			data-flx="voice.voice-lobby-bottom-sheet.bottom-sheet"
 		>
 			<div className={styles.container} data-flx="voice.voice-lobby-bottom-sheet.container">

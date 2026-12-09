@@ -51,3 +51,33 @@ export function mapChannelNameText(name: string, transform: (text: string) => st
 		.map((piece) => (piece.kind === 'emoji' ? piece.token : transform(piece.text)))
 		.join('');
 }
+
+/** The token for a custom emoji, as messages write it. */
+export function channelNameEmojiToken(emoji: {id: string; name: string; animated?: boolean}): string {
+	return `<${emoji.animated ? 'a' : ''}:${emoji.name}:${emoji.id}>`;
+}
+
+const EMOJI_QUERY_REGEX = /(^|[^A-Za-z0-9_:<])(:([A-Za-z0-9_]{2,32}))$/;
+
+/**
+ * The `:name` being typed just before the cursor in a channel name field, if any: `start` is the
+ * index of its `:`. A completed `:name:` or the inside of a `<:name:id>` token is not a query.
+ */
+export function findChannelNameEmojiQuery(value: string, cursor: number): {start: number; query: string} | null {
+	const before = value.slice(0, cursor);
+	const match = EMOJI_QUERY_REGEX.exec(before);
+	if (!match) return null;
+	return {start: before.length - match[2].length, query: match[3]};
+}
+
+/** Replaces `value[start, end)` with `insert`; returns the new value and the cursor after the insert. */
+export function insertIntoChannelName(
+	value: string,
+	start: number,
+	end: number,
+	insert: string,
+): {value: string; cursor: number} {
+	const from = Math.max(0, Math.min(start, value.length));
+	const to = Math.max(from, Math.min(end, value.length));
+	return {value: value.slice(0, from) + insert + value.slice(to), cursor: from + insert.length};
+}

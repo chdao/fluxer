@@ -122,6 +122,7 @@ import * as NicknameUtils from '@app/features/user/utils/NicknameUtils';
 import {getMutedText} from '@app/lib/overlay/OverlayContextMenu';
 import {ME} from '@fluxer/constants/src/AppConstants';
 import {ChannelTypes} from '@fluxer/constants/src/ChannelConstants';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import type {MessageDescriptor} from '@lingui/core';
 import {Trans, useLingui} from '@lingui/react/macro';
 import {observer} from 'mobx-react-lite';
@@ -401,7 +402,7 @@ export const ChannelDetailsBottomSheet: React.FC<ChannelDetailsBottomSheetProps>
 		}, [channel.id, onClose]);
 		const handleDeleteChannel = useCallback(() => {
 			const channelType = i18n._(deleteChannelTypeDescriptor(channel.type));
-			const channelLabel = channel.name ? `#${channel.name}` : i18n._(THIS_CHANNEL_DESCRIPTOR);
+			const channelLabel = channel.name ? `#${channelNamePlainText(channel.name)}` : i18n._(THIS_CHANNEL_DESCRIPTOR);
 			ModalCommands.pushAfterBottomSheetClose(
 				onClose,
 				modal(() => (

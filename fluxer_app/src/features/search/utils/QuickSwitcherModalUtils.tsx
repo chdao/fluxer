@@ -2,6 +2,7 @@
 
 import {GroupDMAvatar} from '@app/features/app/components/shared/GroupDMAvatar';
 import {ChannelOriginIcon} from '@app/features/channel/components/ChannelOriginIcon';
+import {ChannelNameText} from '@app/features/channel/components/channel_name/ChannelNameText';
 import Channels from '@app/features/channel/state/Channels';
 import {GuildIcon} from '@app/features/guild/components/popouts/GuildIcon';
 import {COMMUNITIES_DESCRIPTOR, MENTION_COUNT_ARIA_DESCRIPTOR} from '@app/features/i18n/utils/CommonMessageDescriptors';
@@ -44,6 +45,7 @@ import Modal from '@app/features/ui/state/Modal';
 import Users from '@app/features/user/state/Users';
 import {ChannelTypes} from '@fluxer/constants/src/ChannelConstants';
 import {QuickSwitcherResultTypes} from '@fluxer/constants/src/QuickSwitcherConstants';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import type {I18n} from '@lingui/core';
 import {msg} from '@lingui/core/macro';
 import {HouseIcon, StarIcon, UsersIcon} from '@phosphor-icons/react';
@@ -287,7 +289,7 @@ function getOtherAccountResultAccessibilityMetadata(
 		guildName: isChannel ? (result.subtitle ?? null) : null,
 		isChannel: false,
 		isUser: false,
-		label: labelParts.join(', '),
+		label: channelNamePlainText(labelParts.join(', ')),
 		mentionCount: result.mentionCount,
 		subtext: isChannel ? null : (result.subtitle ?? null),
 		unreadCount: unread ? 1 : 0,
@@ -332,7 +334,7 @@ export function getQuickSwitcherResultAccessibilityMetadata(
 		guildName,
 		isChannel,
 		isUser,
-		label: labelParts.join(', '),
+		label: channelNamePlainText(labelParts.join(', ')),
 		mentionCount,
 		subtext,
 		unreadCount,
@@ -582,4 +584,17 @@ export function useQuickSwitcherInputFocus(
 			LayerManager.removeLayer('modal', key);
 		};
 	}, [isMobile, isOpen, activeTab, inputRef]);
+}
+
+const CHANNEL_NAMED_RESULT_TYPES: ReadonlySet<string> = new Set([
+	QuickSwitcherResultTypes.TEXT_CHANNEL,
+	QuickSwitcherResultTypes.VOICE_CHANNEL,
+	QuickSwitcherResultTypes.GROUP_DM,
+	QuickSwitcherResultTypes.ACCOUNT_CHANNEL,
+]);
+
+/** A result's title, with custom emoji drawn when the title is a channel name. */
+export function renderQuickSwitcherResultTitle(result: QuickSwitcherExecutableResult): React.ReactNode {
+	if (!CHANNEL_NAMED_RESULT_TYPES.has(result.type)) return result.title;
+	return <ChannelNameText name={result.title} data-flx="search.quick-switcher.result-title.channel-name-text" />;
 }

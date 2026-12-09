@@ -13,6 +13,7 @@ import sharedStyles from '@app/features/app/components/bottomsheets/shared.modul
 import {LongPressable} from '@app/features/app/components/LongPressable';
 import {Message as MessageComponent} from '@app/features/channel/components/ChannelMessage';
 import {CollapsedMessageVisibilityProvider} from '@app/features/channel/components/CollapsedMessageVisibilityContext';
+import {ChannelNameText} from '@app/features/channel/components/channel_name/ChannelNameText';
 import {MessageActionBottomSheet} from '@app/features/channel/components/MessageActionBottomSheet';
 import type {MessageGroupRenderWrapperProps} from '@app/features/channel/components/MessageGroup';
 import {countSearchResultChannels} from '@app/features/channel/components/SearchResultGrouping';
@@ -37,9 +38,7 @@ import {
 } from '@app/features/messaging/utils/ChannelSearchHighlight';
 import {focusChannelTextareaAfterNavigation} from '@app/features/messaging/utils/ChannelTextareaFocusUtils';
 import {isIMEComposing} from '@app/features/messaging/utils/IMECompositionUtils';
-
 import {goToMessage} from '@app/features/messaging/utils/MessageNavigator';
-
 import {shouldDisableAutofocusOnMobile} from '@app/features/platform/utils/AutofocusUtils';
 import {PASSWORD_MANAGER_IGNORE_ATTRIBUTES} from '@app/features/platform/utils/PasswordManagerAutocomplete';
 import {ChannelFilterSheet} from '@app/features/search/components/search/ChannelFilterSheet';
@@ -621,7 +620,10 @@ export const ChannelSearchBottomSheet: React.FC<ChannelSearchBottomSheetProps> =
 																className={styles.channelName}
 																data-flx="channel.channel-search-bottom-sheet.render-content.channel-name"
 															>
-																{messageChannel.name || i18n._(UNNAMED_CHANNEL_DESCRIPTOR)}
+																<ChannelNameText
+																	name={messageChannel.name || i18n._(UNNAMED_CHANNEL_DESCRIPTOR)}
+																	data-flx="channel-search-bottom-sheet.channel-name-text"
+																/>
 															</span>
 														</div>
 													)}

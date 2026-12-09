@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import {ChannelNameText} from '@app/features/channel/components/channel_name/ChannelNameText';
 import {MESSAGE_COUNT_DESCRIPTOR as D_MESSAGE_COUNT_DESCRIPTOR} from '@app/features/i18n/utils/CommonMessageDescriptors';
 import type {Message} from '@app/features/messaging/models/MessagingMessage';
 import Messages from '@app/features/messaging/state/MessagingMessages';
@@ -49,7 +50,7 @@ export const MessageThreadChip = observer(({message}: {message: Message}) => {
 			>
 				<span className={styles.row} data-flx="threads.message-thread-chip.row">
 					<span className={styles.name} data-flx="threads.message-thread-chip.name">
-						{thread.name}
+						<ChannelNameText name={thread.name} data-flx="message-thread-chip.channel-name-text-52" />
 					</span>
 					<span className={styles.count} data-flx="threads.message-thread-chip.count">
 						<span data-flx="threads.message-thread-chip.count-label">

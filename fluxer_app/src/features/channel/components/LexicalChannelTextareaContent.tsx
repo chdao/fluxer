@@ -127,6 +127,7 @@ import MobileLayout from '@app/features/ui/state/MobileLayout';
 import Users from '@app/features/user/state/Users';
 import {openVoiceMessageComposerModal} from '@app/features/voice/components/VoiceMessageComposerModal';
 import {flxElementClassName} from '@app/lib/react';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import {msg} from '@lingui/core/macro';
 import {useLingui} from '@lingui/react/macro';
 import {PlusIcon} from '@phosphor-icons/react';
@@ -1020,7 +1021,9 @@ export const LexicalChannelTextareaContent = observer(
 		} else if (disabled) {
 			placeholderText = i18n._(YOU_DO_NOT_HAVE_PERMISSION_TO_SEND_MESSAGES_DESCRIPTOR);
 		} else if (channel.guildId != null) {
-			placeholderText = i18n._(MESSAGE_CHANNEL_DESCRIPTOR, {channelName: channel.name || i18n._(CHANNEL_DESCRIPTOR)});
+			placeholderText = i18n._(MESSAGE_CHANNEL_DESCRIPTOR, {
+				channelName: channelNamePlainText(channel.name || i18n._(CHANNEL_DESCRIPTOR)),
+			});
 		} else if (channel.isDM()) {
 			placeholderText = i18n._(MESSAGE_USER_DESCRIPTOR, {userName: ChannelDisplayUtils.getDMDisplayName(channel)});
 		} else {

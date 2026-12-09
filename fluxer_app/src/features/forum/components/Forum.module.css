@@ -185,6 +185,15 @@
 	gap: 0.5rem;
 }
 
+.composerTitlePreview {
+	display: block;
+	overflow: hidden;
+	color: var(--text-secondary);
+	font-size: 0.875rem;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
 .composerTitle {
 	flex: 1;
 	min-width: 0;

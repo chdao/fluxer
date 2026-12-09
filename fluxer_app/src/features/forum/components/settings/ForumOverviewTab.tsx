@@ -2,6 +2,7 @@
 
 import {EXAMPLE_GENERAL_CHANNEL_NAME} from '@app/features/app/config/I18nDisplayConstants';
 import {useFormSubmit} from '@app/features/app/hooks/useFormSubmit';
+import {ChannelNameField} from '@app/features/channel/components/channel_name/ChannelNameField';
 import ChannelOverviewTab from '@app/features/channel/components/modals/channel_tabs/ChannelOverviewTab';
 import overviewStyles from '@app/features/channel/components/modals/channel_tabs/ChannelOverviewTab.module.css';
 import {AgeRestrictionSection} from '@app/features/channel/components/modals/channel_tabs/channel_overview_tab/AgeRestrictionSection';
@@ -37,7 +38,7 @@ import {Button} from '@app/features/ui/button/Button';
 import * as ToastCommands from '@app/features/ui/commands/ToastCommands';
 import * as UnsavedChangesCommands from '@app/features/ui/commands/UnsavedChangesCommands';
 import {Form} from '@app/features/ui/components/form/Form';
-import {Input, Textarea} from '@app/features/ui/components/form/FormInput';
+import {Textarea} from '@app/features/ui/components/form/FormInput';
 import {Switch} from '@app/features/ui/components/form/FormSwitch';
 import FocusRing from '@app/features/ui/focus_ring/FocusRing';
 import {Popout} from '@app/features/ui/popover/PopoverPopout';
@@ -228,9 +229,14 @@ const ForumOverviewForm = observer(({forum}: {forum: Channel}) => {
 					className={overviewStyles.settingsGroup}
 					data-flx="forum.settings.forum-overview-tab.forum-overview-form.div--2"
 				>
-					<Input
+					<ChannelNameField
 						data-flx="forum.settings.forum-overview-tab.forum-overview-form.input.text"
-						{...form.register('name')}
+						registration={form.register('name')}
+						value={form.watch('name') ?? ''}
+						onValueChange={(next) =>
+							form.setValue('name', next, {shouldDirty: true, shouldValidate: form.formState.isSubmitted})
+						}
+						emojiChannelId={forum.id}
 						type="text"
 						label={i18n._(D.CHANNEL_NAME_DESCRIPTOR)}
 						placeholder={EXAMPLE_GENERAL_CHANNEL_NAME}

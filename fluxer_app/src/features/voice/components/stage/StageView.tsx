@@ -3,6 +3,7 @@
 import Accessibility from '@app/features/accessibility/state/Accessibility';
 import Authentication from '@app/features/auth/state/Authentication';
 import {ChannelIcon} from '@app/features/channel/components/ChannelIcon';
+import {ChannelNameText} from '@app/features/channel/components/channel_name/ChannelNameText';
 import type {Channel} from '@app/features/channel/models/Channel';
 import Permission from '@app/features/permissions/state/Permission';
 import * as PermissionUtils from '@app/features/permissions/utils/PermissionUtils';
@@ -479,7 +480,7 @@ const StagePrejoin = observer(function StagePrejoin({
 					data-flx="voice.stage.stage-view.stage-prejoin.preview-tiles"
 				/>
 				<h2 className={styles.prejoinHeading} data-flx="voice.stage.stage-view.stage-prejoin.heading">
-					{channel.name}
+					<ChannelNameText name={channel.name} data-flx="stage-view.channel-name-text-482" />
 				</h2>
 				<p className={styles.prejoinSummary} data-flx="voice.stage.stage-view.stage-prejoin.prejoin-summary">
 					{summary}

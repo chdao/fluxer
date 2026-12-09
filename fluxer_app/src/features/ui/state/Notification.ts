@@ -49,6 +49,7 @@ import {MessageNotifications} from '@fluxer/constants/src/NotificationConstants'
 import {StatusTypes} from '@fluxer/constants/src/StatusConstants';
 import {RelationshipTypes} from '@fluxer/constants/src/UserConstants';
 import type {Message as WireMessage} from '@fluxer/schema/src/domains/message/MessageResponseSchemas';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import type {I18n} from '@lingui/core';
 import {msg} from '@lingui/core/macro';
 import {LRUCache} from 'lru-cache';
@@ -346,8 +347,8 @@ class NotificationState {
 		try {
 			const result = await NotificationUtils.showNotification({
 				id: message.id,
-				title,
-				subtitle,
+				title: channelNamePlainText(title),
+				subtitle: subtitle === undefined ? undefined : channelNamePlainText(subtitle),
 				body,
 				icon: getNotificationIconURL(user, channel.guildId),
 				url: notificationUrl,
@@ -373,7 +374,11 @@ class NotificationState {
 			return;
 		}
 		ScreenReaderAnnouncements.announce(
-			i18n._(MENTION_ANNOUNCEMENT_DESCRIPTOR, {authorName, channelName: channel.name ?? '', messageText}),
+			i18n._(MENTION_ANNOUNCEMENT_DESCRIPTOR, {
+				authorName,
+				channelName: channelNamePlainText(channel.name ?? ''),
+				messageText,
+			}),
 		);
 	}
 

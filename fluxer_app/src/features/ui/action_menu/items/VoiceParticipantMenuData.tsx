@@ -186,6 +186,7 @@ import {
 	TEXT_BASED_CHANNEL_TYPES,
 } from '@fluxer/constants/src/ChannelConstants';
 import {RelationshipTypes} from '@fluxer/constants/src/UserConstants';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import {msg, plural} from '@lingui/core/macro';
 import {useLingui} from '@lingui/react/macro';
 import {HeadphonesIcon, MicrophoneIcon, MicrophoneStageIcon, XIcon} from '@phosphor-icons/react';
@@ -393,7 +394,7 @@ export function useVoiceParticipantMenuData(options: VoiceParticipantMenuDataOpt
 				if (userVoiceState?.channel_id === channel.id) return false;
 				return Permission.can(Permissions.CONNECT, {guildId, channelId: channel.id});
 			})
-			.map((channel) => ({id: channel.id, name: channel.name ?? ''}));
+			.map((channel) => ({id: channel.id, name: channelNamePlainText(channel.name ?? '')}));
 	}, [guildId, userVoiceState?.channel_id]);
 	const menuAssembly = useMemo(() => {
 		const menuGroups: Array<MenuGroupType> = [];
