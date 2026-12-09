@@ -41,6 +41,7 @@ import UserGuildSettings from '@app/features/user/state/UserGuildSettings';
 import UserSettings from '@app/features/user/state/UserSettings';
 import {getMutedText} from '@app/lib/overlay/OverlayContextMenu';
 import {ChannelTypes, Permissions} from '@fluxer/constants/src/ChannelConstants';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import {msg} from '@lingui/core/macro';
 import {useLingui} from '@lingui/react/macro';
 import React, {useMemo} from 'react';
@@ -194,7 +195,7 @@ export function useCategoryMenuData(category: Channel, options: CategoryMenuData
 			handleDeleteCategory: () => {
 				onClose();
 				const guildId = category.guildId!;
-				const categoryName = category.name ?? '';
+				const categoryName = channelNamePlainText(category.name ?? '');
 				const channels = Channels.getGuildChannels(guildId);
 				const channelsInCategory = channels.filter(
 					(ch) => ch.parentId === category.id && ch.type !== ChannelTypes.GUILD_CATEGORY,

@@ -37,6 +37,7 @@ import {getEmojiURL} from '@app/features/user/utils/AvatarUtils';
 import {getFormattedDateTime} from '@app/features/user/utils/DateFormatting';
 import {getFormattingLocale} from '@app/features/user/utils/LocaleUtils';
 import {ChannelTypes} from '@fluxer/constants/src/ChannelConstants';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import type {I18n} from '@lingui/core';
 import {msg} from '@lingui/core/macro';
 import {Trans, useLingui} from '@lingui/react';
@@ -93,14 +94,15 @@ function formatColor(value: number): string {
 
 function getChannelLabel(placeholder: ChannelPlaceholder, i18n: I18n): string {
 	const channel = Channels.getChannel(placeholder.id);
-	const name = placeholder.recordedName ?? channel?.name;
-	if (name == null) {
+	const rawName = placeholder.recordedName ?? channel?.name;
+	if (rawName == null) {
 		return placeholder.fallback === 'category' ? i18n._(DELETED_CATEGORY_LABEL) : `#${i18n._(DELETED_CHANNEL_LABEL)}`;
 	}
 	const hasHashPrefix =
 		channel?.type === ChannelTypes.GUILD_TEXT ||
 		channel?.type === ChannelTypes.GUILD_ANNOUNCEMENT ||
 		channel?.type === ChannelTypes.GUILD_LINK;
+	const name = channelNamePlainText(rawName);
 	return hasHashPrefix ? `#${name}` : name;
 }
 

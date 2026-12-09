@@ -302,7 +302,7 @@ class NotificationState {
 			case ChannelTypes.GUILD_VOICE:
 			case ChannelTypes.GUILD_STAGE_VOICE: {
 				const guild = channel.guildId ? Guilds.getGuild(channel.guildId) : null;
-				const channelLabel = `${isGuildVoiceLikeChannelType(channel.type) ? '' : '#'}${channel.name}`;
+				const channelLabel = `${isGuildVoiceLikeChannelType(channel.type) ? '' : '#'}${channelNamePlainText(channel.name ?? '')}`;
 				const context = guild ? `${channelLabel}, ${guild.name}` : channelLabel;
 				if (useMacOSNotificationPresentation) {
 					subtitle = context;
@@ -318,7 +318,11 @@ class NotificationState {
 				const guild = channel.guildId ? Guilds.getGuild(channel.guildId) : null;
 				const context =
 					formatNewPostNotificationSuffix(i18n, channel, message.id) ??
-					[`#${channel.name}`, parent ? `#${parent.name}` : null, guild?.name ?? null]
+					[
+						`#${channelNamePlainText(channel.name ?? '')}`,
+						parent ? `#${channelNamePlainText(parent.name ?? '')}` : null,
+						guild?.name ?? null,
+					]
 						.filter((part) => part != null)
 						.join(', ');
 				if (useMacOSNotificationPresentation) {
@@ -329,7 +333,7 @@ class NotificationState {
 				break;
 			}
 			case ChannelTypes.GROUP_DM: {
-				const groupDmName = channel.name || i18n._(GROUP_DM_DESCRIPTOR);
+				const groupDmName = channel.name ? channelNamePlainText(channel.name) : i18n._(GROUP_DM_DESCRIPTOR);
 				if (useMacOSNotificationPresentation) {
 					subtitle = groupDmName;
 				} else {
@@ -347,8 +351,8 @@ class NotificationState {
 		try {
 			const result = await NotificationUtils.showNotification({
 				id: message.id,
-				title: channelNamePlainText(title),
-				subtitle: subtitle === undefined ? undefined : channelNamePlainText(subtitle),
+				title,
+				subtitle,
 				body,
 				icon: getNotificationIconURL(user, channel.guildId),
 				url: notificationUrl,

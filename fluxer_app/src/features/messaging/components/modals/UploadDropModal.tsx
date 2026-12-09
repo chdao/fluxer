@@ -4,6 +4,7 @@ import type {Channel} from '@app/features/channel/models/Channel';
 import {UNKNOWN_CHANNEL_DESCRIPTOR} from '@app/features/channel/utils/ChannelMessageDescriptors';
 import * as ChannelUtils from '@app/features/channel/utils/ChannelUtils';
 import styles from '@app/features/messaging/components/modals/UploadDropModal.module.css';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import type {MessageDescriptor} from '@lingui/core';
 import {msg} from '@lingui/core/macro';
 import {useLingui} from '@lingui/react/macro';
@@ -51,7 +52,7 @@ export const UploadDropModal = ({channel, isShiftHeld, isSlowmodeActive}: Upload
 	if (channel.isPrivate()) {
 		displayName = ChannelUtils.getDMDisplayName(channel);
 	} else if (channel.name) {
-		displayName = `#${channel.name}`;
+		displayName = `#${channelNamePlainText(channel.name)}`;
 	} else {
 		displayName = i18n._(UNKNOWN_CHANNEL_DESCRIPTOR);
 	}

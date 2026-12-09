@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import {ChannelNameText} from '@app/features/channel/components/channel_name/ChannelNameText';
 import {SystemMessage} from '@app/features/channel/components/SystemMessage';
 import {SystemMessageUsername} from '@app/features/channel/components/SystemMessageUsername';
 import {useSystemMessageData} from '@app/features/messaging/hooks/useSystemMessageData';
@@ -25,11 +26,11 @@ export const ChannelNameChangeMessage = observer(({message}: ChannelNameChangeMe
 			style={{cursor: 'text', textDecoration: 'none'}}
 			data-flx="channel.channel-name-change-message.system-message-link"
 		>
-			{newName}
+			<ChannelNameText name={newName} data-flx="channel.channel-name-change-message.name-text" />
 		</span>
 	) : (
 		<span className={styles.systemMessageLink} data-flx="channel.channel-name-change-message.system-message-link--2">
-			{newName}
+			<ChannelNameText name={newName} data-flx="channel.channel-name-change-message.name-text--2" />
 		</span>
 	);
 	const messageContent = newName ? (

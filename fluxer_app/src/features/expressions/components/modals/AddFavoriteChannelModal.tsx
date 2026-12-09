@@ -20,6 +20,7 @@ import {Input} from '@app/features/ui/components/form/FormInput';
 import {Scroller} from '@app/features/ui/components/Scroller';
 import UserGuildSettings from '@app/features/user/state/UserGuildSettings';
 import {ChannelTypes, isGuildVoiceLikeChannelType} from '@fluxer/constants/src/ChannelConstants';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import {msg} from '@lingui/core/macro';
 import {useLingui} from '@lingui/react/macro';
 import {MagnifyingGlassIcon} from '@phosphor-icons/react';
@@ -97,7 +98,12 @@ export const AddFavoriteChannelModal = observer(({categoryId}: {categoryId?: str
 			if (hideMutedChannels && UserGuildSettings.isCategoryOrChannelMuted(selectedGuild.id, channel.id)) {
 				continue;
 			}
-			if (query && !channel.name?.toLowerCase().includes(query)) {
+			if (
+				query &&
+				!channelNamePlainText(channel.name ?? '')
+					.toLowerCase()
+					.includes(query)
+			) {
 				continue;
 			}
 			let categoryName: string | null = null;
@@ -199,7 +205,14 @@ export const AddFavoriteChannelModal = observer(({categoryId}: {categoryId?: str
 															className={styles.categoryHeader}
 															data-flx="expressions.add-favorite-channel-modal.category-header"
 														>
-															{categoryName || i18n._(UNCATEGORIZED_DESCRIPTOR)}
+															{categoryName ? (
+																<ChannelNameText
+																	name={categoryName}
+																	data-flx="expressions.add-favorite-channel-modal.category-name-text"
+																/>
+															) : (
+																i18n._(UNCATEGORIZED_DESCRIPTOR)
+															)}
 														</div>
 													)}
 													<div

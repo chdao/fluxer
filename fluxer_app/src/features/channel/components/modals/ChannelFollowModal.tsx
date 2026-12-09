@@ -8,6 +8,7 @@ import {
 import {useFormSubmit} from '@app/features/app/hooks/useFormSubmit';
 import * as ChannelFollowCommands from '@app/features/channel/commands/ChannelFollowCommands';
 import {ChannelIcon} from '@app/features/channel/components/ChannelIcon';
+import {ChannelNameText} from '@app/features/channel/components/channel_name/ChannelNameText';
 import styles from '@app/features/channel/components/modals/ChannelFollowModal.module.css';
 import {openChannelFollowSuccessModal} from '@app/features/channel/components/modals/ChannelFollowSuccessModal';
 import Channels from '@app/features/channel/state/Channels';
@@ -30,6 +31,7 @@ import {Combobox, type ComboboxOption} from '@app/features/ui/components/form/Fo
 import {WarningAlert} from '@app/features/ui/warning_alert/WarningAlert';
 import * as AvatarUtils from '@app/features/user/utils/AvatarUtils';
 import foodPatternUrl from '@app/media/images/i-like-food.svg';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import {msg} from '@lingui/core/macro';
 import {Trans, useLingui} from '@lingui/react/macro';
 import {observer} from 'mobx-react-lite';
@@ -85,7 +87,7 @@ export const ChannelFollowModal = observer(({channelId}: {channelId: string}) =>
 	}));
 	const channelOptions: Array<ChannelFollowTargetOption> = targets.map((target) => ({
 		value: target.channel.id,
-		label: target.channel.name ?? i18n._(UNKNOWN_CHANNEL_DESCRIPTOR),
+		label: target.channel.name ? channelNamePlainText(target.channel.name) : i18n._(UNKNOWN_CHANNEL_DESCRIPTOR),
 		target,
 	}));
 	const guildRenderers = useMemo(
@@ -109,11 +111,17 @@ export const ChannelFollowModal = observer(({channelId}: {channelId: string}) =>
 					data-flx="channel.channel-follow-modal.render-channel-option.channel-icon"
 				/>
 				<span className={styles.optionLabel} data-flx="channel.channel-follow-modal.channel-option.label">
-					{option.label}
+					<ChannelNameText
+						name={option.target.channel.name || option.label}
+						data-flx="channel.channel-follow-modal.channel-option.name-text"
+					/>
 				</span>
 				{option.target.categoryName && (
 					<span className={styles.categoryName} data-flx="channel.channel-follow-modal.channel-option.category">
-						{option.target.categoryName}
+						<ChannelNameText
+							name={option.target.categoryName}
+							data-flx="channel.channel-follow-modal.channel-option.category-text"
+						/>
 					</span>
 				)}
 			</div>

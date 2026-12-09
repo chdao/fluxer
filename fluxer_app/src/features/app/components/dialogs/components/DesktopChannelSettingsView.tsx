@@ -8,7 +8,9 @@ import {ChannelNameText} from '@app/features/channel/components/channel_name/Cha
 import {ChannelDeleteModal} from '@app/features/channel/components/modals/ChannelDeleteModal';
 import type {Channel} from '@app/features/channel/models/Channel';
 import styles from '@app/features/guild/components/modals/GuildSettingsModal.module.css';
+
 import Permission from '@app/features/permissions/state/Permission';
+
 import * as ModalCommands from '@app/features/ui/commands/ModalCommands';
 import {modal} from '@app/features/ui/commands/ModalCommands';
 import SettingsSidebar from '@app/features/ui/state/SettingsSidebar';
@@ -20,10 +22,12 @@ import {
 	CATEGORY_SETTINGS_LABEL_DESCRIPTOR,
 	CHANNEL_SETTINGS_LABEL_DESCRIPTOR,
 } from '@app/features/user/components/settings_utils/ChannelSettingsConstants';
+
 import {ChannelTypes, Permissions} from '@fluxer/constants/src/ChannelConstants';
 import {msg} from '@lingui/core/macro';
 import {useLingui} from '@lingui/react/macro';
 import {TrashIcon} from '@phosphor-icons/react';
+
 import {observer} from 'mobx-react-lite';
 import type React from 'react';
 import {useCallback, useMemo} from 'react';

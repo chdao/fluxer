@@ -2,6 +2,7 @@
 
 import type {MentionSegment} from '@app/features/messaging/utils/TextareaSegmentManager';
 import * as NicknameUtils from '@app/features/user/utils/NicknameUtils';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 
 const MARKDOWN_MENTION_PATTERN = /<(@|#|@&)([a-zA-Z0-9]+)>/g;
 const EMOJI_MARKDOWN_PATTERN = /<(a)?:([^:]+):([a-zA-Z0-9]+)>/g;
@@ -59,7 +60,7 @@ export function detectPastedSegments(
 			type = 'channel';
 			const channel = lookups.channelById(id);
 			if (channel) {
-				displayText = `#${channel.name}`;
+				displayText = `#${channelNamePlainText(channel.name ?? '')}`;
 			}
 		} else if (prefix === '@&') {
 			type = 'role';

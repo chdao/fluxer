@@ -47,6 +47,7 @@ import {
 } from '@app/features/voice/utils/StageMessageDescriptors';
 import {canManageStageSpeakers, canModerateStage, canRequestToSpeak} from '@app/features/voice/utils/StageUtils';
 import {Permissions} from '@fluxer/constants/src/ChannelConstants';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import {useLingui} from '@lingui/react/macro';
 import {HeadphonesIcon, XIcon} from '@phosphor-icons/react';
 import {clsx} from 'clsx';
@@ -286,7 +287,11 @@ const StageLiveCardBody = observer(function StageLiveCardBody({
 					<span className={styles.iconSlot} aria-hidden={true} data-flx="app.stage-live-card.channel-icon-slot">
 						<ChannelIcon channel={channel} className={styles.metaIcon} data-flx="app.stage-live-card.channel-icon" />
 					</span>
-					<span className={styles.channelName} title={channelName} data-flx="app.stage-live-card.channel-name">
+					<span
+						className={styles.channelName}
+						title={channelNamePlainText(channelName)}
+						data-flx="app.stage-live-card.channel-name"
+					>
 						<ChannelNameText name={channelName} data-flx="stage-live-card.channel-name-text-289" />
 					</span>
 					<span className={styles.separator} aria-hidden={true} data-flx="app.stage-live-card.separator" />
@@ -320,7 +325,9 @@ const StageLiveCardBody = observer(function StageLiveCardBody({
 							aria-disabled={inactive ? true : undefined}
 							aria-busy={busy}
 							aria-label={
-								actionId === 'join' ? i18n._(JOIN_STAGE_CHANNEL_LABEL_DESCRIPTOR, {channel: channelName}) : undefined
+								actionId === 'join'
+									? i18n._(JOIN_STAGE_CHANNEL_LABEL_DESCRIPTOR, {channel: channelNamePlainText(channelName)})
+									: undefined
 							}
 							onClick={inactive ? undefined : action}
 							data-flx="app.stage-live-card.button.listen-in"

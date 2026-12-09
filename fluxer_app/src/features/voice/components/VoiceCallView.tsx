@@ -86,6 +86,7 @@ import {
 	EXIT_FULLSCREEN_DESCRIPTOR,
 } from '@app/features/voice/utils/VoiceSharedMessageDescriptors';
 import {ME} from '@fluxer/constants/src/AppConstants';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import {msg, plural} from '@lingui/core/macro';
 import {useLingui} from '@lingui/react/macro';
 import {ChartBarIcon, CornersInIcon, CornersOutIcon, ListIcon, PhoneIcon, StarIcon} from '@phosphor-icons/react';
@@ -766,7 +767,7 @@ const VoiceCallViewInner = observer(
 						<BottomSheet
 							isOpen={isCallSheetOpen}
 							onClose={handleCloseCallSheet}
-							title={channel.name ?? i18n._(VOICE_CALL_DESCRIPTOR)}
+							title={channel.name ? channelNamePlainText(channel.name) : i18n._(VOICE_CALL_DESCRIPTOR)}
 							snapPoints={[0.35, 0.65, 0.95]}
 							disablePadding
 							surface="primary"

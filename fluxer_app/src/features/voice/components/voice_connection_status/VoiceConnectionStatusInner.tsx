@@ -216,7 +216,9 @@ const ResolvedVoiceConnectionStatusInner = observer(function ResolvedVoiceConnec
 		? ChannelUtils.getDMDisplayName(channel)
 		: channel.name?.trim() || ChannelUtils.getName(channel);
 	const guildDisplayName = guild?.name ?? '';
-	const channelSourceLabel = isPrivateChannel ? channelDisplayName : `${channelDisplayName} / ${guildDisplayName}`;
+	const channelSourceLabel = isPrivateChannel
+		? channelDisplayName
+		: `${channelNamePlainText(channelDisplayName)} / ${guildDisplayName}`;
 	return (
 		<div
 			className={clsx(styles.voiceConnectionContainer, isStage && styles.voiceConnectionContainerStage)}
@@ -350,7 +352,7 @@ const ResolvedVoiceConnectionStatusInner = observer(function ResolvedVoiceConnec
 						<Link
 							to={channelRoute}
 							className={styles.channelSourceLink}
-							aria-label={i18n._(JUMP_TO_DESCRIPTOR, {channelSourceLabel: channelNamePlainText(channelSourceLabel)})}
+							aria-label={i18n._(JUMP_TO_DESCRIPTOR, {channelSourceLabel})}
 							onContextMenu={handleVoiceConnectionStatusContextMenu}
 							data-flx="voice.voice-connection-status.voice-connection-status-inner.channel-source-link.voice-connection-status-context-menu"
 						>

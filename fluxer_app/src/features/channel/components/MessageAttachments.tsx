@@ -3,6 +3,7 @@
 import {GroupDMAvatar} from '@app/features/app/components/shared/GroupDMAvatar';
 import {SpoilerOverlay} from '@app/features/app/components/shared/SpoilerOverlay';
 import {ChannelIcon} from '@app/features/channel/components/ChannelIcon';
+import {ChannelNameText} from '@app/features/channel/components/channel_name/ChannelNameText';
 import {Attachment} from '@app/features/channel/components/embeds/attachments/Attachment';
 import {AttachmentMosaic} from '@app/features/channel/components/embeds/attachments/AttachmentMosaic';
 import {Embed} from '@app/features/channel/components/embeds/ChannelEmbed';
@@ -192,7 +193,7 @@ const ForwardedFromSource = observer(({message}: {message: Message}) => {
 					className={styles.forwardedSourceName}
 					data-flx="channel.message-attachments.forwarded-from-source.forwarded-source-name"
 				>
-					{displayName}
+					<ChannelNameText name={displayName} data-flx="messageattachments.channel-name-text--1" />
 				</span>
 			</span>
 		);
@@ -248,7 +249,7 @@ const ForwardedFromSource = observer(({message}: {message: Message}) => {
 					className={styles.forwardedSourceName}
 					data-flx="channel.message-attachments.forwarded-from-source.forwarded-source-name--3"
 				>
-					{displayName}
+					<ChannelNameText name={displayName} data-flx="messageattachments.channel-name-text--2" />
 				</span>
 			</span>
 		);

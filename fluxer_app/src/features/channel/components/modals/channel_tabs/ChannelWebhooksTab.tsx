@@ -25,6 +25,7 @@ import Webhooks from '@app/features/webhook/state/Webhooks';
 import {generateWebhookName} from '@app/features/webhook/utils/WebhookUtils';
 import {Permissions} from '@fluxer/constants/src/ChannelConstants';
 import {WEBHOOK_CHANNEL_TYPES} from '@fluxer/constants/src/ThreadConstants';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import {msg} from '@lingui/core/macro';
 import {Trans, useLingui} from '@lingui/react/macro';
 import {RobotIcon, WarningOctagonIcon} from '@phosphor-icons/react';
@@ -65,7 +66,10 @@ const ChannelWebhooksTab: React.FC<{channelId: string}> = observer(({channelId})
 		() =>
 			guildChannels
 				.filter((ch) => WEBHOOK_CHANNEL_TYPES.has(ch.type))
-				.map((ch) => ({id: ch.id, label: ch.name ?? i18n._(UNKNOWN_CHANNEL_DESCRIPTOR)})),
+				.map((ch) => ({
+					id: ch.id,
+					label: ch.name ? channelNamePlainText(ch.name) : i18n._(UNKNOWN_CHANNEL_DESCRIPTOR),
+				})),
 		[guildChannels, i18n.locale],
 	);
 	const incomingWebhooks = useMemo(() => (webhooks ?? []).filter((webhook) => !webhook.isChannelFollower), [webhooks]);

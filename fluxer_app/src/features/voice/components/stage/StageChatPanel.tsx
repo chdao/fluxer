@@ -9,6 +9,7 @@ import {remFromPx} from '@app/features/theme/layout/RemFromPx';
 import {Tooltip} from '@app/features/ui/tooltip/Tooltip';
 import requestStyles from '@app/features/voice/components/stage/StageRequests.module.css';
 import StagePanel from '@app/features/voice/state/StagePanel';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import {useLingui} from '@lingui/react/macro';
 import {ChatCircleIcon, XIcon} from '@phosphor-icons/react';
 import {observer} from 'mobx-react-lite';
@@ -28,7 +29,7 @@ export const StageChatPanel = observer(function StageChatPanel({
 	return (
 		<section
 			className={requestStyles.panel}
-			aria-label={channel.name ?? ''}
+			aria-label={channelNamePlainText(channel.name ?? '')}
 			data-flx="voice.stage.stage-chat-panel.panel"
 		>
 			<header className={requestStyles.panelHeader} data-flx="voice.stage.stage-chat-panel.panel-header">

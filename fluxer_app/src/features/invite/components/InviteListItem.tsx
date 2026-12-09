@@ -204,7 +204,11 @@ export const InviteListItem: React.FC<{
 						</span>
 						{channel.type !== ChannelTypes.GUILD_CATEGORY && (
 							<span className={styles.categoryName} data-flx="invite.invite-list-item.category-name">
-								{category ? category.name : i18n._(NO_CATEGORY_DESCRIPTOR)}
+								{category ? (
+									<ChannelNameText name={category.name} data-flx="invite.invite-list-item.category-name-text" />
+								) : (
+									i18n._(NO_CATEGORY_DESCRIPTOR)
+								)}
 							</span>
 						)}
 					</div>

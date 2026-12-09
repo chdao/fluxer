@@ -66,6 +66,7 @@ import {VOICE_CALL_DESCRIPTOR} from '@app/features/voice/utils/VoiceMessageDescr
 import {useFluxerDocumentTitle} from '@app/features/window/hooks/useFluxerDocumentTitle';
 import {TierGatedActions} from '@fluxer/constants/src/AccountTierConstants';
 import {ChannelTypes} from '@fluxer/constants/src/ChannelConstants';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import {Trans, useLingui} from '@lingui/react/macro';
 import {ChatTeardropIcon, PhoneIcon} from '@phosphor-icons/react';
 import {clsx} from 'clsx';
@@ -110,7 +111,7 @@ export const DMChannelView = observer(({channelId}: DMChannelViewProps) => {
 	const isSearchPanelVisible = isSearchActive && !isMobileLayout;
 	useChannelPanelVisibility(channelId, isSearchPanelVisible);
 	const displayName = channel ? ChannelUtils.getDMDisplayName(channel) : null;
-	const title = isDM && displayName ? `@${displayName}` : displayName;
+	const title = isDM && displayName ? `@${displayName}` : displayName && channelNamePlainText(displayName);
 	useFluxerDocumentTitle(title);
 	const callHeaderState = useCallHeaderState(channel);
 	const call = callHeaderState.call;

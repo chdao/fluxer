@@ -13,6 +13,7 @@ import {Textarea} from '@app/features/ui/components/form/FormInput';
 import {Switch} from '@app/features/ui/components/form/FormSwitch';
 import {ChannelTypes} from '@fluxer/constants/src/ChannelConstants';
 import {CONTENT_WARNING_TEXT_MAX_LENGTH, ContentWarningLevel} from '@fluxer/constants/src/GuildConstants';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import {msg} from '@lingui/core/macro';
 import {useLingui} from '@lingui/react/macro';
 import {observer} from 'mobx-react-lite';
@@ -80,7 +81,9 @@ export const ContentWarningSection = observer(({form, channel, guild}: ContentWa
 	);
 	const hasInherited = inherited.level === ContentWarningLevel.CONTENT_WARNING;
 	const categoryName =
-		inherited.source === 'parent' && channel.parentId ? (Channels.getChannel(channel.parentId)?.name ?? '') : '';
+		inherited.source === 'parent' && channel.parentId
+			? channelNamePlainText(Channels.getChannel(channel.parentId)?.name ?? '')
+			: '';
 	const defaultText = getDefaultContentWarningText(i18n);
 	const inheritedText = inherited.text ?? defaultText;
 	const hasOwn =

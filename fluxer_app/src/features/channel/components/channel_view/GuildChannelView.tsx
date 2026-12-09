@@ -75,6 +75,7 @@ import {useFluxerDocumentTitle} from '@app/features/window/hooks/useFluxerDocume
 import Window from '@app/features/window/state/Window';
 import {AccountVerificationNeeds, TierGatedActions} from '@fluxer/constants/src/AccountTierConstants';
 import {ChannelTypes, Permissions} from '@fluxer/constants/src/ChannelConstants';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import {msg} from '@lingui/core/macro';
 import {useLingui} from '@lingui/react/macro';
 import {clsx} from 'clsx';
@@ -408,7 +409,9 @@ export const GuildChannelView = observer(({channelId, guildId}: GuildChannelView
 			document.removeEventListener('keydown', handleGlobalKeydown, options);
 		};
 	}, [isSearchActive, searchState]);
-	const channelTitlePart = channel ? `${channel.isVoiceLike() ? '' : '#'}${channel.name ?? ''}` : null;
+	const channelTitlePart = channel
+		? `${channel.isVoiceLike() ? '' : '#'}${channelNamePlainText(channel.name ?? '')}`
+		: null;
 	const guildTitlePart = guild ? guild.name : null;
 	useFluxerDocumentTitle(channel ? [channelTitlePart, guildTitlePart] : undefined);
 	if (!(guild && channel)) {

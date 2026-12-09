@@ -38,7 +38,9 @@ import {
 } from '@app/features/messaging/utils/ChannelSearchHighlight';
 import {focusChannelTextareaAfterNavigation} from '@app/features/messaging/utils/ChannelTextareaFocusUtils';
 import {isIMEComposing} from '@app/features/messaging/utils/IMECompositionUtils';
+
 import {goToMessage} from '@app/features/messaging/utils/MessageNavigator';
+
 import {shouldDisableAutofocusOnMobile} from '@app/features/platform/utils/AutofocusUtils';
 import {PASSWORD_MANAGER_IGNORE_ATTRIBUTES} from '@app/features/platform/utils/PasswordManagerAutocomplete';
 import {ChannelFilterSheet} from '@app/features/search/components/search/ChannelFilterSheet';
@@ -66,6 +68,7 @@ import {Scroller, type ScrollerHandle} from '@app/features/ui/components/Scrolle
 import Users from '@app/features/user/state/Users';
 import * as NicknameUtils from '@app/features/user/utils/NicknameUtils';
 import {MessagePreviewContext} from '@fluxer/constants/src/ChannelConstants';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import {Trans, useLingui} from '@lingui/react/macro';
 import {observer} from 'mobx-react-lite';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
@@ -346,7 +349,7 @@ export const ChannelSearchBottomSheet: React.FC<ChannelSearchBottomSheetProps> =
 			if (inChannelIds.length === 0) return '';
 			if (inChannelIds.length === 1) {
 				const inChannel = Channels.getChannel(inChannelIds[0]);
-				return inChannel?.name ? `#${inChannel.name}` : i18n._(MESSAGE_1_CHANNEL_DESCRIPTOR);
+				return inChannel?.name ? `#${channelNamePlainText(inChannel.name)}` : i18n._(MESSAGE_1_CHANNEL_DESCRIPTOR);
 			}
 			return i18n._(CHANNELS_DESCRIPTOR, {length: inChannelIds.length});
 		};

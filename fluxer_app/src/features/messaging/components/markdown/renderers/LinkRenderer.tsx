@@ -71,6 +71,7 @@ import {
 import type {UserSettingsDeepLinkTarget} from '@app/features/user/components/settings_utils/UserSettingsDeepLinks';
 import * as AvatarUtils from '@app/features/user/utils/AvatarUtils';
 import {ME} from '@fluxer/constants/src/AppConstants';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import {isProbablyAValidSnowflake} from '@fluxer/snowflake/src/SnowflakeUtils';
 import type {I18n} from '@lingui/core';
 import {msg} from '@lingui/core/macro';
@@ -287,7 +288,7 @@ const JumpLinkMention = observer(function JumpLinkMention({
 	const handleAuxClick = useJumpLinkAuxClick(url, interactive);
 	const handleContextMenu = useLinkContextMenu(JumpLinkContextMenu, url, interactive, i18n);
 	const displayName = channel.isPrivate() ? getDMDisplayName(channel) : (channel.name ?? channel.id);
-	const labelText = guild ? guild.name : displayName;
+	const labelText = guild ? guild.name : channelNamePlainText(displayName);
 	const shouldShowChannelInfo = !messageId && Boolean(channel.guildId);
 	const channelDisplayName = channel.name ?? getName(channel);
 	const isDMChannel = channel.isPrivate() && !channel.guildId;
@@ -352,7 +353,10 @@ const JumpLinkMention = observer(function JumpLinkMention({
 				className={jumpLinkStyles.name}
 				data-flx="messaging.markdown.renderers.link-renderer.jump-link-mention.label"
 			>
-				{displayName}
+				<ChannelNameText
+					name={displayName}
+					data-flx="messaging.markdown.renderers.link-renderer.jump-link-mention.label-text"
+				/>
 			</span>
 		);
 	}
@@ -402,7 +406,10 @@ const JumpLinkMention = observer(function JumpLinkMention({
 									className={jumpLinkStyles.name}
 									data-flx="messaging.markdown.renderers.link-renderer.jump-link-mention.channel-name"
 								>
-									{channelDisplayName}
+									<ChannelNameText
+										name={channelDisplayName}
+										data-flx="messaging.markdown.renderers.link-renderer.jump-link-mention.channel-name-text"
+									/>
 								</span>
 							</span>
 						)

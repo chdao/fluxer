@@ -30,6 +30,7 @@ import type {
 	AccountEngineRowStore,
 } from '@fluxer/desktop_ipc/src/AccountEngineCoreContract';
 import {isRecord} from '@fluxer/record_utils/src/RecordGuards';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 
 const MAX_AUTH_TOKEN_LENGTH = 4096;
 
@@ -452,12 +453,13 @@ class EngineCore implements AccountEngineCore {
 			}
 		}
 		const channelType = entry.type ?? (typeof channel?.type === 'number' ? channel.type : 0);
+		const name = entry.name ?? asString(channel?.name);
 		return {
 			channelId: entry.channelId,
 			guildId,
 			parentId: entry.parentId ?? asString(channel?.parent_id),
 			type: channelType,
-			name: entry.name ?? asString(channel?.name),
+			name: name === null ? null : channelNamePlainText(name),
 			guildName:
 				(guildId === null ? null : this.readState.guildName(guildId)) ?? asString(guildProperties?.name) ?? null,
 			guildIcon: asString(guildProperties?.icon),

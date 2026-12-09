@@ -94,6 +94,7 @@ import {canModerateStage} from '@app/features/voice/utils/StageUtils';
 import {parseVoiceParticipantIdentity} from '@app/features/voice/utils/VoiceParticipantIdentity';
 import {Permissions} from '@fluxer/constants/src/ChannelConstants';
 import {isStageModerator} from '@fluxer/constants/src/StageConstants';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import {useLingui} from '@lingui/react/macro';
 import {
 	isTrackReference,
@@ -424,7 +425,9 @@ const StageWaiting = observer(function StageWaiting({
 							className={clsx(tokens.liveButton, styles.liveJoinButton)}
 							disabled={locked || prejoin.submitting}
 							onClick={prejoin.onJoin}
-							aria-label={i18n._(JOIN_STAGE_CHANNEL_LABEL_DESCRIPTOR, {channel: channel.name ?? ''})}
+							aria-label={i18n._(JOIN_STAGE_CHANNEL_LABEL_DESCRIPTOR, {
+								channel: channelNamePlainText(channel.name ?? ''),
+							})}
 							data-flx="voice.stage.stage-view.stage-waiting.button.join"
 						>
 							{i18n._(JOIN_STAGE_DESCRIPTOR)}
@@ -491,7 +494,9 @@ const StagePrejoin = observer(function StagePrejoin({
 						className={clsx(tokens.liveButton, styles.liveJoinButton)}
 						disabled={locked || submitting}
 						onClick={onJoin}
-						aria-label={i18n._(JOIN_STAGE_CHANNEL_LABEL_DESCRIPTOR, {channel: channel.name ?? ''})}
+						aria-label={i18n._(JOIN_STAGE_CHANNEL_LABEL_DESCRIPTOR, {
+							channel: channelNamePlainText(channel.name ?? ''),
+						})}
 						data-flx="voice.stage.stage-view.stage-prejoin.button.join"
 					>
 						{i18n._(JOIN_STAGE_DESCRIPTOR)}

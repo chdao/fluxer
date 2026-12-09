@@ -289,7 +289,7 @@ function getOtherAccountResultAccessibilityMetadata(
 		guildName: isChannel ? (result.subtitle ?? null) : null,
 		isChannel: false,
 		isUser: false,
-		label: channelNamePlainText(labelParts.join(', ')),
+		label: labelParts.join(', '),
 		mentionCount: result.mentionCount,
 		subtext: isChannel ? null : (result.subtitle ?? null),
 		unreadCount: unread ? 1 : 0,
@@ -316,10 +316,11 @@ export function getQuickSwitcherResultAccessibilityMetadata(
 		const categoryChannel = parentCategoryId ? Channels.getChannel(parentCategoryId) : null;
 		const categoryName =
 			categoryChannel?.type === ChannelTypes.GUILD_CATEGORY && categoryChannel.name ? categoryChannel.name : null;
-		subtext = categoryName;
+		subtext = categoryName ? channelNamePlainText(categoryName) : null;
 		guildName = result.guild?.name ?? null;
 	}
-	const labelParts = [result.title];
+	const isChannelNamed = isChannel || result.type === QuickSwitcherResultTypes.GROUP_DM;
+	const labelParts = [isChannelNamed ? channelNamePlainText(result.title) : result.title];
 	if (subtext) labelParts.push(subtext);
 	if (guildName) labelParts.push(guildName);
 	if (mentionCount > 0) {
@@ -334,7 +335,7 @@ export function getQuickSwitcherResultAccessibilityMetadata(
 		guildName,
 		isChannel,
 		isUser,
-		label: channelNamePlainText(labelParts.join(', ')),
+		label: labelParts.join(', '),
 		mentionCount,
 		subtext,
 		unreadCount,

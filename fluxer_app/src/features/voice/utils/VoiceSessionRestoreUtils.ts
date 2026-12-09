@@ -4,6 +4,7 @@ import type {Channel} from '@app/features/channel/models/Channel';
 import {getDMDisplayName} from '@app/features/channel/utils/ChannelUtils';
 import type {VoiceSessionRestoreSnapshot} from '@app/features/voice/state/VoiceSessionRestore';
 import {ChannelTypes, isGuildVoiceLikeChannelType} from '@fluxer/constants/src/ChannelConstants';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 
 export function getVoiceSessionRestoreSnapshotKey(
 	snapshot: VoiceSessionRestoreSnapshot | null | undefined,
@@ -25,6 +26,6 @@ export function getVoiceSessionRestoreChannelDisplayName(channel: Channel, fallb
 		case ChannelTypes.DM_PERSONAL_NOTES:
 			return getDMDisplayName(channel);
 		default:
-			return channel.name?.trim() || fallback;
+			return channelNamePlainText(channel.name?.trim() || fallback);
 	}
 }

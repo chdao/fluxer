@@ -2,6 +2,7 @@
 
 import {ChannelIcon} from '@app/features/channel/components/ChannelIcon';
 import styles from '@app/features/channel/components/ChannelOptionLabel.module.css';
+import {ChannelNameText} from '@app/features/channel/components/channel_name/ChannelNameText';
 import Channels from '@app/features/channel/state/Channels';
 import {observer} from 'mobx-react-lite';
 
@@ -19,7 +20,7 @@ export const ChannelOptionLabel = observer(function ChannelOptionLabel({
 				<ChannelIcon channel={channel} className={styles.icon} data-flx="channel.channel-option-label.icon" />
 			)}
 			<span className={styles.label} data-flx="channel.channel-option-label.label">
-				{label}
+				<ChannelNameText name={channel?.name || label} data-flx="channel.channel-option-label.name-text" />
 			</span>
 		</span>
 	);

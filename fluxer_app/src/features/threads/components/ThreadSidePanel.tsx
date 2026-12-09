@@ -13,6 +13,7 @@ import {
 	clickOverflowSlot,
 	isOverflowSlotHidden,
 } from '@app/features/channel/components/channel_header_components/HeaderOverflow';
+import {ChannelNameText} from '@app/features/channel/components/channel_name/ChannelNameText';
 import {MemberListContainer} from '@app/features/channel/components/MemberListContainer';
 import type {Channel} from '@app/features/channel/models/Channel';
 import {getPostForum} from '@app/features/forum/utils/ForumChannelUtils';
@@ -42,6 +43,7 @@ import type {MenuSheetItem} from '@app/features/ui/menu_bottom_sheet/MenuBottomS
 import {Popout} from '@app/features/ui/popover/PopoverPopout';
 import {SidePanelResizeHandle} from '@app/features/ui/resizable_pane/SidePanelResizeHandle';
 import MobileLayout from '@app/features/ui/state/MobileLayout';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import {useLingui} from '@lingui/react/macro';
 import {ArrowsOutSimpleIcon, DotsThreeIcon, UsersIcon, XIcon} from '@phosphor-icons/react';
 import {clsx} from 'clsx';
@@ -159,7 +161,7 @@ const PanelHeader = observer(({thread, title}: {thread?: Channel; title: string}
 				/>
 			)}
 			<span className={styles.headerTitle} data-flx="threads.thread-side-panel.panel-header.title">
-				{title}
+				<ChannelNameText name={title} data-flx="threads.thread-side-panel.panel-header.title-text" />
 			</span>
 			<div
 				className={clsx(styles.headerActions, !mobile && styles.headerActionsWithClose)}
@@ -253,7 +255,7 @@ const ThreadSidePanel = observer(({parent}: {parent: Channel}) => {
 		<aside
 			className={styles.panel}
 			style={mobile ? {width: '100%', maxWidth: '100%'} : {width: remFromPx(ThreadPanelWidth.width)}}
-			aria-label={thread?.name ?? i18n._(D.NEW_THREAD_DESCRIPTOR)}
+			aria-label={thread?.name ? channelNamePlainText(thread.name) : i18n._(D.NEW_THREAD_DESCRIPTOR)}
 			data-jump-section="side-panel"
 			data-flx="threads.thread-side-panel.panel"
 		>

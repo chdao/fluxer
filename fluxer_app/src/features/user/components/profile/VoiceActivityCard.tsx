@@ -45,6 +45,7 @@ import {canViewStreamPreview} from '@app/features/voice/utils/StreamPreviewPermi
 import {buildVoiceParticipantIdentity} from '@app/features/voice/utils/VoiceParticipantIdentity';
 import {ME} from '@fluxer/constants/src/AppConstants';
 import {ChannelTypes, Permissions} from '@fluxer/constants/src/ChannelConstants';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import {msg} from '@lingui/core/macro';
 import {Trans, useLingui} from '@lingui/react/macro';
 import {PhoneIcon} from '@phosphor-icons/react';
@@ -355,7 +356,7 @@ const VoiceActivityContext: React.FC<VoiceActivityContextProps> = observer(({cha
 	if (!channel || !channelId) return null;
 	if (guild && guildId) {
 		const guildName = guild.name ?? '';
-		const channelName = channel.name ?? '';
+		const channelName = channelNamePlainText(channel.name ?? '');
 		const contextName = guildName && channelName ? `${guildName} · ${channelName}` : (guildName || channelName).trim();
 		return (
 			<button

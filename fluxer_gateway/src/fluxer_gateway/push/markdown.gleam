@@ -52,11 +52,7 @@ fn native(
     context.include_link_urls,
     bounded_names(context.users),
     bounded_names(context.roles),
-    bounded_names(
-      dict.map_values(context.channels, fn(_id, name) {
-        channel_name.plain(name)
-      }),
-    ),
+    bounded_channel_names(context.channels),
   )
 }
 
@@ -65,6 +61,13 @@ fn bounded_names(names: Dict(Int, String)) -> Names {
     True -> dict.to_list(names)
     False -> []
   }
+}
+
+/// Channel names go to the renderer as plain text (`:name:` for custom emoji tokens).
+/// The size check runs first, so an oversized map is dropped without converting any name.
+fn bounded_channel_names(names: Dict(Int, String)) -> Names {
+  bounded_names(names)
+  |> list.map(fn(entry) { #(entry.0, channel_name.plain(entry.1)) })
 }
 
 fn strip_to_safe(content: String) -> String {

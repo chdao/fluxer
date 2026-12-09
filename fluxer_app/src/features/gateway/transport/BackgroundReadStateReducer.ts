@@ -22,6 +22,7 @@ import {ContentWarningLevel, GuildFeatures} from '@fluxer/constants/src/GuildCon
 import {MessageNotifications} from '@fluxer/constants/src/NotificationConstants';
 import {RelationshipTypes} from '@fluxer/constants/src/UserConstants';
 import type {Message as WireMessage} from '@fluxer/schema/src/domains/message/MessageResponseSchemas';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 
 const MAX_BACKGROUND_READ_STATE_CHANNELS = 100_000;
 const MAX_BACKGROUND_READ_STATE_GUILDS = 100_000;
@@ -761,7 +762,7 @@ export class BackgroundReadStateReducer implements BackgroundSnapshotSink {
 		const notification: BackgroundMessageNotification = {
 			message: message as unknown as WireMessage,
 			guildName: guildId === null ? null : (this.guildDetails.get(guildId)?.name ?? null),
-			channelName: channel?.name ?? null,
+			channelName: channel?.name == null ? null : channelNamePlainText(channel.name),
 			channelType: channel?.type ?? null,
 			mentioned,
 			gated: this.isChannelGated(channelId, guildId),

@@ -3,6 +3,7 @@
 import {showGenericErrorModal} from '@app/features/app/components/alerts/GenericErrorModalCommands';
 import {GlobalLimits} from '@app/features/app/utils/GlobalLimits';
 import {renderChannelOption} from '@app/features/channel/components/ChannelOptionLabel';
+import {ChannelNameText} from '@app/features/channel/components/channel_name/ChannelNameText';
 import {isSvgFile, readImageFileAsUploadDataUrl} from '@app/features/expressions/utils/ImageUploadFileUtils';
 import {
 	INVALID_IMAGE_TRY_ANOTHER_DESCRIPTOR,
@@ -217,7 +218,7 @@ export const WebhookListItem: React.FC<WebhookListItemProps> = observer(
 									</span>
 									{channelName && (
 										<span className={styles.channelTag} data-flx="webhook.webhook-list-item.channel-tag">
-											#{channelName}
+											<ChannelNameText name={`#${channelName}`} data-flx="webhook.webhook-list-item.channel-tag-name" />
 										</span>
 									)}
 								</div>
@@ -229,7 +230,10 @@ export const WebhookListItem: React.FC<WebhookListItemProps> = observer(
 									</span>
 									{channelName && (
 										<span className={styles.channelTagMobile} data-flx="webhook.webhook-list-item.channel-tag-mobile">
-											#{channelName}
+											<ChannelNameText
+												name={`#${channelName}`}
+												data-flx="webhook.webhook-list-item.channel-tag-mobile-name"
+											/>
 										</span>
 									)}
 								</div>

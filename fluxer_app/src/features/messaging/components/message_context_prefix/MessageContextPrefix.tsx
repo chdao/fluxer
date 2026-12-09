@@ -2,6 +2,7 @@
 
 import {GroupDMAvatar} from '@app/features/app/components/shared/GroupDMAvatar';
 import {ChannelIcon} from '@app/features/channel/components/ChannelIcon';
+import {ChannelNameText} from '@app/features/channel/components/channel_name/ChannelNameText';
 import type {Channel} from '@app/features/channel/models/Channel';
 import * as ChannelUtils from '@app/features/channel/utils/ChannelUtils';
 import {GuildIcon} from '@app/features/guild/components/popouts/GuildIcon';
@@ -142,7 +143,7 @@ export const MessageContextPrefix = observer(
 										className={styles.channelScopeChannelName}
 										data-flx="messaging.message-context-prefix.message-context-prefix.channel-scope-channel-name"
 									>
-										{channelDisplayName}
+										<ChannelNameText name={channelDisplayName} data-flx="messagecontextprefix.channel-name-text--1" />
 									</span>
 								</span>
 							</span>
@@ -155,7 +156,7 @@ export const MessageContextPrefix = observer(
 									className={styles.channelNamePrimary}
 									data-flx="messaging.message-context-prefix.message-context-prefix.channel-name-primary"
 								>
-									{channelDisplayName}
+									<ChannelNameText name={channelDisplayName} data-flx="messagecontextprefix.channel-name-text--2" />
 								</span>
 							</span>
 						)}

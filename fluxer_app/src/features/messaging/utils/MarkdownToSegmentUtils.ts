@@ -6,6 +6,7 @@ import Guilds from '@app/features/guild/state/Guilds';
 import type {MentionSegment, TextareaSegmentManager} from '@app/features/messaging/utils/TextareaSegmentManager';
 import Users from '@app/features/user/state/Users';
 import * as NicknameUtils from '@app/features/user/utils/NicknameUtils';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 
 const MARKDOWN_SEGMENT_PATTERN = /<(@|#|@&)([a-zA-Z0-9]+)>|<(a)?:([^:]+):([a-zA-Z0-9]+)>/g;
 
@@ -45,7 +46,7 @@ export function convertMarkdownToSegments(markdown: string, guildId?: string | n
 			} else if (prefix === '#') {
 				const foundChannel = Channels.getChannel(id);
 				if (foundChannel?.name) {
-					segmentDisplayText = `#${foundChannel.name}`;
+					segmentDisplayText = `#${channelNamePlainText(foundChannel.name)}`;
 					segmentType = 'channel';
 					segmentId = id;
 				}

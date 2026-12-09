@@ -7,6 +7,7 @@ import type {FormInputs} from '@app/features/guild/utils/guild_tabs/GuildOvervie
 import {afkTimeoutOptionsRaw} from '@app/features/guild/utils/guild_tabs/GuildOverviewTabUtils';
 import type {ComboboxOption} from '@app/features/ui/components/form/FormCombobox';
 import {CompactComboboxRow} from '@app/features/user/components/modals/tabs/components/CompactComboboxRow';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import {msg} from '@lingui/core/macro';
 import {Trans, useLingui} from '@lingui/react/macro';
 import type React from 'react';
@@ -53,7 +54,7 @@ export const IdleSettingsSection: React.FC<{
 			{value: null, label: i18n._(NO_AFK_CHANNEL_DESCRIPTOR)},
 			...voiceChannels.map((channel) => ({
 				value: channel.id,
-				label: channel.name ?? i18n._(UNNAMED_CHANNEL_DESCRIPTOR),
+				label: channel.name ? channelNamePlainText(channel.name) : i18n._(UNNAMED_CHANNEL_DESCRIPTOR),
 			})),
 		],
 		[voiceChannels, i18n.locale],

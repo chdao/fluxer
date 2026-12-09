@@ -21,6 +21,7 @@ import * as ModalCommands from '@app/features/ui/commands/ModalCommands';
 import {modal} from '@app/features/ui/commands/ModalCommands';
 import {MenuBottomSheet, type MenuGroupType} from '@app/features/ui/menu_bottom_sheet/MenuBottomSheet';
 import {ChannelFlags} from '@fluxer/constants/src/ThreadConstants';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import {useLingui} from '@lingui/react/macro';
 import {PushPinSimpleIcon, PushPinSimpleSlashIcon, TagIcon} from '@phosphor-icons/react';
 import {observer} from 'mobx-react-lite';
@@ -116,7 +117,7 @@ export const ForumPostMenuSheet = observer(({post, onClose}: {post: Channel; onC
 		<MenuBottomSheet
 			isOpen={true}
 			onClose={onClose}
-			title={post.name ?? undefined}
+			title={post.name ? channelNamePlainText(post.name) : undefined}
 			groups={groups}
 			data-flx="forum.forum-post-context-menu.forum-post-menu-sheet.menu-bottom-sheet"
 		/>

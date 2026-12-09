@@ -3,6 +3,7 @@
 import Users from '@app/features/user/state/Users';
 import * as NicknameUtils from '@app/features/user/utils/NicknameUtils';
 import {MessageFlags, MessageTypes} from '@fluxer/constants/src/ChannelConstants';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import * as SnowflakeUtils from '@fluxer/snowflake/src/SnowflakeUtils';
 import type {I18n} from '@lingui/core';
 import {msg} from '@lingui/core/macro';
@@ -280,7 +281,7 @@ export const SystemMessageUtils = {
 				return i18n._(REMOVED_SOMEONE_FROM_THE_GROUP_DESCRIPTOR, {username});
 			}
 			case MessageTypes.CHANNEL_NAME_CHANGE: {
-				const newName = message.content;
+				const newName = channelNamePlainText(message.content);
 				if (newName) {
 					return i18n._(CHANGED_THE_CHANNEL_NAME_TO_DESCRIPTOR, {username, newName});
 				}
@@ -291,9 +292,9 @@ export const SystemMessageUtils = {
 			case MessageTypes.CALL:
 				return i18n._(STARTED_A_CALL_DESCRIPTOR, {username});
 			case MessageTypes.CHANNEL_FOLLOW_ADD:
-				return i18n._(ADDED_FOLLOWED_CHANNEL_DESCRIPTOR, {username, name: message.content});
+				return i18n._(ADDED_FOLLOWED_CHANNEL_DESCRIPTOR, {username, name: channelNamePlainText(message.content)});
 			case MessageTypes.THREAD_CREATED:
-				return i18n._(STARTED_A_THREAD_NAMED_DESCRIPTOR, {username, threadName: message.content});
+				return i18n._(STARTED_A_THREAD_NAMED_DESCRIPTOR, {username, threadName: channelNamePlainText(message.content)});
 			case MessageTypes.STAGE_START:
 				if (message.mentionEveryone) {
 					return message.content

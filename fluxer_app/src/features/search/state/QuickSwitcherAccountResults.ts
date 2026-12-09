@@ -16,6 +16,7 @@ import type {
 	AccountEngineChannelActivity,
 	AccountEngineUser,
 } from '@fluxer/desktop_ipc/src/AccountEngineContract';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import type {I18n} from '@lingui/core';
 import {msg} from '@lingui/core/macro';
 
@@ -108,10 +109,13 @@ export function accountChannelTitle(channel: AccountEngineChannelActivity, i18n:
 
 export function accountChannelAccessibleName(result: AccountChannelResult, i18n: I18n): string {
 	if (result.guildName == null) {
-		return i18n._(ACCOUNT_DM_LABEL_DESCRIPTOR, {channelName: result.title, accountName: result.accountName});
+		return i18n._(ACCOUNT_DM_LABEL_DESCRIPTOR, {
+			channelName: channelNamePlainText(result.title),
+			accountName: result.accountName,
+		});
 	}
 	return i18n._(ACCOUNT_CHANNEL_LABEL_DESCRIPTOR, {
-		channelName: result.title,
+		channelName: channelNamePlainText(result.title),
 		communityName: result.guildName,
 		accountName: result.accountName,
 	});

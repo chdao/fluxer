@@ -4,6 +4,7 @@ import type {Channel} from '@app/features/channel/models/Channel';
 import {getPostForum} from '@app/features/forum/utils/ForumChannelUtils';
 import * as D from '@app/features/forum/utils/ForumMessageDescriptors';
 import UserGuildSettings from '@app/features/user/state/UserGuildSettings';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import type {I18n} from '@lingui/core';
 
 export function resolveNewPostNotificationLevel(post: Channel, messageId: string): number | null {
@@ -21,5 +22,5 @@ export function resolveNewPostNotificationLevel(post: Channel, messageId: string
 export function formatNewPostNotificationSuffix(i18n: I18n, post: Channel, messageId: string): string | null {
 	if (messageId !== post.id) return null;
 	const forum = getPostForum(post);
-	return forum ? i18n._(D.NEW_POST_IN_FORUM_DESCRIPTOR, {forumName: forum.name ?? ''}) : null;
+	return forum ? i18n._(D.NEW_POST_IN_FORUM_DESCRIPTOR, {forumName: channelNamePlainText(forum.name ?? '')}) : null;
 }

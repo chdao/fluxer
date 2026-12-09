@@ -26,6 +26,7 @@ import {
 } from '@app/features/voice/utils/StageMessageDescriptors';
 import {canManageStageSpeakers, resolveStageRole, type StageRole} from '@app/features/voice/utils/StageUtils';
 import Window from '@app/features/window/state/Window';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import {observer} from 'mobx-react-lite';
 import {useEffect, useRef, useState} from 'react';
 
@@ -150,7 +151,7 @@ export const StageSessionManager = observer(function StageSessionManager() {
 			openStageWelcomeOnce();
 		}
 		if (last?.channelId === stage.id && last.role !== role) {
-			announce(last.role, role, stage.id, stage.name ?? '');
+			announce(last.role, role, stage.id, channelNamePlainText(stage.name ?? ''));
 		}
 	}, [moderating, role, stage]);
 	return null;

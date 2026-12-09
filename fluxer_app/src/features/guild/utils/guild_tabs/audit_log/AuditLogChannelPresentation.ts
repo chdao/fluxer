@@ -134,6 +134,7 @@ import {
 	VOICE_CHANNEL_CONNECTION_LIMIT_DEFAULT,
 } from '@fluxer/constants/src/LimitConstants';
 import type {GuildAuditLogEntryResponse} from '@fluxer/schema/src/domains/guild/GuildAuditLogSchemas';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import type {MessageDescriptor} from '@lingui/core';
 
 type ChannelNoun = ReturnType<typeof channelNoun>;
@@ -337,8 +338,8 @@ export function presentChannelCreate(entry: GuildAuditLogEntryResponse): AuditLo
 function nameRow(name: Transition<string> | null): AuditLogDetailRow | null {
 	if (name?.kind !== 'changed') return null;
 	return row('name', 'neutral', CHANNEL_NAME_CHANGED_ROW, {
-		oldName: {kind: 'name', value: name.before},
-		newName: {kind: 'name', value: name.after},
+		oldName: {kind: 'name', value: channelNamePlainText(name.before)},
+		newName: {kind: 'name', value: channelNamePlainText(name.after)},
 	});
 }
 
@@ -528,7 +529,11 @@ export function presentChannelUpdate(entry: GuildAuditLogEntryResponse): AuditLo
 		return {
 			summary: {
 				descriptor: RENAME_SUMMARIES[noun],
-				values: {actor, oldName: {kind: 'name', value: name.before}, newName: {kind: 'name', value: name.after}},
+				values: {
+					actor,
+					oldName: {kind: 'name', value: channelNamePlainText(name.before)},
+					newName: {kind: 'name', value: channelNamePlainText(name.after)},
+				},
 			},
 			rows: [],
 			blocks: [],

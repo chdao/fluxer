@@ -97,6 +97,7 @@ import Users from '@app/features/user/state/Users';
 import {formatUserTagForStreamerMode} from '@app/features/user/utils/NicknameUtils';
 import {Permissions} from '@fluxer/constants/src/ChannelConstants';
 import type {UserId} from '@fluxer/schema/src/branded/WireIds';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import type {I18n} from '@lingui/core';
 import {matchSorter} from 'match-sorter';
 import {
@@ -986,7 +987,7 @@ function optionToPayload(option: AutocompleteOption, channel: Channel | null): C
 			kind: 'mention',
 			mentionType: 'channel',
 			id: option.channel.id,
-			display: `#${option.channel.name}`,
+			display: `#${channelNamePlainText(option.channel.name ?? '')}`,
 			wire: `<#${option.channel.id}>`,
 		};
 	}
