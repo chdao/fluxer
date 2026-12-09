@@ -454,6 +454,19 @@ describe('Preset banners', () => {
 		expect((await memberPayload()).cosmetics?.preset).toBe('pearl');
 	});
 
+	test('a_row_with_both_a_flag_and_a_preset_sends_the_flag_only', async () => {
+		// An old API pod's flag save, during a mixed-version rollout, leaves a stored preset next to the flag.
+		await wear({flag: 'CA'}).expect(HTTP_STATUS.OK).execute();
+		await guilds.patchMemberIfPresent((await stored())!.toRow(), {preset_banner: 'ocean'});
+		expect((await stored())?.flagBanner).toBe('CA');
+		expect((await stored())?.presetBanner).toBe('ocean');
+		const cosmetics = (await memberPayload()).cosmetics!;
+		expect(cosmetics.flag).toBe('CA');
+		expect('preset' in cosmetics).toBe(false);
+		// The stored preset stays until the member next saves.
+		expect((await stored())?.presetBanner).toBe('ocean');
+	});
+
 	// The off switches.
 
 	test('the_limit_at_zero_refuses_hides_and_unadvertises', async () => {

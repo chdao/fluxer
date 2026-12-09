@@ -363,8 +363,8 @@ async function resolveSlotNameplate(
  * `personal: true`), else the `nameplate_id` slot, the fallback, from its denormalised hash. `guild` is the
  * member's community when the caller holds it; otherwise it is read once per request, and only for a member who
  * wears a personal banner or a flag. `flag` is the flag banner code when it is shown (`resolveFlag`), else the key
- * is absent; `preset` likewise the preset banner code (`resolvePreset`). A member who wears nothing costs no read,
- * and this never throws.
+ * is absent; `preset` likewise the preset banner code (`resolvePreset`), and never next to a shown `flag`. A
+ * member who wears nothing costs no read, and this never throws.
  */
 export async function resolveMemberCosmetics(
 	member: GuildMember,
@@ -389,8 +389,10 @@ export async function resolveMemberCosmetics(
 	const nameplate = personal ?? (hasNameplate ? await resolveSlotNameplate(member, requestCache, guild) : null);
 	if (!nameplate && !nameFont && !flag && !preset) return null;
 	const cosmetics: MemberCosmeticsResponse = {nameplate, name_font: nameFont};
+	// One of flag and preset: a row a mixed-version rollout left with both shows the flag only (the stored preset stays
+	// until the member next saves).
 	if (flag) cosmetics.flag = flag;
-	if (preset) cosmetics.preset = preset;
+	else if (preset) cosmetics.preset = preset;
 	return cosmetics;
 }
 

@@ -705,7 +705,9 @@ upstream files below keep the fork's hunks:
   `cosmetics:everywhere:<user>` record as `presetValue`), and the cross-field supersede in
   `fieldsOfChoice` (a preset request supersedes an earlier flag request and the reverse).
 - **Payloads**: `resolvePreset` in `MemberCosmeticsView.ts` (listed code, `feature_preset_banners` on
-  for the member; reads no guild).
+  for the member; reads no guild). `resolveMemberCosmetics` sends `preset` only when it sends no `flag`,
+  so a row holding both (an old API pod's flag save during a mixed-version rollout) shows the flag
+  only.
 - **Capability**: `preset_banners` in the API's `ENABLED_GATEWAY_FEATURES` (last) and in
   `disabledGatewayFeatures` when `!presetBannersAvailable()` (`RpcService.ts`). On the gateway side it
   is the last entry of the opt-in list. **The gateway is no longer the Erlang one after the
@@ -714,9 +716,12 @@ upstream files below keep the fork's hunks:
   `session_ready_dispatch:opt_in_gateway_features/0` and its eunit
   `fluxer_gateway/test/preset_banners_features_tests.erl` exist only on the Erlang gateway. The Gleam
   port (fork branch `feat-gateway-gleam`, its spec section 9) carries `preset_banners` in its opt-in
-  list from its first commit. When this branch is rebased onto the synced `main`, **drop both Erlang
-  files** and keep the API side; the port's `fork/preset_banners_test.gleam` checks READY against
-  this branch's fixtures.
+  list from its first commit, and nothing more for presets. When this branch is rebased onto the
+  synced `main`, **drop both Erlang files**, keep the API side, and **add** one Gleam test in their
+  place, `fluxer_gateway/test/fluxer_gateway/fork/preset_banners_test.gleam`, against this branch's
+  `packages/constants/fixtures/preset_banners/` files: READY's `gateway_features` with
+  `preset_banners` last, and `cosmetics.preset` passing through a member unchanged (the port spec,
+  sections 4.2 and 9).
 - **Fixtures** `packages/constants/fixtures/preset_banners/` are vendored by the client byte for
   byte: change them only together with the client (and its `SOURCE` hashes).
 - Regenerate `fluxer_api/src/api/openapi/openapi.json` and `fluxer_admin/openapi-admin.json` after
