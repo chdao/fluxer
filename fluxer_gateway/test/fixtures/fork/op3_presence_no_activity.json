@@ -1,7 +1,7 @@
 {
-  "status": "online",
-  "afk": false,
-  "mobile": false,
-  "custom_status": null,
-  "activities": []
+	"status": "online",
+	"afk": false,
+	"mobile": false,
+	"custom_status": null,
+	"activities": []
 }
