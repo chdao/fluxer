@@ -54,6 +54,7 @@ import {MaxPinnedThreadsInForumError} from '@fluxer/errors/src/domains/channel/M
 import {UnknownChannelError} from '@fluxer/errors/src/domains/channel/UnknownChannelError';
 import {InputValidationError} from '@fluxer/errors/src/domains/core/InputValidationError';
 import type {ChannelUpdateThreadRequest} from '@fluxer/schema/src/domains/channel/ChannelRequestSchemas';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import type {ICacheService} from '@pkgs/cache/src/ICacheService';
 import type {IRateLimitService} from '@pkgs/rate_limit/src/IRateLimitService';
 
@@ -320,7 +321,7 @@ export class ThreadModifyService {
 			channelId: channel.id,
 			userId,
 			type: MessageTypes.CHANNEL_NAME_CHANGE,
-			content: channel.name,
+			content: channel.name == null ? channel.name : channelNamePlainText(channel.name),
 			guildId: channel.guildId,
 		});
 		await dispatchMessageCreateBroadcast({gatewayService: this.deps.gatewayService, channel, message});

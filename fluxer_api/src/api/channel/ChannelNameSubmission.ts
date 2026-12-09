@@ -22,14 +22,14 @@ export interface GuildEmojiSource {
 export async function resolveSubmittedChannelNameEmoji(params: {
 	name: string;
 	currentName: string | null | undefined;
-	guildId: GuildID;
+	guildId?: GuildID | null;
 	/** The guild's custom emoji; without it only the current name's tokens are used. */
 	emojiSource?: GuildEmojiSource;
 	maxLength?: number;
 }): Promise<string> {
 	const {name, currentName, guildId, emojiSource} = params;
 	if (!hasChannelNamePlainEmoji(name)) return name;
-	const guildEmojis = (emojiSource ? await emojiSource.listEmojis(guildId) : []).map((emoji) => ({
+	const guildEmojis = (emojiSource && guildId ? await emojiSource.listEmojis(guildId) : []).map((emoji) => ({
 		id: emoji.id,
 		name: emoji.name,
 		animated: emoji.isAnimated,

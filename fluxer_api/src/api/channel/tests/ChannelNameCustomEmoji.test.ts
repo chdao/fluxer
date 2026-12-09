@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {createTestAccount} from '@app/api/auth/tests/AuthTestUtils';
+import {createFriendship, createGroupDmChannel} from '@app/api/channel/tests/ChannelTestUtils';
 import {threadsRequest} from '@app/api/channel/tests/ThreadTestUtils';
 import {createEmoji, getPngDataUrl} from '@app/api/emoji/tests/EmojiTestUtils';
 import {clearChannelThreadsTaintCacheForTesting} from '@app/api/experiment/ChannelThreadsGate';
 import {createGuild} from '@app/api/guild/tests/GuildTestUtils';
 import {ensureSessionStarted} from '@app/api/message/tests/MessageTestUtils';
 import {type ApiTestHarness, createApiTestHarness} from '@app/api/test/ApiTestHarness';
-import {ChannelTypes} from '@fluxer/constants/src/ChannelConstants';
+import {ChannelTypes, MessageTypes} from '@fluxer/constants/src/ChannelConstants';
 import type {ChannelResponse} from '@fluxer/schema/src/domains/channel/ChannelSchemas';
 import type {StartForumThreadResponse} from '@fluxer/schema/src/domains/channel/ForumRequestSchemas';
 import {afterAll, beforeAll, beforeEach, describe, expect, it} from 'vitest';
@@ -181,5 +182,73 @@ describe('custom emoji tokens in channel names', () => {
 			.execute();
 		const channel = await create(token, guildId, 'short', ChannelTypes.GUILD_VOICE);
 		await threadsRequest(harness, token).patch(`/channels/${channel.id}`).body({name}).expect(400).execute();
+	});
+
+	async function messages(token: string, channelId: string): Promise<Array<{type: number; content: string}>> {
+		return threadsRequest<Array<{type: number; content: string}>>(harness, token)
+			.get(`/channels/${channelId}/messages`)
+			.execute();
+	}
+
+	it('keeps same-named emoji with different ids when the plain name is saved back', async () => {
+		const {token, guildId} = await setup();
+		const both = '<:a_x:111111111111111111> <a:a_x:222222222222222222>';
+		const voice = await create(token, guildId, both, ChannelTypes.GUILD_VOICE);
+		expect(voice.name).toBe(':a_x: :a_x:');
+		expect((await rename(token, voice.id, ':a_x: :a_x:')).rich_name).toBe(both);
+		expect((await rename(token, voice.id, ':a_x: :a_x: :a_x:')).rich_name).toBe(`${both} <a:a_x:222222222222222222>`);
+
+		const text = await create(token, guildId, 'general', ChannelTypes.GUILD_TEXT);
+		const thread = await threadsRequest<ChannelResponse>(harness, token)
+			.post(`/channels/${text.id}/threads`)
+			.body({name: `${both} Topic`, type: ChannelTypes.PUBLIC_THREAD})
+			.expect(201)
+			.execute();
+		expect(stored(await rename(token, thread.id, ':a_x: :a_x: Topic'))).toBe(`${both} Topic`);
+		const renames = (await messages(token, thread.id)).filter((m) => m.type === MessageTypes.CHANNEL_NAME_CHANGE);
+		expect(renames).toHaveLength(0);
+	});
+
+	it('writes plain names into rename and thread-created system messages', async () => {
+		const {token, guildId} = await setup();
+		const text = await create(token, guildId, 'general', ChannelTypes.GUILD_TEXT);
+		const thread = await threadsRequest<ChannelResponse>(harness, token)
+			.post(`/channels/${text.id}/threads`)
+			.body({name: `${STATIC} Topic`, type: ChannelTypes.PUBLIC_THREAD})
+			.expect(201)
+			.execute();
+		const created = (await messages(token, text.id)).find((m) => m.type === MessageTypes.THREAD_CREATED);
+		expect(created?.content).toBe(':party_blob: Topic');
+		await rename(token, thread.id, `${ANIMATED} Renamed`);
+		const renamed = (await messages(token, thread.id)).find((m) => m.type === MessageTypes.CHANNEL_NAME_CHANGE);
+		expect(renamed?.content).toBe(':Dancing_Cat: Renamed');
+	});
+
+	it("resolves :name: of the guild's emoji when a thread is created", async () => {
+		const {token, guildId} = await setup();
+		const emoji = await createEmoji(harness, token, guildId, {name: 'PlantRub', image: getPngDataUrl()});
+		const text = await create(token, guildId, 'general', ChannelTypes.GUILD_TEXT);
+		const thread = await threadsRequest<ChannelResponse>(harness, token)
+			.post(`/channels/${text.id}/threads`)
+			.body({name: ':PlantRub: Topic :nope:', type: ChannelTypes.PUBLIC_THREAD})
+			.expect(201)
+			.execute();
+		expect(thread.rich_name).toBe(`<:PlantRub:${emoji.id}> Topic :nope:`);
+	});
+
+	it('keeps group DM emoji when the plain name is saved back, with a plain rename message', async () => {
+		const owner = await createTestAccount(harness);
+		const a = await createTestAccount(harness);
+		const b = await createTestAccount(harness);
+		for (const account of [owner, a, b]) await ensureSessionStarted(harness, account.token);
+		await createFriendship(harness, owner, a);
+		await createFriendship(harness, owner, b);
+		const group = await createGroupDmChannel(harness, owner.token, [a.userId, b.userId]);
+		const named = await rename(owner.token, group.id, `Crew ${STATIC}`);
+		expect(named.rich_name).toBe(`Crew ${STATIC}`);
+		expect(named.name).toBe('Crew :party_blob:');
+		expect((await rename(owner.token, group.id, 'Crew :party_blob: 2')).rich_name).toBe(`Crew ${STATIC} 2`);
+		const renames = (await messages(owner.token, group.id)).filter((m) => m.type === MessageTypes.CHANNEL_NAME_CHANGE);
+		expect(renames.map((m) => m.content)).toEqual(expect.arrayContaining(['Crew :party_blob:', 'Crew :party_blob: 2']));
 	});
 });

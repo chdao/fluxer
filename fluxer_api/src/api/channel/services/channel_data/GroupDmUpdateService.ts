@@ -2,6 +2,7 @@
 
 import type {ChannelID, UserID} from '@app/api/BrandedTypes';
 import {createMessageID} from '@app/api/BrandedTypes';
+import {resolveSubmittedChannelNameEmoji} from '@app/api/channel/ChannelNameSubmission';
 import type {ChannelRepository} from '@app/api/channel/ChannelRepository';
 import type {ChannelUtilsService} from '@app/api/channel/services/channel_data/ChannelUtilsService';
 import {requireGroupDmMember} from '@app/api/channel/services/group_dm/GroupDmHelpers';
@@ -21,6 +22,7 @@ import {GroupDmMatureContentIneligibleError} from '@fluxer/errors/src/domains/ch
 import {MissingPermissionsError} from '@fluxer/errors/src/domains/core/MissingPermissionsError';
 import {CannotTransferOwnershipToBotError} from '@fluxer/errors/src/domains/guild/CannotTransferOwnershipToBotError';
 import {UnknownUserError} from '@fluxer/errors/src/domains/user/UnknownUserError';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 
 export class GroupDmUpdateService {
 	constructor(
@@ -80,8 +82,11 @@ export class GroupDmUpdateService {
 			}
 			updates.owner_id = ownerId;
 		}
-		if (name !== undefined) {
-			updates.name = name;
+		// A client that shows the plain name keeps the group's emoji when it saves it back.
+		const newName =
+			typeof name === 'string' ? await resolveSubmittedChannelNameEmoji({name, currentName: channel.name}) : name;
+		if (newName !== undefined) {
+			updates.name = newName;
 		}
 		if (nicks !== undefined) {
 			if (nicks === null) {
@@ -143,14 +148,14 @@ export class GroupDmUpdateService {
 			},
 			channel.toRow(),
 		);
-		if (name !== undefined && name !== channel.name) {
+		if (newName !== undefined && newName !== channel.name) {
 			const messageId = createMessageID(await this.snowflakeService.generateForChannel(channelId));
 			const message = await this.messagePersistenceService.createSystemMessage({
 				messageId,
 				channelId,
 				userId,
 				type: MessageTypes.CHANNEL_NAME_CHANGE,
-				content: name,
+				content: newName == null ? newName : channelNamePlainText(newName),
 			});
 			await dispatchMessageCreateBroadcast({gatewayService: this.gatewayService, channel: updatedChannel, message});
 		}

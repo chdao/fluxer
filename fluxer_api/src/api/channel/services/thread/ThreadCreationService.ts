@@ -11,6 +11,7 @@ import {
 	type UserID,
 } from '@app/api/BrandedTypes';
 import {mapChannelToResponse} from '@app/api/channel/ChannelMappers';
+import {resolveSubmittedChannelNameEmoji} from '@app/api/channel/ChannelNameSubmission';
 import type {MessageRequest} from '@app/api/channel/MessageTypes';
 import type {CreateThreadParams} from '@app/api/channel/repositories/ThreadRepository';
 import type {AuthenticatedChannel} from '@app/api/channel/services/AuthenticatedChannel';
@@ -59,6 +60,7 @@ import {
 	resolveTextThreadType,
 	ServerMessageFlags,
 	TEXT_THREAD_PARENT_CHANNEL_TYPES,
+	THREAD_NAME_MAX_LENGTH,
 	ThreadMemberFlags,
 } from '@fluxer/constants/src/ThreadConstants';
 import {
@@ -79,6 +81,7 @@ import type {
 } from '@fluxer/schema/src/domains/channel/ForumRequestSchemas';
 import type {ThreadChannelResponse} from '@fluxer/schema/src/domains/channel/ThreadRequestSchemas';
 import type {MessageResponse} from '@fluxer/schema/src/domains/message/MessageResponseSchemas';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import * as BucketUtils from '@fluxer/snowflake/src/SnowflakeBuckets';
 
 const THREAD_CREATED_MESSAGE_RECENT_WINDOW = 5;
@@ -484,7 +487,14 @@ export class ThreadCreationService {
 		assert(guildId !== null);
 		const ownerId = creator.kind === 'user' ? creator.user.id : creator.ownerId;
 		const {threads} = this.ctx.channelRepository;
-		contentModerationService.scanText(params.input.name, {
+		const name = await resolveSubmittedChannelNameEmoji({
+			name: params.input.name,
+			currentName: null,
+			guildId,
+			emojiSource: this.ctx.guildRepository,
+			maxLength: THREAD_NAME_MAX_LENGTH,
+		});
+		contentModerationService.scanText(name, {
 			userId: ownerId,
 			guildId,
 			channelId: params.threadId,
@@ -498,7 +508,7 @@ export class ThreadCreationService {
 			channel_id: params.threadId,
 			guild_id: guildId,
 			type: params.type,
-			name: params.input.name,
+			name,
 			topic: null,
 			icon_hash: null,
 			url: null,
@@ -615,7 +625,7 @@ export class ThreadCreationService {
 			webhook_id: null,
 			webhook_name: null,
 			webhook_avatar_hash: null,
-			content: view.channel.name,
+			content: view.channel.name == null ? view.channel.name : channelNamePlainText(view.channel.name),
 			edited_timestamp: null,
 			pinned_timestamp: null,
 			flags: 0,
