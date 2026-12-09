@@ -10,6 +10,7 @@ import {
 	type UserID,
 } from '@app/api/BrandedTypes';
 import {mapChannelToResponse} from '@app/api/channel/ChannelMappers';
+import {resolveSubmittedChannelNameEmoji} from '@app/api/channel/ChannelNameSubmission';
 import type {ChannelRepository} from '@app/api/channel/ChannelRepository';
 import {
 	buildThreadParentPatch,
@@ -196,7 +197,12 @@ export class ChannelOperationsService {
 				]),
 			);
 		}
-		let channelName = params.data.name;
+		let channelName = await resolveSubmittedChannelNameEmoji({
+			name: params.data.name,
+			currentName: null,
+			guildId: params.guildId,
+			emojiSource: this.guildRepository,
+		});
 		let guildFeatures: Array<string> | null = null;
 		const textNamed =
 			params.data.type === ChannelTypes.GUILD_TEXT ||

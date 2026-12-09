@@ -162,3 +162,44 @@ export function channelNameResponseFields<T extends string | null | undefined>(
 	if (typeof name !== 'string' || !hasChannelNameEmoji(name)) return {name};
 	return {name: channelNamePlainText(name), rich_name: name};
 }
+
+export interface ChannelNameGuildEmoji {
+	id: string | bigint;
+	name: string;
+	animated: boolean;
+}
+
+/** Whether `text` has a `:name:` outside custom emoji tokens, i.e. something a submitted name could resolve. */
+export function hasChannelNamePlainEmoji(text: string): boolean {
+	const regex = new RegExp(PLAIN_EMOJI_REGEX_SOURCE, 'g');
+	for (let match = regex.exec(text); match !== null; match = regex.exec(text)) {
+		if (match[4] !== undefined) return true;
+	}
+	return false;
+}
+
+/**
+ * Turns `:name:` in a channel name submitted by a client back into custom emoji tokens: first by
+ * the tokens of the channel's current name (so a client that only shows the plain name keeps its
+ * emoji when it saves), then by the guild's custom emoji of exactly that name. When several guild
+ * emoji share a name, the one with the lowest id (the oldest) wins. Anything else stays literal;
+ * tokens already in the name are kept. The result may be longer than the submitted name.
+ */
+export function resolveSubmittedChannelName(
+	submitted: string,
+	options: {currentName?: string | null; guildEmojis?: ReadonlyArray<ChannelNameGuildEmoji>},
+): string {
+	if (!hasChannelNamePlainEmoji(submitted)) return submitted;
+	const known = channelNameEmojiTokensByName(options.currentName ?? '');
+	const byName = new Map<string, ChannelNameGuildEmoji>();
+	for (const emoji of options.guildEmojis ?? []) {
+		const existing = byName.get(emoji.name);
+		if (!existing || BigInt(emoji.id) < BigInt(existing.id)) byName.set(emoji.name, emoji);
+	}
+	return channelNameFromPlainText(submitted, known, {
+		resolve: (name) => {
+			const emoji = byName.get(name);
+			return emoji ? channelNameEmojiToken({id: String(emoji.id), name: emoji.name, animated: emoji.animated}) : null;
+		},
+	});
+}

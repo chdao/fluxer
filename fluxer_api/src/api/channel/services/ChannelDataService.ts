@@ -113,6 +113,7 @@ export class ChannelDataService {
 			snowflakeService,
 			messagePersistence: messagePersistenceService,
 			utils: this.utils,
+			guildRepository,
 		});
 		this.groupDmUpdate = new GroupDmUpdateService(
 			channelRepository,

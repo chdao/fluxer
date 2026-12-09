@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {createMessageID, type UserID} from '@app/api/BrandedTypes';
+import {type GuildEmojiSource, resolveSubmittedChannelNameEmoji} from '@app/api/channel/ChannelNameSubmission';
 import type {ChannelRepository} from '@app/api/channel/ChannelRepository';
 import type {ThreadStatePatch} from '@app/api/channel/repositories/ThreadRepository';
 import type {AuthenticatedChannel, AuthenticatedThread} from '@app/api/channel/services/AuthenticatedChannel';
@@ -37,6 +38,7 @@ import {
 	MAX_PINNED_THREADS_PER_FORUM,
 	MAX_THREAD_MEMBERS,
 	settableChannelFlags,
+	THREAD_NAME_MAX_LENGTH,
 } from '@fluxer/constants/src/ThreadConstants';
 import {
 	canDeleteThread,
@@ -64,6 +66,8 @@ interface ThreadModifyServiceDeps {
 	snowflakeService: ISnowflakeService;
 	messagePersistence: MessagePersistenceService;
 	utils: ChannelUtilsService;
+	/** Resolves `:name:` in a new thread name to the guild's custom emoji. */
+	guildRepository?: GuildEmojiSource;
 }
 
 type ThreadUpdateData = Omit<ChannelUpdateThreadRequest, 'type'> & {
@@ -118,6 +122,15 @@ export class ThreadModifyService {
 		const thread = authChannel.thread;
 		const channel = authChannel.channel;
 		if (!thread || channel.guildId === null) throw new UnknownChannelError();
+		if (typeof data.name === 'string') {
+			data.name = await resolveSubmittedChannelNameEmoji({
+				name: data.name,
+				currentName: channel.name,
+				guildId: channel.guildId,
+				emojiSource: this.deps.guildRepository,
+				maxLength: THREAD_NAME_MAX_LENGTH,
+			});
+		}
 		const {state, parent} = thread;
 		if (data.flags !== undefined && (data.flags & ~settableChannelFlags(channel.type, parent.type)) !== 0) {
 			throw InputValidationError.fromCode('flags', ValidationErrorCodes.INVALID_FORMAT);

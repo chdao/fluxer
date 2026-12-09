@@ -2,6 +2,7 @@
 
 import {createTestAccount} from '@app/api/auth/tests/AuthTestUtils';
 import {threadsRequest} from '@app/api/channel/tests/ThreadTestUtils';
+import {createEmoji, getPngDataUrl} from '@app/api/emoji/tests/EmojiTestUtils';
 import {clearChannelThreadsTaintCacheForTesting} from '@app/api/experiment/ChannelThreadsGate';
 import {createGuild} from '@app/api/guild/tests/GuildTestUtils';
 import {ensureSessionStarted} from '@app/api/message/tests/MessageTestUtils';
@@ -129,5 +130,56 @@ describe('custom emoji tokens in channel names', () => {
 		const zod = channels.find((channel) => channel.rich_name === `General Zod ${ANIMATED}`);
 		expect(zod?.name).toBe('General Zod :Dancing_Cat:');
 		for (const channel of channels.filter((c) => c !== zod)) expect(channel.rich_name).toBeUndefined();
+	});
+
+	it('keeps the emoji when a client saves the plain name back', async () => {
+		const {token, guildId} = await setup();
+		const channel = await create(token, guildId, `General Zod ${ANIMATED}`, ChannelTypes.GUILD_VOICE);
+		const saved = await rename(token, channel.id, 'General Zod :Dancing_Cat: v2');
+		expect(saved.rich_name).toBe(`General Zod ${ANIMATED} v2`);
+		expect(saved.name).toBe('General Zod :Dancing_Cat: v2');
+
+		const text = await create(token, guildId, `${STATIC}-chat`, ChannelTypes.GUILD_TEXT);
+		expect(stored(await rename(token, text.id, ':party_blob:-chat'))).toBe(`${STATIC}-chat`);
+
+		const thread = await threadsRequest<ChannelResponse>(harness, token)
+			.post(`/channels/${text.id}/threads`)
+			.body({name: `${STATIC} Topic`, type: ChannelTypes.PUBLIC_THREAD})
+			.expect(201)
+			.execute();
+		expect(stored(await rename(token, thread.id, ':party_blob: Topic 2'))).toBe(`${STATIC} Topic 2`);
+	});
+
+	it("turns :name: of the guild's custom emoji into a token on create and rename", async () => {
+		const {token, guildId} = await setup();
+		const emoji = await createEmoji(harness, token, guildId, {name: 'PlantRub', image: getPngDataUrl()});
+		const emojiToken = `<:PlantRub:${emoji.id}>`;
+		const channel = await create(token, guildId, 'General Zod :PlantRub:', ChannelTypes.GUILD_VOICE);
+		expect(channel.rich_name).toBe(`General Zod ${emojiToken}`);
+		expect(channel.name).toBe('General Zod :PlantRub:');
+		const text = await create(token, guildId, 'general', ChannelTypes.GUILD_TEXT);
+		expect(stored(await rename(token, text.id, ':PlantRub:-chat'))).toBe(`${emojiToken}-chat`);
+	});
+
+	it('keeps unknown :name: text literal', async () => {
+		const {token, guildId} = await setup();
+		const channel = await create(token, guildId, 'Time :nope: 12:30', ChannelTypes.GUILD_VOICE);
+		expect(channel.name).toBe('Time :nope: 12:30');
+		expect(channel.rich_name).toBeUndefined();
+	});
+
+	it('rejects a name that tokens would push past 100 characters', async () => {
+		const {token, guildId} = await setup();
+		const emoji = await createEmoji(harness, token, guildId, {name: 'blob', image: getPngDataUrl()});
+		const name = `${'x'.repeat(92)} :blob:`;
+		expect(name.length).toBeLessThanOrEqual(100);
+		expect(`${'x'.repeat(92)} <:blob:${emoji.id}>`.length).toBeGreaterThan(100);
+		await threadsRequest(harness, token)
+			.post(`/guilds/${guildId}/channels`)
+			.body({name, type: ChannelTypes.GUILD_VOICE})
+			.expect(400)
+			.execute();
+		const channel = await create(token, guildId, 'short', ChannelTypes.GUILD_VOICE);
+		await threadsRequest(harness, token).patch(`/channels/${channel.id}`).body({name}).expect(400).execute();
 	});
 });

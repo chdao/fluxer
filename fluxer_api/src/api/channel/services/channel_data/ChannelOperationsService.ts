@@ -10,6 +10,7 @@ import {
 	type RoleID,
 	type UserID,
 } from '@app/api/BrandedTypes';
+import {resolveSubmittedChannelNameEmoji} from '@app/api/channel/ChannelNameSubmission';
 import type {ChannelRepository} from '@app/api/channel/ChannelRepository';
 import type {ChannelAccess} from '@app/api/channel/services/AuthenticatedChannel';
 import {
@@ -312,11 +313,20 @@ export class ChannelOperationsService {
 			messageId: null,
 			surface: 'profile_field',
 		});
-		let channelName = data.name ?? channel.name;
-		if (data.name !== undefined && (isTextNamedChannelType(channel.type) || channel.isThreadOnly())) {
+		const submittedName =
+			data.name == null
+				? data.name
+				: await resolveSubmittedChannelNameEmoji({
+						name: data.name,
+						currentName: channel.name,
+						guildId: guildIdValue,
+						emojiSource: this.guildRepository,
+					});
+		let channelName = submittedName ?? channel.name;
+		if (submittedName != null && (isTextNamedChannelType(channel.type) || channel.isThreadOnly())) {
 			const hasFlexibleNamesEnabled = guild.features?.includes(GuildFeatures.TEXT_CHANNEL_FLEXIBLE_NAMES) ?? false;
 			if (!hasFlexibleNamesEnabled) {
-				channelName = ChannelNameType.parse(data.name);
+				channelName = ChannelNameType.parse(submittedName);
 			}
 		}
 		const voiceLike = isGuildVoiceLikeChannelType(channel.type);

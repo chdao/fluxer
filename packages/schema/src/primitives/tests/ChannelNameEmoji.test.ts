@@ -8,9 +8,11 @@ import {
 	channelNameResponseFields,
 	findChannelNameEmojiQuery,
 	hasChannelNameEmoji,
+	hasChannelNamePlainEmoji,
 	insertIntoChannelName,
 	mapChannelNameText,
 	parseChannelNameEmoji,
+	resolveSubmittedChannelName,
 } from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import {ChannelNameType} from '@fluxer/schema/src/primitives/ChannelValidators';
 import {describe, expect, it} from 'vitest';
@@ -180,5 +182,35 @@ describe('channelNameResponseFields', () => {
 		expect(channelNameResponseFields('general :x: 🎉')).toEqual({name: 'general :x: 🎉'});
 		expect(channelNameResponseFields(null)).toEqual({name: null});
 		expect(channelNameResponseFields(undefined)).toEqual({name: undefined});
+	});
+});
+
+describe('resolveSubmittedChannelName', () => {
+	const guildEmojis = [
+		{id: '30', name: 'blob', animated: false},
+		{id: '20', name: 'blob', animated: true},
+		{id: 40n, name: 'cat', animated: false},
+	];
+
+	it('restores tokens from the current name first', () => {
+		expect(resolveSubmittedChannelName('Zod :blob: :cat:', {currentName: 'x <:blob:99>', guildEmojis})).toBe(
+			'Zod <:blob:99> <:cat:40>',
+		);
+	});
+
+	it('picks the lowest id when guild emoji share a name', () => {
+		expect(resolveSubmittedChannelName(':blob:', {guildEmojis})).toBe('<a:blob:20>');
+	});
+
+	it('leaves unknown names, tokens and plain names alone', () => {
+		expect(resolveSubmittedChannelName(':nope: <:blob:5>', {guildEmojis})).toBe(':nope: <:blob:5>');
+		expect(resolveSubmittedChannelName('general', {guildEmojis})).toBe('general');
+		expect(resolveSubmittedChannelName(':blob:', {})).toBe(':blob:');
+	});
+
+	it('detects names that could resolve', () => {
+		expect(hasChannelNamePlainEmoji('a :blob: b')).toBe(true);
+		expect(hasChannelNamePlainEmoji('<:blob:12> b')).toBe(false);
+		expect(hasChannelNamePlainEmoji('time 12:30')).toBe(false);
 	});
 });
