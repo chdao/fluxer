@@ -410,17 +410,41 @@ export const PRESET_BANNER_CODES = Object.freeze([
 	'pearl',
 ] as const);
 
-export type PresetBannerCode = (typeof PRESET_BANNER_CODES)[number];
+/**
+ * Personal preset banners: built-in banners like the others, drawn by every client wherever they are worn, but worn
+ * only by the users the instance assigns each code to (`FLUXER_PERSONAL_PRESETS`, server config). Anyone else's
+ * save is refused exactly like a code that does not exist. Not in `PRESET_BANNER_CODES`, whose list and order stay
+ * the shared pickers'; a code is never renamed or reused, and never one of `PRESET_BANNER_CODES`.
+ */
+export const PERSONAL_PRESET_BANNER_CODES = Object.freeze(['spacecity'] as const);
+
+type SharedPresetBannerCode = (typeof PRESET_BANNER_CODES)[number];
+export type PersonalPresetBannerCode = (typeof PERSONAL_PRESET_BANNER_CODES)[number];
+/** Any preset banner code a member row may hold: a shared one or a personal one. */
+export type PresetBannerCode = SharedPresetBannerCode | PersonalPresetBannerCode;
+
+/** Every preset banner code: `PRESET_BANNER_CODES`, then `PERSONAL_PRESET_BANNER_CODES`. */
+export const ALL_PRESET_BANNER_CODES: ReadonlyArray<PresetBannerCode> = Object.freeze([
+	...PRESET_BANNER_CODES,
+	...PERSONAL_PRESET_BANNER_CODES,
+]);
 
 /** The shape of a preset banner code on the wire: 2 to 16 characters, lower case, so never a flag code's shape. */
 export const PRESET_BANNER_CODE_PATTERN = /^[a-z][a-z0-9_]{1,15}$/;
 
-const PRESET_BANNER_CODE_SET: ReadonlySet<string> = new Set(PRESET_BANNER_CODES);
+const PRESET_BANNER_CODE_SET: ReadonlySet<string> = new Set(ALL_PRESET_BANNER_CODES);
+const PERSONAL_PRESET_BANNER_CODE_SET: ReadonlySet<string> = new Set(PERSONAL_PRESET_BANNER_CODES);
 
 /**
  * Whether `value` is a preset banner code: exactly the shape of `PRESET_BANNER_CODE_PATTERN` and a member of
- * `PRESET_BANNER_CODES`. The one check every request, stored row and payload goes through.
+ * `PRESET_BANNER_CODES` or `PERSONAL_PRESET_BANNER_CODES`. The one check every request, stored row and payload goes
+ * through (who may wear a personal code is the server's own check, not this one).
  */
 export function isPresetBannerCode(value: unknown): value is PresetBannerCode {
 	return typeof value === 'string' && PRESET_BANNER_CODE_PATTERN.test(value) && PRESET_BANNER_CODE_SET.has(value);
+}
+
+/** Whether `value` is one of `PERSONAL_PRESET_BANNER_CODES`. */
+export function isPersonalPresetBannerCode(value: unknown): value is PersonalPresetBannerCode {
+	return typeof value === 'string' && PERSONAL_PRESET_BANNER_CODE_SET.has(value);
 }

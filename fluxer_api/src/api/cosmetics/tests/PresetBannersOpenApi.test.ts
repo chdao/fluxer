@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {PRESET_BANNER_CODES} from '@fluxer/constants/src/CosmeticsConstants';
+import {ALL_PRESET_BANNER_CODES} from '@fluxer/constants/src/CosmeticsConstants';
 import {describe, expect, test} from 'vitest';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../..');
@@ -30,12 +30,17 @@ describe('preset banners in the OpenAPI documents', () => {
 	test('the_openapi_document_has_the_preset_fields', () => {
 		const preset = api.MemberCosmeticsUpdateRequest?.properties?.preset;
 		expect(JSON.stringify(preset)).toContain('#/components/schemas/PresetBannerCodeType');
-		expect(enumOf(api.PresetBannerCodeType!)).toEqual([...PRESET_BANNER_CODES]);
+		// The shared codes, then the personal ones (spacecity).
+		expect(enumOf(api.PresetBannerCodeType!)).toEqual([...ALL_PRESET_BANNER_CODES]);
 
 		expect(Object.keys(api.MemberCosmeticsResponse?.properties ?? {})).toContain('preset');
 		expect(Object.keys(api.MyGuildCosmeticsResponse?.properties ?? {})).toEqual(
-			expect.arrayContaining(['preset', 'preset_displayed']),
+			expect.arrayContaining(['preset', 'preset_displayed', 'personal_presets']),
 		);
+		for (const name of ['MyGuildCosmeticsResponse', 'CosmeticsCatalogueResponse']) {
+			const list = api[name]?.properties?.personal_presets;
+			expect(JSON.stringify(list?.items), name).toContain('#/components/schemas/PresetBannerCodeType');
+		}
 		expect(Object.keys(api.InstanceFeaturesSchema?.properties ?? {})).toContain('preset_banners');
 	});
 

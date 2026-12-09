@@ -369,11 +369,12 @@ describe('Flag banners', () => {
 	test('my_guild_cosmetics_answers_the_flag_and_whether_it_is_displayed', async () => {
 		await wear({nameplate_id: INSTANCE_NAMEPLATE_ID.toString(), flag: 'CA'}).expect(HTTP_STATUS.OK).execute();
 		const mine = await myCosmetics();
-		// The flag fixture predates preset banners, which add their two keys (PresetBanners.test.ts pins them).
+		// The flag fixture predates preset banners, which add their keys (PresetBanners.test.ts pins them).
 		expect(MyGuildCosmeticsResponseSchema.parse(mine)).toEqual({
 			...MyGuildCosmeticsResponseSchema.parse(fixture('my_guild_cosmetics.json')),
 			preset: null,
 			preset_displayed: true,
+			personal_presets: [],
 		});
 		await patchFlags(HIDE_FLAGS).expect(HTTP_STATUS.OK).execute();
 		expect(await myCosmetics()).toMatchObject({flag: 'CA', flag_displayed: false, personal_displayed: true});

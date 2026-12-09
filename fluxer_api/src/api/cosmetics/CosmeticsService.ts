@@ -47,6 +47,7 @@ import type {NameplateImageService, PreparedNameplate} from '@app/api/cosmetics/
 import type {NameplateRepository} from '@app/api/cosmetics/NameplateRepository';
 import {forgetPersonalById, primePersonalById} from '@app/api/cosmetics/PersonalNameplateCache';
 import type {PersonalNameplateRepository} from '@app/api/cosmetics/PersonalNameplateRepository';
+import {personalPresetsOf, userMayChoosePreset} from '@app/api/cosmetics/PersonalPresets';
 import type {PersonalRetirement} from '@app/api/cosmetics/PersonalRetirement';
 import {userMayWearPresetBanner} from '@app/api/cosmetics/PresetBannerAvailability';
 import {
@@ -242,9 +243,10 @@ export class CosmeticsService implements PersonalCosmeticsClearer {
 
 	/**
 	 * `GET /cosmetics/catalogue`: the available instance banners (without `worn_by` or uploader) and fonts, and
-	 * the default community limits. No guild context, so the limits are the instance defaults.
+	 * the default community limits. No guild context, so the limits are the instance defaults. `personal_presets` is
+	 * the personal preset codes the caller owns (never anyone else's), for the pickers.
 	 */
-	async getCatalogue(): Promise<CosmeticsCatalogueResponse> {
+	async getCatalogue(userId: UserID): Promise<CosmeticsCatalogueResponse> {
 		const [banners, fonts] = await Promise.all([
 			this.nameplates.listByGuild(INSTANCE_SCOPE),
 			this.members.fonts.list(),
@@ -266,6 +268,7 @@ export class CosmeticsService implements PersonalCosmeticsClearer {
 					null,
 				),
 			},
+			personal_presets: personalPresetsOf(userId),
 		};
 	}
 
@@ -543,7 +546,8 @@ export class CosmeticsService implements PersonalCosmeticsClearer {
 	 * banner is: the community's `HIDE_FLAGS` is clear and both `feature_member_cosmetics` and `feature_flag_banners`
 	 * are on for the caller. `preset` is the stored preset banner code (null when none, or one no longer listed), and
 	 * `preset_displayed` whether one is shown: `feature_member_cosmetics` and `feature_preset_banners` both on for the
-	 * caller (no community switch). Members only.
+	 * caller (no community switch). `personal_presets` is the personal preset codes the caller owns, so the picker
+	 * shows them (never anyone else's). Members only.
 	 */
 	async getMyGuildCosmetics(guildId: GuildID, userId: UserID): Promise<MyGuildCosmeticsResponse> {
 		await this.gatewayService.getGuildData({userId, guildId});
@@ -574,6 +578,7 @@ export class CosmeticsService implements PersonalCosmeticsClearer {
 			flag_displayed: flagDisplayed,
 			preset: isPresetBannerCode(member.presetBanner) ? member.presetBanner : null,
 			preset_displayed: presetDisplayed,
+			personal_presets: personalPresetsOf(userId),
 		};
 	}
 
@@ -786,7 +791,7 @@ export class CosmeticsService implements PersonalCosmeticsClearer {
 			if (!current) return {outcome: 'not_member' as const, member: null};
 			const live = await liveEverywhereChoice(this.members.everywhere, job, guildId);
 			if (!everywhereChoiceChanges(live)) return {outcome: 'superseded' as const, member: null};
-			const choice = wornChoice(live, personalId);
+			const choice = wornChoice(userId, live, personalId);
 			if (!choice) return {outcome: 'refused' as const, member: null};
 			const outcome = await this.wearCheck.checkWear(userId, guildId, choice);
 			if (!outcome.ok) return {outcome: 'refused' as const, member: null};
@@ -1452,14 +1457,16 @@ function chosenColumns(choice: CosmeticsChoice, outcome: WearOutcome & {ok: true
 /**
  * A "set everywhere" job's live choice as the wear check takes it: the personal slot becomes the id it held when
  * the job started (`personalId`), or the whole write is refused (null) when a personal banner is to be worn and
- * the slot is no longer active. A null slot takes the personal banner off. A preset banner code no longer listed is
- * left out and the rest is worn (refused, null, when nothing else is left).
+ * the slot is no longer active. A null slot takes the personal banner off. A preset banner code no longer listed, or
+ * a personal one `userId` no longer owns, is left out and the rest is worn (refused, null, when nothing else is
+ * left).
  */
-function wornChoice(live: EverywhereChoice, personalId: bigint | null): CosmeticsChoice | null {
+function wornChoice(userId: bigint, live: EverywhereChoice, personalId: bigint | null): CosmeticsChoice | null {
 	const choice: CosmeticsChoice = {};
 	if (live.flag !== undefined) choice.flag = live.flag;
-	if (live.preset === null || isPresetBannerCode(live.preset)) choice.preset = live.preset;
-	else if (live.preset !== undefined && Object.keys(live).length === 1) return null;
+	if (live.preset === null || (isPresetBannerCode(live.preset) && userMayChoosePreset(userId, live.preset))) {
+		choice.preset = live.preset;
+	} else if (live.preset !== undefined && Object.keys(live).length === 1) return null;
 	if (live.nameplateId !== undefined) choice.nameplateId = live.nameplateId;
 	if (live.nameFontId !== undefined) choice.nameFontId = live.nameFontId;
 	if (live.personalSlot === null) choice.personalNameplateId = null;

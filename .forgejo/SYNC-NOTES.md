@@ -682,6 +682,14 @@ upstream files below keep the fork's hunks:
 - **Constants** in `CosmeticsConstants.ts`: `PRESET_BANNER_CODES` (the twenty codes, in order; frozen:
   the client checks its recipes against them), `PRESET_BANNER_CODE_PATTERN` (`^[a-z][a-z0-9_]{1,15}$`),
   `isPresetBannerCode`.
+- **Personal presets**: `PERSONAL_PRESET_BANNER_CODES` (`spacecity`; `isPresetBannerCode` accepts them
+  too, `ALL_PRESET_BANNER_CODES` is both lists, the schema's `PresetBannerCodeType` enum is both), owned
+  per instance through `FLUXER_PERSONAL_PRESETS` (`code:userId[,userId...][;...]`, read once by
+  `fluxer_api/src/api/cosmetics/PersonalPresets.ts`, api and worker). A non-owner's code is refused as a
+  non-code: per requester by the request schema (`memberCosmeticsUpdateRequestFor`, the controller's
+  `schemaFor`), and `INVALID_PRESET` in `WearCheck` and `wornChoice` for jobs and the standing choice.
+  `personal_presets` (the requester's own codes) on `MyGuildCosmeticsResponse` and
+  `CosmeticsCatalogueResponse`; `getCatalogue` takes the caller. No owner id in code, tests or docs.
 - **Column** `guild_members.preset_banner` (text; model field `presetBanner`) in `GuildTypes.ts`,
   `models/GuildMember.ts`, the two new-member writers (`GuildMemberOperationsService.ts`,
   `GuildOperationsService.ts`, which write `preset_banner: null`) and
