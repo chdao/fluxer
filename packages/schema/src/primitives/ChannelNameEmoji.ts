@@ -81,3 +81,72 @@ export function insertIntoChannelName(
 	const to = Math.max(from, Math.min(end, value.length));
 	return {value: value.slice(0, from) + insert + value.slice(to), cursor: from + insert.length};
 }
+
+/**
+ * The custom emoji tokens in a channel name keyed by emoji name, for a field that shows the name
+ * as plain `:name:` text. When one name appears with different ids, the last one wins.
+ */
+export function channelNameEmojiTokensByName(name: string, into?: Map<string, string>): Map<string, string> {
+	const tokens = into ?? new Map<string, string>();
+	for (const piece of parseChannelNameEmoji(name)) {
+		if (piece.kind === 'emoji') tokens.set(piece.name, piece.token);
+	}
+	return tokens;
+}
+
+/** A custom emoji token, or a `:name:` (group 1 is the name). Tokens are matched so their insides are never read as `:name:`. */
+const PLAIN_EMOJI_REGEX_SOURCE = `${CUSTOM_EMOJI_TOKEN_SOURCE}|:([A-Za-z0-9_]{2,32}):`;
+
+export interface ChannelNameFromPlainTextOptions {
+	/** Finds the token for a `:name:` that is not in `known` (e.g. a usable custom emoji of that exact name). */
+	resolve?: (name: string) => string | null | undefined;
+	/**
+	 * The longest name allowed. Names from `known` are always replaced; a resolved name is replaced
+	 * only if its token still fits, else it stays literal `:name:` text. A token is never cut.
+	 */
+	maxLength?: number;
+}
+
+/**
+ * Turns the plain text a channel name field shows (`General :PlantRub:`) back into the name to
+ * save (`General <a:PlantRub:1561987686485458968>`): each `:name:` whose name is in `known`, or
+ * that `resolve` finds, becomes its token. Other `:word:` text, unicode emoji and tokens already in
+ * the text stay as they are.
+ */
+export function channelNameFromPlainText(
+	text: string,
+	known: ReadonlyMap<string, string>,
+	options: ChannelNameFromPlainTextOptions = {},
+): string {
+	const regex = new RegExp(PLAIN_EMOJI_REGEX_SOURCE, 'g');
+	const parts: Array<{text: string; token?: string; optional?: boolean}> = [];
+	let last = 0;
+	let length = text.length;
+	for (let match = regex.exec(text); match !== null; match = regex.exec(text)) {
+		const emojiName = match[4];
+		if (emojiName === undefined) continue;
+		const knownToken = known.get(emojiName);
+		const token = knownToken ?? options.resolve?.(emojiName) ?? undefined;
+		if (!token) {
+			// Let the closing `:` open the next `:name:` (`:word:PlantRub:`).
+			regex.lastIndex = match.index + emojiName.length + 1;
+			continue;
+		}
+		if (match.index > last) parts.push({text: text.slice(last, match.index)});
+		parts.push({text: match[0], token, optional: knownToken === undefined});
+		if (knownToken !== undefined) length += token.length - match[0].length;
+		last = match.index + match[0].length;
+	}
+	if (last < text.length) parts.push({text: text.slice(last)});
+	const maxLength = options.maxLength ?? Number.POSITIVE_INFINITY;
+	return parts
+		.map((part) => {
+			if (!part.token) return part.text;
+			if (!part.optional) return part.token;
+			const grown = length + part.token.length - part.text.length;
+			if (grown > maxLength) return part.text;
+			length = grown;
+			return part.token;
+		})
+		.join('');
+}

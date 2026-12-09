@@ -13,6 +13,9 @@ import FocusRing from '@app/features/ui/focus_ring/FocusRing';
 import {Popout} from '@app/features/ui/popover/PopoverPopout';
 import {
 	channelNameEmojiToken,
+	channelNameEmojiTokensByName,
+	channelNameFromPlainText,
+	channelNamePlainText,
 	findChannelNameEmojiQuery,
 	hasChannelNameEmoji,
 	insertIntoChannelName,
@@ -26,6 +29,7 @@ import {useCallback, useMemo, useRef, useState} from 'react';
 import type {UseFormRegisterReturn} from 'react-hook-form';
 
 const MAX_SUGGESTIONS = 8;
+const PLAIN_EMOJI_NAME_REGEX = /^[A-Za-z0-9_]{2,32}$/;
 
 /** The text a picked emoji puts in a channel name: the custom token, or the unicode character. */
 export function channelNameTextForEmoji(emoji: FlatEmoji): string {
@@ -47,10 +51,12 @@ type InputProps = Omit<React.ComponentProps<typeof Input>, 'value' | 'onChange' 
 interface ChannelNameFieldProps extends InputProps {
 	/** `form.register('name')` from the caller's form. */
 	registration: UseFormRegisterReturn;
-	/** The current name (`form.watch('name')`). */
+	/** The current name as saved, custom emoji as tokens (`form.watch('name')`). */
 	value: string;
-	/** Writes a new name into the form (e.g. `form.setValue('name', v, {shouldDirty: true})`). */
+	/** Writes a new name, custom emoji as tokens, into the form (e.g. `form.setValue('name', v, {shouldDirty: true})`). */
 	onValueChange: (value: string) => void;
+	/** The longest saved name (tokens counted in full); the field refuses edits that would pass it. */
+	maxLength?: number;
 	/** The channel being edited, or one in the community for a new channel; decides which emoji can be used. */
 	emojiChannelId: string | null;
 }
@@ -101,37 +107,94 @@ const EmojiSuggestion = observer(function EmojiSuggestion({
 
 /**
  * A channel name input that can hold emoji: an emoji button opens the emoji picker, and typing
- * `:name` offers matching emoji. A custom emoji goes in as its `<:name:id>` / `<a:name:id>` token, a
- * unicode emoji as the character. Since an input cannot draw images, a preview line under the
- * field shows the name as the channel list will.
+ * `:name` offers matching emoji. The input shows a custom emoji as plain `:name:` text, while the
+ * value given to the form keeps the `<:name:id>` / `<a:name:id>` token: the field remembers which
+ * token each name stands for (from the name it opened with and from every pick), and a typed
+ * `:name:` of a custom emoji usable here becomes its token too. A unicode emoji goes in as the
+ * character. Since an input cannot draw images, a preview line under the field shows the name as
+ * the channel list will.
  */
 export const ChannelNameField = observer(function ChannelNameField({
 	registration,
 	value,
 	onValueChange,
 	emojiChannelId,
+	maxLength,
 	onKeyDown,
 	...inputProps
 }: ChannelNameFieldProps) {
 	const {i18n} = useLingui();
+	const {ref: _registerRef, onChange: _registerOnChange, onBlur: _registerOnBlur, ...registrationRest} = registration;
 	const inputRef = useRef<HTMLInputElement | null>(null);
+	const knownRef = useRef<Map<string, string> | null>(null);
+	knownRef.current ??= channelNameEmojiTokensByName(value);
+	const [shown, setShown] = useState(() => ({text: channelNamePlainText(value), saved: value}));
+	if (shown.saved !== value) {
+		// The form changed the name itself (e.g. a reset): show it again and learn its tokens.
+		channelNameEmojiTokensByName(value, knownRef.current);
+		setShown({text: channelNamePlainText(value), saved: value});
+	}
+	const text = shown.saved === value ? shown.text : channelNamePlainText(value);
+	const savedRef = useRef(value);
+	savedRef.current = value;
+	// What react-hook-form holds as the field's element: it reads the saved name (with tokens),
+	// never the plain text the input shows, and can still focus the input on an error.
+	const formFieldRef = useMemo(
+		() => ({
+			get value() {
+				return savedRef.current;
+			},
+			set value(_next: string) {},
+			focus: () => inputRef.current?.focus(),
+			select: () => inputRef.current?.select(),
+		}),
+		[],
+	);
 	const [cursor, setCursor] = useState<number | null>(null);
 	const [activeIndex, setActiveIndex] = useState(0);
 	const [dismissedAt, setDismissedAt] = useState<number | null>(null);
 	const channel = emojiChannelId ? (Channels.getChannel(emojiChannelId) ?? null) : null;
-	const query = cursor == null ? null : findChannelNameEmojiQuery(value, cursor);
+	const query = cursor == null ? null : findChannelNameEmojiQuery(text, cursor);
 	const suggestions = useMemo(
 		() => (query && dismissedAt !== query.start ? Emoji.search(channel, query.query, MAX_SUGGESTIONS) : []),
 		[channel, query?.query, query?.start, dismissedAt],
+	);
+	const resolveTypedEmoji = useCallback(
+		(name: string) => {
+			const emoji = Emoji.search(channel, name).find((candidate) => candidate.id && candidate.name === name);
+			return emoji?.id ? channelNameEmojiToken({id: emoji.id, name: emoji.name, animated: emoji.animated}) : null;
+		},
+		[channel],
+	);
+	/**
+	 * Shows `nextText` and saves its token form. Returns false, changing nothing, if that would grow
+	 * the saved name past `maxLength` (as a native maxLength refuses typing, but counting tokens).
+	 */
+	const commit = useCallback(
+		(nextText: string, known: Map<string, string>) => {
+			const saved = channelNameFromPlainText(nextText, known, {resolve: resolveTypedEmoji, maxLength});
+			if (maxLength != null && saved.length > maxLength && saved.length > value.length) return false;
+			knownRef.current = known;
+			setShown({text: nextText, saved});
+			if (saved !== value) onValueChange(saved);
+			return true;
+		},
+		[maxLength, onValueChange, resolveTypedEmoji, value],
 	);
 	const syncCursor = useCallback(() => {
 		const input = inputRef.current;
 		setCursor(input ? input.selectionStart : null);
 	}, []);
-	const insert = useCallback(
-		(text: string, start: number, end: number) => {
-			const next = insertIntoChannelName(value, start, end, text);
-			onValueChange(next.value);
+	const insertEmoji = useCallback(
+		(emoji: FlatEmoji, start: number, end: number) => {
+			const known = new Map(knownRef.current ?? []);
+			let insertText = channelNameTextForEmoji(emoji);
+			if (emoji.id && PLAIN_EMOJI_NAME_REGEX.test(emoji.name)) {
+				known.set(emoji.name, insertText);
+				insertText = `:${emoji.name}:`;
+			}
+			const next = insertIntoChannelName(text, start, end, insertText);
+			if (!commit(next.value, known)) return;
 			setCursor(next.cursor);
 			setActiveIndex(0);
 			requestAnimationFrame(() => {
@@ -141,23 +204,23 @@ export const ChannelNameField = observer(function ChannelNameField({
 				input.setSelectionRange(next.cursor, next.cursor);
 			});
 		},
-		[onValueChange, value],
+		[commit, text],
 	);
 	const pickSuggestion = useCallback(
 		(emoji: FlatEmoji) => {
 			if (!query || cursor == null) return;
-			insert(channelNameTextForEmoji(emoji), query.start, cursor);
+			insertEmoji(emoji, query.start, cursor);
 		},
-		[cursor, insert, query],
+		[cursor, insertEmoji, query],
 	);
 	const handlePickerSelect = useCallback(
 		(emoji: FlatEmoji) => {
 			const input = inputRef.current;
-			const start = input?.selectionStart ?? value.length;
+			const start = input?.selectionStart ?? text.length;
 			const end = input?.selectionEnd ?? start;
-			insert(channelNameTextForEmoji(emoji), start, end);
+			insertEmoji(emoji, start, end);
 		},
-		[insert, value.length],
+		[insertEmoji, text.length],
 	);
 	const handleKeyDown = useCallback(
 		(event: React.KeyboardEvent<HTMLInputElement>) => {
@@ -242,13 +305,14 @@ export const ChannelNameField = observer(function ChannelNameField({
 		<Input
 			data-flx="channel.channel-name-field.input"
 			{...inputProps}
-			{...registration}
+			{...registrationRest}
+			value={text}
 			ref={(element) => {
 				inputRef.current = element;
-				registration.ref(element);
+				registration.ref(element ? formFieldRef : null);
 			}}
 			onChange={(event) => {
-				void registration.onChange(event);
+				if (!commit(event.target.value, knownRef.current ?? new Map())) return;
 				setCursor(event.target.selectionStart);
 				setActiveIndex(0);
 			}}

@@ -2,6 +2,8 @@
 
 import {
 	channelNameEmojiToken,
+	channelNameEmojiTokensByName,
+	channelNameFromPlainText,
 	channelNamePlainText,
 	findChannelNameEmojiQuery,
 	hasChannelNameEmoji,
@@ -93,5 +95,77 @@ describe('channel name field helpers', () => {
 			channelNameEmojiToken({id: '9', name: 'Cat', animated: true}),
 		);
 		expect(ChannelNameType.parse(value)).toBe('party-<a:Cat:9>');
+	});
+});
+
+describe('channelNameFromPlainText', () => {
+	const plantRub = '<a:PlantRub:1561987686485458968>';
+
+	it('round-trips a name through its plain form', () => {
+		for (const name of [`General Zod ${plantRub}`, `<:blob:12>-x-<a:cat_2:34>`, `${plantRub}${plantRub}`]) {
+			const plain = channelNamePlainText(name);
+			expect(channelNameFromPlainText(plain, channelNameEmojiTokensByName(name))).toBe(name);
+		}
+		expect(channelNamePlainText(`General Zod ${plantRub}`)).toBe('General Zod :PlantRub:');
+	});
+
+	it('leaves names without tokens unchanged', () => {
+		for (const name of ['general', 'a :b: c', 'time: 12:30', '🎉 party', '::', ':PlantRub', 'x:y:z']) {
+			expect(channelNameFromPlainText(name, new Map())).toBe(name);
+			expect(channelNameFromPlainText(name, new Map(), {resolve: () => null})).toBe(name);
+		}
+	});
+
+	it('keeps an unknown or literal :word: as text', () => {
+		const known = new Map([['PlantRub', plantRub]]);
+		expect(channelNameFromPlainText(':word: and :PlantRub:', known)).toBe(`:word: and ${plantRub}`);
+		expect(channelNameFromPlainText(':nope:', known, {resolve: () => undefined})).toBe(':nope:');
+		expect(channelNameFromPlainText(':word:PlantRub:', known)).toBe(`:word${plantRub}`);
+		expect(channelNameFromPlainText(':plantrub:', known)).toBe(':plantrub:');
+	});
+
+	it('resolves a typed name that is not known', () => {
+		const resolve = (name: string) => (name === 'blob' ? '<:blob:12>' : null);
+		expect(channelNameFromPlainText('a :blob: :zzz:', new Map(), {resolve})).toBe('a <:blob:12> :zzz:');
+	});
+
+	it('prefers the known token over the resolver', () => {
+		const known = new Map([['blob', '<:blob:99>']]);
+		expect(channelNameFromPlainText(':blob:', known, {resolve: () => '<:blob:12>'})).toBe('<:blob:99>');
+	});
+
+	it('never reads the inside of a token already in the text as :name:', () => {
+		const known = new Map([['blob', '<:blob:99>']]);
+		expect(channelNameFromPlainText('<:blob:12> :blob:', known)).toBe('<:blob:12> <:blob:99>');
+	});
+
+	it('uses the latest token when one name has several ids', () => {
+		expect(channelNameEmojiTokensByName('<:blob:1> <a:blob:2>').get('blob')).toBe('<a:blob:2>');
+		const known = channelNameEmojiTokensByName('<:blob:1>');
+		known.set('blob', '<:blob:3>');
+		expect(channelNameFromPlainText(':blob: :blob:', known)).toBe('<:blob:3> <:blob:3>');
+	});
+
+	it('keeps resolved tokens within the length limit without cutting one', () => {
+		const resolve = (name: string) => `<:${name}:1234567890>`;
+		const text = `${'x'.repeat(80)} :aa: :bb:`;
+		// Each token is 12 characters longer than its :name:, so 90 + 12 would pass 100.
+		expect(channelNameFromPlainText(text, new Map(), {resolve, maxLength: 100})).toBe(text);
+		const shorter = `${'x'.repeat(70)} :aa: :bb:`;
+		const saved = channelNameFromPlainText(shorter, new Map(), {resolve, maxLength: 100});
+		expect(saved).toBe(`${'x'.repeat(70)} <:aa:1234567890> :bb:`);
+		expect(saved.length).toBeLessThanOrEqual(100);
+		expect(channelNameFromPlainText(shorter, new Map(), {resolve})).toBe(
+			`${'x'.repeat(70)} <:aa:1234567890> <:bb:1234567890>`,
+		);
+	});
+
+	it('always keeps known tokens, counting them against the limit first', () => {
+		const known = new Map([['bb', '<:bb:1234567890>']]);
+		const resolve = (name: string) => `<:${name}:1234567890>`;
+		const text = `${'x'.repeat(70)} :aa: :bb:`;
+		expect(channelNameFromPlainText(text, known, {resolve, maxLength: 100})).toBe(
+			`${'x'.repeat(70)} :aa: <:bb:1234567890>`,
+		);
 	});
 });
