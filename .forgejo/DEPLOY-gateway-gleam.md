@@ -1,9 +1,15 @@
 # Deploying the Gleam gateway (the fork's gateway port)
 
-For Charles to run himself. Nothing here has been run by an agent: no branch pushed, no pull
-request opened, no image built or pushed, no manifest changed in `~/projects/fluxer`, no `kubectl`
-command run, and no request sent to `fluxer.forked.io`. The manifest patch was written without
-reading the live manifests (see section 2).
+**Deployed.** Production has run the Gleam gateway since 2026-12-09 01:11 UTC, together with the
+synced API (`DEPLOY-upstream-2026-12-08.md`): one gateway replica, `strategy: Recreate`, clustering
+off, because the fork's presence activities live in a node-local table and do not cross gateway
+nodes (section 2). Charles ran the rollout; the agents wrote the branch, this note and the manifest
+patch, and later read the deployment back with `kubectl get` only. The images now in production
+are in section 6. The old Erlang gateway's diff (`.forgejo/gateway-fork-erlang.patch`) was deleted
+on 2026-12-10, once this deploy was confirmed.
+
+The sections below are the runbook as it was written before the deploy, kept for the next gateway
+change and for the rollback rules.
 
 What ships: the fork's gateway features on upstream's Gleam gateway (spec
 `.forgejo/specs/2026-12-08-gateway-gleam-port-design.md`, plan
@@ -164,6 +170,21 @@ gateway patch). No mixed state is a supported rollback target: the Erlang gatewa
 synced API is expected to work but was never run, and the Gleam gateway against the pre-sync API
 was never examined. The gateway holds no data: no migration to undo. The API's rollback rules are
 in `DEPLOY-upstream-2026-12-08.md` section 7.
+
+## 6. In production
+
+Read back on 2026-12-10 with `kubectl -n fluxer get deployment gateway` and the pods' `imageID`
+(read-only): the gateway deployment has `replicas: 1` and `strategy: Recreate`. Every fork image
+runs tag `2026.1208.185402-sb.0e0c8a760` (`main` at `0e0c8a760`, channel-name emoji on top of the
+Gleam gateway deploy):
+
+| Image (`registry.forked.io/charles/…`) | Digest |
+| --- | --- |
+| `fluxer-api` (api and worker) | `sha256:2eb7ac4c646554ec8300b26c69f01c223b975b0ecfc18161127aa6f43472528d` |
+| `fluxer-gateway` | `sha256:414282e658ef70a4f4ced262530588693dddc7b1a739e15a12b70c9751236ad2` |
+| `fluxer-media-proxy` | `sha256:2d718cab4f3f4459f8b5571ac9a88c5d2142e3e700521482d143566b2890d8da` |
+| `fluxer-app-proxy-self-hosted` | `sha256:399d1ef891339c68d46fd7800c195c35463fca940763c720d2a5ca42fffcd256` |
+| `fluxer-admin` | `sha256:419b586636948c5b0a69d42c679f48c29227d2113e9edf989d51db4ed2ce538d` |
 
 ## Checks run on the branch (by the agents)
 
