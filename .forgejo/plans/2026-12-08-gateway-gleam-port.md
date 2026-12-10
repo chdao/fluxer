@@ -20,7 +20,8 @@ session validates and writes, the presence reads when it publishes.
 contract test. **No new dependency.** A task that finds it needs one stops and reports.
 
 **Spec:** `.forgejo/specs/2026-12-08-gateway-gleam-port-design.md` (cited as *spec §n*, its
-decisions as *D1–D10*). The Erlang reference is `.forgejo/gateway-fork-erlang.patch` (*the patch*).
+decisions as *D1–D10*). The Erlang reference is `.forgejo/gateway-fork-erlang.patch` (*the patch*; deleted 2026-12-10,
+readable with `git show 83ebb4fd8:.forgejo/gateway-fork-erlang.patch`).
 
 ## Global constraints
 

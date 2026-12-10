@@ -11,7 +11,8 @@ or run. Statements that still need a test to confirm them are marked **[to confi
 Charles, 2026-12-08: **port the fork's gateway features to upstream's Gleam gateway.** Upstream
 rewrote `fluxer_gateway` from Erlang to Gleam on 2026-11-23 (`41d2d0afb`, #4254) and deleted every
 Erlang module the fork had changed. The sync branch takes upstream's gateway unchanged and keeps the
-fork's Erlang diff as `.forgejo/gateway-fork-erlang.patch` (38 files). The synced API and the ported
+fork's Erlang diff as `.forgejo/gateway-fork-erlang.patch` (38 files; deleted 2026-12-10 once the
+Gleam gateway was confirmed in production, still readable with `git show 83ebb4fd8:.forgejo/gateway-fork-erlang.patch`). The synced API and the ported
 gateway deploy together, once.
 
 ### Five findings that change the picture (read before §4)
@@ -400,7 +401,8 @@ costs no RPC; input the API refuses clears and is remembered.
   the presence key `activities`; the user key `tag`. If upstream adds its own `activities` to
   presences, the fork's side table goes and the fork keeps only its validation and icon rules.
 - `.forgejo/SYNC-NOTES.md`: the per-feature gateway sections are rewritten to name the Gleam hooks
-  (Task 14). `.forgejo/gateway-fork-erlang.patch` stays until the first deploy is confirmed.
+  (Task 14). `.forgejo/gateway-fork-erlang.patch` stays until the first deploy is confirmed (it was
+  deleted on 2026-12-10, after the Gleam gateway ran in production).
 
 ## 8. Deploy and rollback
 
@@ -488,7 +490,7 @@ name is already in the gateway by then (§4.2).
    every gateway image build; the full upstream suite only locally, in the last task and on each
    upstream sync.*
 6. **The Erlang patch file.** *Recommended: keep `.forgejo/gateway-fork-erlang.patch` until the
-   first deploy is confirmed, then delete it in a follow-up commit.*
+   first deploy is confirmed, then delete it in a follow-up commit.* Done 2026-12-10.
 
 ## 13. As built
 

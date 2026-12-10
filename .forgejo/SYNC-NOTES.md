@@ -68,8 +68,8 @@ How the port is laid out, and the rules for the next upstream sync (spec §7):
   minutes, 2 GB). The fork's CI runs only `fork/` and `wire_epoch` before each gateway image build.
 
 The fork's old Erlang diff (`.forgejo/gateway-fork-erlang.patch`) is no longer a reference for any
-checklist here; it is kept only until the first deploy of the Gleam gateway is confirmed, then
-deleted.
+checklist here. The Gleam gateway has run in production since 2026-12-09, so the patch was deleted
+on 2026-12-10; it is still readable with `git show 83ebb4fd8:.forgejo/gateway-fork-erlang.patch`.
 
 The API side of every feature is merged and tested; the API contract with the gateway is pinned on
 both sides by `packages/constants/fixtures/gateway_port/` (`GatewayPortContract.test.ts` in the API,
