@@ -224,7 +224,8 @@ Recorded by [CHANNEL_CREATE](#audit-actions), [CHANNEL_UPDATE](#audit-actions) a
 | --- | --- | --- |
 | channel_id | string | The ID of the channel |
 | type | number | The [channel type](/http-api/channels/#channel-types) |
-| name | ?string | The name of the channel |
+| name | ?string | The name of the channel, with each custom emoji shown as `:name:` |
+| rich_name | ?string | The name with each custom emoji token as saved (`<:name:id>` or `<a:name:id>`). Sent right after `name`, only when either side of the name holds a custom emoji; `name` then shows each one as `:name:` |
 | topic | ?string | The topic of the channel |
 | url<sup>1</sup> | ?string | The destination URL of the channel |
 | parent_id | ?string | The ID of the parent category, or null for a top-level channel |
@@ -260,7 +261,8 @@ Recorded by [THREAD_CREATE](#audit-actions), [THREAD_UPDATE](#audit-actions) and
 
 | Field | Type | Description |
 | --- | --- | --- |
-| name | string | The name of the thread |
+| name | string | The name of the thread, with each custom emoji shown as `:name:` |
+| rich_name | string | The name with each custom emoji token as saved (`<:name:id>` or `<a:name:id>`). Sent right after `name`, only when either side of the name holds a custom emoji; `name` then shows each one as `:name:` |
 | type | number | The [thread type](/http-api/threads/#thread-types) |
 | archived | boolean | Whether the thread is archived |
 | locked | boolean | Whether the thread is locked |

@@ -120,6 +120,58 @@ describe('mapGuildAuditLogEntry', () => {
 	});
 });
 
+describe('channel names with custom emoji in audit entries', () => {
+	const TOKEN = '<a:Dancing_Cat:987654321098765432>';
+
+	it('sends name plain and the stored names as rich_name on channel and thread entries', () => {
+		for (const actionType of [AuditLogActionType.CHANNEL_UPDATE, AuditLogActionType.THREAD_UPDATE]) {
+			const entry = mapGuildAuditLogEntry(
+				makeLog({
+					actionType,
+					targetId: TARGET_ID,
+					changes: [
+						{key: 'name', old_value: 'general', new_value: `${TOKEN}-party`},
+						{key: 'topic', old_value: null, new_value: 'hi'},
+					],
+				}),
+			);
+			expect(entry.changes).toEqual([
+				{key: 'name', old_value: 'general', new_value: ':Dancing_Cat:-party'},
+				{key: 'rich_name', old_value: 'general', new_value: `${TOKEN}-party`},
+				{key: 'topic', old_value: null, new_value: 'hi'},
+			]);
+		}
+	});
+
+	it('keeps one-sided create and delete entries one-sided', () => {
+		const created = mapGuildAuditLogEntry(
+			makeLog({actionType: AuditLogActionType.CHANNEL_CREATE, changes: [{key: 'name', new_value: `${TOKEN} Voice`}]}),
+		);
+		expect(created.changes).toEqual([
+			{key: 'name', new_value: ':Dancing_Cat: Voice'},
+			{key: 'rich_name', new_value: `${TOKEN} Voice`},
+		]);
+		const deleted = mapGuildAuditLogEntry(
+			makeLog({actionType: AuditLogActionType.CHANNEL_DELETE, changes: [{key: 'name', old_value: `${TOKEN} Voice`}]}),
+		);
+		expect(deleted.changes).toEqual([
+			{key: 'name', old_value: ':Dancing_Cat: Voice'},
+			{key: 'rich_name', old_value: `${TOKEN} Voice`},
+		]);
+	});
+
+	it('leaves names without tokens and other actions as stored', () => {
+		const changes = [{key: 'name', old_value: 'a', new_value: 'b'}];
+		expect(mapGuildAuditLogEntry(makeLog({actionType: AuditLogActionType.CHANNEL_UPDATE, changes})).changes).toEqual(
+			changes,
+		);
+		const role = [{key: 'name', old_value: 'mods', new_value: `${TOKEN} mods`}];
+		expect(mapGuildAuditLogEntry(makeLog({actionType: AuditLogActionType.ROLE_UPDATE, changes: role})).changes).toEqual(
+			role,
+		);
+	});
+});
+
 describe('isNoopGuildAuditLog', () => {
 	it.each(SKIPPABLE_ACTIONS)('treats action %i with only an ip change as a no-op', (actionType) => {
 		expect(isNoopGuildAuditLog(actionType, [{key: 'ip', new_value: '203.0.113.1'}])).toBe(true);

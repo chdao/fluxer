@@ -7,6 +7,7 @@ import {AuditLogActionType} from '@fluxer/constants/src/AuditLogActionType';
 import {THREAD_FEATURE_CHANNEL_TYPES} from '@fluxer/constants/src/ThreadConstants';
 import {THREAD_PERMISSIONS, ThreadPermissionFlags} from '@fluxer/constants/src/ThreadPermissionUtils';
 import type {AuditLogOptions, GuildAuditLogEntryResponse} from '@fluxer/schema/src/domains/guild/GuildAuditLogSchemas';
+import {channelNamePlainText, hasChannelNameEmoji} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import {isValidSnowflake} from '@fluxer/snowflake/src/Snowflake';
 
 export interface StoredGuildAuditLogEntryResponse extends Omit<GuildAuditLogEntryResponse, 'changes'> {
@@ -222,8 +223,56 @@ export function mapGuildAuditLogEntry(log: GuildAuditLog): StoredGuildAuditLogEn
 		target_id: log.targetId,
 		reason: resolveEntryReason(log),
 		options: buildAuditLogOptions(log.options),
-		changes: scrubSensitiveChanges(log.changes),
+		changes: plainChannelNameChanges(log.actionType, scrubSensitiveChanges(log.changes)),
 	};
+}
+
+const CHANNEL_NAME_ACTIONS: ReadonlySet<AuditLogActionType> = new Set([
+	...CHANNEL_ACTIONS,
+	...THREAD_AUDIT_LOG_ACTION_TYPES,
+]);
+
+function holdsChannelNameEmoji(value: unknown): boolean {
+	return typeof value === 'string' && hasChannelNameEmoji(value);
+}
+
+function plainChannelName(value: unknown): unknown {
+	return typeof value === 'string' ? channelNamePlainText(value) : value;
+}
+
+/**
+ * Channel and thread entries store the name as saved, custom emoji tokens included. As on channel objects, the
+ * `name` change is sent with each token shown as `:name:`, so a reader that knows nothing of the tokens shows a
+ * readable name, and a `rich_name` change follows it with the stored values when either side holds a token. The
+ * stored entry is not changed.
+ */
+function plainChannelNameChanges(
+	actionType: AuditLogActionType,
+	changes: GuildAuditLogChange | undefined,
+): GuildAuditLogChange | undefined {
+	if (!changes || !CHANNEL_NAME_ACTIONS.has(actionType)) return changes;
+	const index = changes.findIndex((change) => change.key === 'name');
+	if (index === -1) return changes;
+	const name = changes[index];
+	if (!holdsChannelNameEmoji(name.old_value) && !holdsChannelNameEmoji(name.new_value)) return changes;
+	const plain: AuditLogChange = {key: 'name'};
+	const rich: AuditLogChange = {key: 'rich_name'};
+	if ('old_value' in name) {
+		plain.old_value = plainChannelName(name.old_value);
+		rich.old_value = name.old_value;
+	}
+	if ('new_value' in name) {
+		plain.new_value = plainChannelName(name.new_value);
+		rich.new_value = name.new_value;
+	}
+	const mapped = changes.filter((change) => change.key !== 'rich_name');
+	mapped.splice(
+		mapped.findIndex((change) => change.key === 'name'),
+		1,
+		plain,
+		rich,
+	);
+	return mapped;
 }
 
 export function collectGuildAuditLogUserIds(log: GuildAuditLog): Array<UserID> {
