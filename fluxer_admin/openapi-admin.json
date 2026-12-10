@@ -25613,7 +25613,14 @@
 						"description": "The ID of the mentioned channel",
 						"allOf": [{"$ref": "#/components/schemas/SnowflakeStringType"}]
 					},
-					"name": {"type": "string", "description": "The name of the mentioned channel"},
+					"name": {
+						"type": "string",
+						"description": "The name of the mentioned channel, with each custom emoji shown as `:name:` (see the channel object)"
+					},
+					"rich_name": {
+						"description": "The channel name with custom emoji as `<:name:id>` / `<a:name:id>` tokens. Present only when the name holds a custom emoji, as on the channel object",
+						"type": "string"
+					},
 					"type": {
 						"description": "The type of the mentioned channel",
 						"allOf": [{"$ref": "#/components/schemas/Int32Type"}]

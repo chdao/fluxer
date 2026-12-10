@@ -5,9 +5,11 @@ import fluxer_gateway/core/id
 import fluxer_gateway/guild/data
 import fluxer_gateway/guild/data/channels
 import fluxer_gateway/guild/data/decode as data_decode
+import fluxer_gateway/guild/query
 import gleam/dict
+import gleam/json
 import gleam/list
-import gleam/option.{Some}
+import gleam/option.{None, Some}
 
 fn loaded() -> data.Loaded {
   let collected =
@@ -23,7 +25,8 @@ fn loaded() -> data.Loaded {
         "channels",
         whole(
           "[{\"id\":\"3\",\"type\":2,\"position\":0,\"name\":\"voice\"},"
-          <> "{\"id\":\"2\",\"type\":0,\"position\":1,\"name\":\"general\",\"parent_id\":\"1\"},"
+          <> "{\"id\":\"2\",\"type\":0,\"position\":1,\"name\":\":blob:-general\","
+          <> "\"rich_name\":\"<:blob:12>-general\",\"parent_id\":\"1\"},"
           <> "{\"id\":\"1\",\"type\":4,\"position\":0,\"name\":\"cat\"},"
           <> "{\"id\":\"4\",\"type\":0,\"position\":0,\"name\":\"hidden\","
           <> "\"permission_overwrites\":[{\"id\":\"100\",\"type\":0,\"allow\":\"0\",\"deny\":\"1024\"}]}]",
@@ -69,11 +72,48 @@ pub fn mentions_skip_categories_without_view_test() {
   let assert Ok(general) = id.channel_id(2)
   let assert [mention] =
     channels.mentions(found.data, [hidden, general, general], fn(_) {
-      Some("name")
+      Some(#("name", None))
     })
   let assert True = mention.id == general
 }
 
 fn whole(text: String) -> data_decode.Collection {
   data_decode.Whole(<<text:utf8>>)
+}
+
+pub fn mentions_carry_rich_name_when_the_channel_has_one_test() {
+  let found = loaded()
+  let assert Ok(voice) = id.channel_id(3)
+  let assert Ok(general) = id.channel_id(2)
+  let assert [first, second] =
+    channels.mentions(found.data, [general, voice], channels.mention_names)
+  let assert channels.Mention(
+    name: ":blob:-general",
+    rich_name: Some("<:blob:12>-general"),
+    kind: 0,
+    ..,
+  ) = first
+  let assert True = first.id == general
+  let assert channels.Mention(name: "voice", rich_name: None, kind: 2, ..) =
+    second
+}
+
+pub fn mention_json_adds_rich_name_only_when_present_test() {
+  let assert Ok(general) = id.channel_id(2)
+  let assert "{\"id\":\"2\",\"name\":\":blob:-general\",\"rich_name\":\"<:blob:12>-general\",\"type\":0}" =
+    query.mention_json(channels.Mention(
+      id: general,
+      name: ":blob:-general",
+      rich_name: Some("<:blob:12>-general"),
+      kind: 0,
+    ))
+    |> json.to_string
+  let assert "{\"id\":\"2\",\"name\":\"general\",\"type\":0}" =
+    query.mention_json(channels.Mention(
+      id: general,
+      name: "general",
+      rich_name: None,
+      kind: 0,
+    ))
+    |> json.to_string
 }

@@ -46,6 +46,7 @@ import type {
 	MessageStickerResponse,
 } from '@fluxer/schema/src/domains/message/MessageResponseSchemas';
 import type {UserPartialResponse} from '@fluxer/schema/src/domains/user/UserResponseSchemas';
+import {channelNamePlainText} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import {snowflakeToDate} from '@fluxer/snowflake/src/Snowflake';
 import type {NatsConnection} from '@nats-io/transport-node';
 import type {INatsConnectionManager} from '@pkgs/nats/src/INatsConnectionManager';
@@ -332,7 +333,8 @@ export class RepositoryBackedMessageResponseDataService extends MessageResponseD
 				? [
 						{
 							id: channel.id.toString(),
-							name: channel.name,
+							// As the messages service: the gateway's plain name, without `rich_name`.
+							name: channelNamePlainText(channel.name),
 							type: channel.type,
 						},
 					]

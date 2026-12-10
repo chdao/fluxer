@@ -300,7 +300,8 @@ A snapshot is a copy of a forwarded message, and it doesn't change when the sour
 | Field | Type | Description |
 | --- | --- | --- |
 | id | snowflake | The ID of the channel |
-| name | string | The channel name |
+| name | string | The channel name, with each custom emoji shown as `:name:` |
+| rich_name? | string | The channel name with each custom emoji as its `<:name:id>` or `<a:name:id>` token, as messages write it. Present only when the name holds a custom emoji; a client that can draw custom emoji shows this instead of `name` |
 | type | integer | [Channel type](/http-api/channels/#channel-types) |
 
 ## Sticker item object

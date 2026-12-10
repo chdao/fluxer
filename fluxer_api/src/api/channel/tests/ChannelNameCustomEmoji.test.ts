@@ -251,4 +251,28 @@ describe('custom emoji tokens in channel names', () => {
 		const renames = (await messages(owner.token, group.id)).filter((m) => m.type === MessageTypes.CHANNEL_NAME_CHANGE);
 		expect(renames.map((m) => m.content)).toEqual(expect.arrayContaining(['Crew :party_blob:', 'Crew :party_blob: 2']));
 	});
+
+	it('gives mention_channels the rich name of a channel whose name holds custom emoji', async () => {
+		const {token, guildId} = await setup();
+		const general = await create(token, guildId, 'general', ChannelTypes.GUILD_TEXT);
+		const party = await create(token, guildId, `${STATIC}-party`, ChannelTypes.GUILD_TEXT);
+		type Mentions = {mention_channels?: Array<{id: string; name: string; rich_name?: string; type: number}> | null};
+		const sent = await threadsRequest<Mentions>(harness, token)
+			.post(`/channels/${general.id}/messages`)
+			.body({content: `see <#${party.id}> and <#${general.id}>`})
+			.expect(200)
+			.execute();
+		const byId = new Map((sent.mention_channels ?? []).map((mention) => [mention.id, mention]));
+		expect(byId.get(party.id)).toEqual({
+			id: party.id,
+			name: ':party_blob:-party',
+			rich_name: `${STATIC}-party`,
+			type: ChannelTypes.GUILD_TEXT,
+		});
+		expect(byId.get(general.id)).toEqual({id: general.id, name: 'general', type: ChannelTypes.GUILD_TEXT});
+		const listed = await threadsRequest<Array<Mentions>>(harness, token)
+			.get(`/channels/${general.id}/messages`)
+			.execute();
+		expect(listed[0]?.mention_channels?.find((mention) => mention.id === party.id)?.rich_name).toBe(`${STATIC}-party`);
+	});
 });

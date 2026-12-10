@@ -6,6 +6,7 @@ import {createUserID} from '@app/api/BrandedTypes';
 import {Config} from '@app/api/Config';
 import type {ChannelRepository} from '@app/api/channel/ChannelRepository';
 import type {AuthenticatedChannel} from '@app/api/channel/services/AuthenticatedChannel';
+import {decorateChannelMentionRichNames} from '@app/api/channel/services/message/ChannelMentionRichNames';
 import {decorateMessageResponses} from '@app/api/guild_tag/GuildTagResolver';
 import {requestSvcJson} from '@app/api/infrastructure/SvcErrorReply';
 import {isApiProxiedAttachments} from '@app/api/instance/AttachmentAccessMode';
@@ -375,7 +376,8 @@ const USER_CARRYING_METHODS = new Set<string>([
 
 /**
  * The service as callers see it: every message answer goes through `decorateMessageResponses` (community tags,
- * charles/fluxer-native#1530), whether the messages service or the test stand-in built it. Methods calling one another
+ * charles/fluxer-native#1530) and `decorateChannelMentionRichNames` (custom emoji in mentioned channel names),
+ * whether the messages service or the test stand-in built it. Methods calling one another
  * on the inner object are not wrapped twice.
  */
 function withGuildTags(service: MessageResponseDataService): MessageResponseDataService {
@@ -387,8 +389,12 @@ function withGuildTags(service: MessageResponseDataService): MessageResponseData
 			}
 			return async (...args: Array<unknown>) => {
 				const result: unknown = await value.apply(target, args);
-				if (Array.isArray(result)) await decorateMessageResponses(result as Array<MessageResponse>);
-				else if (result) await decorateMessageResponses([result as MessageResponse]);
+				let messages: Array<MessageResponse> = [];
+				if (Array.isArray(result)) messages = result as Array<MessageResponse>;
+				else if (result) messages = [result as MessageResponse];
+				if (messages.length > 0) {
+					await Promise.all([decorateMessageResponses(messages), decorateChannelMentionRichNames(messages)]);
+				}
 				return result;
 			};
 		},

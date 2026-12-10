@@ -81,7 +81,15 @@ export type MessageStickerResponse = z.infer<typeof MessageStickerResponse>;
 
 export const MessageChannelMentionResponse = z.object({
 	id: SnowflakeStringType.describe('The ID of the mentioned channel'),
-	name: z.string().describe('The name of the mentioned channel'),
+	name: z
+		.string()
+		.describe('The name of the mentioned channel, with each custom emoji shown as `:name:` (see the channel object)'),
+	rich_name: z
+		.string()
+		.optional()
+		.describe(
+			'The channel name with custom emoji as `<:name:id>` / `<a:name:id>` tokens. Present only when the name holds a custom emoji, as on the channel object',
+		),
 	type: Int32Type.describe('The type of the mentioned channel'),
 });
 

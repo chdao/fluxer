@@ -43,6 +43,7 @@ import {THREAD_AWARE_ALL_PERMISSIONS} from '@fluxer/constants/src/ThreadPermissi
 import {UnknownGuildError} from '@fluxer/errors/src/domains/guild/UnknownGuildError';
 import type {GuildMemberResponse} from '@fluxer/schema/src/domains/guild/GuildMemberSchemas';
 import type {GuildResponse} from '@fluxer/schema/src/domains/guild/GuildResponseSchemas';
+import {channelNameResponseFields} from '@fluxer/schema/src/primitives/ChannelNameEmoji';
 import {compareSnowflakes} from '@fluxer/snowflake/src/SnowflakeComparison';
 
 const guildOwners = new Map<string, UserID>();
@@ -209,7 +210,7 @@ export class NoopGatewayService implements IGatewayService {
 			if (channel?.name && this.canEveryoneViewChannel(basePermissions, channel, params.guildId)) {
 				result.push({
 					id: channel.id.toString(),
-					name: channel.name,
+					...channelNameResponseFields(channel.name),
 					type: channel.type,
 				});
 			}

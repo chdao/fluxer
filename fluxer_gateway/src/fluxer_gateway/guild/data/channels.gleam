@@ -2,6 +2,7 @@
 
 import fluxer_gateway/core/channel.{type Channel}
 import fluxer_gateway/core/id.{type ChannelId, type GuildId}
+import fluxer_gateway/core/json_tree
 import fluxer_gateway/core/permissions.{type Permissions}
 import fluxer_gateway/guild/data.{type GuildData}
 import gleam/bool
@@ -163,14 +164,31 @@ pub fn first_everyone_viewable(guild_data: GuildData) -> Option(ChannelId) {
   |> option.map(channel.id)
 }
 
+/// A channel a message mentions. `name` is the plain name the API sends (`:name:` for each custom
+/// emoji); `rich_name` is the name with the custom emoji tokens, when the channel object has one.
 pub type Mention {
-  Mention(id: ChannelId, name: String, kind: Int)
+  Mention(id: ChannelId, name: String, rich_name: Option(String), kind: Int)
+}
+
+/// The `name` and, when present, the `rich_name` of a cached channel object.
+pub fn mention_names(row: Channel) -> Option(#(String, Option(String))) {
+  let tree = json_tree.from_raw(channel.raw(row))
+  case json_tree.field(tree, "name") |> result.try(json_tree.string) {
+    Error(_) -> None
+    Ok(name) -> {
+      let rich_name =
+        json_tree.field(tree, "rich_name")
+        |> result.try(json_tree.string)
+        |> option.from_result
+      Some(#(name, rich_name))
+    }
+  }
 }
 
 pub fn mentions(
   guild_data: GuildData,
   wanted: List(ChannelId),
-  name_of: fn(Channel) -> Option(String),
+  names_of: fn(Channel) -> Option(#(String, Option(String))),
 ) -> List(Mention) {
   let guild = data.guild_id(guild_data)
   let everyone =
@@ -185,10 +203,11 @@ pub fn mentions(
       !channel.is_thread_only_kind(channel.kind(row))
       && everyone_can_view(row, guild, everyone)
     use <- bool.guard(!viewable, Error(Nil))
-    use name <- result.try(name_of(row) |> option.to_result(Nil))
+    use #(name, rich_name) <- result.try(names_of(row) |> option.to_result(Nil))
     Ok(Mention(
       id: channel_id,
       name:,
+      rich_name:,
       kind: channel.kind_to_int(channel.kind(row)),
     ))
   })

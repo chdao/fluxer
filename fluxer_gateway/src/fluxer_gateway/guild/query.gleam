@@ -3,7 +3,6 @@
 import fluxer_gateway/core/channel
 import fluxer_gateway/core/guild as core_guild
 import fluxer_gateway/core/id.{type ChannelId, type UserId}
-import fluxer_gateway/core/json_tree
 import fluxer_gateway/core/member
 import fluxer_gateway/core/permissions
 import fluxer_gateway/core/raw_json
@@ -251,23 +250,25 @@ fn auth_context(
 }
 
 fn channel_mentions(view: View, wanted: List(ChannelId)) -> Json {
-  let found =
-    channels.mentions(view.data, wanted, fn(row) {
-      json_tree.from_raw(channel.raw(row))
-      |> json_tree.field("name")
-      |> result.try(json_tree.string)
-      |> option.from_result
-    })
-  json.object([
-    #(
-      "channels",
-      json.array(found, fn(mention) {
-        json.object([
-          #("id", id.channel_json(mention.id)),
-          #("name", json.string(mention.name)),
-          #("type", json.int(mention.kind)),
-        ])
-      }),
-    ),
-  ])
+  let found = channels.mentions(view.data, wanted, channels.mention_names)
+  json.object([#("channels", json.array(found, mention_json))])
+}
+
+/// One `mention_channels` entry: `rich_name` only when the channel's name holds custom emoji
+/// tokens, as on channel objects, so older readers see the same three keys as before.
+pub fn mention_json(mention: channels.Mention) -> Json {
+  let rich = case mention.rich_name {
+    Some(rich_name) -> [#("rich_name", json.string(rich_name))]
+    None -> []
+  }
+  json.object(
+    list.flatten([
+      [
+        #("id", id.channel_json(mention.id)),
+        #("name", json.string(mention.name)),
+      ],
+      rich,
+      [#("type", json.int(mention.kind))],
+    ]),
+  )
 }

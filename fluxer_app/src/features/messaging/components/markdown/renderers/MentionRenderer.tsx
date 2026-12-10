@@ -284,7 +284,7 @@ export const MentionRenderer = observer(function MentionRenderer({
 								data-flx="messaging.markdown.renderers.mention-renderer.mention-label--7"
 							>
 								<ChannelNameText
-									name={fallbackMention.name}
+									name={fallbackMention.rich_name ?? fallbackMention.name}
 									data-flx="messaging.markdown.renderers.mention-renderer.channel-name-text--2"
 								/>
 							</MentionLabel>

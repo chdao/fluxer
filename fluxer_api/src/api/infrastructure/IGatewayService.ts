@@ -126,7 +126,10 @@ export interface GuildChannelAuthContext {
 
 export interface GatewayChannelMention {
 	id: string;
+	/** The plain name: each custom emoji as `:name:`. */
 	name: string;
+	/** The name with custom emoji tokens, when it holds any (gateway with channel-name emoji). */
+	rich_name?: string;
 	type: number;
 }
 
