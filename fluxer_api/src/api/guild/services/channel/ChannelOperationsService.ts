@@ -338,10 +338,14 @@ export class ChannelOperationsService {
 				updatedChannels.push(channel);
 				continue;
 			}
-			const updated = await this.channelRepository.channelData.upsert({
-				...channel.toRow(),
-				name: normalized,
-			});
+			// The read row as oldData: only the name is written, so a column changed since (message retention, ...) stays.
+			const updated = await this.channelRepository.channelData.upsert(
+				{
+					...channel.toRow(),
+					name: normalized,
+				},
+				channel.toRow(),
+			);
 			updatedChannels.push(updated);
 			hasChanges = true;
 		}
@@ -544,15 +548,19 @@ export class ChannelOperationsService {
 			);
 			if ((grantedBits & ~userPermissions) !== 0n) throw new MissingPermissionsError();
 		}
-		await this.channelRepository.channelData.upsert({
-			...child.toRow(),
-			permission_overwrites: new Map(
-				Array.from(incomingOverwrites.entries()).map(([targetId, overwrite]) => [
-					targetId,
-					overwrite.toPermissionOverwrite(),
-				]),
-			),
-		});
+		// The read row as oldData: only the overwrites are written, so a column changed since stays.
+		await this.channelRepository.channelData.upsert(
+			{
+				...child.toRow(),
+				permission_overwrites: new Map(
+					Array.from(incomingOverwrites.entries()).map(([targetId, overwrite]) => [
+						targetId,
+						overwrite.toPermissionOverwrite(),
+					]),
+				),
+			},
+			child.toRow(),
+		);
 	}
 
 	private async executeChannelReorder(params: {

@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import {type ChannelID, createChannelID, createMessageID, type MessageID} from '@app/api/BrandedTypes';
+import {type ChannelID, createMessageID, type MessageID} from '@app/api/BrandedTypes';
 import {
 	isMessageExpired,
 	RetentionBudget,
 	retentionCutoffId,
 	shuffled,
+	storedRetention,
 	threadRetentionAction,
 } from '@app/api/message_retention/MessageRetentionRules';
 import {ServerMessageFlags} from '@fluxer/constants/src/ThreadConstants';
@@ -64,9 +65,9 @@ describe('isMessageExpired', () => {
 
 describe('threadRetentionAction', () => {
 	const cutoff = retentionCutoffId(NOW, DAY);
-	const oldThread = createChannelID(createSnowflakeFromTimestamp(NOW - 10 * DAY * 1000));
-	const newThread = createChannelID(createSnowflakeFromTimestamp(NOW - 1000));
-	const base = {threadId: oldThread, lastMessageId: idAt(NOW - 3 * DAY * 1000), hasPins: false, pinnedPost: false};
+	const oldCreation = idAt(NOW - 10 * DAY * 1000);
+	const newCreation = idAt(NOW - 1000);
+	const base = {lastMessageId: idAt(NOW - 3 * DAY * 1000), createdAtId: oldCreation, hasPins: false, pinnedPost: false};
 
 	it('deletes a thread whole when its newest message is older than the limit', () => {
 		expect(threadRetentionAction(base, cutoff)).toBe('delete_thread');
@@ -74,7 +75,18 @@ describe('threadRetentionAction', () => {
 
 	it('uses the creation when the thread has no message', () => {
 		expect(threadRetentionAction({...base, lastMessageId: null}, cutoff)).toBe('delete_thread');
-		expect(threadRetentionAction({...base, threadId: newThread, lastMessageId: null}, cutoff)).toBe('keep');
+		expect(threadRetentionAction({...base, createdAtId: newCreation, lastMessageId: null}, cutoff)).toBe('keep');
+	});
+
+	it('keeps a fresh empty thread started from an old message (its id is the old message id)', () => {
+		// The thread's id is the source message's, 30 days old; it was created a minute ago and holds no message.
+		expect(threadRetentionAction({...base, lastMessageId: null, createdAtId: idAt(NOW - 60_000)}, cutoff)).toBe('keep');
+	});
+
+	it('takes the later of the newest message and the creation', () => {
+		expect(
+			threadRetentionAction({...base, lastMessageId: idAt(NOW - 3 * DAY * 1000), createdAtId: newCreation}, cutoff),
+		).toBe('keep');
 	});
 
 	it('prunes old messages inside a thread that is still active', () => {
@@ -87,7 +99,22 @@ describe('threadRetentionAction', () => {
 	});
 
 	it('leaves a thread created after the cutoff alone', () => {
-		expect(threadRetentionAction({...base, threadId: newThread, lastMessageId: idAt(NOW - 500)}, cutoff)).toBe('keep');
+		expect(threadRetentionAction({...base, createdAtId: newCreation, lastMessageId: idAt(NOW - 500)}, cutoff)).toBe(
+			'keep',
+		);
+	});
+});
+
+describe('storedRetention', () => {
+	it('takes allowed values and treats anything else as off', () => {
+		expect(storedRetention(null, 'guild')).toEqual({seconds: null, invalid: false});
+		expect(storedRetention(DAY, 'guild')).toEqual({seconds: DAY, invalid: false});
+		expect(storedRetention(0, 'guild')).toEqual({seconds: null, invalid: true});
+		expect(storedRetention(60, 'guild')).toEqual({seconds: null, invalid: true});
+		expect(storedRetention(null, 'channel')).toEqual({seconds: null, invalid: false});
+		expect(storedRetention(0, 'channel')).toEqual({seconds: 0, invalid: false});
+		expect(storedRetention(DAY, 'channel')).toEqual({seconds: DAY, invalid: false});
+		expect(storedRetention(-5, 'channel')).toEqual({seconds: 0, invalid: true});
 	});
 });
 
@@ -102,6 +129,17 @@ describe('RetentionBudget', () => {
 		budget.spend(50);
 		expect(budget.exhausted).toBe(true);
 		expect(budget.allow(10, 0)).toBe(0);
+	});
+
+	it('is exhausted by reads and by time too', () => {
+		const reads = new RetentionBudget(10, 1, 10, 3);
+		reads.spendReads(3);
+		expect(reads.exhausted).toBe(true);
+		let now = 0;
+		const time = new RetentionBudget(10, 1, 10, 100, 1000, () => now);
+		expect(time.exhausted).toBe(false);
+		now = 1000;
+		expect(time.exhausted).toBe(true);
 	});
 
 	it('bounds whole thread deletions', () => {

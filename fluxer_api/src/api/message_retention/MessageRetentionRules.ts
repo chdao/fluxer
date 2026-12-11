@@ -2,6 +2,10 @@
 
 import type {ChannelID, MessageID} from '@app/api/BrandedTypes';
 import {createMessageID} from '@app/api/BrandedTypes';
+import {
+	isMessageRetentionDuration,
+	MESSAGE_RETENTION_CHANNEL_OFF,
+} from '@fluxer/constants/src/MessageRetentionConstants';
 import {ServerMessageFlags} from '@fluxer/constants/src/ThreadConstants';
 import {createSnowflakeFromTimestamp} from '@fluxer/snowflake/src/Snowflake';
 
@@ -39,9 +43,13 @@ export function isMessageExpired(
 }
 
 export interface RetentionThread {
-	readonly threadId: ChannelID;
-	/** The newest message's id, or null when the thread has none (its creation then counts). */
+	/** The newest message's id, or null when the thread has none. */
 	readonly lastMessageId: MessageID | null;
+	/**
+	 * When the thread was created, as a message id (`ThreadState.createdAt`). Not the thread's id: a thread started
+	 * from a message has that message's id, which can be far older than the thread.
+	 */
+	readonly createdAtId: MessageID;
 	/** Whether the thread holds at least one pinned message. */
 	readonly hasPins: boolean;
 	/** Whether it is a forum post pinned in its forum. */
@@ -51,32 +59,69 @@ export interface RetentionThread {
 export type ThreadRetentionAction = 'delete_thread' | 'prune_messages' | 'keep';
 
 /**
- * A thread whose newest message (or creation) is older than the cutoff is deleted whole, unless it holds a pin or is a
- * pinned forum post (deleting it would delete a pin); otherwise only its old messages go.
+ * A thread whose last activity (its newest message or its creation, whichever is later) is older than the cutoff is
+ * deleted whole, unless it holds a pin or is a pinned forum post (deleting it would delete a pin); otherwise only its old
+ * messages go. A thread created after the cutoff holds no message older than it: nothing to do.
  */
 export function threadRetentionAction(thread: RetentionThread, cutoffId: MessageID): ThreadRetentionAction {
-	const lastActivity = thread.lastMessageId ?? (thread.threadId as unknown as MessageID);
+	const lastActivity =
+		thread.lastMessageId !== null && thread.lastMessageId > thread.createdAtId
+			? thread.lastMessageId
+			: thread.createdAtId;
 	if (lastActivity < cutoffId && !thread.hasPins && !thread.pinnedPost) return 'delete_thread';
-	if ((thread.threadId as unknown as MessageID) < cutoffId) return 'prune_messages';
+	if (thread.createdAtId < cutoffId) return 'prune_messages';
 	return 'keep';
 }
 
-/** How a run's deletions are bounded: by channel and by run. */
+/** A message id for a moment, to compare a creation time with message ids. */
+export function idAtTime(date: Date): MessageID {
+	return createMessageID(createSnowflakeFromTimestamp(date.getTime()));
+}
+
+/**
+ * A stored value as the job uses it. Only an allowed duration (or a channel's 0) is taken; anything else, which no
+ * PATCH accepts but a row could still hold, counts as off and is reported as `invalid`.
+ */
+export function storedRetention(
+	value: number | null | undefined,
+	kind: 'guild' | 'channel',
+): {seconds: number | null; invalid: boolean} {
+	if (value == null) return {seconds: null, invalid: false};
+	if (kind === 'channel' && value === MESSAGE_RETENTION_CHANNEL_OFF) return {seconds: value, invalid: false};
+	if (isMessageRetentionDuration(value)) return {seconds: value, invalid: false};
+	return {seconds: kind === 'channel' ? MESSAGE_RETENTION_CHANNEL_OFF : null, invalid: true};
+}
+
+/** How a run is bounded: deletions by channel and by run, whole threads, database reads and time. */
 export class RetentionBudget {
 	private messagesLeft: number;
 	private threadsLeft: number;
+	private readsLeft: number;
 
 	constructor(
 		maxMessages: number,
 		maxThreads: number,
 		private readonly maxPerChannel: number,
+		maxReads = Number.POSITIVE_INFINITY,
+		private readonly deadline = Number.POSITIVE_INFINITY,
+		private readonly clock: () => number = Date.now,
 	) {
 		this.messagesLeft = maxMessages;
 		this.threadsLeft = maxThreads;
+		this.readsLeft = maxReads;
 	}
 
+	/** Nothing more may be started: no deletions, reads or time left. */
 	get exhausted(): boolean {
-		return this.messagesLeft <= 0;
+		return this.messagesLeft <= 0 || this.readsLeft <= 0 || this.clock() >= this.deadline;
+	}
+
+	get remainingMessages(): number {
+		return Math.max(0, this.messagesLeft);
+	}
+
+	spendReads(reads: number): void {
+		this.readsLeft -= reads;
 	}
 
 	get threadsExhausted(): boolean {

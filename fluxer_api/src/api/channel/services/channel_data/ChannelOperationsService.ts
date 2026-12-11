@@ -92,7 +92,7 @@ import {
 } from '@fluxer/constants/src/ChannelConstants';
 import {ContentWarningLevel, clampVoiceChannelBitrate, GuildFeatures} from '@fluxer/constants/src/GuildConstants';
 import {
-	MESSAGE_RETENTION_CHANNEL_OFF,
+	effectiveMessageRetentionSeconds,
 	MESSAGE_RETENTION_CHANNEL_TYPES,
 } from '@fluxer/constants/src/MessageRetentionConstants';
 import {resolveStageChannelBitrate} from '@fluxer/constants/src/StageConstants';
@@ -580,11 +580,12 @@ export class ChannelOperationsService {
 			}
 		}
 		if (
-			updatedChannel.messageRetentionSeconds !== null &&
-			updatedChannel.messageRetentionSeconds !== MESSAGE_RETENTION_CHANNEL_OFF &&
-			updatedChannel.messageRetentionSeconds !== channel.messageRetentionSeconds
+			data.message_retention_seconds !== undefined &&
+			MESSAGE_RETENTION_CHANNEL_TYPES.has(updatedChannel.type) &&
+			effectiveMessageRetentionSeconds(updatedChannel.messageRetentionSeconds, guild.message_retention_seconds) !== null
 		) {
-			// After the row: the retention job reads the row again before it drops a community from the index.
+			// Every PATCH that sends the field and leaves the channel deleting, as the guild PATCH does: an index row the
+			// job dropped meanwhile is written back. After the row: the job reads it again before it drops a community.
 			await messageRetentionIndex.add(guildIdValue);
 		}
 		await this.channelUtilsService.dispatchChannelUpdate({channel: updatedChannel, requestCache});

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import type {ChannelID, GuildID, MessageID} from '@app/api/BrandedTypes';
-import {createMessageID} from '@app/api/BrandedTypes';
+import {createChannelID, createMessageID} from '@app/api/BrandedTypes';
 import type {ChannelRepository} from '@app/api/channel/ChannelRepository';
 import {
 	type CrosspostWorkerService,
@@ -17,10 +17,12 @@ import type {IStorageService} from '@app/api/infrastructure/IStorageService';
 import {Logger} from '@app/api/Logger';
 import type {MessageRetentionIndex} from '@app/api/message_retention/MessageRetentionIndex';
 import {
+	idAtTime,
 	isMessageExpired,
 	RetentionBudget,
 	retentionCutoffId,
 	shuffled,
+	storedRetention,
 	threadRetentionAction,
 } from '@app/api/message_retention/MessageRetentionRules';
 import type {Channel} from '@app/api/models/Channel';
@@ -42,9 +44,14 @@ import type {IKVProvider} from '@pkgs/kv_client/src/IKVProvider';
 /** The Valkey lock one run holds, so two runs never overlap. */
 const MESSAGE_RETENTION_LOCK_KEY = 'message_retention:run';
 const LOCK_TTL_SECONDS = 600;
-/** A message id below every real one: `listMessages` pages oldest first after it. */
-const OLDEST = createMessageID(1n);
+/** Extended to this after each community, so a long run keeps the lock (its time budget is well under it). */
+const LOCK_EXTEND_SECONDS = 600;
 const FAR_FUTURE = new Date(8_640_000_000_000_000);
+/** A message id above every real one. */
+const NEWEST = createMessageID((1n << 63n) - 1n);
+/** Where each parent's thread walk got to, so successive runs page through all its threads. */
+const THREAD_CURSOR_PREFIX = 'message_retention:threads:';
+const THREAD_CURSOR_TTL_SECONDS = 86_400;
 
 export interface MessageRetentionDeps {
 	clock: () => number;
@@ -66,7 +73,15 @@ export interface MessageRetentionDeps {
 			recordGuildAudit: boolean;
 		}): Promise<void>;
 	};
-	lock: {acquire(token: string): Promise<boolean>; release(token: string): Promise<void>};
+	lock: {
+		acquire(token: string): Promise<boolean>;
+		extend(token: string): Promise<boolean>;
+		release(token: string): Promise<void>;
+	};
+	threadCursors: {
+		get(parentId: ChannelID): Promise<ChannelID | null>;
+		set(parentId: ChannelID, after: ChannelID | null): Promise<void>;
+	};
 }
 
 export interface MessageRetentionRunResult {
@@ -77,12 +92,23 @@ export interface MessageRetentionRunResult {
 	threadsDeleted: number;
 	/** Communities dropped from the index (no value left, or deleted). */
 	guildsDropped: number;
+	/** Why the run stopped before the end of the index: `budget` (deletions, reads or time) or `lock` (lost). */
+	stoppedEarly?: 'budget' | 'lock';
 }
 
 interface GuildTally {
 	messages: number;
 	threads: number;
 	channels: Set<string>;
+}
+
+interface LoadedGuild {
+	guild: Guild;
+	channels: Array<Channel>;
+	/** The community's value as the job takes it (an invalid stored value counts as off). */
+	guildSeconds: number | null;
+	/** Each channel's own value as the job takes it. */
+	channelSeconds: Map<ChannelID, number | null>;
 }
 
 /**
@@ -116,22 +142,33 @@ export class MessageRetentionService {
 				this.limits.maxDeletesPerRun,
 				this.limits.maxThreadDeletesPerRun,
 				this.limits.maxDeletesPerChannel,
+				this.limits.maxReadsPerRun,
+				this.deps.clock() + this.limits.maxRunMs,
+				this.deps.clock,
 			);
 			const guildIds = shuffled(await this.deps.index.list(), this.random);
+			budget.spendReads(1);
 			for (const guildId of guildIds) {
-				if (budget.exhausted) break;
+				if (budget.exhausted) {
+					result.stoppedEarly = 'budget';
+					break;
+				}
 				result.guilds += 1;
 				try {
 					const tally = await this.runGuild(guildId, budget);
 					if (tally === null) {
 						result.guildsDropped += 1;
-						continue;
+					} else {
+						result.messagesDeleted += tally.messages;
+						result.threadsDeleted += tally.threads;
+						await this.recordAudit(guildId, tally);
 					}
-					result.messagesDeleted += tally.messages;
-					result.threadsDeleted += tally.threads;
-					await this.recordAudit(guildId, tally);
 				} catch (error) {
 					Logger.error({error, guildId: guildId.toString()}, 'Message retention failed for a community');
+				}
+				if (!(await this.deps.lock.extend(token))) {
+					result.stoppedEarly = 'lock';
+					break;
 				}
 			}
 		} finally {
@@ -142,23 +179,23 @@ export class MessageRetentionService {
 
 	/** Null when the community was dropped from the index. */
 	private async runGuild(guildId: GuildID, budget: RetentionBudget): Promise<GuildTally | null> {
-		const loaded = await this.loadGuild(guildId);
-		if (!loaded || !hasAnyValue(loaded.guild, loaded.channels)) {
+		const loaded = await this.loadGuild(guildId, budget);
+		if (!loaded || !hasAnyValue(loaded)) {
 			await this.deps.index.remove(guildId);
 			// A PATCH writes its row before the index: read again, so one that landed in between is not lost.
-			const again = await this.loadGuild(guildId);
-			if (again && hasAnyValue(again.guild, again.channels)) {
+			const again = await this.loadGuild(guildId, budget);
+			if (again && hasAnyValue(again)) {
 				await this.deps.index.add(guildId);
 				return {messages: 0, threads: 0, channels: new Set()};
 			}
 			return null;
 		}
-		const {guild, channels} = loaded;
+		const {channels} = loaded;
 		const now = this.deps.clock();
 		const tally: GuildTally = {messages: 0, threads: 0, channels: new Set()};
 		const cutoffs = new Map<ChannelID, MessageID>();
 		for (const channel of channels) {
-			const seconds = effectiveMessageRetentionSeconds(channel.messageRetentionSeconds, guild.messageRetentionSeconds);
+			const seconds = effectiveMessageRetentionSeconds(loaded.channelSeconds.get(channel.id), loaded.guildSeconds);
 			if (seconds !== null) cutoffs.set(channel.id, retentionCutoffId(now, seconds));
 		}
 		if (cutoffs.size === 0) return tally;
@@ -174,35 +211,64 @@ export class MessageRetentionService {
 		const parents = channels.filter(
 			(channel) => cutoffs.has(channel.id) && THREAD_PARENT_CHANNEL_TYPES.has(channel.type),
 		);
-		if (parents.length > 0) await this.runThreads(guildId, parents, cutoffs, budget, tally);
+		if (parents.length > 0) await this.runThreads(parents, cutoffs, budget, tally);
 		return tally;
 	}
 
-	private async loadGuild(guildId: GuildID): Promise<{guild: Guild; channels: Array<Channel>} | null> {
+	private async loadGuild(guildId: GuildID, budget: RetentionBudget): Promise<LoadedGuild | null> {
 		const guild = await this.deps.guilds.findUnique(guildId);
+		budget.spendReads(1);
 		if (!guild) return null;
 		const channels = (await this.deps.channels.channelData.listGuildChannels(guildId, 'complete')).filter((channel) =>
 			MESSAGE_RETENTION_CHANNEL_TYPES.has(channel.type),
 		);
-		return {guild, channels};
+		budget.spendReads(2);
+		const guildValue = storedRetention(guild.messageRetentionSeconds, 'guild');
+		if (guildValue.invalid) warnInvalid(guildId, null, guild.messageRetentionSeconds);
+		const channelSeconds = new Map<ChannelID, number | null>();
+		for (const channel of channels) {
+			const value = storedRetention(channel.messageRetentionSeconds, 'channel');
+			if (value.invalid) warnInvalid(guildId, channel.id, channel.messageRetentionSeconds);
+			channelSeconds.set(channel.id, value.seconds);
+		}
+		return {guild, channels, guildSeconds: guildValue.seconds, channelSeconds};
+	}
+
+	/**
+	 * Up to `maxThreadsPerGuild` threads of these parents, a page per parent from where the last run stopped
+	 * (`threadCursors`), so no run reads every thread row and every thread is reached over successive runs.
+	 */
+	private async sampleThreads(parents: Array<Channel>, budget: RetentionBudget): Promise<Array<ChannelID>> {
+		const out: Array<ChannelID> = [];
+		const perParent = Math.max(1, Math.ceil(this.limits.maxThreadsPerGuild / parents.length));
+		for (const parent of shuffled(parents, this.random)) {
+			const room = Math.min(perParent, this.limits.maxThreadsPerGuild - out.length);
+			if (room <= 0 || budget.exhausted) break;
+			const after = await this.deps.threadCursors.get(parent.id);
+			const page = await this.deps.channels.threads.listThreadIdsByParent(parent.id, {
+				...(after !== null ? {after} : {}),
+				limit: room,
+			});
+			budget.spendReads(1);
+			out.push(...page);
+			await this.deps.threadCursors.set(parent.id, page.length < room ? null : page[page.length - 1]!);
+		}
+		return out;
 	}
 
 	private async runThreads(
-		guildId: GuildID,
 		parents: Array<Channel>,
 		cutoffs: Map<ChannelID, MessageID>,
 		budget: RetentionBudget,
 		tally: GuildTally,
 	): Promise<void> {
-		const threadIds = shuffled(
-			await this.deps.channels.threads.listGuildThreadIds(guildId, {parents}),
-			this.random,
-		).slice(0, this.limits.maxThreadsPerGuild);
+		const threadIds = await this.sampleThreads(parents, budget);
 		if (threadIds.length === 0) return;
 		const [threadChannels, states] = await Promise.all([
 			this.deps.channels.channelData.listChannels(threadIds),
 			this.deps.channels.threads.getStates(threadIds),
 		]);
+		budget.spendReads(2);
 		const stateById = new Map<ChannelID, ThreadState>(states.map((state) => [state.threadId, state]));
 		for (const thread of threadChannels) {
 			if (budget.exhausted) return;
@@ -211,18 +277,19 @@ export class MessageRetentionService {
 			const cutoff = parentId !== null ? cutoffs.get(parentId) : undefined;
 			if (cutoff === undefined) continue;
 			const facts = {
-				threadId: thread.id,
 				lastMessageId: thread.lastMessageId,
+				createdAtId: state ? idAtTime(state.createdAt) : (thread.id as unknown as MessageID),
 				hasPins: false,
 				pinnedPost: state?.isPinned ?? false,
 			};
 			let action = threadRetentionAction(facts, cutoff);
-			// The pins are read only for a thread that would go whole.
-			if (action === 'delete_thread' && (await this.threadHasPins(thread.id))) {
-				action = threadRetentionAction({...facts, hasPins: true}, cutoff);
-			}
 			if (action === 'keep') continue;
-			if (action === 'delete_thread' && !budget.threadsExhausted) {
+			if (action === 'delete_thread') {
+				// Wait for a later run rather than prune a thread that is due to go whole.
+				if (budget.threadsExhausted) continue;
+				action = await this.recheckWholeThread(thread.id, cutoff, budget);
+			}
+			if (action === 'delete_thread') {
 				await this.deps.threads.deleteThread({
 					thread,
 					actorId: SYSTEM_USER_ID,
@@ -238,12 +305,59 @@ export class MessageRetentionService {
 		}
 	}
 
-	private async threadHasPins(threadId: ChannelID): Promise<boolean> {
+	/**
+	 * Right before a whole-thread delete, from the rows as they are now: the thread still exists and is not a pinned
+	 * post, it holds no message at or after the cutoff (read from the messages, not the denormalised
+	 * `last_message_id`), it holds no pin, and it fits in what is left of the run's message budget. A thread too large
+	 * for the budget is pruned instead (its old messages go over several runs until it fits).
+	 */
+	private async recheckWholeThread(
+		threadId: ChannelID,
+		cutoff: MessageID,
+		budget: RetentionBudget,
+	): Promise<'delete_thread' | 'prune_messages' | 'keep'> {
+		const [channel, state] = await Promise.all([
+			this.deps.channels.channelData.findUnique(threadId),
+			this.deps.channels.threads.getState(threadId),
+		]);
+		budget.spendReads(2);
+		if (!channel || !state) return 'keep';
+		const newer = await this.deps.channels.messages.listOldestBefore(threadId, {
+			after: createMessageID((cutoff as bigint) - 1n),
+			before: NEWEST,
+			limit: 1,
+			maxBuckets: this.limits.maxBucketsPerScan,
+		});
+		budget.spendReads(newer.reads);
+		const action = threadRetentionAction(
+			{
+				lastMessageId: newer.messages[0]?.id ?? channel.lastMessageId,
+				createdAtId: idAtTime(state.createdAt),
+				hasPins: await this.threadHasPins(threadId, budget),
+				pinnedPost: state.isPinned,
+			},
+			cutoff,
+		);
+		if (action !== 'delete_thread') return action;
+		if (newer.messages.length > 0) return 'prune_messages';
+		const stats = await this.deps.channels.threads.getStats(threadId);
+		budget.spendReads(1);
+		if (stats.messageCount > budget.remainingMessages) return 'prune_messages';
+		budget.spend(stats.messageCount);
+		return 'delete_thread';
+	}
+
+	private async threadHasPins(threadId: ChannelID, budget: RetentionBudget): Promise<boolean> {
 		const pins = await this.deps.channels.messageInteractions.listChannelPins(threadId, FAR_FUTURE, 1);
+		budget.spendReads(2);
 		return pins.scannedCount > 0;
 	}
 
-	/** Deletes the expired messages of one channel or thread, oldest first, within the budget. */
+	/**
+	 * Deletes the expired messages of one channel or thread, oldest first, within the budget. Reads only between the
+	 * cursor and the cutoff (`listOldestBefore`), and reads the rows again right before deleting them, so a message
+	 * pinned or given a thread since the page was read is kept.
+	 */
 	private async pruneChannel(
 		channel: Channel,
 		cutoffId: MessageID,
@@ -252,29 +366,40 @@ export class MessageRetentionService {
 		tally: GuildTally,
 	): Promise<void> {
 		if (channel.lastMessageId === null && keptStarterId === null) return;
-		let after = OLDEST;
+		let after: MessageID | null = null;
 		let deletedHere = 0;
 		for (let page = 0; page < this.limits.maxPagesPerChannel; page++) {
-			const messages = await this.deps.channels.messages.listMessages(
-				channel.id,
-				undefined,
-				this.limits.pageSize,
+			if (budget.exhausted) return;
+			const listed = await this.deps.channels.messages.listOldestBefore(channel.id, {
 				after,
-			);
-			if (messages.length === 0) break;
-			const ascending = [...messages].sort(byIdAscending);
-			const reachedCutoff = ascending[ascending.length - 1]!.id >= cutoffId;
-			const expired = ascending.filter((message) => isMessageExpired(message, cutoffId, keptStarterId));
-			const allowed = budget.allow(expired.length, deletedHere);
-			if (allowed > 0) {
-				await this.deleteBatch(channel, expired.slice(0, allowed));
-				budget.spend(allowed);
-				deletedHere += allowed;
-				tally.messages += allowed;
-				tally.channels.add((channel.isThread() ? (channel.parentId ?? channel.id) : channel.id).toString());
+				before: cutoffId,
+				limit: this.limits.pageSize,
+				maxBuckets: this.limits.maxBucketsPerScan,
+			});
+			budget.spendReads(listed.reads);
+			const messages = listed.messages;
+			if (messages.length === 0) return;
+			const candidates = messages.filter((message) => isMessageExpired(message, cutoffId, keptStarterId));
+			const wanted = budget.allow(candidates.length, deletedHere);
+			if (wanted > 0) {
+				const fresh = await this.deps.channels.messages.getMessagesFresh(
+					channel.id,
+					candidates.slice(0, wanted).map((message) => message.id),
+				);
+				budget.spendReads(fresh.reads);
+				const expired = fresh.messages
+					.filter((message) => isMessageExpired(message, cutoffId, keptStarterId))
+					.sort(byIdAscending);
+				if (expired.length > 0) {
+					await this.deleteBatch(channel, expired);
+					budget.spend(expired.length);
+					deletedHere += expired.length;
+					tally.messages += expired.length;
+					tally.channels.add((channel.isThread() ? (channel.parentId ?? channel.id) : channel.id).toString());
+				}
 			}
-			if (allowed < expired.length || reachedCutoff || messages.length < this.limits.pageSize) break;
-			after = ascending[ascending.length - 1]!.id;
+			if (wanted < candidates.length || listed.reachedBefore || messages.length < this.limits.pageSize) return;
+			after = messages[messages.length - 1]!.id;
 		}
 	}
 
@@ -310,14 +435,30 @@ export class MessageRetentionService {
 	}
 }
 
-/** The run lock on Valkey: held at most 10 minutes, so a crashed run never blocks the next ones for long. */
+/** The run lock on Valkey: 10 minutes, extended after each community, so a crashed run never blocks for long. */
 export function kvMessageRetentionLock(
-	kv: Pick<IKVProvider, 'acquireLock' | 'releaseLock'>,
+	kv: Pick<IKVProvider, 'acquireLock' | 'extendLock' | 'releaseLock'>,
 ): MessageRetentionDeps['lock'] {
 	return {
 		acquire: (token) => kv.acquireLock(MESSAGE_RETENTION_LOCK_KEY, token, LOCK_TTL_SECONDS),
+		extend: (token) => kv.extendLock(MESSAGE_RETENTION_LOCK_KEY, token, LOCK_EXTEND_SECONDS),
 		release: async (token) => {
 			await kv.releaseLock(MESSAGE_RETENTION_LOCK_KEY, token);
+		},
+	};
+}
+
+/** Each parent's thread cursor on Valkey (`message_retention:threads:<parent id>`, kept a day). */
+export function kvThreadCursors(kv: Pick<IKVProvider, 'get' | 'set' | 'del'>): MessageRetentionDeps['threadCursors'] {
+	return {
+		get: async (parentId) => {
+			const value = await kv.get(`${THREAD_CURSOR_PREFIX}${parentId}`);
+			return value && /^\d{1,20}$/.test(value) ? createChannelID(BigInt(value)) : null;
+		},
+		set: async (parentId, after) => {
+			const key = `${THREAD_CURSOR_PREFIX}${parentId}`;
+			if (after === null) await kv.del(key);
+			else await kv.set(key, after.toString(), 'EX', THREAD_CURSOR_TTL_SECONDS);
 		},
 	};
 }
@@ -327,11 +468,18 @@ function byIdAscending(a: Message, b: Message): number {
 	return a.id < b.id ? -1 : 1;
 }
 
-/** Whether the community or one of its channels still sets a value that deletes something. */
-function hasAnyValue(guild: Guild, channels: ReadonlyArray<Channel>): boolean {
-	if (guild.messageRetentionSeconds !== null) return true;
-	return channels.some(
-		(channel) =>
-			channel.messageRetentionSeconds !== null && channel.messageRetentionSeconds !== MESSAGE_RETENTION_CHANNEL_OFF,
+function warnInvalid(guildId: GuildID, channelId: ChannelID | null, value: number | null): void {
+	Logger.warn(
+		{guildId: guildId.toString(), channelId: channelId?.toString() ?? null, value},
+		'Ignoring a stored message retention value that is not allowed; treated as off',
 	);
+}
+
+/** Whether the community or one of its channels still sets a value that deletes something. */
+function hasAnyValue(loaded: LoadedGuild): boolean {
+	if (loaded.guildSeconds !== null) return true;
+	for (const seconds of loaded.channelSeconds.values()) {
+		if (seconds !== null && seconds !== MESSAGE_RETENTION_CHANNEL_OFF) return true;
+	}
+	return false;
 }

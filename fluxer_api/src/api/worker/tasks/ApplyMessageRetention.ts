@@ -4,6 +4,7 @@ import {ThreadDeletionService} from '@app/api/channel/services/thread/ThreadDele
 import {messageRetentionIndex} from '@app/api/message_retention/MessageRetentionIndex';
 import {
 	kvMessageRetentionLock,
+	kvThreadCursors,
 	type MessageRetentionDeps,
 	MessageRetentionService,
 } from '@app/api/message_retention/MessageRetentionService';
@@ -38,6 +39,7 @@ function workerRetentionDeps(): MessageRetentionDeps {
 		auditLog: deps.guildAuditLogService,
 		threads,
 		lock: kvMessageRetentionLock(deps.kvClient),
+		threadCursors: kvThreadCursors(deps.kvClient),
 	};
 }
 
@@ -51,9 +53,10 @@ const applyMessageRetention: WorkerTaskHandler = async (_payload, helpers) => {
 		helpers.logger.debug('Message retention skipped: another run holds the lock');
 		return;
 	}
-	if (result.messagesDeleted > 0 || result.threadsDeleted > 0 || result.guildsDropped > 0) {
+	if (result.messagesDeleted > 0 || result.threadsDeleted > 0 || result.guildsDropped > 0 || result.stoppedEarly) {
 		helpers.logger.info(
 			{
+				stoppedEarly: result.stoppedEarly ?? null,
 				guilds: result.guilds,
 				messagesDeleted: result.messagesDeleted,
 				threadsDeleted: result.threadsDeleted,

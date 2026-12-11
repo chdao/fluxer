@@ -46,6 +46,22 @@ export class MessageRepository {
 		return this.dataRepo.listMessages(channelId, beforeMessageId, limit, afterMessageId);
 	}
 
+	/** Message retention's re-check before a delete: see `MessageDataRepository.getMessagesFresh`. */
+	async getMessagesFresh(
+		channelId: ChannelID,
+		messageIds: ReadonlyArray<MessageID>,
+	): Promise<{messages: Array<Message>; reads: number}> {
+		return this.dataRepo.getMessagesFresh(channelId, messageIds);
+	}
+
+	/** Message retention's bounded, read-only page: see `MessageDataRepository.listOldestBefore`. */
+	async listOldestBefore(
+		channelId: ChannelID,
+		opts: {after: MessageID | null; before: MessageID; limit: number; maxBuckets: number},
+	): Promise<{messages: Array<Message>; reads: number; reachedBefore: boolean}> {
+		return this.dataRepo.listOldestBefore(channelId, opts);
+	}
+
 	async getMessage(channelId: ChannelID, messageId: MessageID): Promise<Message | null> {
 		return this.dataRepo.getMessage(channelId, messageId);
 	}

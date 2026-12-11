@@ -57,6 +57,9 @@ export interface MessageRetentionLimits {
 	readonly maxDeletesPerRun: number;
 	readonly maxThreadDeletesPerRun: number;
 	readonly maxThreadsPerGuild: number;
+	readonly maxReadsPerRun: number;
+	readonly maxBucketsPerScan: number;
+	readonly maxRunMs: number;
 }
 
 export const MESSAGE_RETENTION_LIMITS: MessageRetentionLimits = Object.freeze({
@@ -72,4 +75,10 @@ export const MESSAGE_RETENTION_LIMITS: MessageRetentionLimits = Object.freeze({
 	maxThreadDeletesPerRun: 20,
 	/** Threads looked at per community per run. */
 	maxThreadsPerGuild: 50,
+	/** Database reads per run (index pages, message pages, re-checks, thread pages), every community together. */
+	maxReadsPerRun: 3000,
+	/** Message buckets (10 days each) one page may read, always between the cursor and the cutoff. */
+	maxBucketsPerScan: 40,
+	/** A run stops starting new work after this long, well under the 10-minute lock and the 5-minute interval. */
+	maxRunMs: 240_000,
 });

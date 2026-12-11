@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import type {TestAccount} from '@app/api/auth/tests/AuthTestUtils';
-import {createGuildID} from '@app/api/BrandedTypes';
+import {createChannelID, createGuildID} from '@app/api/BrandedTypes';
+import {ChannelRepository} from '@app/api/channel/ChannelRepository';
+import {ChannelDataRepository} from '@app/api/channel/repositories/ChannelDataRepository';
+import {MessageDataRepository} from '@app/api/channel/repositories/message/MessageDataRepository';
 import {
 	createChannel,
 	pinMessage,
@@ -9,21 +12,24 @@ import {
 	setupTestGuildWithMembers,
 } from '@app/api/channel/tests/ChannelTestUtils';
 import {threadsRequest} from '@app/api/channel/tests/ThreadTestUtils';
+import {upsertOne} from '@app/api/database/CassandraQueryExecution';
 import {clearChannelThreadsTaintCacheForTesting} from '@app/api/experiment/ChannelThreadsGate';
 import {messageRetentionIndex} from '@app/api/message_retention/MessageRetentionIndex';
 import type {MessageRetentionDeps} from '@app/api/message_retention/MessageRetentionService';
 import {getGatewayService, getSnowflakeService, setInjectedWorkerService} from '@app/api/middleware/ServiceRegistry';
+import {ThreadState as ThreadStateTable} from '@app/api/Tables';
 import {type ApiTestHarness, createApiTestHarness} from '@app/api/test/ApiTestHarness';
 import type {MockSnowflakeService} from '@app/api/test/mocks/MockSnowflakeService';
 import {NoopWorkerService} from '@app/api/test/NoopWorkerService';
 import {HTTP_STATUS} from '@app/api/test/TestConstants';
 import {createBuilder, createBuilderWithoutAuth} from '@app/api/test/TestRequestBuilder';
 import {createMessageRetentionService} from '@app/api/worker/tasks/ApplyMessageRetention';
-import {clearWorkerDependencies, setWorkerDependencies} from '@app/api/worker/WorkerContext';
+import {clearWorkerDependencies, getWorkerDependencies, setWorkerDependencies} from '@app/api/worker/WorkerContext';
 import {initializeWorkerDependencies} from '@app/api/worker/WorkerDependencies';
 import {APIErrorCodes} from '@fluxer/constants/src/ApiErrorCodes';
 import {AuditLogActionType} from '@fluxer/constants/src/AuditLogActionType';
 import {ChannelTypes} from '@fluxer/constants/src/ChannelConstants';
+import {GuildFeatures} from '@fluxer/constants/src/GuildConstants';
 import {MESSAGE_RETENTION_LIMITS} from '@fluxer/constants/src/MessageRetentionConstants';
 import {ValidationErrorCodes} from '@fluxer/constants/src/ValidationErrorCodes';
 import type {ChannelResponse} from '@fluxer/schema/src/domains/channel/ChannelSchemas';
@@ -36,6 +42,7 @@ import {afterAll, beforeAll, beforeEach, describe, expect, it, vi} from 'vitest'
 
 const DAY = 86_400;
 const DAY_MS = DAY * 1000;
+const channelRepository = new ChannelRepository();
 
 describe('message retention', () => {
 	let harness: ApiTestHarness;
@@ -69,6 +76,15 @@ describe('message retention', () => {
 		} finally {
 			snowflakes().configure({startTimestampMs: Date.now()});
 		}
+	}
+
+	/** Thread state keeps the real creation time; a test that backdates ids backdates it too. */
+	async function backdateThreadCreation(threadId: string, daysAgo: number): Promise<void> {
+		const state = await channelRepository.threads.getState(createChannelID(BigInt(threadId)));
+		if (!state) throw new Error(`no thread state for ${threadId}`);
+		await upsertOne(
+			ThreadStateTable.upsertAll({...state.toRow(), created_at: new Date(Date.now() - daysAgo * DAY_MS)}),
+		);
 	}
 
 	function patchGuild(token: string, guildId: string, body: Record<string, unknown>) {
@@ -213,6 +229,61 @@ describe('message retention', () => {
 		});
 	});
 
+	describe('writers', () => {
+		it('a channel PATCH that sends a deleting value writes the index even when the value did not change', async () => {
+			const {owner, guild, systemChannel} = await setupTestGuildWithMembers(harness, 0);
+			const guildId = createGuildID(BigInt(guild.id));
+			await patchChannel(owner.token, systemChannel.id, {message_retention_seconds: DAY}).execute();
+			await messageRetentionIndex.remove(guildId);
+			await patchChannel(owner.token, systemChannel.id, {message_retention_seconds: DAY})
+				.expect(HTTP_STATUS.OK)
+				.execute();
+			expect(await messageRetentionIndex.list()).toContain(guildId);
+		});
+
+		it('renaming channels when flexible names are turned off keeps a retention value set since they were read', async () => {
+			const {owner, guild} = await setupTestGuildWithMembers(harness, 0);
+			const withFeature = await patchGuild(owner.token, guild.id, {
+				features: [...guild.features, GuildFeatures.TEXT_CHANNEL_FLEXIBLE_NAMES],
+			})
+				.expect(HTTP_STATUS.OK)
+				.execute();
+			const channel = await createChannel(harness, owner.token, guild.id, 'Loud Name');
+			expect(channel.name).toBe('Loud Name');
+			const stale = await channelRepository.channelData.listGuildChannels(createGuildID(BigInt(guild.id)), 'enrolled');
+			await patchChannel(owner.token, channel.id, {message_retention_seconds: DAY}).expect(HTTP_STATUS.OK).execute();
+			const original = ChannelDataRepository.prototype.listGuildChannels;
+			let served = false;
+			const spy = vi.spyOn(ChannelDataRepository.prototype, 'listGuildChannels').mockImplementation(async function (
+				this: ChannelDataRepository,
+				guildId,
+				mode,
+			) {
+				// Every 'enrolled' read of this PATCH sees the rows as they were before the retention PATCH.
+				if (mode === 'enrolled') {
+					served = true;
+					return stale;
+				}
+				return original.call(this, guildId, mode);
+			});
+			try {
+				await patchGuild(owner.token, guild.id, {
+					features: withFeature.features.filter((feature) => feature !== GuildFeatures.TEXT_CHANNEL_FLEXIBLE_NAMES),
+				})
+					.expect(HTTP_STATUS.OK)
+					.execute();
+			} finally {
+				spy.mockRestore();
+			}
+			expect(served).toBe(true);
+			const after = await threadsRequest<ChannelResponse>(harness, owner.token)
+				.get(`/channels/${channel.id}`)
+				.execute();
+			expect(after.name).not.toBe('Loud Name');
+			expect(after.message_retention_seconds).toBe(DAY);
+		});
+	});
+
 	describe('job', () => {
 		it('deletes old messages, keeps pinned and new ones, sends MESSAGE_DELETE_BULK and audits once', async () => {
 			const {owner, guild, systemChannel} = await backdated(3, () => setupTestGuildWithMembers(harness, 0));
@@ -304,7 +375,7 @@ describe('message retention', () => {
 		});
 
 		it('skips the run while another holds the lock', async () => {
-			const result = await run({lock: {acquire: async () => false, release: async () => {}}});
+			const result = await run({lock: {acquire: async () => false, extend: async () => true, release: async () => {}}});
 			expect(result.ran).toBe(false);
 		});
 
@@ -332,6 +403,8 @@ describe('message retention', () => {
 				.body(null)
 				.expect(HTTP_STATUS.NO_CONTENT)
 				.execute();
+			await backdateThreadCreation(oldPost.id, 3);
+			await backdateThreadCreation(pinnedPost.id, 3);
 			await patchChannel(owner.token, forum.id, {message_retention_seconds: DAY}).expect(HTTP_STATUS.OK).execute();
 
 			const result = await run();
@@ -357,6 +430,7 @@ describe('message retention', () => {
 					.expect(201)
 					.execute();
 				const reply = await sendThreadMessage(owner.token, thread.id, `${content} reply`);
+				await backdateThreadCreation(thread.id, 2);
 				return {source, thread, reply};
 			};
 			const {live, dead} = await backdated(2, async () => ({
@@ -385,6 +459,134 @@ describe('message retention', () => {
 			const parentAfterSecond = await messageIds(owner.token, systemChannel.id);
 			expect(parentAfterSecond).toContain(live.source.id);
 			expect(parentAfterSecond).not.toContain(dead.source.id);
+		});
+
+		it('keeps a fresh empty thread started from an old message', async () => {
+			const {owner, guild, systemChannel} = await backdated(3, () => setupTestGuildWithMembers(harness, 0));
+			const source = await backdated(2, () => sendChannelMessage(harness, owner.token, systemChannel.id, 'old source'));
+			// Created now, so its id (the source's) is two days old but its creation is not.
+			const thread = await threadsRequest<ThreadChannelResponse>(harness, owner.token)
+				.post(`/channels/${systemChannel.id}/messages/${source.id}/threads`)
+				.body({name: 'fresh'})
+				.expect(201)
+				.execute();
+			await patchGuild(owner.token, guild.id, {message_retention_seconds: DAY}).execute();
+
+			const result = await run();
+
+			expect(result.threadsDeleted).toBe(0);
+			await threadsRequest(harness, owner.token).get(`/channels/${thread.id}`).expect(HTTP_STATUS.OK).execute();
+		});
+
+		it('keeps a message pinned between the page read and the delete', async () => {
+			const {owner, guild, systemChannel} = await backdated(3, () => setupTestGuildWithMembers(harness, 0));
+			const [late, plain] = await backdated(2, async () => [
+				await sendChannelMessage(harness, owner.token, systemChannel.id, 'pinned late'),
+				await sendChannelMessage(harness, owner.token, systemChannel.id, 'plain'),
+			]);
+			await patchGuild(owner.token, guild.id, {message_retention_seconds: DAY}).execute();
+			const repository = getWorkerDependencies().channelRepository;
+			const original = repository.messages.getMessagesFresh.bind(repository.messages);
+			const spy = vi.spyOn(repository.messages, 'getMessagesFresh').mockImplementation(async (channelId, ids) => {
+				await pinMessage(harness, owner.token, systemChannel.id, late!.id);
+				return original(channelId, ids);
+			});
+			try {
+				await run();
+			} finally {
+				spy.mockRestore();
+			}
+			const left = await messageIds(owner.token, systemChannel.id);
+			expect(left).toContain(late!.id);
+			expect(left).not.toContain(plain!.id);
+		});
+
+		it('defers a whole thread larger than the budget and prunes it instead', async () => {
+			const {owner, guild, systemChannel} = await backdated(3, () => setupTestGuildWithMembers(harness, 0));
+			const thread = await backdated(2, async () => {
+				const created = await threadsRequest<ThreadChannelResponse>(harness, owner.token)
+					.post(`/channels/${systemChannel.id}/threads`)
+					.body({name: 'big', type: ChannelTypes.PUBLIC_THREAD})
+					.expect(201)
+					.execute();
+				for (let i = 0; i < 4; i++) await sendThreadMessage(owner.token, created.id, `old ${i}`);
+				return created;
+			});
+			await backdateThreadCreation(thread.id, 2);
+			await patchGuild(owner.token, guild.id, {message_retention_seconds: DAY}).execute();
+			const limits = {...MESSAGE_RETENTION_LIMITS, maxDeletesPerRun: 3};
+
+			const result = await run({limits});
+
+			expect(result.threadsDeleted).toBe(0);
+			expect(result.messagesDeleted).toBeLessThanOrEqual(3);
+			await threadsRequest(harness, owner.token).get(`/channels/${thread.id}`).expect(HTTP_STATUS.OK).execute();
+		});
+
+		it('ignores a stored value that is not allowed', async () => {
+			const {owner, guild, systemChannel} = await backdated(3, () => setupTestGuildWithMembers(harness, 0));
+			const old = await backdated(2, () => sendChannelMessage(harness, owner.token, systemChannel.id, 'old'));
+			await patchGuild(owner.token, guild.id, {message_retention_seconds: DAY}).execute();
+			const guildRepository = getWorkerDependencies().guildRepository;
+			const current = await guildRepository.findUnique(createGuildID(BigInt(guild.id)));
+			await guildRepository.upsertPartial(
+				createGuildID(BigInt(guild.id)),
+				{message_retention_seconds: 60},
+				current!.toRow(),
+			);
+
+			const result = await run();
+
+			expect(result.messagesDeleted).toBe(0);
+			expect(await messageIds(owner.token, systemChannel.id)).toContain(old.id);
+		});
+
+		it('extends the lock after each community and stops when it is lost', async () => {
+			const {owner, guild} = await setupTestGuildWithMembers(harness, 0);
+			await patchGuild(owner.token, guild.id, {message_retention_seconds: DAY}).execute();
+			const extend = vi.fn(async () => false);
+			const result = await run({lock: {acquire: async () => true, extend, release: async () => {}}});
+			expect(extend).toHaveBeenCalled();
+			expect(result.stoppedEarly).toBe('lock');
+		});
+
+		it('stops when the run is out of time', async () => {
+			const {owner, guild} = await setupTestGuildWithMembers(harness, 0);
+			await patchGuild(owner.token, guild.id, {message_retention_seconds: DAY}).execute();
+			const result = await run({limits: {...MESSAGE_RETENTION_LIMITS, maxRunMs: 0}});
+			expect(result.stoppedEarly).toBe('budget');
+			expect(result.guilds).toBe(0);
+		});
+
+		it('reads only up to the cutoff, through the bucket index, with no bookkeeping writes', async () => {
+			const {owner, guild, systemChannel} = await backdated(40, () => setupTestGuildWithMembers(harness, 0));
+			const old = await backdated(35, () => sendChannelMessage(harness, owner.token, systemChannel.id, 'old'));
+			const fresh = await sendChannelMessage(harness, owner.token, systemChannel.id, 'fresh');
+			await patchGuild(owner.token, guild.id, {message_retention_seconds: 2_592_000}).execute();
+			const repository = getWorkerDependencies().channelRepository;
+			const prototype = MessageDataRepository.prototype as unknown as Record<
+				string,
+				(...args: Array<unknown>) => unknown
+			>;
+			const spies = [
+				vi.spyOn(repository.messages, 'listMessages'),
+				vi.spyOn(prototype, 'markBucketEmpty'),
+				vi.spyOn(prototype, 'touchBucketWithMessages'),
+				vi.spyOn(prototype, 'advanceChannelStateLastMessageIfNewer'),
+			];
+			const scans = vi.spyOn(repository.messages, 'listOldestBefore');
+			try {
+				const result = await run();
+				expect(result.messagesDeleted).toBeGreaterThanOrEqual(1);
+				for (const spy of spies) expect(spy).not.toHaveBeenCalled();
+				for (const [, opts] of scans.mock.calls)
+					expect(opts.maxBuckets).toBe(MESSAGE_RETENTION_LIMITS.maxBucketsPerScan);
+			} finally {
+				for (const spy of [...spies, scans]) spy.mockRestore();
+			}
+			const left = await messageIds(owner.token, systemChannel.id);
+			expect(left).not.toContain(old.id);
+			expect(left).toContain(fresh.id);
 		});
 	});
 });

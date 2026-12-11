@@ -116,6 +116,9 @@ const fetchMessagesOldestAscQuery = memoizeQueryByLimit((limit) =>
 		limit,
 	}),
 );
+const FETCH_MESSAGES_IN_BUCKET_BY_IDS = Messages.select({
+	where: [Messages.where.eq('channel_id'), Messages.where.eq('bucket'), Messages.where.in('message_id', 'message_ids')],
+});
 const fetchMessageIdsLatestDescQuery = memoizeQueryByLimit((limit) =>
 	Messages.select({
 		columns: ['message_id'],
@@ -727,6 +730,74 @@ export class MessageDataRepository {
 		};
 		const rows = await fetchMany<Pick<ChannelMessageBucketRow, 'bucket'>>(q.bind(params));
 		return rows.map((r) => r.bucket);
+	}
+
+	/**
+	 * Message retention (charles/fluxer-native#1589): up to `limit` messages with ids in (`after`, `before`), oldest
+	 * first, read only through the bucket index from `after`'s bucket (or the first) to `before`'s bucket, at most
+	 * `maxBuckets` buckets. Read-only, unlike `listMessages`: no walk over every bucket when the index runs short, no
+	 * bucket or channel-state bookkeeping and no repair writes (a corrupt or misplaced row is skipped). `reads` counts
+	 * the queries it made; `reachedBefore` says a row at or past `before` was seen (nothing older is left after it).
+	 */
+	async listOldestBefore(
+		channelId: ChannelID,
+		opts: {after: MessageID | null; before: MessageID; limit: number; maxBuckets: number},
+	): Promise<{messages: Array<Message>; reads: number; reachedBefore: boolean}> {
+		const out: Array<Message> = [];
+		if (opts.limit <= 0 || opts.maxBuckets <= 0) return {messages: out, reads: 0, reachedBefore: false};
+		const afterBucket = opts.after !== null ? BucketUtils.makeBucket(opts.after) : null;
+		const buckets = await this.listBucketsAscFromIndex(channelId, {
+			minBucket: afterBucket ?? 0,
+			maxBucket: BucketUtils.makeBucket(opts.before),
+			limit: opts.maxBuckets,
+		});
+		let reads = 1;
+		for (const bucket of buckets) {
+			const remaining = opts.limit - out.length;
+			const rows =
+				opts.after !== null && bucket === afterBucket
+					? await fetchMany<MessageRow>(
+							fetchMessagesAfterAscQuery(remaining).bind({
+								channel_id: channelId,
+								bucket,
+								after_message_id: opts.after,
+							}),
+						)
+					: await fetchMany<MessageRow>(fetchMessagesOldestAscQuery(remaining).bind({channel_id: channelId, bucket}));
+			reads += 1;
+			for (const row of rows) {
+				if (row.message_id >= opts.before) return {messages: out, reads, reachedBefore: true};
+				if (this.isCorruptMessageRow(row) || row.bucket !== BucketUtils.makeBucket(row.message_id)) continue;
+				out.push(new Message(row));
+			}
+			if (out.length >= opts.limit) break;
+		}
+		return {messages: out, reads, reachedBefore: false};
+	}
+
+	/**
+	 * Message retention: the current rows of these messages (one read per bucket), read-only, so a message pinned or
+	 * given a thread since it was listed is seen before it is deleted. Missing or corrupt rows are left out.
+	 */
+	async getMessagesFresh(
+		channelId: ChannelID,
+		messageIds: ReadonlyArray<MessageID>,
+	): Promise<{messages: Array<Message>; reads: number}> {
+		const byBucket = new Map<number, Array<MessageID>>();
+		for (const id of messageIds) {
+			const bucket = BucketUtils.makeBucket(id);
+			const ids = byBucket.get(bucket);
+			if (ids) ids.push(id);
+			else byBucket.set(bucket, [id]);
+		}
+		const out: Array<Message> = [];
+		for (const [bucket, ids] of byBucket) {
+			const rows = await fetchMany<MessageRow>(
+				FETCH_MESSAGES_IN_BUCKET_BY_IDS.bind({channel_id: channelId, bucket, message_ids: ids}),
+			);
+			for (const row of rows) if (!this.isCorruptMessageRow(row)) out.push(new Message(row));
+		}
+		return {messages: out, reads: byBucket.size};
 	}
 
 	async getMessage(channelId: ChannelID, messageId: MessageID): Promise<Message | null> {
