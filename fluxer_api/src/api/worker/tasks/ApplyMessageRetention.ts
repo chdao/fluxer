@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {ThreadDeletionService} from '@app/api/channel/services/thread/ThreadDeletionService';
+import {kvMessageRetentionAuditWindow} from '@app/api/message_retention/MessageRetentionAuditWindow';
 import {messageRetentionIndex} from '@app/api/message_retention/MessageRetentionIndex';
 import {
 	kvMessageRetentionLock,
@@ -40,6 +41,7 @@ function workerRetentionDeps(): MessageRetentionDeps {
 		threads,
 		lock: kvMessageRetentionLock(deps.kvClient),
 		threadCursors: kvThreadCursors(deps.kvClient),
+		auditWindow: kvMessageRetentionAuditWindow(deps.kvClient),
 	};
 }
 

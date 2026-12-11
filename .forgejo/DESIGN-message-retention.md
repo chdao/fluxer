@@ -112,11 +112,25 @@ A worker cron every 5 minutes (at second 50, `50 */5 * * * *`, batch lane). One 
    thread pages, pins, stats), and the 240 s time budget. A large backlog (a 1-day value set on a channel
    with years of history) drains over successive runs (about 12,000 messages an hour at most), never in one
    burst. The worker logs `stoppedEarly: budget|lock` when a run ends before the end of the index.
-7. Writes **one audit entry per community per run** in which it deleted something: action
-   `MESSAGE_RETENTION_DELETE` (136), actor the system user (id 0), no target, metadata `count` (messages
-   deleted one by one), `channel_count`, `thread_count` (whole threads deleted). Nothing is written for a run
-   that deleted nothing. (Up to about 288 entries a day for a community whose busy channel keeps 1 day: the
-   frequency is waiting on Charles.)
+7. **Audit: at most one entry per community per hour** (Charles, after the first deploy). Each run adds what
+   it deleted in a community to that community's pending counts in Valkey
+   (`message_retention:audit:<guild id>`, JSON `{window_start, count, channel_count, thread_count}`, TTL 2 h as a
+   safety net) and lists the community in `message_retention:audit:pending`. The window opens with the first
+   counts. **At the end of every run** (even one that stopped early on its budget) the job looks at every
+   pending community, including those that deleted nothing this run and those dropped from the index, and
+   writes the entry for each window that is at least an hour old: action `MESSAGE_RETENTION_DELETE` (136),
+   actor the system user (id 0), no target, options `count` (messages deleted one by one), `channel_count` and
+   `thread_count` (whole threads deleted), each summed over the window's runs (a channel touched in two runs
+   counts twice in `channel_count`). So the last partial hour is written within about 5 minutes of the hour
+   ending. Action, actor and option keys are unchanged, so clients need nothing new. A window that deleted
+   nothing writes nothing.
+
+   **Robustness: at-most-once, never double-counted.** The flush takes the counts with an atomic `GETDEL`,
+   then writes the entry; if the write throws, the counts are put back (merged with anything added since, the
+   earlier window start kept) and the next run retries. A crash between the `GETDEL` and the write loses that
+   one entry; it is never written twice. Only the job writes these keys, and only under the run lock, so the
+   read-modify-write that adds a run's counts does not race. If the job stops for over 2 hours, pending counts
+   expire unwritten.
 
 Errors in one channel or community are logged (ids and counts only) and the run moves on; the next run
 tries again. No message content is logged.
@@ -163,7 +177,8 @@ is never deleted whole (that would delete the pin); its other old messages still
   schema (`tools/dev/cassandra_target_schema.json`) has the two `int` columns and the table.
 - **Config:** no new variable, secret, port or host. The cron is built in (`applyMessageRetention`,
   `50 */5 * * * *`, batch lane); the budgets are constants (`MESSAGE_RETENTION_LIMITS`).
-- **Valkey:** the lock key `message_retention:run` (10 minutes TTL, extended per community) while a run is
+- **Valkey:** the audit window keys `message_retention:audit:<guild id>` and `message_retention:audit:pending`
+  (2 h TTL), the lock key `message_retention:run` (10 minutes TTL, extended per community) while a run is
   going, and one cursor key per thread parent with retention, `message_retention:threads:<parent id>` (1 day
   TTL).
 - **Order:** roll the worker and the api together. An old worker does not know `applyMessageRetention`: a new
@@ -175,4 +190,5 @@ is never deleted whole (that would delete the pin); its other old messages still
   you want a way back.
 - **Check:** set "1 day" on a test channel holding an old message (or a message older than a day): within
   5 minutes it disappears in an open client and the community's audit log shows one
-  `MESSAGE_RETENTION_DELETE` entry by the system; the worker logs `Applied message retention` with counts.
+  `MESSAGE_RETENTION_DELETE` entry by the system about an hour later (the hourly window); the worker logs
+  `Applied message retention` with counts. Pending counts: `valkey-cli get message_retention:audit:<guild id>`.

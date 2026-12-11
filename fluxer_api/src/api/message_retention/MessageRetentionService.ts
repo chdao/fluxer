@@ -15,6 +15,7 @@ import type {IPurgeQueue} from '@app/api/infrastructure/CachePurgeQueue';
 import type {IGatewayService} from '@app/api/infrastructure/IGatewayService';
 import type {IStorageService} from '@app/api/infrastructure/IStorageService';
 import {Logger} from '@app/api/Logger';
+import type {AuditCounts, MessageRetentionAuditWindow} from '@app/api/message_retention/MessageRetentionAuditWindow';
 import type {MessageRetentionIndex} from '@app/api/message_retention/MessageRetentionIndex';
 import {
 	idAtTime,
@@ -78,6 +79,8 @@ export interface MessageRetentionDeps {
 		extend(token: string): Promise<boolean>;
 		release(token: string): Promise<void>;
 	};
+	/** The hourly audit entry's pending counts (`MessageRetentionAuditWindow`). */
+	auditWindow: MessageRetentionAuditWindow;
 	threadCursors: {
 		get(parentId: ChannelID): Promise<ChannelID | null>;
 		set(parentId: ChannelID, after: ChannelID | null): Promise<void>;
@@ -161,7 +164,7 @@ export class MessageRetentionService {
 					} else {
 						result.messagesDeleted += tally.messages;
 						result.threadsDeleted += tally.threads;
-						await this.recordAudit(guildId, tally);
+						await this.addToAuditWindow(guildId, tally);
 					}
 				} catch (error) {
 					Logger.error({error, guildId: guildId.toString()}, 'Message retention failed for a community');
@@ -171,6 +174,8 @@ export class MessageRetentionService {
 					break;
 				}
 			}
+			// Every community with pending counts, those that deleted nothing this run or left the index included.
+			await this.flushAuditWindows();
 		} finally {
 			await this.deps.lock.release(token);
 		}
@@ -417,21 +422,59 @@ export class MessageRetentionService {
 		}
 	}
 
-	private async recordAudit(guildId: GuildID, tally: GuildTally): Promise<void> {
+	private async addToAuditWindow(guildId: GuildID, tally: GuildTally): Promise<void> {
 		if (tally.messages === 0 && tally.threads === 0) return;
 		try {
-			await this.deps.auditLog
-				.createBuilder(guildId, SYSTEM_USER_ID)
-				.withAction(AuditLogActionType.MESSAGE_RETENTION_DELETE, null)
-				.withMetadata({
-					count: tally.messages.toString(),
-					channel_count: tally.channels.size.toString(),
-					thread_count: tally.threads.toString(),
-				})
-				.commit();
+			await this.deps.auditWindow.add(
+				guildId,
+				{count: tally.messages, channel_count: tally.channels.size, thread_count: tally.threads},
+				this.deps.clock(),
+			);
 		} catch (error) {
-			Logger.error({error, guildId: guildId.toString()}, 'Could not record a message retention audit entry');
+			Logger.error({error, guildId: guildId.toString()}, 'Could not add to the message retention audit counts');
 		}
+	}
+
+	/**
+	 * Writes one `MESSAGE_RETENTION_DELETE` entry per community whose window is an hour old, with the window's summed
+	 * counts. The counts are taken (GETDEL) before the entry is written and put back if the write fails.
+	 */
+	private async flushAuditWindows(): Promise<void> {
+		let pending: Array<GuildID>;
+		try {
+			pending = await this.deps.auditWindow.pending();
+		} catch (error) {
+			Logger.error({error}, 'Could not read the pending message retention audit counts');
+			return;
+		}
+		const now = this.deps.clock();
+		for (const guildId of pending) {
+			try {
+				const taken = await this.deps.auditWindow.takeIfDue(guildId, now);
+				if (taken === null) continue;
+				try {
+					await this.writeAudit(guildId, taken.counts);
+				} catch (error) {
+					await this.deps.auditWindow.restore(guildId, taken.counts, taken.windowStart);
+					throw error;
+				}
+			} catch (error) {
+				Logger.error({error, guildId: guildId.toString()}, 'Could not record a message retention audit entry');
+			}
+		}
+	}
+
+	private async writeAudit(guildId: GuildID, counts: AuditCounts): Promise<void> {
+		if (counts.count === 0 && counts.thread_count === 0) return;
+		await this.deps.auditLog
+			.createBuilder(guildId, SYSTEM_USER_ID)
+			.withAction(AuditLogActionType.MESSAGE_RETENTION_DELETE, null)
+			.withMetadata({
+				count: counts.count.toString(),
+				channel_count: counts.channel_count.toString(),
+				thread_count: counts.thread_count.toString(),
+			})
+			.commit();
 	}
 }
 

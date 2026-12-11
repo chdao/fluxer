@@ -67,7 +67,7 @@ const AuditLogOptionsSchema = z.object({
 		.number()
 		.optional()
 		.describe(
-			'MESSAGE_RETENTION_DELETE: how many channels had messages or threads deleted (threads count as their parent)',
+			'MESSAGE_RETENTION_DELETE: how many channels had messages or threads deleted (threads count as their parent), summed over the runs of the hour the entry covers',
 		),
 	thread_count: z
 		.number()

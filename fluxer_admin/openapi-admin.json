@@ -26811,7 +26811,7 @@
 							"temporary": {"description": "Whether the invite grants temporary membership", "type": "boolean"},
 							"uses": {"description": "Number of times the invite has been used", "type": "number"},
 							"channel_count": {
-								"description": "MESSAGE_RETENTION_DELETE: how many channels had messages or threads deleted (threads count as their parent)",
+								"description": "MESSAGE_RETENTION_DELETE: how many channels had messages or threads deleted (threads count as their parent), summed over the runs of the hour the entry covers",
 								"type": "number"
 							},
 							"thread_count": {

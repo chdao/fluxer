@@ -134,6 +134,11 @@ describe('message retention', () => {
 		return createMessageRetentionService({random: () => 0.5, ...overrides}).run();
 	}
 
+	/** A run `minutes` from now (the audit window is an hour). */
+	function runAt(minutes: number, overrides: Partial<MessageRetentionDeps> = {}) {
+		return run({clock: () => Date.now() + minutes * 60_000, ...overrides});
+	}
+
 	describe('setting', () => {
 		it('is advertised in discovery', async () => {
 			const discovery = await createBuilderWithoutAuth<{features: {message_retention?: boolean}}>(harness)
@@ -311,12 +316,15 @@ describe('message retention', () => {
 			const bulk = dispatch.mock.calls.map(([call]) => call).filter((call) => call.event === 'MESSAGE_DELETE_BULK');
 			expect(bulk).toHaveLength(1);
 			expect((bulk[0]!.data as {ids: Array<string>}).ids.sort()).toEqual([oldA!.id, oldB!.id].sort());
+			// The entry waits for the hour to end.
+			expect(await retentionAudit(owner, guild.id)).toEqual([]);
+
+			const again = await runAt(61);
+			expect(again.messagesDeleted).toBe(0);
 			expect(await retentionAudit(owner, guild.id)).toEqual([
 				{user_id: '0', options: {count: 2, channel_count: 1, thread_count: 0}},
 			]);
-
-			const again = await run();
-			expect(again.messagesDeleted).toBe(0);
+			await runAt(65);
 			expect(await retentionAudit(owner, guild.id)).toHaveLength(1);
 		});
 
@@ -415,6 +423,7 @@ describe('message retention', () => {
 			expect(left).toContain(pinnedReply!.id);
 			expect(left).not.toContain(plainReply!.id);
 			expect(left).toContain(pinnedPost.id);
+			await runAt(61);
 			expect(await retentionAudit(owner, guild.id)).toEqual([
 				{user_id: '0', options: {count: 1, channel_count: 1, thread_count: 1}},
 			]);
@@ -587,6 +596,63 @@ describe('message retention', () => {
 			const left = await messageIds(owner.token, systemChannel.id);
 			expect(left).not.toContain(old.id);
 			expect(left).toContain(fresh.id);
+		});
+
+		it('sums several runs within an hour into one entry, and opens a new window after it', async () => {
+			const {owner, guild, systemChannel} = await backdated(3, () => setupTestGuildWithMembers(harness, 0));
+			await backdated(2, async () => {
+				for (let i = 0; i < 5; i++) await sendChannelMessage(harness, owner.token, systemChannel.id, `m${i}`);
+			});
+			await patchGuild(owner.token, guild.id, {message_retention_seconds: DAY}).execute();
+			const limits = {...MESSAGE_RETENTION_LIMITS, maxDeletesPerRun: 2};
+			const deleted: Array<number> = [];
+			for (const minutes of [0, 5, 10]) deleted.push((await runAt(minutes, {limits})).messagesDeleted);
+			expect(deleted.reduce((a, b) => a + b, 0)).toBeGreaterThanOrEqual(5);
+			// Counts survive across runs: nothing written yet, everything in the window.
+			expect(await retentionAudit(owner, guild.id)).toEqual([]);
+			await runAt(61, {limits});
+			const first = await retentionAudit(owner, guild.id);
+			expect(first).toHaveLength(1);
+			expect(first[0]!.options?.count).toBe(deleted.reduce((a, b) => a + b, 0));
+			expect(first[0]!.user_id).toBe('0');
+
+			// A new window: more old messages, deleted after the first window was written.
+			await backdated(2, () => sendChannelMessage(harness, owner.token, systemChannel.id, 'later'));
+			const later = await runAt(70, {limits});
+			expect(later.messagesDeleted).toBe(1);
+			await runAt(100, {limits});
+			expect(await retentionAudit(owner, guild.id)).toHaveLength(1);
+			await runAt(131, {limits});
+			const both = await retentionAudit(owner, guild.id);
+			expect(both).toHaveLength(2);
+			expect(both.map((entry) => entry.options?.count)).toContain(1);
+		});
+
+		it('writes the pending entry for a community that left the index', async () => {
+			const {owner, guild, systemChannel} = await backdated(3, () => setupTestGuildWithMembers(harness, 0));
+			await backdated(2, () => sendChannelMessage(harness, owner.token, systemChannel.id, 'old'));
+			await patchGuild(owner.token, guild.id, {message_retention_seconds: DAY}).execute();
+			expect((await runAt(0)).messagesDeleted).toBeGreaterThanOrEqual(1);
+			await patchGuild(owner.token, guild.id, {message_retention_seconds: null}).execute();
+			const later = await runAt(61);
+			expect(later.guildsDropped).toBe(1);
+			expect(await retentionAudit(owner, guild.id)).toHaveLength(1);
+		});
+
+		it('puts the counts back when the entry cannot be written', async () => {
+			const {owner, guild, systemChannel} = await backdated(3, () => setupTestGuildWithMembers(harness, 0));
+			await backdated(2, () => sendChannelMessage(harness, owner.token, systemChannel.id, 'old'));
+			await patchGuild(owner.token, guild.id, {message_retention_seconds: DAY}).execute();
+			await runAt(0);
+			const failing = {
+				createBuilder: () => {
+					throw new Error('audit log down');
+				},
+			} as unknown as MessageRetentionDeps['auditLog'];
+			await runAt(61, {auditLog: failing});
+			expect(await retentionAudit(owner, guild.id)).toEqual([]);
+			await runAt(66);
+			expect(await retentionAudit(owner, guild.id)).toHaveLength(1);
 		});
 	});
 });

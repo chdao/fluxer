@@ -328,7 +328,7 @@ On instances whose [discovery](/http-api/instance/#instance-features-object) lis
 - **Pinned messages are never deleted.** The message a thread was started from stays while its thread exists.
 - A thread or forum post is deleted whole (with a [Thread Delete](/gateway/threads/#thread-delete)) once its newest message is older than the limit, unless it holds a pinned message or is a pinned forum post. Otherwise only its old messages go, never its first message.
 - A large backlog is deleted over several runs, never at once.
-- Each run that deleted something in the guild writes one `MESSAGE_RETENTION_DELETE` [audit log entry](/http-api/guild-audit-logs/#audit-actions), by the system user (`0`).
+- Deletions are summarised in at most one `MESSAGE_RETENTION_DELETE` [audit log entry](/http-api/guild-audit-logs/#audit-actions) per guild per hour, by the system user (`0`), written within a few minutes after the hour that began with the first deletion.
 
 Change it with [Modify guild](#modify-guild) (needs `MANAGE_GUILD`) or [Modify channel](/http-api/channels/#modify-channel) (needs `MANAGE_CHANNELS`); each change is recorded as a change on `message_retention_seconds` in the `GUILD_UPDATE` or `CHANNEL_UPDATE` entry.
 
