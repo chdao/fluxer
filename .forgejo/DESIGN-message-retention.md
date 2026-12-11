@@ -111,3 +111,26 @@ is never deleted whole (that would delete the pin); its other old messages still
 - The admin panel shows nothing new (no admin field).
 - The job keeps no cursor: a channel whose oldest 500 messages are all pinned or thread sources re-reads
   them each run and deletes nothing older (only pins and thread sources can block it; pins are capped).
+
+## Deploy
+
+- **Images:** api (also runs the worker) and app-proxy-self-hosted (the web app). No gateway change, no
+  admin change needed (its regenerated `openapi-admin.json` only gains the new enum value and fields). The
+  upstream messages service is untouched.
+- **Database:** Postgres KV: nothing to run. New columns `guilds.message_retention_seconds` and
+  `channels.message_retention_seconds` and the new logical table `message_retention_guilds` appear on first
+  write; rows written before read as null (off / use the community's). Cassandra deployments: the target
+  schema (`tools/dev/cassandra_target_schema.json`) has the two `int` columns and the table.
+- **Config:** no new variable, secret, port or host. The cron is built in (`applyMessageRetention`,
+  `50 */5 * * * *`, batch lane); the budgets are constants (`MESSAGE_RETENTION_LIMITS`).
+- **Valkey:** one lock key `message_retention:run` (10 minutes TTL) while a run is going.
+- **Order:** roll the worker and the api together. An old worker does not know `applyMessageRetention`: a new
+  api's cron is in the worker, so nothing is queued until the new worker runs. An old api pod refuses the new
+  field (`INVALID_FORM_BODY`, unknown key) or ignores it: no client offers the setting before discovery says
+  `features.message_retention`, which only a new api answers.
+- **Rollback:** an old image ignores the columns and the index (nothing deletes); values set stay stored and
+  apply again on the next roll forward. Deleted messages do not come back: take the usual `pg_dump` first if
+  you want a way back.
+- **Check:** set "1 day" on a test channel holding an old message (or a message older than a day): within
+  5 minutes it disappears in an open client and the community's audit log shows one
+  `MESSAGE_RETENTION_DELETE` entry by the system; the worker logs `Applied message retention` with counts.

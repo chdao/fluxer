@@ -40,7 +40,7 @@ import {THREAD_PARENT_CHANNEL_TYPES} from '@fluxer/constants/src/ThreadConstants
 import type {IKVProvider} from '@pkgs/kv_client/src/IKVProvider';
 
 /** The Valkey lock one run holds, so two runs never overlap. */
-export const MESSAGE_RETENTION_LOCK_KEY = 'message_retention:run';
+const MESSAGE_RETENTION_LOCK_KEY = 'message_retention:run';
 const LOCK_TTL_SECONDS = 600;
 /** A message id below every real one: `listMessages` pages oldest first after it. */
 const OLDEST = createMessageID(1n);
