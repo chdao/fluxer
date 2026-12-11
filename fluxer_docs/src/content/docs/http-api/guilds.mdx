@@ -49,6 +49,7 @@ A guild is a community with its own channels, roles, members and settings. [Mana
 | message_history_cutoff<sup>3</sup> | ?ISO8601 timestamp | Earliest message a member without `READ_MESSAGE_HISTORY` can see |
 | nameplate_flags? | integer | [Name banner flags](#name-banner-flags). Sent as 0 when none is set; absent only on an instance without name banner flags, which means 0 |
 | tag? | ?[guild tag](/http-api/guild-tags/#guild-tag-object) object | The guild's [community tag](/http-api/guild-tags/), or null. Always sent (null included) on instances with `features.guild_tags`; members see its `invite_code` |
+| message_retention_seconds? | ?integer | [Message retention](#message-retention): messages older than this many seconds are deleted in channels that set no value of their own, or null when off. Always sent (null included) on instances with `features.message_retention` |
 | permissions?<sup>4</sup> | decimal string | Your permissions in the guild |
 | roles?<sup>5</sup> | array[[guild role](/http-api/permissions/#guild-role-object) object] | Guild roles |
 | emojis?<sup>5</sup> | array[[guild emoji](/http-api/guild-emojis/#guild-emoji-object) object] | Guild emojis |
@@ -319,6 +320,18 @@ The server applies bits 0 and 2 when it builds member objects, so every client s
 
 A request may set bits 0 to 4. Bit 4 (`1 << 4`, `NO_WEAR_ELSEWHERE`) is about this guild's own banners: members may not wear them in other guilds, and setting it takes them off everywhere they are worn outside this guild (shortly after the response; they are hidden there at once). Clearing it lets members choose them elsewhere again; nothing comes back by itself. Say which with `nameplate_flags_mask` (see [Modify guild](#modify-guild)); without it only bit 0 is taken. The server keeps whatever other bits the guild has. When you read the field, keep the bits you don't know rather than assuming they are 0.
 
+## Message retention
+
+On instances whose [discovery](/http-api/instance/#instance-features-object) lists `features.message_retention`, a guild and each of its text, announcement, voice, stage, forum and media channels may have old messages deleted. The guild's `message_retention_seconds` applies to every channel that sets none; a channel's own value wins, and a channel at `0` keeps everything even when the guild has a value. Threads and forum posts follow their parent channel. Allowed values: `86400` (1 day), `604800` (1 week), `2592000` (30 days), `7776000` (90 days), `15552000` (180 days) or `31536000` (365 days).
+
+- Messages older than the limit are deleted by the server every few minutes, in batches, with a [Message Delete Bulk](/gateway/events/#message-delete-bulk) to the channel, as other deletes. Their attachments are deleted too.
+- **Pinned messages are never deleted.** The message a thread was started from stays while its thread exists.
+- A thread or forum post is deleted whole (with a [Thread Delete](/gateway/threads/#thread-delete)) once its newest message is older than the limit, unless it holds a pinned message or is a pinned forum post. Otherwise only its old messages go, never its first message.
+- A large backlog is deleted over several runs, never at once.
+- Each run that deleted something in the guild writes one `MESSAGE_RETENTION_DELETE` [audit log entry](/http-api/guild-audit-logs/#audit-actions), by the system user (`0`).
+
+Change it with [Modify guild](#modify-guild) (needs `MANAGE_GUILD`) or [Modify channel](/http-api/channels/#modify-channel) (needs `MANAGE_CHANNELS`); each change is recorded as a change on `message_retention_seconds` in the `GUILD_UPDATE` or `CHANNEL_UPDATE` entry.
+
 ## Disabled guild operations
 
 Only the [Admin API](/admin-api/guilds/) sets these bits.
@@ -578,6 +591,7 @@ Changes guild settings and returns the updated [guild object](#guild-object). Yo
 | features?<sup>5</sup> | array[string] | The full [guild feature](#guild-features) set you want (max 100 entries) |
 | message_history_cutoff? | ?ISO8601 timestamp | Earliest history visible without `READ_MESSAGE_HISTORY`, or null to hide all of it |
 | nameplate_flags?<sup>6</sup> | integer | [Name banner flags](#name-banner-flags) |
+| message_retention_seconds? | ?integer | [Message retention](#message-retention): one of `86400` (1 day), `604800` (1 week), `2592000` (30 days), `7776000` (90 days), `15552000` (180 days) or `31536000` (365 days), or null to turn it off. Anything else, `0` included, answers `INVALID_FORM_BODY` with `MESSAGE_RETENTION_INVALID_DURATION` on the field |
 | nameplate_flags_mask?<sup>6</sup> | integer | Which bits of `nameplate_flags` this request sets: a non-empty combination of `1` (bit 0), `2` (bit 1), `4` (bit 2), `8` (bit 3) and `16` (bit 4), so `1` to `31`. Absent means `1` |
 | password? | string | [Sudo verification](#sudo-verification-fields) password |
 | mfa_method? | string | [Sudo verification](#sudo-verification-fields) method, one of `totp`, `webauthn` or `email_code` |

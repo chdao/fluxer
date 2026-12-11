@@ -116,6 +116,7 @@ Each value is an `action_type`, and the `action_type` query filter takes the sam
 | 133 | NAMEPLATE_CREATE | [Name banner](/http-api/member-cosmetics/) created. `target_id` is the banner |
 | 134 | NAMEPLATE_UPDATE | Name banner renamed. `target_id` is the banner |
 | 135 | NAMEPLATE_DELETE | Name banner deleted by the guild. `target_id` is the banner |
+| 136 | MESSAGE_RETENTION_DELETE | Messages deleted by [message retention](/http-api/guilds/#message-retention), one entry per run that deleted something. `user_id` is the system user (`0`), `target_id` is null and the options are `count` (messages), `channel_count` (channels, a thread counting as its parent) and `thread_count` (whole threads and forum posts, whose messages `count` leaves out) |
 
 <sup>1</sup> The options are `id`, `type`, `channel_id` and `role_name`, and `role_name` is recorded only for a role other than `@everyone`
 
@@ -139,6 +140,7 @@ An action records only the options listed for it in [audit actions](#audit-actio
 
 | Field | Type | Description |
 | --- | --- | --- |
+| channel_count | number | The number of channels the action concerns |
 | channel_id | string | The ID of the channel the action concerns |
 | count | number | The number of entities the action affected |
 | delete_member_days<sup>1</sup> | string | The whole days of messages a ban deleted |
@@ -152,6 +154,7 @@ An action records only the options listed for it in [audit actions](#audit-actio
 | message_id | string | The ID of the message the action concerns |
 | role_name | string | The name of the role when the entry was written |
 | temporary | boolean | Whether the invite or bot membership is temporary |
+| thread_count | number | The number of whole threads the action deleted |
 | type | number | The channel type, permission overwrite type or webhook type |
 | uses<sup>2</sup> | number | The use count of the invite |
 

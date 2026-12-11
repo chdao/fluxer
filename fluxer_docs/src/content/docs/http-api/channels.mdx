@@ -40,6 +40,7 @@ Every channel has `id` and `type`, and the other fields are present only on the 
 | content_warning_level? | integer | The [content warning level](#content-warning-levels) of this channel |
 | content_warning_text? | ?string | The content warning text of this channel |
 | rate_limit_per_user? | integer | The slowmode interval in seconds, `0` for none |
+| message_retention_seconds? | ?integer | This channel's own [message retention](/http-api/guilds/#message-retention) in seconds, `0` for off here, null to use the guild's (text, announcement, voice, stage, forum and media channels, on instances with `features.message_retention`; always sent there, null included) |
 | nicks? | map[snowflake, string] | The group direct message nicknames by user ID (1-32 characters each) |
 | flags? | integer | The [channel flags](/http-api/forums/#channel-flags) (forum and media channels and threads) |
 | thread_metadata? | [thread metadata](/http-api/threads/#thread-metadata-object) object | The archive and lock state (threads) |
@@ -265,6 +266,7 @@ Every field is optional, and a field the channel type doesn't use is ignored.
 | content_warning_level? | integer | The [content warning level](#content-warning-levels) |
 | content_warning_text? | ?string | The content warning text (max 200 characters), null to clear it |
 | rate_limit_per_user? | ?integer | The slowmode interval in seconds (0-21,600) |
+| message_retention_seconds? | ?integer | [Message retention](/http-api/guilds/#message-retention): one of `86400` (1 day), `604800` (1 week), `2592000` (30 days), `7776000` (90 days), `15552000` (180 days) or `31536000` (365 days), `0` for off in this channel, or null to use the guild's. Anything else answers `INVALID_FORM_BODY` with `MESSAGE_RETENTION_INVALID_DURATION`. Taken by text, announcement, voice, stage, forum and media channels, ignored by others |
 | rtc_region? | ?string | The ID of an [RTC region](#list-rtc-regions), null for automatic. A [hidden region](/admin-api/voice/#hidden-regions) is accepted only when the channel already uses it |
 | rtc_p2p?<sup>2</sup> | boolean | Whether calls in a voice channel use [peer-to-peer voice](/gateway/events/#peer-to-peer-voice) |
 
