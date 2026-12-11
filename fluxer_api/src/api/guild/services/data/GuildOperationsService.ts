@@ -49,6 +49,7 @@ import {Logger} from '@app/api/Logger';
 import type {LimitConfigService} from '@app/api/limits/LimitConfigService';
 import {resolveLimitSafe} from '@app/api/limits/LimitConfigUtils';
 import {createLimitMatchContext} from '@app/api/limits/LimitMatchContextBuilder';
+import {messageRetentionIndex} from '@app/api/message_retention/MessageRetentionIndex';
 import {
 	getCosmeticsService,
 	getKVThreadAutoArchiveQueue,
@@ -213,6 +214,7 @@ const GUILD_SETTINGS_AUDIT_KEYS: ReadonlySet<string> = new Set([
 	'afk_timeout',
 	'message_history_cutoff',
 	'nameplate_flags',
+	'message_retention_seconds',
 ]);
 
 function setsEqual(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
@@ -450,6 +452,7 @@ export class GuildOperationsService {
 			nameplate_blocklist: null,
 			nameplate_flags: null,
 			...guildTagToRow(null),
+			message_retention_seconds: null,
 			version: 1,
 		};
 		batch.addPrepared(Guilds.insert(guildData));
@@ -689,6 +692,9 @@ export class GuildOperationsService {
 				patch.message_history_cutoff = cutoffDate;
 			}
 		}
+		if (data.message_retention_seconds !== undefined) {
+			patch.message_retention_seconds = data.message_retention_seconds;
+		}
 		if (featuresChanged) {
 			patch.features = updatedFeatures;
 		}
@@ -720,6 +726,10 @@ export class GuildOperationsService {
 				Logger.error({error, guildId}, 'Guild update failed with unknown commit status; retaining uploaded assets');
 				throw error;
 			}
+		}
+		if (data.message_retention_seconds != null) {
+			// After the row: the retention job reads the row again before it drops a community from the index.
+			await messageRetentionIndex.add(guildId);
 		}
 		try {
 			await this.entityAssetService.commitAssetChanges(preparedAssets);
@@ -1045,6 +1055,7 @@ export class GuildOperationsService {
 					content_warning_level: null,
 					content_warning_text: null,
 					rate_limit_per_user: 0,
+					message_retention_seconds: null,
 					bitrate,
 					user_limit: bitrate !== null ? 0 : null,
 					voice_connection_limit: bitrate !== null ? VOICE_CHANNEL_CONNECTION_LIMIT_DEFAULT : null,
@@ -1278,6 +1289,7 @@ export class GuildOperationsService {
 					content_warning_level: null,
 					content_warning_text: null,
 					rate_limit_per_user: channel.rate_limit_per_user ?? 0,
+					message_retention_seconds: null,
 					bitrate: voiceLikeChannelBitrate(fluxerType, channel.bitrate, null),
 					user_limit: voiceLikeChannelUserLimit(fluxerType, channel.user_limit),
 					voice_connection_limit: voiceLikeChannelConnectionLimit(fluxerType, channel.voice_connection_limit),
@@ -1343,6 +1355,7 @@ export class GuildOperationsService {
 					content_warning_level: null,
 					content_warning_text: null,
 					rate_limit_per_user: 0,
+					message_retention_seconds: null,
 					bitrate: null,
 					user_limit: null,
 					voice_connection_limit: null,

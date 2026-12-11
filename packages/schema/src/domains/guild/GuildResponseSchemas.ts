@@ -22,6 +22,7 @@ import {
 	NSFWLevelSchema,
 	SplashCardAlignmentSchema,
 } from '@fluxer/schema/src/primitives/GuildValidators';
+import {GuildMessageRetentionSecondsResponse} from '@fluxer/schema/src/primitives/MessageRetentionValidators';
 import {PermissionStringType} from '@fluxer/schema/src/primitives/PermissionValidators';
 import {
 	coerceNumberFromString,
@@ -224,6 +225,7 @@ export const GuildResponse = z.object({
 		.describe(
 			'Name banner display flags: bit 0 (1) HIDE_PERSONAL_NAMEPLATES, members show their community or instance banner choice instead of a personal banner; bit 1 (2) HIDE_EXTERNAL_NAMEPLATES, members carry no banner of another community here (an instance, own-community or personal banner still shows); bit 2 (4) HIDE_FLAGS, members carry no flag banner here; bit 3 (8) HIDE_OTHER_TAGS, clients hide the tags of other communities here (the server strips nothing); bit 4 (16) NO_WEAR_ELSEWHERE, the banners of this community are not worn in other communities. Sent as 0 when no flag is set (absent only from servers without the field, which means 0). Keep the bits you do not know when you send it back',
 		),
+	message_retention_seconds: GuildMessageRetentionSecondsResponse.optional(),
 	tag: GuildTagResponse.nullable()
 		.optional()
 		.describe(
@@ -330,6 +332,7 @@ export interface Guild {
 	readonly message_history_cutoff?: string | null;
 	readonly nameplate_flags?: number;
 	readonly tag?: GuildTagResponse | null;
+	readonly message_retention_seconds?: number | null;
 	readonly joined_at?: string;
 	readonly unavailable?: boolean;
 	readonly visiting?: boolean;

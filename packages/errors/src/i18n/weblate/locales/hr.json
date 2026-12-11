@@ -276,6 +276,7 @@
 	"channels_and_guilds.max_guilds_reached": "Ne možete imati više od {count, plural, one {# zajednice} few {# zajednice} other {# zajednica}}.",
 	"channels_and_guilds.message_history_cutoff_before_guild_creation": "Granica povijesti poruka ne može biti prije nego što je zajednica stvorena.",
 	"channels_and_guilds.message_history_cutoff_in_future": "Granica povijesti poruka ne može biti u budućnosti.",
+	"channels_and_guilds.message_retention_invalid_duration": "",
 	"channels_and_guilds.parent_channel_not_in_guild": "Nadređeni kanal nije prisutan u zajednici.",
 	"channels_and_guilds.parent_must_be_category": "Nadređeni kanal mora biti kategorija.",
 	"channels_and_guilds.preceding_channel_must_share_parent": "Prethodni kanal mora imati isti nadređeni kanal kao i premješteni kanal.",

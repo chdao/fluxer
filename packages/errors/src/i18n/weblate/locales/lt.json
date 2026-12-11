@@ -276,6 +276,7 @@
 	"channels_and_guilds.max_guilds_reached": "Pasiekėte {count, plural, one {# bendruomenės} few {# bendruomenių} many {# bendruomenės} other {# bendruomenių}} ribą.",
 	"channels_and_guilds.message_history_cutoff_before_guild_creation": "Žinučių istorijos apribojimas negali būti ankstesnis už bendruomenės sukūrimo datą.",
 	"channels_and_guilds.message_history_cutoff_in_future": "Žinučių istorijos apribojimas negali būti ateityje.",
+	"channels_and_guilds.message_retention_invalid_duration": "",
 	"channels_and_guilds.parent_channel_not_in_guild": "Pirminio kanalo šioje bendruomenėje nėra.",
 	"channels_and_guilds.parent_must_be_category": "Pirminis kanalas turi būti kategorija.",
 	"channels_and_guilds.preceding_channel_must_share_parent": "Ankstesnis kanalas turi turėti tą patį pirminį kanalą kaip ir perkeliamas kanalas.",

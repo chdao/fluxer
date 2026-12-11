@@ -276,6 +276,7 @@
 	"channels_and_guilds.max_guilds_reached": "你已达到 {count, plural, other {# 个社区}}的上限。",
 	"channels_and_guilds.message_history_cutoff_before_guild_creation": "消息历史截止时间不能早于社区创建时间。",
 	"channels_and_guilds.message_history_cutoff_in_future": "消息历史截止时间不能设为将来的时间。",
+	"channels_and_guilds.message_retention_invalid_duration": "",
 	"channels_and_guilds.parent_channel_not_in_guild": "父频道不在该社区中。",
 	"channels_and_guilds.parent_must_be_category": "父级必须是类别。",
 	"channels_and_guilds.preceding_channel_must_share_parent": "前一个频道必须与被移动频道拥有相同的父频道。",

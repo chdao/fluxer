@@ -266,6 +266,7 @@ export class ChannelOperationsService {
 			content_warning_level: requestedContentWarningLevel,
 			content_warning_text: requestedContentWarningText,
 			rate_limit_per_user: params.data.rate_limit_per_user ?? 0,
+			message_retention_seconds: null,
 			bitrate: voiceLikeChannelBitrate(params.data.type, params.data.bitrate, guildFeatures),
 			user_limit: isGuildVoiceLikeChannelType(params.data.type) ? (params.data.user_limit ?? 0) : null,
 			voice_connection_limit: voiceLikeChannelConnectionLimit(params.data.type, params.data.voice_connection_limit),

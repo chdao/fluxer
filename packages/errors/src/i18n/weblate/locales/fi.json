@@ -276,6 +276,7 @@
 	"channels_and_guilds.max_guilds_reached": "Olet saavuttanut yhteisöjen enimmäismäärän: {count, plural, one {# yhteisö} other {# yhteisöä}}.",
 	"channels_and_guilds.message_history_cutoff_before_guild_creation": "Viestihistorian katkaisupiste ei voi olla ennen yhteisön luomista.",
 	"channels_and_guilds.message_history_cutoff_in_future": "Viestihistorian katkaisupiste ei voi olla tulevaisuudessa.",
+	"channels_and_guilds.message_retention_invalid_duration": "",
 	"channels_and_guilds.parent_channel_not_in_guild": "Ylätason kanava ei ole tässä yhteisössä.",
 	"channels_and_guilds.parent_must_be_category": "Ylätason kanavan on oltava kategoria.",
 	"channels_and_guilds.preceding_channel_must_share_parent": "Edeltävällä ja siirrettävällä kanavalla on oltava sama ylätason kanava.",

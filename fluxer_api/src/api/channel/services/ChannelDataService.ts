@@ -225,6 +225,9 @@ export class ChannelDataService {
 		if (guildChannelData.rate_limit_per_user !== undefined) {
 			channelUpdateData.rate_limit_per_user = guildChannelData.rate_limit_per_user ?? undefined;
 		}
+		if (guildChannelData.message_retention_seconds !== undefined) {
+			channelUpdateData.message_retention_seconds = guildChannelData.message_retention_seconds;
+		}
 		if (guildChannelData.permission_overwrites !== undefined) {
 			channelUpdateData.permission_overwrites = guildChannelData.permission_overwrites ?? null;
 		}

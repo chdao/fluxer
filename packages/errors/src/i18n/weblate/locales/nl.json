@@ -276,6 +276,7 @@
 	"channels_and_guilds.max_guilds_reached": "Je hebt het maximum van {count, plural, one {# community} other {# communities}} bereikt.",
 	"channels_and_guilds.message_history_cutoff_before_guild_creation": "De grensdatum voor de berichtgeschiedenis mag niet vóór de aanmaak van de community liggen.",
 	"channels_and_guilds.message_history_cutoff_in_future": "De grensdatum voor de berichtgeschiedenis mag niet in de toekomst liggen.",
+	"channels_and_guilds.message_retention_invalid_duration": "",
 	"channels_and_guilds.parent_channel_not_in_guild": "Bovenliggend kanaal is niet aanwezig in de community.",
 	"channels_and_guilds.parent_must_be_category": "Het bovenliggende kanaal moet een categorie zijn.",
 	"channels_and_guilds.preceding_channel_must_share_parent": "Het voorgaande kanaal moet hetzelfde bovenliggende kanaal hebben als het verplaatste kanaal.",

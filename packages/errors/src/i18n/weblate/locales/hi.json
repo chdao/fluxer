@@ -276,6 +276,7 @@
 	"channels_and_guilds.max_guilds_reached": "आप {count, plural, one {# से ज़्यादा कम्युनिटी} other {# से ज़्यादा कम्युनिटी}} में शामिल नहीं हो सकते।",
 	"channels_and_guilds.message_history_cutoff_before_guild_creation": "मैसेज हिस्ट्री कटऑफ़ कम्युनिटी बनने से पहले का नहीं हो सकता।",
 	"channels_and_guilds.message_history_cutoff_in_future": "मैसेज हिस्ट्री कटऑफ़ भविष्य का नहीं हो सकता।",
+	"channels_and_guilds.message_retention_invalid_duration": "",
 	"channels_and_guilds.parent_channel_not_in_guild": "पैरेंट चैनल कम्युनिटी में मौजूद नहीं है।",
 	"channels_and_guilds.parent_must_be_category": "पैरेंट एक श्रेणी होना चाहिए।",
 	"channels_and_guilds.preceding_channel_must_share_parent": "पिछला चैनल और मूव किया गया चैनल एक ही पैरेंट के होने चाहिए।",

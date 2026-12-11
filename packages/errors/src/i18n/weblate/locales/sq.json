@@ -276,6 +276,7 @@
 	"channels_and_guilds.max_guilds_reached": "Nuk mund të kesh më shumë se {count, plural, one {# komunitet} other {# komunitete}}.",
 	"channels_and_guilds.message_history_cutoff_before_guild_creation": "Kufiri i historikut të mesazheve nuk mund të jetë para krijimit të komunitetit.",
 	"channels_and_guilds.message_history_cutoff_in_future": "Kufiri i historikut të mesazheve nuk mund të jetë në të ardhmen.",
+	"channels_and_guilds.message_retention_invalid_duration": "",
 	"channels_and_guilds.parent_channel_not_in_guild": "Kanali prind nuk ndodhet në komunitet.",
 	"channels_and_guilds.parent_must_be_category": "Prindi duhet të jetë kategori.",
 	"channels_and_guilds.preceding_channel_must_share_parent": "Kanali paraardhës duhet të ketë të njëjtin prind si kanali i zhvendosur.",

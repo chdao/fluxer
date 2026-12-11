@@ -276,6 +276,7 @@
 	"channels_and_guilds.max_guilds_reached": "Можно состоять не больше чем в {count, plural, one {# сообществе} few {# сообществах} many {# сообществах} other {# сообщества}}.",
 	"channels_and_guilds.message_history_cutoff_before_guild_creation": "Дата отсечения истории сообщений не может быть раньше даты создания сообщества.",
 	"channels_and_guilds.message_history_cutoff_in_future": "Дата отсечения истории сообщений не может быть в будущем.",
+	"channels_and_guilds.message_retention_invalid_duration": "",
 	"channels_and_guilds.parent_channel_not_in_guild": "Родительский канал отсутствует в сообществе.",
 	"channels_and_guilds.parent_must_be_category": "Родительский канал должен быть категорией.",
 	"channels_and_guilds.preceding_channel_must_share_parent": "Предыдущий канал должен иметь того же родителя, что и перемещаемый канал.",

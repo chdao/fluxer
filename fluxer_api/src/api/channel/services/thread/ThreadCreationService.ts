@@ -518,6 +518,7 @@ export class ThreadCreationService {
 			recipient_ids: null,
 			nsfw: null,
 			rate_limit_per_user: params.input.rateLimitPerUser ?? parentConfig?.defaultThreadRateLimitPerUser ?? 0,
+			message_retention_seconds: null,
 			bitrate: null,
 			user_limit: null,
 			voice_connection_limit: null,

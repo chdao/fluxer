@@ -276,6 +276,7 @@
 	"channels_and_guilds.max_guilds_reached": "Du har nått gränsen på {count, plural, one {# community} other {# communities}}.",
 	"channels_and_guilds.message_history_cutoff_before_guild_creation": "Tidsgränsen för meddelandehistoriken kan inte ligga före den tidpunkt då communityn skapades.",
 	"channels_and_guilds.message_history_cutoff_in_future": "Tidsgränsen för meddelandehistoriken kan inte ligga i framtiden.",
+	"channels_and_guilds.message_retention_invalid_duration": "",
 	"channels_and_guilds.parent_channel_not_in_guild": "Den överordnade kanalen finns inte i communityn.",
 	"channels_and_guilds.parent_must_be_category": "Den överordnade kanalen måste vara en kategori.",
 	"channels_and_guilds.preceding_channel_must_share_parent": "Den föregående kanalen måste ha samma överordnade kanal som den flyttade kanalen.",

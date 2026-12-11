@@ -6,6 +6,7 @@ import {ThreadChannelFields, ThreadParentChannelFields} from '@fluxer/schema/src
 import {type UserPartial, UserPartialResponse} from '@fluxer/schema/src/domains/user/UserResponseSchemas';
 import {ChannelOverwriteTypeSchema, ChannelTypeSchema} from '@fluxer/schema/src/primitives/ChannelValidators';
 import {ContentWarningLevelSchema} from '@fluxer/schema/src/primitives/GuildValidators';
+import {ChannelMessageRetentionSecondsResponse} from '@fluxer/schema/src/primitives/MessageRetentionValidators';
 import {PermissionStringType} from '@fluxer/schema/src/primitives/PermissionValidators';
 import {createStringType, Int32Type, SnowflakeStringType} from '@fluxer/schema/src/primitives/SchemaPrimitives';
 import {z} from 'zod';
@@ -115,6 +116,7 @@ export const ChannelResponse = z.object({
 		.nullish()
 		.describe('Custom channel content warning text (max 200 characters); null inherits from parent or guild'),
 	rate_limit_per_user: Int32Type.optional().describe('The slowmode rate limit in seconds'),
+	message_retention_seconds: ChannelMessageRetentionSecondsResponse.optional(),
 	nicks: z
 		.record(z.string(), createStringType(1, 32))
 		.optional()
@@ -196,6 +198,7 @@ export interface Channel {
 	readonly content_warning_level?: number;
 	readonly content_warning_text?: string | null;
 	readonly rate_limit_per_user?: number;
+	readonly message_retention_seconds?: number | null;
 	readonly nicks?: Readonly<Record<string, string>>;
 }
 

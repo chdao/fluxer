@@ -63,6 +63,16 @@ const AuditLogOptionsSchema = z.object({
 	max_uses: z.number().optional().describe('Maximum number of uses for the invite'),
 	temporary: z.boolean().optional().describe('Whether the invite grants temporary membership'),
 	uses: z.number().optional().describe('Number of times the invite has been used'),
+	channel_count: z
+		.number()
+		.optional()
+		.describe(
+			'MESSAGE_RETENTION_DELETE: how many channels had messages or threads deleted (threads count as their parent)',
+		),
+	thread_count: z
+		.number()
+		.optional()
+		.describe('MESSAGE_RETENTION_DELETE: how many whole threads and forum posts were deleted (not included in count)'),
 });
 
 export type AuditLogOptions = z.infer<typeof AuditLogOptionsSchema>;

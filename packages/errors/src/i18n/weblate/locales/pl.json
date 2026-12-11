@@ -276,6 +276,7 @@
 	"channels_and_guilds.max_guilds_reached": "Osiągnięto limit {count, plural, one {# społeczności} few {# społeczności} many {# społeczności} other {# społeczności}}.",
 	"channels_and_guilds.message_history_cutoff_before_guild_creation": "Data graniczna historii wiadomości nie może być wcześniejsza niż data utworzenia społeczności.",
 	"channels_and_guilds.message_history_cutoff_in_future": "Data graniczna historii wiadomości nie może przypadać w przyszłości.",
+	"channels_and_guilds.message_retention_invalid_duration": "",
 	"channels_and_guilds.parent_channel_not_in_guild": "Kanał nadrzędny nie należy do tej społeczności.",
 	"channels_and_guilds.parent_must_be_category": "Kanał nadrzędny musi być kategorią.",
 	"channels_and_guilds.preceding_channel_must_share_parent": "Poprzedzający kanał musi mieć ten sam kanał nadrzędny co przenoszony kanał.",

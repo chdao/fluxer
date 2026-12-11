@@ -167,6 +167,7 @@ function buildDmChannelRow({
 		content_warning_level: null,
 		content_warning_text: null,
 		rate_limit_per_user: null,
+		message_retention_seconds: null,
 		bitrate: null,
 		user_limit: null,
 		voice_connection_limit: null,

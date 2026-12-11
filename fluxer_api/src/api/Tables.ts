@@ -227,6 +227,10 @@ import {
 	type JobByIdRow,
 } from '@app/api/database/types/JobLedgerTypes';
 import {
+	MESSAGE_RETENTION_GUILD_COLUMNS,
+	type MessageRetentionGuildRow,
+} from '@app/api/database/types/MessageRetentionTypes';
+import {
 	ATTACHMENT_LOOKUP_COLUMNS,
 	type AttachmentLookupRow,
 	CHANNEL_EMPTY_BUCKET_COLUMNS,
@@ -709,6 +713,12 @@ export const GuildTagWearers = defineTable<GuildTagWearerRow, 'guild_id' | 'user
 	columns: GUILD_TAG_WEARER_COLUMNS,
 	primaryKey: ['guild_id', 'user_id'],
 	partitionKey: ['guild_id'],
+});
+export const MessageRetentionGuilds = defineTable<MessageRetentionGuildRow, 'bucket' | 'guild_id', 'bucket'>({
+	name: 'message_retention_guilds',
+	columns: MESSAGE_RETENTION_GUILD_COLUMNS,
+	primaryKey: ['bucket', 'guild_id'],
+	partitionKey: ['bucket'],
 });
 export const GameIcons = defineTable<GameIconRow, 'source' | 'app_id', 'source'>({
 	name: 'game_icons',

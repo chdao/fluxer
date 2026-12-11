@@ -276,6 +276,7 @@
 	"channels_and_guilds.max_guilds_reached": "Достигна максимума от {count, plural, one {# общност} other {# общности}}.",
 	"channels_and_guilds.message_history_cutoff_before_guild_creation": "Границата на историята на съобщенията не може да бъде преди създаването на общността.",
 	"channels_and_guilds.message_history_cutoff_in_future": "Границата на историята на съобщенията не може да бъде в бъдещето.",
+	"channels_and_guilds.message_retention_invalid_duration": "",
 	"channels_and_guilds.parent_channel_not_in_guild": "Родителският канал не присъства в общността.",
 	"channels_and_guilds.parent_must_be_category": "Родителят трябва да е категория.",
 	"channels_and_guilds.preceding_channel_must_share_parent": "Предходният канал трябва да споделя същия родител като преместения канал.",

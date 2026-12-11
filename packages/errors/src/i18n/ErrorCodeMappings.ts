@@ -761,4 +761,5 @@ export const ErrorCodeToI18nKey = {
 	[ValidationErrorCodes.NAMEPLATE_SOURCE_TOO_LARGE]: 'cosmetics.nameplate_source_too_large',
 	[ValidationErrorCodes.FONT_MISSING_POSTSCRIPT_NAME]: 'cosmetics.font_missing_postscript_name',
 	[ValidationErrorCodes.FONT_SANITIZER_REJECTED]: 'cosmetics.font_sanitizer_rejected',
+	[ValidationErrorCodes.MESSAGE_RETENTION_INVALID_DURATION]: 'channels_and_guilds.message_retention_invalid_duration',
 } as const satisfies Record<AllErrorCodes, ErrorI18nKey>;

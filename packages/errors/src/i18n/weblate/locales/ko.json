@@ -276,6 +276,7 @@
 	"channels_and_guilds.max_guilds_reached": "커뮤니티는 최대 {count, plural, other {#개}}까지 참여할 수 있습니다.",
 	"channels_and_guilds.message_history_cutoff_before_guild_creation": "메시지 기록 차단 시점은 커뮤니티 생성 시점 이전일 수 없습니다.",
 	"channels_and_guilds.message_history_cutoff_in_future": "메시지 기록 차단 시점은 미래로 설정할 수 없습니다.",
+	"channels_and_guilds.message_retention_invalid_duration": "",
 	"channels_and_guilds.parent_channel_not_in_guild": "상위 채널이 이 커뮤니티에 없습니다.",
 	"channels_and_guilds.parent_must_be_category": "상위 항목은 카테고리여야 합니다.",
 	"channels_and_guilds.preceding_channel_must_share_parent": "앞 채널은 이동한 채널과 상위 항목이 같아야 합니다.",

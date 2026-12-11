@@ -276,6 +276,7 @@
 	"channels_and_guilds.max_guilds_reached": "У вас не можа быць больш чым {count, plural, one {# суполка} few {# суполкі} many {# суполак} other {# суполкі}}.",
 	"channels_and_guilds.message_history_cutoff_before_guild_creation": "Мяжа гісторыі паведамленняў не можа быць раней за стварэнне суполкі.",
 	"channels_and_guilds.message_history_cutoff_in_future": "Мяжа гісторыі паведамленняў не можа быць у будучыні.",
+	"channels_and_guilds.message_retention_invalid_duration": "",
 	"channels_and_guilds.parent_channel_not_in_guild": "Бацькоўскага канала няма ў суполцы.",
 	"channels_and_guilds.parent_must_be_category": "Бацькоўскі элемент мусіць быць катэгорыяй.",
 	"channels_and_guilds.preceding_channel_must_share_parent": "Папярэдні канал мусіць мець той самы бацькоўскі элемент, што і канал, які перамяшчаецца.",

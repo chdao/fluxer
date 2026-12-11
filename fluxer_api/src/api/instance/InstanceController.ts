@@ -154,6 +154,7 @@ function buildDiscoveryStaticInput(
 			soundboard: true,
 			unread_counts: unreadCountsAvailable(),
 			preset_banners: presetBannersAvailable(),
+			message_retention: true,
 			account_identity: runtime.accountIdentity.mode,
 			tag_style: runtime.accountIdentity.tagStyle,
 			identifier_first: signIn.identifierFirst,

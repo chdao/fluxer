@@ -276,6 +276,7 @@
 	"channels_and_guilds.max_guilds_reached": "Bạn đã đạt tối đa {count, plural, other {# cộng đồng}}.",
 	"channels_and_guilds.message_history_cutoff_before_guild_creation": "Giới hạn lịch sử tin nhắn không thể đặt trước thời điểm cộng đồng được tạo.",
 	"channels_and_guilds.message_history_cutoff_in_future": "Giới hạn lịch sử tin nhắn không thể đặt trong tương lai.",
+	"channels_and_guilds.message_retention_invalid_duration": "",
 	"channels_and_guilds.parent_channel_not_in_guild": "Kênh cha không tồn tại trong cộng đồng.",
 	"channels_and_guilds.parent_must_be_category": "Kênh cha phải là một danh mục.",
 	"channels_and_guilds.preceding_channel_must_share_parent": "Kênh đứng trước phải có cùng kênh cha với kênh được di chuyển.",

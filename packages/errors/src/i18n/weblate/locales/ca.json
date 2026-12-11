@@ -276,6 +276,7 @@
 	"channels_and_guilds.max_guilds_reached": "No pots tenir més de {count, plural, one {# comunitat} many {# comunitats} other {# comunitats}}.",
 	"channels_and_guilds.message_history_cutoff_before_guild_creation": "El límit de l'historial de missatges no pot ser anterior a la creació de la comunitat.",
 	"channels_and_guilds.message_history_cutoff_in_future": "El límit de l'historial de missatges no pot ser en el futur.",
+	"channels_and_guilds.message_retention_invalid_duration": "",
 	"channels_and_guilds.parent_channel_not_in_guild": "El canal pare no és a la comunitat.",
 	"channels_and_guilds.parent_must_be_category": "El pare ha de ser una categoria.",
 	"channels_and_guilds.preceding_channel_must_share_parent": "El canal anterior ha de tenir el mateix pare que el canal que es mou.",

@@ -276,6 +276,7 @@
 	"channels_and_guilds.max_guilds_reached": "Imaš lahko največ {count, plural, one {# skupnost} two {# skupnosti} few {# skupnosti} other {# skupnosti}}.",
 	"channels_and_guilds.message_history_cutoff_before_guild_creation": "Meja zgodovine sporočil ne more biti pred datumom, ko je bila skupnost ustvarjena.",
 	"channels_and_guilds.message_history_cutoff_in_future": "Meja zgodovine sporočil ne more biti v prihodnosti.",
+	"channels_and_guilds.message_retention_invalid_duration": "",
 	"channels_and_guilds.parent_channel_not_in_guild": "Nadrejenega kanala ni v skupnosti.",
 	"channels_and_guilds.parent_must_be_category": "Nadrejeni element mora biti kategorija.",
 	"channels_and_guilds.preceding_channel_must_share_parent": "Predhodni kanal mora imeti isti nadrejeni element kot premaknjeni kanal.",

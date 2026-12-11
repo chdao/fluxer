@@ -271,6 +271,7 @@ export const CDC_SKIPPED: ReadonlySet<string> = new Set([
 	'message_reaction_counts',
 	'message_reaction_emojis',
 	'message_report_submissions_by_reporter',
+	'message_retention_guilds',
 	'messages_by_author_id_v2',
 	'mfa_backup_codes',
 	'nameplate_wearers',

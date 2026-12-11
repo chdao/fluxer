@@ -276,6 +276,7 @@
 	"channels_and_guilds.max_guilds_reached": "Môžeš mať najviac {count, plural, one {# komunitu} few {# komunity} many {# komunity} other {# komunít}}.",
 	"channels_and_guilds.message_history_cutoff_before_guild_creation": "Hranica histórie správ nemôže byť pred vytvorením komunity.",
 	"channels_and_guilds.message_history_cutoff_in_future": "Hranica histórie správ nemôže byť v budúcnosti.",
+	"channels_and_guilds.message_retention_invalid_duration": "",
 	"channels_and_guilds.parent_channel_not_in_guild": "Nadradený kanál sa v komunite nenachádza.",
 	"channels_and_guilds.parent_must_be_category": "Nadradená položka musí byť kategória.",
 	"channels_and_guilds.preceding_channel_must_share_parent": "Predchádzajúci kanál musí mať rovnakú nadradenú položku ako presúvaný kanál.",

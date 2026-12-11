@@ -276,6 +276,7 @@
 	"channels_and_guilds.max_guilds_reached": "আপনি {count, plural, one {#টির} other {#টির}} বেশি কমিউনিটিতে থাকতে পারবেন না।",
 	"channels_and_guilds.message_history_cutoff_before_guild_creation": "মেসেজ হিস্ট্রির কাটঅফ কমিউনিটি তৈরির আগের হতে পারে না।",
 	"channels_and_guilds.message_history_cutoff_in_future": "মেসেজ হিস্ট্রির কাটঅফ ভবিষ্যতের হতে পারে না।",
+	"channels_and_guilds.message_retention_invalid_duration": "",
 	"channels_and_guilds.parent_channel_not_in_guild": "প্যারেন্ট চ্যানেলটি কমিউনিটিতে নেই।",
 	"channels_and_guilds.parent_must_be_category": "প্যারেন্ট একটি ক্যাটাগরি হতে হবে।",
 	"channels_and_guilds.preceding_channel_must_share_parent": "আগের চ্যানেল আর সরানো চ্যানেলের প্যারেন্ট একই হতে হবে।",

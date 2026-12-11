@@ -276,6 +276,7 @@
 	"channels_and_guilds.max_guilds_reached": "Можна мати не більше ніж {count, plural, one {# спільнота} few {# спільноти} many {# спільнот} other {# спільноти}}.",
 	"channels_and_guilds.message_history_cutoff_before_guild_creation": "Обмеження історії повідомлень не може бути раніше за дату створення спільноти.",
 	"channels_and_guilds.message_history_cutoff_in_future": "Обмеження історії повідомлень не може бути в майбутньому.",
+	"channels_and_guilds.message_retention_invalid_duration": "",
 	"channels_and_guilds.parent_channel_not_in_guild": "Батьківського каналу немає в спільноті.",
 	"channels_and_guilds.parent_must_be_category": "Батьківський канал має бути категорією.",
 	"channels_and_guilds.preceding_channel_must_share_parent": "Попередній канал має мати той самий батьківський канал, що й переміщуваний.",

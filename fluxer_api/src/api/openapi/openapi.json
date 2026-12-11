@@ -34184,6 +34184,10 @@
 						"minimum": 0,
 						"maximum": 9007199254740991
 					},
+					"message_retention_seconds": {
+						"anyOf": [{"type": "integer", "minimum": 0, "maximum": 2147483647}, {"type": "null"}],
+						"description": "Seconds after which messages are deleted in channels that do not set their own value, or null when off. Always sent by servers with features.message_retention"
+					},
 					"tag": {
 						"description": "The community's tag (community tags), or null when it has none. Always sent by servers with features.guild_tags",
 						"anyOf": [{"$ref": "#/components/schemas/GuildTagResponse"}, {"type": "null"}]
@@ -35134,6 +35138,10 @@
 					"rate_limit_per_user": {
 						"description": "The slowmode rate limit in seconds",
 						"$ref": "#/components/schemas/Int32Type"
+					},
+					"message_retention_seconds": {
+						"anyOf": [{"type": "integer", "minimum": 0, "maximum": 2147483647}, {"type": "null"}],
+						"description": "This channel's own message retention in seconds: null uses the community's, 0 is off here. Threads and forum posts follow their parent channel. Always sent on text, announcement, voice, stage, forum and media channels by servers with features.message_retention"
 					},
 					"nicks": {
 						"description": "Custom nicknames for users in this channel (for group DMs)",
@@ -39841,6 +39849,7 @@
 					"NAMEPLATE_CREATE",
 					"NAMEPLATE_UPDATE",
 					"NAMEPLATE_DELETE",
+					"MESSAGE_RETENTION_DELETE",
 					"THREAD_CREATE",
 					"THREAD_UPDATE",
 					"THREAD_DELETE"
@@ -39890,13 +39899,14 @@
 					"Name banner was created",
 					"Name banner was updated",
 					"Name banner was deleted",
+					"Messages were deleted by message retention",
 					"Thread was created",
 					"Thread was updated",
 					"Thread was deleted"
 				],
 				"enum": [
 					1, 10, 11, 12, 13, 14, 15, 20, 21, 22, 23, 24, 25, 26, 27, 28, 30, 31, 32, 40, 41, 42, 50, 51, 52, 60, 61, 62,
-					90, 91, 92, 72, 73, 74, 75, 83, 84, 85, 130, 131, 132, 133, 134, 135, 110, 111, 112
+					90, 91, 92, 72, 73, 74, 75, 83, 84, 85, 130, 131, 132, 133, 134, 135, 136, 110, 111, 112
 				]
 			},
 			"Int32Type": {"type": "integer", "minimum": 0, "maximum": 2147483647, "format": "int32"},
@@ -40018,6 +40028,10 @@
 						"type": "integer",
 						"minimum": 0,
 						"maximum": 2147483647
+					},
+					"message_retention_seconds": {
+						"anyOf": [{"type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991}, {"type": "null"}],
+						"description": "Delete messages older than this many seconds in every channel that does not set its own value: 86400 (1 day), 604800 (1 week), 2592000 (30 days), 7776000 (90 days), 15552000 (180 days) or 31536000 (365 days). Null turns it off. Pinned messages are never deleted. Only on instances whose discovery lists features.message_retention"
 					},
 					"nameplate_flags_mask": {
 						"description": "Which bits of nameplate_flags this request sets: a non-empty combination of 1 (bit 0), 2 (bit 1), 4 (bit 2), 8 (bit 3) and 16 (bit 4), so 1 to 31. Only with nameplate_flags. Absent means 1, so a client that knows only bit 0 never changes the others",
@@ -40662,6 +40676,10 @@
 						"description": "The slowmode rate limit in seconds",
 						"$ref": "#/components/schemas/Int32Type"
 					},
+					"message_retention_seconds": {
+						"anyOf": [{"type": "integer", "minimum": 0, "maximum": 2147483647}, {"type": "null"}],
+						"description": "This channel's own message retention in seconds: null uses the community's, 0 is off here. Threads and forum posts follow their parent channel. Always sent on text, announcement, voice, stage, forum and media channels by servers with features.message_retention"
+					},
 					"nicks": {
 						"description": "Custom nicknames for users in this channel (for group DMs)",
 						"type": "object",
@@ -41030,6 +41048,10 @@
 					"rate_limit_per_user": {
 						"description": "The slowmode rate limit in seconds",
 						"$ref": "#/components/schemas/Int32Type"
+					},
+					"message_retention_seconds": {
+						"anyOf": [{"type": "integer", "minimum": 0, "maximum": 2147483647}, {"type": "null"}],
+						"description": "This channel's own message retention in seconds: null uses the community's, 0 is off here. Threads and forum posts follow their parent channel. Always sent on text, announcement, voice, stage, forum and media channels by servers with features.message_retention"
 					},
 					"nicks": {
 						"description": "Custom nicknames for users in this channel (for group DMs)",
@@ -41602,102 +41624,12 @@
 								"description": "Whether calls in the voice channel connect participants directly instead of through a voice server",
 								"type": "boolean"
 							},
-							"name": {"description": "The name of the channel", "type": ["string", "null"]},
-							"type": {
-								"description": "Convert between text (0) and announcement (5). Other conversions are rejected.",
-								"anyOf": [{"type": "number", "const": 0}, {"type": "number", "const": 5}]
-							}
-						}
-					},
-					{
-						"type": "object",
-						"properties": {
-							"topic": {"description": "The channel topic (1-1024 characters)", "type": ["string", "null"]},
-							"url": {"description": "External URL for link channels", "type": ["string", "null"]},
-							"parent_id": {
-								"description": "ID of the parent category for this channel",
-								"anyOf": [{"$ref": "#/components/schemas/SnowflakeType"}, {"type": "null"}]
-							},
-							"bitrate": {
-								"description": "Voice channel bitrate in bits per second (8000-384000), clamped to 96000 unless the guild holds an AUDIO_BITRATE feature",
-								"anyOf": [{"type": "integer", "minimum": 8000, "maximum": 384000}, {"type": "null"}]
-							},
-							"user_limit": {
-								"description": "Maximum users allowed in voice channel (0-99, 0 means unlimited)",
-								"anyOf": [{"type": "integer", "minimum": 0, "maximum": 99}, {"type": "null"}]
-							},
-							"voice_connection_limit": {
-								"description": "Maximum active voice connections allowed per user in a voice channel (1-100)",
-								"anyOf": [{"type": "integer", "minimum": 1, "maximum": 100}, {"type": "null"}]
-							},
-							"permission_overwrites": {
-								"description": "Permission overwrites for roles and members",
-								"maxItems": 10000,
-								"type": "array",
-								"items": {
-									"type": "object",
-									"properties": {
-										"id": {
-											"description": "The ID of the role or user to overwrite permissions for",
-											"$ref": "#/components/schemas/SnowflakeType"
-										},
-										"type": {
-											"description": "The type of overwrite (0 = role, 1 = member)",
-											"x-enumNames": ["ROLE", "MEMBER"],
-											"enum": [0, 1],
-											"type": "integer"
-										},
-										"allow": {
-											"description": "Bitwise value of allowed permissions",
-											"$ref": "#/components/schemas/UnsignedInt64Type"
-										},
-										"deny": {
-											"description": "Bitwise value of denied permissions",
-											"$ref": "#/components/schemas/UnsignedInt64Type"
-										}
-									},
-									"required": ["id", "type"]
-								}
-							},
-							"rate_limit_per_user": {
-								"description": "Slowmode delay in seconds (0-21600)",
-								"anyOf": [{"type": "integer", "minimum": 0, "maximum": 21600}, {"type": "null"}]
-							},
-							"nsfw": {
-								"description": "Legacy: setting true maps to nsfw_override=true; setting false maps to nsfw_override=null (inherit). Prefer nsfw_override.",
-								"type": ["boolean", "null"]
-							},
-							"nsfw_override": {
-								"description": "Per-channel adult-content override (true=on, false=off, null=inherit from category then guild). Takes precedence over the legacy `nsfw` field if both are present.",
-								"type": ["boolean", "null"]
-							},
-							"content_warning_level": {
-								"description": "Channel-level content warning override (0=inherit, 1=force-warn)",
-								"$ref": "#/components/schemas/ContentWarningLevelInput"
-							},
-							"content_warning_text": {
-								"description": "Custom channel content warning text (max 200 characters); null inherits from parent or guild",
-								"anyOf": [{"type": "string", "maxLength": 200}, {"type": "null"}]
-							},
-							"icon": {
-								"description": "Base64-encoded icon image for group DM channels",
-								"anyOf": [{"$ref": "#/components/schemas/Base64ImageType"}, {"type": "null"}]
-							},
-							"owner_id": {
-								"description": "ID of the new owner for group DM channels",
-								"anyOf": [{"$ref": "#/components/schemas/SnowflakeType"}, {"type": "null"}]
-							},
-							"nicks": {
-								"description": "Custom nicknames for users in this channel",
-								"$ref": "#/components/schemas/ChannelNicknameOverrides"
-							},
-							"rtc_region": {
-								"description": "Voice region ID for the voice channel (1-64 characters)",
-								"type": ["string", "null"]
-							},
-							"rtc_p2p": {
-								"description": "Whether calls in the voice channel connect participants directly instead of through a voice server",
-								"type": "boolean"
+							"message_retention_seconds": {
+								"anyOf": [
+									{"type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991},
+									{"type": "null"}
+								],
+								"description": "Delete messages of this channel (and of its threads and forum posts) older than this many seconds: 86400 (1 day), 604800 (1 week), 2592000 (30 days), 7776000 (90 days), 15552000 (180 days) or 31536000 (365 days). 0 turns it off here even when the community has a value; null uses the community's. Pinned messages are never deleted. Taken on text, announcement, voice, stage, forum and media channels; ignored on others. Only on instances whose discovery lists features.message_retention"
 							},
 							"name": {"description": "The name of the channel", "type": ["string", "null"]},
 							"type": {
@@ -41795,6 +41727,117 @@
 							"rtc_p2p": {
 								"description": "Whether calls in the voice channel connect participants directly instead of through a voice server",
 								"type": "boolean"
+							},
+							"message_retention_seconds": {
+								"anyOf": [
+									{"type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991},
+									{"type": "null"}
+								],
+								"description": "Delete messages of this channel (and of its threads and forum posts) older than this many seconds: 86400 (1 day), 604800 (1 week), 2592000 (30 days), 7776000 (90 days), 15552000 (180 days) or 31536000 (365 days). 0 turns it off here even when the community has a value; null uses the community's. Pinned messages are never deleted. Taken on text, announcement, voice, stage, forum and media channels; ignored on others. Only on instances whose discovery lists features.message_retention"
+							},
+							"name": {"description": "The name of the channel", "type": ["string", "null"]},
+							"type": {
+								"description": "Convert between text (0) and announcement (5). Other conversions are rejected.",
+								"anyOf": [{"type": "number", "const": 0}, {"type": "number", "const": 5}]
+							}
+						}
+					},
+					{
+						"type": "object",
+						"properties": {
+							"topic": {"description": "The channel topic (1-1024 characters)", "type": ["string", "null"]},
+							"url": {"description": "External URL for link channels", "type": ["string", "null"]},
+							"parent_id": {
+								"description": "ID of the parent category for this channel",
+								"anyOf": [{"$ref": "#/components/schemas/SnowflakeType"}, {"type": "null"}]
+							},
+							"bitrate": {
+								"description": "Voice channel bitrate in bits per second (8000-384000), clamped to 96000 unless the guild holds an AUDIO_BITRATE feature",
+								"anyOf": [{"type": "integer", "minimum": 8000, "maximum": 384000}, {"type": "null"}]
+							},
+							"user_limit": {
+								"description": "Maximum users allowed in voice channel (0-99, 0 means unlimited)",
+								"anyOf": [{"type": "integer", "minimum": 0, "maximum": 99}, {"type": "null"}]
+							},
+							"voice_connection_limit": {
+								"description": "Maximum active voice connections allowed per user in a voice channel (1-100)",
+								"anyOf": [{"type": "integer", "minimum": 1, "maximum": 100}, {"type": "null"}]
+							},
+							"permission_overwrites": {
+								"description": "Permission overwrites for roles and members",
+								"maxItems": 10000,
+								"type": "array",
+								"items": {
+									"type": "object",
+									"properties": {
+										"id": {
+											"description": "The ID of the role or user to overwrite permissions for",
+											"$ref": "#/components/schemas/SnowflakeType"
+										},
+										"type": {
+											"description": "The type of overwrite (0 = role, 1 = member)",
+											"x-enumNames": ["ROLE", "MEMBER"],
+											"enum": [0, 1],
+											"type": "integer"
+										},
+										"allow": {
+											"description": "Bitwise value of allowed permissions",
+											"$ref": "#/components/schemas/UnsignedInt64Type"
+										},
+										"deny": {
+											"description": "Bitwise value of denied permissions",
+											"$ref": "#/components/schemas/UnsignedInt64Type"
+										}
+									},
+									"required": ["id", "type"]
+								}
+							},
+							"rate_limit_per_user": {
+								"description": "Slowmode delay in seconds (0-21600)",
+								"anyOf": [{"type": "integer", "minimum": 0, "maximum": 21600}, {"type": "null"}]
+							},
+							"nsfw": {
+								"description": "Legacy: setting true maps to nsfw_override=true; setting false maps to nsfw_override=null (inherit). Prefer nsfw_override.",
+								"type": ["boolean", "null"]
+							},
+							"nsfw_override": {
+								"description": "Per-channel adult-content override (true=on, false=off, null=inherit from category then guild). Takes precedence over the legacy `nsfw` field if both are present.",
+								"type": ["boolean", "null"]
+							},
+							"content_warning_level": {
+								"description": "Channel-level content warning override (0=inherit, 1=force-warn)",
+								"$ref": "#/components/schemas/ContentWarningLevelInput"
+							},
+							"content_warning_text": {
+								"description": "Custom channel content warning text (max 200 characters); null inherits from parent or guild",
+								"anyOf": [{"type": "string", "maxLength": 200}, {"type": "null"}]
+							},
+							"icon": {
+								"description": "Base64-encoded icon image for group DM channels",
+								"anyOf": [{"$ref": "#/components/schemas/Base64ImageType"}, {"type": "null"}]
+							},
+							"owner_id": {
+								"description": "ID of the new owner for group DM channels",
+								"anyOf": [{"$ref": "#/components/schemas/SnowflakeType"}, {"type": "null"}]
+							},
+							"nicks": {
+								"description": "Custom nicknames for users in this channel",
+								"$ref": "#/components/schemas/ChannelNicknameOverrides"
+							},
+							"rtc_region": {
+								"description": "Voice region ID for the voice channel (1-64 characters)",
+								"type": ["string", "null"]
+							},
+							"rtc_p2p": {
+								"description": "Whether calls in the voice channel connect participants directly instead of through a voice server",
+								"type": "boolean"
+							},
+							"message_retention_seconds": {
+								"anyOf": [
+									{"type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991},
+									{"type": "null"}
+								],
+								"description": "Delete messages of this channel (and of its threads and forum posts) older than this many seconds: 86400 (1 day), 604800 (1 week), 2592000 (30 days), 7776000 (90 days), 15552000 (180 days) or 31536000 (365 days). 0 turns it off here even when the community has a value; null uses the community's. Pinned messages are never deleted. Taken on text, announcement, voice, stage, forum and media channels; ignored on others. Only on instances whose discovery lists features.message_retention"
 							},
 							"name": {"description": "The name of the channel", "type": ["string", "null"]}
 						}
@@ -41889,6 +41932,13 @@
 								"description": "Whether calls in the voice channel connect participants directly instead of through a voice server",
 								"type": "boolean"
 							},
+							"message_retention_seconds": {
+								"anyOf": [
+									{"type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991},
+									{"type": "null"}
+								],
+								"description": "Delete messages of this channel (and of its threads and forum posts) older than this many seconds: 86400 (1 day), 604800 (1 week), 2592000 (30 days), 7776000 (90 days), 15552000 (180 days) or 31536000 (365 days). 0 turns it off here even when the community has a value; null uses the community's. Pinned messages are never deleted. Taken on text, announcement, voice, stage, forum and media channels; ignored on others. Only on instances whose discovery lists features.message_retention"
+							},
 							"name": {"description": "The name of the channel", "type": ["string", "null"]}
 						}
 					},
@@ -41982,6 +42032,13 @@
 								"description": "Whether calls in the voice channel connect participants directly instead of through a voice server",
 								"type": "boolean"
 							},
+							"message_retention_seconds": {
+								"anyOf": [
+									{"type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991},
+									{"type": "null"}
+								],
+								"description": "Delete messages of this channel (and of its threads and forum posts) older than this many seconds: 86400 (1 day), 604800 (1 week), 2592000 (30 days), 7776000 (90 days), 15552000 (180 days) or 31536000 (365 days). 0 turns it off here even when the community has a value; null uses the community's. Pinned messages are never deleted. Taken on text, announcement, voice, stage, forum and media channels; ignored on others. Only on instances whose discovery lists features.message_retention"
+							},
 							"name": {"description": "The name of the category", "type": ["string", "null"]}
 						}
 					},
@@ -42074,6 +42131,13 @@
 							"rtc_p2p": {
 								"description": "Whether calls in the voice channel connect participants directly instead of through a voice server",
 								"type": "boolean"
+							},
+							"message_retention_seconds": {
+								"anyOf": [
+									{"type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991},
+									{"type": "null"}
+								],
+								"description": "Delete messages of this channel (and of its threads and forum posts) older than this many seconds: 86400 (1 day), 604800 (1 week), 2592000 (30 days), 7776000 (90 days), 15552000 (180 days) or 31536000 (365 days). 0 turns it off here even when the community has a value; null uses the community's. Pinned messages are never deleted. Taken on text, announcement, voice, stage, forum and media channels; ignored on others. Only on instances whose discovery lists features.message_retention"
 							},
 							"name": {"description": "The name of the channel", "type": ["string", "null"]}
 						}
@@ -43963,6 +44027,10 @@
 						"description": "Whether the instance supports preset banners: members may wear a built-in name banner (the preset field of the member cosmetics routes), which clients draw themselves. Missing means false",
 						"type": "boolean"
 					},
+					"message_retention": {
+						"description": "Whether the instance supports message retention: message_retention_seconds on guilds and channels (and their PATCH), and a worker that deletes messages older than it. Missing means false",
+						"type": "boolean"
+					},
 					"account_deletion_grace_period_hours": {
 						"description": "Hours between a deletion request and the permanent deletion of the account",
 						"type": "integer",
@@ -44572,6 +44640,10 @@
 						"description": "Whether calls in the voice channel connect participants directly instead of through a voice server",
 						"type": "boolean"
 					},
+					"message_retention_seconds": {
+						"anyOf": [{"type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991}, {"type": "null"}],
+						"description": "Delete messages of this channel (and of its threads and forum posts) older than this many seconds: 86400 (1 day), 604800 (1 week), 2592000 (30 days), 7776000 (90 days), 15552000 (180 days) or 31536000 (365 days). 0 turns it off here even when the community has a value; null uses the community's. Pinned messages are never deleted. Taken on text, announcement, voice, stage, forum and media channels; ignored on others. Only on instances whose discovery lists features.message_retention"
+					},
 					"name": {"description": "The name of the channel", "type": ["string", "null"]},
 					"default_auto_archive_duration": {
 						"description": "Default auto archive duration in minutes for new threads",
@@ -44686,6 +44758,10 @@
 					"rtc_p2p": {
 						"description": "Whether calls in the voice channel connect participants directly instead of through a voice server",
 						"type": "boolean"
+					},
+					"message_retention_seconds": {
+						"anyOf": [{"type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991}, {"type": "null"}],
+						"description": "Delete messages of this channel (and of its threads and forum posts) older than this many seconds: 86400 (1 day), 604800 (1 week), 2592000 (30 days), 7776000 (90 days), 15552000 (180 days) or 31536000 (365 days). 0 turns it off here even when the community has a value; null uses the community's. Pinned messages are never deleted. Taken on text, announcement, voice, stage, forum and media channels; ignored on others. Only on instances whose discovery lists features.message_retention"
 					},
 					"name": {"description": "The name of the channel", "type": ["string", "null"]},
 					"default_auto_archive_duration": {
@@ -47362,7 +47438,15 @@
 							"max_age": {"description": "Maximum age of the invite in seconds", "type": "number"},
 							"max_uses": {"description": "Maximum number of uses for the invite", "type": "number"},
 							"temporary": {"description": "Whether the invite grants temporary membership", "type": "boolean"},
-							"uses": {"description": "Number of times the invite has been used", "type": "number"}
+							"uses": {"description": "Number of times the invite has been used", "type": "number"},
+							"channel_count": {
+								"description": "MESSAGE_RETENTION_DELETE: how many channels had messages or threads deleted (threads count as their parent)",
+								"type": "number"
+							},
+							"thread_count": {
+								"description": "MESSAGE_RETENTION_DELETE: how many whole threads and forum posts were deleted (not included in count)",
+								"type": "number"
+							}
 						},
 						"additionalProperties": false
 					},
@@ -47428,7 +47512,7 @@
 				"type": "integer",
 				"enum": [
 					1, 10, 11, 12, 13, 14, 15, 20, 21, 22, 23, 24, 25, 26, 27, 28, 30, 31, 32, 40, 41, 42, 50, 51, 52, 60, 61, 62,
-					90, 91, 92, 72, 73, 74, 75, 83, 84, 85, 130, 131, 132, 133, 134, 135, 110, 111, 112
+					90, 91, 92, 72, 73, 74, 75, 83, 84, 85, 130, 131, 132, 133, 134, 135, 136, 110, 111, 112
 				],
 				"format": "int32",
 				"x-enumNames": [
@@ -47476,6 +47560,7 @@
 					"NAMEPLATE_CREATE",
 					"NAMEPLATE_UPDATE",
 					"NAMEPLATE_DELETE",
+					"MESSAGE_RETENTION_DELETE",
 					"THREAD_CREATE",
 					"THREAD_UPDATE",
 					"THREAD_DELETE"
@@ -47525,6 +47610,7 @@
 					"Name banner was created",
 					"Name banner was updated",
 					"Name banner was deleted",
+					"Messages were deleted by message retention",
 					"Thread was created",
 					"Thread was updated",
 					"Thread was deleted"

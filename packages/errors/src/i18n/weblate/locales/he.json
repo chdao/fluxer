@@ -276,6 +276,7 @@
 	"channels_and_guilds.max_guilds_reached": "הגעת למגבלה של {count, plural, one {קהילה אחת} two {שתי קהילות} other {# קהילות}}.",
 	"channels_and_guilds.message_history_cutoff_before_guild_creation": "מועד חיתוך היסטוריית ההודעות לא יכול להיות לפני מועד יצירת הקהילה.",
 	"channels_and_guilds.message_history_cutoff_in_future": "מועד חיתוך היסטוריית ההודעות לא יכול להיות בעתיד.",
+	"channels_and_guilds.message_retention_invalid_duration": "",
 	"channels_and_guilds.parent_channel_not_in_guild": "ערוץ האב לא נמצא בקהילה.",
 	"channels_and_guilds.parent_must_be_category": "ערוץ האב חייב להיות קטגוריה.",
 	"channels_and_guilds.preceding_channel_must_share_parent": "הערוץ הקודם חייב להיות תחת אותו ערוץ אב כמו הערוץ שהוזז.",

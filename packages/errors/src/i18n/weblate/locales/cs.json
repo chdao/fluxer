@@ -276,6 +276,7 @@
 	"channels_and_guilds.max_guilds_reached": "Dosáhli jste limitu {count, plural, one {# komunity} few {# komunit} many {# komunity} other {# komunit}}.",
 	"channels_and_guilds.message_history_cutoff_before_guild_creation": "Časová hranice historie zpráv nesmí předcházet vytvoření komunity.",
 	"channels_and_guilds.message_history_cutoff_in_future": "Časová hranice historie zpráv nesmí být v budoucnosti.",
+	"channels_and_guilds.message_retention_invalid_duration": "",
 	"channels_and_guilds.parent_channel_not_in_guild": "Nadřazený kanál není v této komunitě přítomen.",
 	"channels_and_guilds.parent_must_be_category": "Nadřazený kanál musí být kategorie.",
 	"channels_and_guilds.preceding_channel_must_share_parent": "Předchozí kanál musí sdílet stejný nadřazený kanál jako přesouvaný kanál.",

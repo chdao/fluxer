@@ -28,6 +28,8 @@ export class Channel {
 	readonly contentWarningLevel: number;
 	readonly contentWarningText: string | null;
 	readonly rateLimitPerUser: number;
+	/** null uses the community's, 0 is off here, else seconds (message retention). */
+	readonly messageRetentionSeconds: number | null;
 	readonly bitrate: number | null;
 	readonly userLimit: number | null;
 	readonly voiceConnectionLimit: number | null;
@@ -58,6 +60,7 @@ export class Channel {
 		this.contentWarningLevel = row.content_warning_level ?? 0;
 		this.contentWarningText = row.content_warning_text ?? null;
 		this.rateLimitPerUser = row.rate_limit_per_user ?? 0;
+		this.messageRetentionSeconds = row.message_retention_seconds ?? null;
 		this.bitrate = row.bitrate ?? 0;
 		this.userLimit = row.user_limit ?? 0;
 		this.voiceConnectionLimit = row.voice_connection_limit ?? voiceLikeChannelConnectionLimit(this.type, null);
@@ -115,6 +118,7 @@ export class Channel {
 			content_warning_level: this.contentWarningLevel,
 			content_warning_text: this.contentWarningText,
 			rate_limit_per_user: this.rateLimitPerUser,
+			message_retention_seconds: this.messageRetentionSeconds,
 			bitrate: this.bitrate,
 			user_limit: this.userLimit,
 			voice_connection_limit: this.voiceConnectionLimit,

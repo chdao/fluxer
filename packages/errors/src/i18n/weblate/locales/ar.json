@@ -276,6 +276,7 @@
 	"channels_and_guilds.max_guilds_reached": "لقد وصلت إلى الحد الأقصى وهو {count, plural, zero {# مجتمع} one {مجتمع واحد} two {مجتمعان} few {# مجتمعات} many {# مجتمعًا} other {# مجتمع}}.",
 	"channels_and_guilds.message_history_cutoff_before_guild_creation": "لا يمكن أن يكون الحد الزمني لسجل الرسائل قبل تاريخ إنشاء المجتمع.",
 	"channels_and_guilds.message_history_cutoff_in_future": "لا يمكن أن يكون الحد الزمني لسجل الرسائل في المستقبل.",
+	"channels_and_guilds.message_retention_invalid_duration": "",
 	"channels_and_guilds.parent_channel_not_in_guild": "القناة الأم غير موجودة في المجتمع.",
 	"channels_and_guilds.parent_must_be_category": "يجب أن تكون القناة الأم فئة.",
 	"channels_and_guilds.preceding_channel_must_share_parent": "يجب أن تتشارك القناة السابقة القناة الأم نفسها مع القناة المنقولة.",

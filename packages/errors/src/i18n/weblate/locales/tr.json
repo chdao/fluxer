@@ -276,6 +276,7 @@
 	"channels_and_guilds.max_guilds_reached": "{count, plural, one {# topluluk} other {# topluluk}} sınırına ulaştınız.",
 	"channels_and_guilds.message_history_cutoff_before_guild_creation": "Mesaj geçmişi kesme tarihi, topluluğun oluşturulma tarihinden önce olamaz.",
 	"channels_and_guilds.message_history_cutoff_in_future": "Mesaj geçmişi kesme tarihi gelecekte olamaz.",
+	"channels_and_guilds.message_retention_invalid_duration": "",
 	"channels_and_guilds.parent_channel_not_in_guild": "Üst kanal toplulukta mevcut değil.",
 	"channels_and_guilds.parent_must_be_category": "Üst kanal bir kategori olmalı.",
 	"channels_and_guilds.preceding_channel_must_share_parent": "Önceki kanal, taşınan kanalla aynı üst öğeye sahip olmalı.",

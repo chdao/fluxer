@@ -33,6 +33,11 @@ export interface ChannelRow {
 	content_warning_level?: number | null;
 	content_warning_text?: string | null;
 	rate_limit_per_user: number | null;
+	/**
+	 * Message retention (charles/fluxer-native#1589): null or absent uses the community's, 0 is off here, else seconds.
+	 * Absent on rows written before it.
+	 */
+	message_retention_seconds?: number | null;
 	bitrate: number | null;
 	user_limit: number | null;
 	voice_connection_limit: number | null;
@@ -152,6 +157,7 @@ export const CHANNEL_COLUMNS = [
 	'content_warning_level',
 	'content_warning_text',
 	'rate_limit_per_user',
+	'message_retention_seconds',
 	'bitrate',
 	'user_limit',
 	'voice_connection_limit',

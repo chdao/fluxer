@@ -31,6 +31,7 @@ import {
 	NSFWLevelSchema,
 	SplashCardAlignmentSchema,
 } from '@fluxer/schema/src/primitives/GuildValidators';
+import {GuildMessageRetentionSecondsInput} from '@fluxer/schema/src/primitives/MessageRetentionValidators';
 import {QueryBooleanType} from '@fluxer/schema/src/primitives/QueryValidators';
 import {
 	ColorType,
@@ -134,6 +135,7 @@ export const GuildUpdateRequest = z
 			.describe(
 				"Name banner display flags: bit 0 (1) HIDE_PERSONAL_NAMEPLATES hides personal banners in the member list; bit 1 (2) HIDE_EXTERNAL_NAMEPLATES hides banners of other communities worn here; bit 2 (4) HIDE_FLAGS hides flag banners; bit 3 (8) HIDE_OTHER_TAGS asks clients to hide the tags of other communities here; bit 4 (16) NO_WEAR_ELSEWHERE keeps this community's banners inside it (members may not wear them in other communities; setting it takes them off where they are worn elsewhere). Only the bits named by nameplate_flags_mask are taken (bit 0 alone when the mask is absent); every other stored bit is kept. A bit set outside the mask is refused",
 			),
+		message_retention_seconds: GuildMessageRetentionSecondsInput,
 		nameplate_flags_mask: z
 			.number()
 			.int()

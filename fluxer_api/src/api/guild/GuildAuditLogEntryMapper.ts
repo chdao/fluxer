@@ -15,6 +15,7 @@ export interface StoredGuildAuditLogEntryResponse extends Omit<GuildAuditLogEntr
 }
 
 type NumericAuditLogOptionKey =
+	| 'channel_count'
 	| 'count'
 	| 'delete_message_seconds'
 	| 'integration_type'
@@ -22,6 +23,7 @@ type NumericAuditLogOptionKey =
 	| 'type'
 	| 'max_age'
 	| 'max_uses'
+	| 'thread_count'
 	| 'uses';
 
 const GUILD_AUDIT_INTERNAL_CHANGE_KEYS: ReadonlySet<string> = new Set([
@@ -391,6 +393,12 @@ function buildAuditLogOptions(options: Map<string, string>): AuditLogOptions | u
 				break;
 			case 'uses':
 				assignNumericOption(mapped, 'uses', value);
+				break;
+			case 'channel_count':
+				assignNumericOption(mapped, 'channel_count', value);
+				break;
+			case 'thread_count':
+				assignNumericOption(mapped, 'thread_count', value);
 				break;
 			case 'temporary':
 				mapped.temporary = parseBooleanOption(value);

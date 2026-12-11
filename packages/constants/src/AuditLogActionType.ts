@@ -48,4 +48,6 @@ export enum AuditLogActionType {
 	NAMEPLATE_CREATE = 133,
 	NAMEPLATE_UPDATE = 134,
 	NAMEPLATE_DELETE = 135,
+	/** Messages deleted by message retention (charles/fluxer-native#1589); actor is the system user. */
+	MESSAGE_RETENTION_DELETE = 136,
 }

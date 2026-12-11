@@ -3214,6 +3214,10 @@
 				{
 					"name": "rtc_p2p",
 					"type": "boolean"
+				},
+				{
+					"name": "message_retention_seconds",
+					"type": "int"
 				}
 			],
 			"primary_key": "((channel_id, soft_deleted))",
@@ -5476,6 +5480,10 @@
 				{
 					"name": "tag_generation",
 					"type": "bigint"
+				},
+				{
+					"name": "message_retention_seconds",
+					"type": "int"
 				}
 			],
 			"primary_key": "((guild_id))",
@@ -6326,6 +6334,21 @@
 			],
 			"primary_key": "((reporter_id), channel_id, message_id)",
 			"options": "default_time_to_live = 31536000 AND gc_grace_seconds = 864000 AND compaction = {'class': 'TimeWindowCompactionStrategy', 'compaction_window_unit': 'DAYS', 'compaction_window_size': '12'}"
+		},
+		{
+			"name": "message_retention_guilds",
+			"columns": [
+				{
+					"name": "bucket",
+					"type": "int"
+				},
+				{
+					"name": "guild_id",
+					"type": "bigint"
+				}
+			],
+			"primary_key": "((bucket), guild_id)",
+			"options": ""
 		},
 		{
 			"name": "messages",

@@ -72,6 +72,8 @@ export interface GuildRow {
 	 * set again is never worn by the old wearers without choosing it.
 	 */
 	tag_generation?: bigint | null;
+	/** Message retention in seconds (charles/fluxer-native#1589); null or absent is off. */
+	message_retention_seconds?: number | null;
 	version: number;
 }
 
@@ -122,6 +124,7 @@ export const GUILD_COLUMNS = [
 	'tag_badge_animated',
 	'tag_invite_code',
 	'tag_generation',
+	'message_retention_seconds',
 	'version',
 ] as const satisfies ReadonlyArray<keyof GuildRow>;
 

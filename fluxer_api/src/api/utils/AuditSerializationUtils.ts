@@ -6,6 +6,7 @@ import type {GuildEmoji} from '@app/api/models/GuildEmoji';
 import type {GuildSoundboardSound} from '@app/api/models/GuildSoundboardSound';
 import type {GuildSticker} from '@app/api/models/GuildSticker';
 import {ChannelTypes} from '@fluxer/constants/src/ChannelConstants';
+import {MESSAGE_RETENTION_CHANNEL_TYPES} from '@fluxer/constants/src/MessageRetentionConstants';
 
 export function serializeGuildForAudit(guild: Guild): Record<string, unknown> {
 	return {
@@ -42,6 +43,7 @@ export function serializeGuildForAudit(guild: Guild): Record<string, unknown> {
 		member_count: guild.memberCount,
 		message_history_cutoff: guild.messageHistoryCutoff ? guild.messageHistoryCutoff.toISOString() : null,
 		nameplate_flags: guild.nameplateFlags,
+		message_retention_seconds: guild.messageRetentionSeconds,
 	};
 }
 
@@ -58,6 +60,9 @@ export function serializeChannelForAudit(channel: Channel): Record<string, unkno
 		content_warning_level: channel.contentWarningLevel,
 		content_warning_text: channel.contentWarningText,
 		rate_limit_per_user: channel.rateLimitPerUser,
+		...(MESSAGE_RETENTION_CHANNEL_TYPES.has(channel.type)
+			? {message_retention_seconds: channel.messageRetentionSeconds}
+			: {}),
 		user_limit: channel.userLimit,
 		voice_connection_limit: channel.voiceConnectionLimit,
 		bitrate: channel.bitrate,

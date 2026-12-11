@@ -62,6 +62,7 @@ import type {UserCacheService} from '@app/api/infrastructure/UserCacheService';
 import type {InviteRepository} from '@app/api/invite/InviteRepository';
 import {Logger} from '@app/api/Logger';
 import type {LimitConfigService} from '@app/api/limits/LimitConfigService';
+import {messageRetentionIndex} from '@app/api/message_retention/MessageRetentionIndex';
 import type {RequestCache} from '@app/api/middleware/RequestCacheMiddleware';
 import {getWorkerService} from '@app/api/middleware/ServiceRegistry';
 import {getInstanceConfigRepository} from '@app/api/middleware/ServiceSingletons';
@@ -90,6 +91,10 @@ import {
 	WebhookTypes,
 } from '@fluxer/constants/src/ChannelConstants';
 import {ContentWarningLevel, clampVoiceChannelBitrate, GuildFeatures} from '@fluxer/constants/src/GuildConstants';
+import {
+	MESSAGE_RETENTION_CHANNEL_OFF,
+	MESSAGE_RETENTION_CHANNEL_TYPES,
+} from '@fluxer/constants/src/MessageRetentionConstants';
 import {resolveStageChannelBitrate} from '@fluxer/constants/src/StageConstants';
 import {THREAD_ONLY_CHANNEL_TYPES} from '@fluxer/constants/src/ThreadConstants';
 import {withImplicitThreadBits} from '@fluxer/constants/src/ThreadPermissionUtils';
@@ -121,6 +126,8 @@ export interface ChannelUpdateData {
 	content_warning_level?: number;
 	content_warning_text?: string | null;
 	rate_limit_per_user?: number;
+	/** null uses the community's, 0 is off here, else seconds (message retention). */
+	message_retention_seconds?: number | null;
 	permission_overwrites?: Array<{
 		id: bigint;
 		type: number;
@@ -489,6 +496,7 @@ export class ChannelOperationsService {
 				data.rate_limit_per_user !== undefined && acceptsRateLimit(channel.type)
 					? data.rate_limit_per_user
 					: channel.rateLimitPerUser,
+			message_retention_seconds: resolveMessageRetentionWrite(channel, data),
 			nsfw: resolveNsfwOverrideWrite(channel, data),
 			content_warning_level: resolveContentWarningLevelWrite(channel, data),
 			content_warning_text: resolveContentWarningTextWrite(channel, data),
@@ -570,6 +578,14 @@ export class ChannelOperationsService {
 					'Failed to clear slowmode rate-limit state on channel edit',
 				);
 			}
+		}
+		if (
+			updatedChannel.messageRetentionSeconds !== null &&
+			updatedChannel.messageRetentionSeconds !== MESSAGE_RETENTION_CHANNEL_OFF &&
+			updatedChannel.messageRetentionSeconds !== channel.messageRetentionSeconds
+		) {
+			// After the row: the retention job reads the row again before it drops a community from the index.
+			await messageRetentionIndex.add(guildIdValue);
 		}
 		await this.channelUtilsService.dispatchChannelUpdate({channel: updatedChannel, requestCache});
 		await dispatchThreadEvents(
@@ -1139,6 +1155,13 @@ function isWritableGuildChannel(type: number): boolean {
 
 function acceptsRateLimit(type: number): boolean {
 	return GUILD_TEXT_BASED_CHANNEL_TYPES.has(type) || THREAD_ONLY_CHANNEL_TYPES.has(type);
+}
+
+function resolveMessageRetentionWrite(channel: Channel, data: ChannelUpdateData): number | null {
+	if (data.message_retention_seconds === undefined || !MESSAGE_RETENTION_CHANNEL_TYPES.has(channel.type)) {
+		return channel.messageRetentionSeconds;
+	}
+	return data.message_retention_seconds;
 }
 
 function resolveNsfwOverrideWrite(channel: Channel, data: ChannelUpdateData): boolean | null {

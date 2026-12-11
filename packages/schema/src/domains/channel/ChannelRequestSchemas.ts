@@ -37,6 +37,7 @@ import {withBase64Binary} from '@fluxer/schema/src/primitives/Base64BinaryFields
 import {ChannelOverwriteTypeSchema, GeneralChannelNameType} from '@fluxer/schema/src/primitives/ChannelValidators';
 import {createBase64ImageType} from '@fluxer/schema/src/primitives/FileValidators';
 import {ContentWarningLevelSchema} from '@fluxer/schema/src/primitives/GuildValidators';
+import {ChannelMessageRetentionSecondsInput} from '@fluxer/schema/src/primitives/MessageRetentionValidators';
 import {QueryBooleanType} from '@fluxer/schema/src/primitives/QueryValidators';
 import {
 	createNamedLiteral,
@@ -150,6 +151,7 @@ const ChannelUpdateCommon = ChannelCommonBase.extend({
 		.boolean()
 		.optional()
 		.describe('Whether calls in the voice channel connect participants directly instead of through a voice server'),
+	message_retention_seconds: ChannelMessageRetentionSecondsInput.optional(),
 });
 const ChannelCreateTextRequest = ChannelCreateCommon.extend({
 	type: createNamedLiteral(ChannelTypes.GUILD_TEXT, 'GUILD_TEXT', 'Channel type (text channel)'),

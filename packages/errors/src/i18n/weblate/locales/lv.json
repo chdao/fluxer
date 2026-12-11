@@ -276,6 +276,7 @@
 	"channels_and_guilds.max_guilds_reached": "Tu vari būt ne vairāk kā {count, plural, zero {# kopienās} one {# kopienā} other {# kopienās}}.",
 	"channels_and_guilds.message_history_cutoff_before_guild_creation": "Ziņu vēstures robeža nevar būt agrāka par kopienas izveides brīdi.",
 	"channels_and_guilds.message_history_cutoff_in_future": "Ziņu vēstures robeža nevar būt nākotnē.",
+	"channels_and_guilds.message_retention_invalid_duration": "",
 	"channels_and_guilds.parent_channel_not_in_guild": "Virskanāls nav šajā kopienā.",
 	"channels_and_guilds.parent_must_be_category": "Virskanālam jābūt kategorijai.",
 	"channels_and_guilds.preceding_channel_must_share_parent": "Iepriekšējam kanālam jābūt tajā pašā virskanālā kā pārvietotajam kanālam.",

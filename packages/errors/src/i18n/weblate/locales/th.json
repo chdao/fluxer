@@ -276,6 +276,7 @@
 	"channels_and_guilds.max_guilds_reached": "คุณมีคอมมูนิตี้ครบ {count, plural, other {# คอมมูนิตี้}} แล้ว",
 	"channels_and_guilds.message_history_cutoff_before_guild_creation": "วันที่ตัดประวัติข้อความต้องไม่อยู่ก่อนวันที่สร้างคอมมูนิตี้",
 	"channels_and_guilds.message_history_cutoff_in_future": "วันที่ตัดประวัติข้อความต้องไม่อยู่ในอนาคต",
+	"channels_and_guilds.message_retention_invalid_duration": "",
 	"channels_and_guilds.parent_channel_not_in_guild": "ช่องแม่ไม่อยู่ในคอมมูนิตี้",
 	"channels_and_guilds.parent_must_be_category": "ช่องแม่ต้องเป็นหมวดหมู่",
 	"channels_and_guilds.preceding_channel_must_share_parent": "ช่องก่อนหน้าต้องมีช่องแม่เดียวกับช่องที่ย้าย",

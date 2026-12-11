@@ -276,6 +276,7 @@
 	"channels_and_guilds.max_guilds_reached": "Vous avez atteint le maximum de {count, plural, one {# communauté} other {# communautés}}.",
 	"channels_and_guilds.message_history_cutoff_before_guild_creation": "La date limite de l’historique des messages ne peut pas précéder la création de la communauté.",
 	"channels_and_guilds.message_history_cutoff_in_future": "La date limite de l’historique des messages ne peut pas être dans le futur.",
+	"channels_and_guilds.message_retention_invalid_duration": "",
 	"channels_and_guilds.parent_channel_not_in_guild": "Le salon parent n’est pas présent dans la communauté.",
 	"channels_and_guilds.parent_must_be_category": "Le parent doit être une catégorie.",
 	"channels_and_guilds.preceding_channel_must_share_parent": "Le salon précédent doit partager le même parent que le salon déplacé.",

@@ -276,6 +276,7 @@
 	"channels_and_guilds.max_guilds_reached": "Hai raggiunto il massimo di {count, plural, one {# community} other {# community}}.",
 	"channels_and_guilds.message_history_cutoff_before_guild_creation": "Il limite per la cronologia dei messaggi non può essere precedente alla creazione della community.",
 	"channels_and_guilds.message_history_cutoff_in_future": "Il limite per la cronologia dei messaggi non può essere nel futuro.",
+	"channels_and_guilds.message_retention_invalid_duration": "",
 	"channels_and_guilds.parent_channel_not_in_guild": "Il canale padre non è presente nella community.",
 	"channels_and_guilds.parent_must_be_category": "L'elemento padre deve essere una categoria.",
 	"channels_and_guilds.preceding_channel_must_share_parent": "Il canale precedente deve condividere lo stesso padre del canale spostato.",

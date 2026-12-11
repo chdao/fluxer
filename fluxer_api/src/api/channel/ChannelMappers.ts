@@ -91,6 +91,7 @@ function serializeGuildTextChannel(channel: Channel, ctx: ContentWarningCtx): Ch
 		topic: channel.topic,
 		...serializeContentWarningFields(channel, ctx),
 		rate_limit_per_user: channel.rateLimitPerUser,
+		message_retention_seconds: channel.messageRetentionSeconds,
 	};
 }
 
@@ -102,6 +103,7 @@ function serializeThreadOnlyChannel(channel: Channel, ctx: ContentWarningCtx): C
 		topic: channel.topic,
 		...serializeContentWarningFields(channel, ctx),
 		rate_limit_per_user: channel.rateLimitPerUser,
+		message_retention_seconds: channel.messageRetentionSeconds,
 	};
 }
 
@@ -118,6 +120,7 @@ function serializeGuildVoiceChannel(channel: Channel, ctx: ContentWarningCtx): C
 		rtc_p2p: channel.rtcP2p,
 		...serializeContentWarningFields(channel, ctx),
 		rate_limit_per_user: channel.rateLimitPerUser,
+		message_retention_seconds: channel.messageRetentionSeconds,
 	};
 }
 

@@ -276,6 +276,7 @@
 	"channels_and_guilds.max_guilds_reached": "Kamu telah mencapai batas maksimal {count, plural, other {# komunitas}}.",
 	"channels_and_guilds.message_history_cutoff_before_guild_creation": "Batas waktu riwayat pesan tidak boleh sebelum komunitas dibuat.",
 	"channels_and_guilds.message_history_cutoff_in_future": "Batas waktu riwayat pesan tidak boleh di masa depan.",
+	"channels_and_guilds.message_retention_invalid_duration": "",
 	"channels_and_guilds.parent_channel_not_in_guild": "Saluran induk tidak ada di komunitas.",
 	"channels_and_guilds.parent_must_be_category": "Induk harus berupa kategori.",
 	"channels_and_guilds.preceding_channel_must_share_parent": "Saluran sebelumnya harus memiliki induk yang sama dengan saluran yang dipindahkan.",

@@ -276,6 +276,7 @@
 	"channels_and_guilds.max_guilds_reached": "Du har nået grænsen på {count, plural, one {# fællesskab} other {# fællesskaber}}.",
 	"channels_and_guilds.message_history_cutoff_before_guild_creation": "Skæringsdatoen for beskedhistorik kan ikke ligge før oprettelsen af fællesskabet.",
 	"channels_and_guilds.message_history_cutoff_in_future": "Skæringsdatoen for beskedhistorik kan ikke ligge i fremtiden.",
+	"channels_and_guilds.message_retention_invalid_duration": "",
 	"channels_and_guilds.parent_channel_not_in_guild": "Den overordnede kanal findes ikke i fællesskabet.",
 	"channels_and_guilds.parent_must_be_category": "Den overordnede kanal skal være en kategori.",
 	"channels_and_guilds.preceding_channel_must_share_parent": "Den forudgående kanal skal have samme overordnede kanal som den flyttede kanal.",

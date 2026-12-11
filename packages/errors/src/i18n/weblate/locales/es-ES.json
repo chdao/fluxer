@@ -276,6 +276,7 @@
 	"channels_and_guilds.max_guilds_reached": "Has alcanzado el máximo de {count, plural, one {# comunidad} many {# comunidades} other {# comunidades}}.",
 	"channels_and_guilds.message_history_cutoff_before_guild_creation": "La fecha límite del historial de mensajes no puede ser anterior a la creación de la comunidad.",
 	"channels_and_guilds.message_history_cutoff_in_future": "La fecha límite del historial de mensajes no puede estar en el futuro.",
+	"channels_and_guilds.message_retention_invalid_duration": "",
 	"channels_and_guilds.parent_channel_not_in_guild": "El canal principal no está presente en la comunidad.",
 	"channels_and_guilds.parent_must_be_category": "El canal principal debe ser una categoría.",
 	"channels_and_guilds.preceding_channel_must_share_parent": "El canal precedente debe compartir el mismo canal principal que el canal movido.",

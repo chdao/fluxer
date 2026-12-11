@@ -57,8 +57,19 @@ export async function clearThreadSourceFlag(
 	];
 }
 
+/** What deleting a thread needs; the message retention job builds it without the rest of the thread service. */
+export type ThreadDeletionContext = Pick<
+	ThreadServiceContext,
+	| 'channelRepository'
+	| 'cacheService'
+	| 'purgeChannelAttachments'
+	| 'archiveQueue'
+	| 'gatewayService'
+	| 'guildAuditLogService'
+>;
+
 export class ThreadDeletionService {
-	constructor(private readonly ctx: ThreadServiceContext) {}
+	constructor(private readonly ctx: ThreadDeletionContext) {}
 
 	async deleteThread(params: {
 		thread: Channel;

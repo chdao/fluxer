@@ -276,6 +276,7 @@
 	"channels_and_guilds.max_guilds_reached": "Ai atins numărul maxim de {count, plural, one {# comunitate} few {# comunități} other {# de comunități}}.",
 	"channels_and_guilds.message_history_cutoff_before_guild_creation": "Data limită pentru istoricul mesajelor nu poate fi înainte de crearea comunității.",
 	"channels_and_guilds.message_history_cutoff_in_future": "Data limită pentru istoricul mesajelor nu poate fi în viitor.",
+	"channels_and_guilds.message_retention_invalid_duration": "",
 	"channels_and_guilds.parent_channel_not_in_guild": "Canalul părinte nu există în comunitate.",
 	"channels_and_guilds.parent_must_be_category": "Părintele trebuie să fie o categorie.",
 	"channels_and_guilds.preceding_channel_must_share_parent": "Canalul precedent trebuie să aibă același părinte ca și canalul mutat.",

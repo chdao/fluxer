@@ -59,6 +59,8 @@ export class Guild {
 	readonly nameplateFlags: number;
 	/** The community tag (charles/fluxer-native#1530), or null when it has none. */
 	readonly tag: GuildTagRecord | null;
+	/** Message retention in seconds (charles/fluxer-native#1589), or null when off. */
+	readonly messageRetentionSeconds: number | null;
 	readonly version: number;
 
 	constructor(row: GuildRow) {
@@ -106,6 +108,7 @@ export class Guild {
 		this.nameplateBlocklist = row.nameplate_blocklist ?? new Set();
 		this.nameplateFlags = row.nameplate_flags ?? 0;
 		this.tag = guildTagFromRow(row);
+		this.messageRetentionSeconds = row.message_retention_seconds ?? null;
 		this.version = row.version;
 	}
 
@@ -152,6 +155,7 @@ export class Guild {
 			nameplate_blocklist: this.nameplateBlocklist.size > 0 ? new Set(this.nameplateBlocklist) : null,
 			nameplate_flags: this.nameplateFlags !== 0 ? this.nameplateFlags : null,
 			...guildTagToRow(this.tag),
+			message_retention_seconds: this.messageRetentionSeconds,
 			version: this.version,
 		};
 	}

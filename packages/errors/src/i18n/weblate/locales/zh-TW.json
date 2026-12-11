@@ -276,6 +276,7 @@
 	"channels_and_guilds.max_guilds_reached": "您已達到 {count, plural, other {# 個社群}}的上限。",
 	"channels_and_guilds.message_history_cutoff_before_guild_creation": "訊息記錄的截止時間不能早於社群建立時間。",
 	"channels_and_guilds.message_history_cutoff_in_future": "訊息記錄的截止時間不能設定在未來。",
+	"channels_and_guilds.message_retention_invalid_duration": "",
 	"channels_and_guilds.parent_channel_not_in_guild": "上層頻道不在該社群中。",
 	"channels_and_guilds.parent_must_be_category": "上層必須是類別頻道。",
 	"channels_and_guilds.preceding_channel_must_share_parent": "前置頻道必須與要移動的頻道屬於同一個上層頻道。",

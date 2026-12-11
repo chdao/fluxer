@@ -42,6 +42,7 @@ function buildPersonalNotesChannelRow(userId: UserID): ChannelRow {
 		content_warning_level: null,
 		content_warning_text: null,
 		rate_limit_per_user: 0,
+		message_retention_seconds: null,
 		bitrate: null,
 		user_limit: null,
 		voice_connection_limit: null,

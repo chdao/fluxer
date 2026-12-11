@@ -95,6 +95,8 @@ export function mapGuildToGuildResponse(
 		nameplate_flags: guild.nameplateFlags,
 		// Always sent, null included, for the same reason (community tags).
 		tag: mapGuildTagToResponse(guild.tag),
+		// Always sent, null included, for the same reason (message retention).
+		message_retention_seconds: guild.messageRetentionSeconds,
 	};
 }
 

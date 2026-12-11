@@ -276,6 +276,7 @@
 	"channels_and_guilds.max_guilds_reached": "Du har nådd grensen på {count, plural, one {# fellesskap} other {# fellesskap}}.",
 	"channels_and_guilds.message_history_cutoff_before_guild_creation": "Grensen for meldingshistorikk kan ikke være før fellesskapet ble opprettet.",
 	"channels_and_guilds.message_history_cutoff_in_future": "Grensen for meldingshistorikk kan ikke være i fremtiden.",
+	"channels_and_guilds.message_retention_invalid_duration": "",
 	"channels_and_guilds.parent_channel_not_in_guild": "Den overordnede kanalen finnes ikke i fellesskapet.",
 	"channels_and_guilds.parent_must_be_category": "Den overordnede kanalen må være en kategori.",
 	"channels_and_guilds.preceding_channel_must_share_parent": "Kanalen som kommer før, må ha samme overordnede kanal som den flyttede kanalen.",

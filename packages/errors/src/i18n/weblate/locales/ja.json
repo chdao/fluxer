@@ -276,6 +276,7 @@
 	"channels_and_guilds.max_guilds_reached": "コミュニティの上限{count, plural, other {#件}}に達しました。",
 	"channels_and_guilds.message_history_cutoff_before_guild_creation": "メッセージ履歴のカットオフはコミュニティ作成日より前に設定できません。",
 	"channels_and_guilds.message_history_cutoff_in_future": "メッセージ履歴のカットオフは未来に設定できません。",
+	"channels_and_guilds.message_retention_invalid_duration": "",
 	"channels_and_guilds.parent_channel_not_in_guild": "親チャンネルがこのコミュニティ内に存在しません。",
 	"channels_and_guilds.parent_must_be_category": "親はカテゴリである必要があります。",
 	"channels_and_guilds.preceding_channel_must_share_parent": "直前のチャンネルは、移動するチャンネルと同じ親を持つ必要があります。",

@@ -340,6 +340,12 @@ export const InstanceFeaturesSchema = z
 			.describe(
 				'Whether the instance supports preset banners: members may wear a built-in name banner (the preset field of the member cosmetics routes), which clients draw themselves. Missing means false',
 			),
+		message_retention: z
+			.boolean()
+			.optional()
+			.describe(
+				'Whether the instance supports message retention: message_retention_seconds on guilds and channels (and their PATCH), and a worker that deletes messages older than it. Missing means false',
+			),
 		account_deletion_grace_period_hours: z
 			.number()
 			.int()

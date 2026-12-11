@@ -276,6 +276,7 @@
 	"channels_and_guilds.max_guilds_reached": "Du hast die maximale Anzahl von {count, plural, one {# Community} other {# Communitys}} erreicht.",
 	"channels_and_guilds.message_history_cutoff_before_guild_creation": "Der Stichtag für den Nachrichtenverlauf darf nicht vor der Erstellung der Community liegen.",
 	"channels_and_guilds.message_history_cutoff_in_future": "Der Stichtag für den Nachrichtenverlauf darf nicht in der Zukunft liegen.",
+	"channels_and_guilds.message_retention_invalid_duration": "",
 	"channels_and_guilds.parent_channel_not_in_guild": "Der übergeordnete Kanal ist in der Community nicht vorhanden.",
 	"channels_and_guilds.parent_must_be_category": "Der übergeordnete Kanal muss eine Kategorie sein.",
 	"channels_and_guilds.preceding_channel_must_share_parent": "Der vorangehende Kanal muss denselben übergeordneten Kanal wie der verschobene Kanal haben.",

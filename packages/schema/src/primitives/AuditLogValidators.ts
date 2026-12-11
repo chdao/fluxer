@@ -48,6 +48,11 @@ const AUDIT_LOG_ACTION_TYPE_PAIRS = [
 	[AuditLogActionType.NAMEPLATE_CREATE, 'NAMEPLATE_CREATE', 'Name banner was created'],
 	[AuditLogActionType.NAMEPLATE_UPDATE, 'NAMEPLATE_UPDATE', 'Name banner was updated'],
 	[AuditLogActionType.NAMEPLATE_DELETE, 'NAMEPLATE_DELETE', 'Name banner was deleted'],
+	[
+		AuditLogActionType.MESSAGE_RETENTION_DELETE,
+		'MESSAGE_RETENTION_DELETE',
+		'Messages were deleted by message retention',
+	],
 ] as const;
 
 const THREAD_AUDIT_LOG_ACTION_TYPE_PAIRS = [
