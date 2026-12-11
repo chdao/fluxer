@@ -1528,6 +1528,11 @@ msgstr ""
 msgid "{count, plural, one {# warning} other {# warnings}}"
 msgstr ""
 
+#. Detail row under a message retention activity log entry. {count} is an ICU plural with the number of threads or forum posts deleted whole because all their messages were older than the retention setting.
+#: src/features/guild/utils/guild_tabs/audit_log/AuditLogExpressionMessageMessages.ts
+msgid "{count, plural, one {# whole thread or forum post was deleted} other {# whole threads or forum posts were deleted}}"
+msgstr ""
+
 #. Compact age label shown beside a list row (DM list, invite list). count is a number of days; the "d" is an abbreviation of "days". Keep it as short as possible; it sits in a narrow column.
 #: src/features/ui/utils/ShortRelativeTimeLabels.ts
 msgctxt "short-relative-time"
@@ -3034,6 +3039,8 @@ msgid "1 channel"
 msgstr ""
 
 #. Fixed duration label for a one-day interval. Used as a standalone label in duration text or option lists.
+#. Message retention dropdown: delete messages older than one day.
+#: src/features/guild/utils/MessageRetention.ts
 #: src/features/i18n/utils/CommonMessageDescriptors.ts
 msgid "1 day"
 msgstr ""
@@ -3055,7 +3062,9 @@ msgstr ""
 
 #. Developer tools debug menu label. Internal-only surface for developers; translators may keep this terse.
 #. Fixed duration label for a one-month interval. Used as a standalone label in duration text or option lists.
+#. Message retention dropdown: delete messages older than 30 days.
 #: src/features/channel/components/channel_header_components/developer_tools/OptionPresets.ts
+#: src/features/guild/utils/MessageRetention.ts
 #: src/features/i18n/utils/CommonMessageDescriptors.ts
 msgid "1 month"
 msgstr ""
@@ -3078,13 +3087,17 @@ msgid "1 user"
 msgstr ""
 
 #. Fixed duration label for a one-week interval. Used as a standalone label in duration text or option lists.
+#. Message retention dropdown: delete messages older than one week.
+#: src/features/guild/utils/MessageRetention.ts
 #: src/features/i18n/utils/CommonMessageDescriptors.ts
 msgid "1 week"
 msgstr ""
 
 #. Duration label component for an elapsed call. Shown when the call lasted about one year.
 #. Gift purchase dialog option for a one-year gift.
+#. Message retention dropdown: delete messages older than 365 days.
 #: src/features/channel/components/CallMessage.tsx
+#: src/features/guild/utils/MessageRetention.ts
 #: src/features/premium/components/modals/GiftPlutoniumModal.tsx
 msgid "1 year"
 msgstr ""
@@ -3222,7 +3235,9 @@ msgid "3 members (typing)"
 msgstr ""
 
 #. Developer tools debug menu label. Internal-only surface for developers; translators may keep this terse.
+#. Message retention dropdown: delete messages older than 90 days.
 #: src/features/channel/components/channel_header_components/developer_tools/OptionPresets.ts
+#: src/features/guild/utils/MessageRetention.ts
 msgid "3 months"
 msgstr ""
 
@@ -3275,7 +3290,9 @@ msgstr ""
 
 #. Developer tools debug menu label. Internal-only surface for developers; translators may keep this terse.
 #. Gift purchase dialog option for a six-month gift.
+#. Message retention dropdown: delete messages older than 180 days.
 #: src/features/channel/components/channel_header_components/developer_tools/OptionPresets.ts
+#: src/features/guild/utils/MessageRetention.ts
 #: src/features/premium/components/modals/GiftPlutoniumModal.tsx
 msgid "6 months"
 msgstr ""
@@ -4701,15 +4718,15 @@ msgstr ""
 msgid "After your account is deleted, you will not be able to delete the messages you sent"
 msgstr ""
 
-#. Example placeholder for the soundboard sound name field.
-#: src/features/expressions/components/modals/GuildSoundboardSoundModal.tsx
-msgid "Air horn"
-msgstr ""
-
 #. Heading of the 18+ section in channel and category settings, and in the community moderation settings tab. Separate from content warnings.
 #: src/features/channel/components/modals/channel_tabs/channel_overview_tab/AgeRestrictionSection.tsx
 #: src/features/guild/components/modals/guild_tabs/GuildModerationTab.tsx
 msgid "Age restriction"
+msgstr ""
+
+#. Example placeholder for the soundboard sound name field.
+#: src/features/expressions/components/modals/GuildSoundboardSoundModal.tsx
+msgid "Air horn"
 msgstr ""
 
 #. Short label in the language and locale names. Keep it concise.
@@ -5866,7 +5883,7 @@ msgstr ""
 
 #. Destructive confirmation for deleting a channel category.
 #. Destructive confirmation for deleting a channel.
-#. placeholder {0}: channel.name
+#. placeholder {0}: channelNamePlainText(channel.name ?? '')
 #: src/features/channel/components/modals/ChannelDeleteModal.tsx
 msgid "Are you sure you want to delete <0>{0}</0>? This cannot be undone."
 msgstr ""
@@ -11155,6 +11172,7 @@ msgstr ""
 #. Button that copies the account recovery key to the clipboard.
 #. Menu item on a CSS variable in the "Reference" tab of the quick CSS editor. Copies its name.
 #. Native Edit menu item that copies the selection to the clipboard. Imperative verb, not the noun.
+#. Short label in the desktop settings tab. Keep it concise.
 #. Short label in the settings dialog copy link section.
 #. Textarea right-click context menu item that copies the selected text.
 #: src/features/app/components/dialogs/shared/CopyLinkSection.tsx
@@ -11168,7 +11186,6 @@ msgstr ""
 #: src/features/theme_settings/components/QuickCssReference.tsx
 #: src/features/ui/action_menu/MessageContextMenu.tsx
 #: src/features/user/components/modals/tabs/applications_tab/application_detail/OAuthBuilderSection.tsx
-#. Short label in the desktop settings tab. Keep it concise.
 #: src/features/user/components/modals/tabs/DesktopStatusApiSection.tsx
 msgid "Copy"
 msgstr ""
@@ -13530,6 +13547,7 @@ msgstr ""
 #. Danger button label that confirms deleting a custom emoji.
 #. Destructive action label. Surface varies, see surrounding code for the specific object being deleted.
 #. Native Edit menu item that deletes the current selection. Imperative verb.
+#. Primary button of the confirmation modal that deletes a soundboard sound.
 #. Settings search synonym. Used to match this term when the user types it in the settings search bar.
 #. Tooltip for the custom emoji delete button.
 #: src/features/channel/components/embeds/media/EmbedAudio.tsx
@@ -13537,14 +13555,13 @@ msgstr ""
 #: src/features/channel/components/pickers/memes/DeleteMemeConfirmation.tsx
 #: src/features/emoji/components/emojis/EmojiListItem.tsx
 #: src/features/emoji/components/stickers/StickerGridItem.tsx
+#: src/features/guild/components/modals/guild_tabs/GuildSoundboardTab.tsx
 #: src/features/messaging/commands/MessageCommands.tsx
 #: src/features/platform/utils/DesktopLocaleBridge.ts
 #: src/features/user/components/modals/tabs/account_security_tab/SecurityTab.tsx
 #: src/features/user/components/modals/tabs/component_gallery_tab/ComponentGalleryTabButtonsTab.tsx
 #: src/features/user/components/modals/tabs/component_gallery_tab/index.tsx
 #: src/features/user/components/settings_utils/section_registry/SharedDescriptors.ts
-#. Primary button of the confirmation modal that deletes a soundboard sound.
-#: src/features/guild/components/modals/guild_tabs/GuildSoundboardTab.tsx
 msgid "Delete"
 msgstr "o weka"
 
@@ -13696,6 +13713,13 @@ msgstr ""
 #. Settings search synonym. Used to match this term when the user types it in the settings search bar.
 #: src/features/user/utils/UserMessageDescriptors.ts
 msgid "Delete messages"
+msgstr ""
+
+#. Label of the message retention dropdown in channel settings. Keep it concise.
+#. Label of the message retention dropdown in community settings. Keep it concise.
+#: src/features/channel/components/modals/channel_tabs/channel_overview_tab/MessageRetentionControl.tsx
+#: src/features/guild/components/modals/guild_tabs/guild_overview_tab/sections/MessageRetentionSection.tsx
+msgid "Delete messages older than"
 msgstr ""
 
 #. Danger action or switch label. Deletes messages the caller sent in the current conversation or community scope.
@@ -24096,6 +24120,15 @@ msgstr ""
 msgid "Message record"
 msgstr ""
 
+#: src/features/guild/components/modals/guild_tabs/guild_overview_tab/sections/MessageRetentionSection.tsx
+msgid "Message retention"
+msgstr ""
+
+#. Activity log summary for old messages deleted automatically by the message retention setting of the community or its channels. {count} is an ICU plural with the number of deleted messages; {channelCount} an ICU plural with the number of channels; # shows the number.
+#: src/features/guild/utils/guild_tabs/audit_log/AuditLogExpressionMessageMessages.ts
+msgid "Message retention deleted {count, plural, one {# message} other {# messages}} in {channelCount, plural, one {# channel} other {# channels}}"
+msgstr ""
+
 #. Short label in the buttons tab. Keep it concise.
 #: src/features/user/components/modals/tabs/component_gallery_tab/ComponentGalleryTabButtonsTab.tsx
 msgid "Message sent."
@@ -24159,6 +24192,11 @@ msgstr ""
 msgid "Messages deleted"
 msgstr ""
 
+#. Audit log filter label. Old messages were deleted automatically by the message retention setting.
+#: src/features/app/config/AuditLogConstants.ts
+msgid "Messages deleted by retention"
+msgstr ""
+
 #. Error message in the channel and chat messages.
 #: src/features/channel/components/ChannelMessages.tsx
 msgid "Messages failed to load"
@@ -24177,6 +24215,15 @@ msgstr ""
 #. Label in the sensitive content tab.
 #: src/features/user/components/modals/tabs/privacy_safety_tab/SensitiveContentTab.tsx
 msgid "Messages in community channels"
+msgstr ""
+
+#. Description under the message retention dropdown in channel settings.
+#: src/features/channel/components/modals/channel_tabs/channel_overview_tab/MessageRetentionControl.tsx
+msgid "Messages in this channel and its threads are deleted automatically once they are older than this. Pinned messages are kept."
+msgstr ""
+
+#: src/features/guild/components/modals/guild_tabs/guild_overview_tab/sections/MessageRetentionSection.tsx
+msgid "Messages older than this are deleted automatically in every channel that does not set its own value, a few minutes after they reach that age. Pinned messages are kept. Threads and forum posts follow their channel."
 msgstr ""
 
 #. Body of the dialog shown after the user follows an announcement channel. sourceName is the followed announcement channel and targetName the channel that receives its updates, both without the leading #.
@@ -26747,6 +26794,7 @@ msgstr ""
 #. Activity log value meaning the explicit content filter of a community is turned off.
 #. Channel overview settings tab label, control, or validation message (name, topic, slowmode, voice region, mature content gate).
 #. Explicit content filter option in the community moderation settings tab. Short standalone label meaning disabled.
+#. Message retention dropdown in community and channel settings: messages are never deleted automatically.
 #. Off state suffix appended to the reply bar mention toggle label.
 #. Review value when a feature is turned off.
 #: src/features/app/components/setup/SetupWizardSteps.tsx
@@ -26754,6 +26802,7 @@ msgstr ""
 #: src/features/channel/components/modals/channel_tabs/channel_overview_tab/SlowmodeControl.tsx
 #: src/features/guild/components/modals/guild_tabs/GuildModerationTab.tsx
 #: src/features/guild/utils/guild_tabs/audit_log/AuditLogSharedMessages.ts
+#: src/features/guild/utils/MessageRetention.ts
 msgid "Off"
 msgstr ""
 
@@ -29501,14 +29550,14 @@ msgid "Prevent members from sending messages, reacting, and joining voice for a 
 msgstr ""
 
 #. Accessible label for the tabs that switch between branding previews in the setup wizard.
+#. Button that plays the soundboard sound only for the current user.
 #. Tooltip and label of the toggle that previews a new forum post.
 #: src/features/app/components/setup/SetupBrandingPreview.tsx
+#: src/features/expressions/components/modals/GuildSoundboardSoundModal.tsx
 #: src/features/expressions/components/modals/sticker_form/StickerPreview.tsx
 #: src/features/forum/utils/ForumMessageDescriptors.ts
 #: src/features/guild/components/modals/guild_tabs/guild_overview_tab/fields/GuildInviteSplashSettingsField.tsx
 #: src/features/user/components/modals/tabs/EmbedDebuggerTab.tsx
-#. Button that plays the soundboard sound only for the current user.
-#: src/features/expressions/components/modals/GuildSoundboardSoundModal.tsx
 msgid "Preview"
 msgstr "lukin lili"
 
@@ -30493,7 +30542,7 @@ msgid "Recently active"
 msgstr ""
 
 #. placeholder {0}: renderChannelIcon(channel)
-#. placeholder {1}: channel.name
+#. placeholder {1}: channelNamePlainText(channel.name ?? '')
 #: src/features/invite/components/modals/InviteModal.tsx
 msgid "Recipients will be taken to {0} <0>{1}</0>"
 msgstr ""
@@ -32690,6 +32739,7 @@ msgstr ""
 #: src/features/expressions/components/modals/AddFavoriteMemeModal.tsx
 #: src/features/expressions/components/modals/EditFavoriteMemeModal.tsx
 #: src/features/expressions/components/modals/EditGuildStickerModal.tsx
+#: src/features/expressions/components/modals/GuildSoundboardSoundModal.tsx
 #: src/features/guild/components/modals/guild_tabs/GuildDiscoveryTab.tsx
 #: src/features/guild/components/modals/guild_tabs/GuildVanityURLTab.tsx
 #: src/features/guild/components/modals/GuildFolderSettingsModal.tsx
@@ -32705,7 +32755,6 @@ msgstr ""
 #: src/features/user/components/modals/tabs/chat_settings_tab/AddCustomSearchEngineModal.tsx
 #: src/features/user/components/modals/tabs/operator_pass_tab/OperatorPassWallSettings.tsx
 #: src/features/voice/utils/StageMessageDescriptors.ts
-#: src/features/expressions/components/modals/GuildSoundboardSoundModal.tsx
 msgid "Save"
 msgstr ""
 
@@ -38853,11 +38902,6 @@ msgstr ""
 msgid "The sound was uploaded by {user}"
 msgstr ""
 
-#. Warning in desktop settings. Preserve {port}; it is a network port number inserted by code.
-#: src/features/user/components/modals/tabs/DesktopStatusApiSection.tsx
-msgid "The status API can't start because another program is using port {port}."
-msgstr ""
-
 #. Plain text of the system message posted when a stage ends on its own. {topic} is the stage topic.
 #: src/features/messaging/utils/SystemMessageUtils.tsx
 #: src/features/voice/components/stage/StageSystemMessage.tsx
@@ -38873,6 +38917,11 @@ msgstr ""
 #. Toast shown when inviting or promoting a stage speaker would go over the speaker limit.
 #: src/features/voice/commands/StageCommands.ts
 msgid "The stage is full."
+msgstr ""
+
+#. Warning in desktop settings. Preserve {port}; it is a network port number inserted by code.
+#: src/features/user/components/modals/tabs/DesktopStatusApiSection.tsx
+msgid "The status API can't start because another program is using port {port}."
 msgstr ""
 
 #. Describes a CSS attribute in the "Reference" tab of the quick CSS editor.
@@ -39392,12 +39441,12 @@ msgstr ""
 msgid "This channel is not marked for mature content. Mature content can only be sent in channels marked for mature content. Ask a moderator to update this channel if appropriate."
 msgstr ""
 
-#. placeholder {0}: parentChannel?.name
+#. placeholder {0}: channelNamePlainText(parentChannel?.name ?? '')
 #: src/features/channel/components/modals/channel_tabs/channel_permissions_tab/SyncWithParentBanner.tsx
 msgid "This channel is not synced with the parent category <0>{0}</0>."
 msgstr ""
 
-#. placeholder {0}: parentChannel?.name
+#. placeholder {0}: channelNamePlainText(parentChannel?.name ?? '')
 #: src/features/channel/components/modals/channel_tabs/channel_permissions_tab/SyncWithParentBanner.tsx
 msgid "This channel is synced with the parent category <0>{0}</0>."
 msgstr ""
@@ -42932,6 +42981,16 @@ msgstr ""
 #. Desktop setting toggle label on Windows and Linux. Switches the system tray icon from monochrome to the full-color app icon.
 #: src/features/user/components/modals/tabs/DesktopSettingsTab.tsx
 msgid "Use colored tray icon"
+msgstr ""
+
+#. Message retention dropdown in channel settings: the channel follows the community-wide message retention setting.
+#: src/features/guild/utils/MessageRetention.ts
+msgid "Use community setting"
+msgstr ""
+
+#. Message retention dropdown in channel settings, showing the community-wide value in parentheses, e.g. "Use community setting (1 week)".
+#: src/features/guild/utils/MessageRetention.ts
+msgid "Use community setting ({value})"
 msgstr ""
 
 #. Plutonium page list item and illustration caption for global emojis and stickers.

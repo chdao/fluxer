@@ -1524,6 +1524,11 @@ msgstr "{count, plural, one {# vídeo} many {# vídeos} other {# vídeos}}"
 msgid "{count, plural, one {# warning} other {# warnings}}"
 msgstr "{count, plural, one {# avís} many {# avisos} other {# avisos}}"
 
+#. Detail row under a message retention activity log entry. {count} is an ICU plural with the number of threads or forum posts deleted whole because all their messages were older than the retention setting.
+#: src/features/guild/utils/guild_tabs/audit_log/AuditLogExpressionMessageMessages.ts
+msgid "{count, plural, one {# whole thread or forum post was deleted} other {# whole threads or forum posts were deleted}}"
+msgstr ""
+
 #. Compact age label shown beside a list row (DM list, invite list). count is a number of days; the "d" is an abbreviation of "days". Keep it as short as possible; it sits in a narrow column.
 #: src/features/ui/utils/ShortRelativeTimeLabels.ts
 msgctxt "short-relative-time"
@@ -3030,6 +3035,8 @@ msgid "1 channel"
 msgstr "1 canal"
 
 #. Fixed duration label for a one-day interval. Used as a standalone label in duration text or option lists.
+#. Message retention dropdown: delete messages older than one day.
+#: src/features/guild/utils/MessageRetention.ts
 #: src/features/i18n/utils/CommonMessageDescriptors.ts
 msgid "1 day"
 msgstr "1 dia"
@@ -3051,7 +3058,9 @@ msgstr "1 minut"
 
 #. Developer tools debug menu label. Internal-only surface for developers; translators may keep this terse.
 #. Fixed duration label for a one-month interval. Used as a standalone label in duration text or option lists.
+#. Message retention dropdown: delete messages older than 30 days.
 #: src/features/channel/components/channel_header_components/developer_tools/OptionPresets.ts
+#: src/features/guild/utils/MessageRetention.ts
 #: src/features/i18n/utils/CommonMessageDescriptors.ts
 msgid "1 month"
 msgstr "1 mes"
@@ -3074,13 +3083,17 @@ msgid "1 user"
 msgstr "1 usuari"
 
 #. Fixed duration label for a one-week interval. Used as a standalone label in duration text or option lists.
+#. Message retention dropdown: delete messages older than one week.
+#: src/features/guild/utils/MessageRetention.ts
 #: src/features/i18n/utils/CommonMessageDescriptors.ts
 msgid "1 week"
 msgstr "1 setmana"
 
 #. Duration label component for an elapsed call. Shown when the call lasted about one year.
 #. Gift purchase dialog option for a one-year gift.
+#. Message retention dropdown: delete messages older than 365 days.
 #: src/features/channel/components/CallMessage.tsx
+#: src/features/guild/utils/MessageRetention.ts
 #: src/features/premium/components/modals/GiftPlutoniumModal.tsx
 msgid "1 year"
 msgstr "1 any"
@@ -3218,7 +3231,9 @@ msgid "3 members (typing)"
 msgstr "3 membres (escrivint)"
 
 #. Developer tools debug menu label. Internal-only surface for developers; translators may keep this terse.
+#. Message retention dropdown: delete messages older than 90 days.
 #: src/features/channel/components/channel_header_components/developer_tools/OptionPresets.ts
+#: src/features/guild/utils/MessageRetention.ts
 msgid "3 months"
 msgstr "3 mesos"
 
@@ -3271,7 +3286,9 @@ msgstr "6 hores"
 
 #. Developer tools debug menu label. Internal-only surface for developers; translators may keep this terse.
 #. Gift purchase dialog option for a six-month gift.
+#. Message retention dropdown: delete messages older than 180 days.
 #: src/features/channel/components/channel_header_components/developer_tools/OptionPresets.ts
+#: src/features/guild/utils/MessageRetention.ts
 #: src/features/premium/components/modals/GiftPlutoniumModal.tsx
 msgid "6 months"
 msgstr "6 mesos"
@@ -4697,16 +4714,16 @@ msgstr "Quan hagis iniciat la sessió, torna a provar l'acció."
 msgid "After your account is deleted, you will not be able to delete the messages you sent"
 msgstr "Un cop se suprimeixi el teu compte, no podràs suprimir els missatges que hagis enviat"
 
-#. Example placeholder for the soundboard sound name field.
-#: src/features/expressions/components/modals/GuildSoundboardSoundModal.tsx
-msgid "Air horn"
-msgstr ""
-
 #. Heading of the 18+ section in channel and category settings, and in the community moderation settings tab. Separate from content warnings.
 #: src/features/channel/components/modals/channel_tabs/channel_overview_tab/AgeRestrictionSection.tsx
 #: src/features/guild/components/modals/guild_tabs/GuildModerationTab.tsx
 msgid "Age restriction"
 msgstr "Restricció d'edat"
+
+#. Example placeholder for the soundboard sound name field.
+#: src/features/expressions/components/modals/GuildSoundboardSoundModal.tsx
+msgid "Air horn"
+msgstr ""
 
 #. Short label in the language and locale names. Keep it concise.
 #: src/features/user/utils/LocaleUtils.ts
@@ -5862,7 +5879,7 @@ msgstr "Segur que vols suprimir <0>{0}</0>?"
 
 #. Destructive confirmation for deleting a channel category.
 #. Destructive confirmation for deleting a channel.
-#. placeholder {0}: channel.name
+#. placeholder {0}: channelNamePlainText(channel.name ?? '')
 #: src/features/channel/components/modals/ChannelDeleteModal.tsx
 msgid "Are you sure you want to delete <0>{0}</0>? This cannot be undone."
 msgstr "Segur que vols suprimir <0>{0}</0>? No es pot desfer."
@@ -7828,6 +7845,7 @@ msgstr "Aquí no pots pujar fitxers"
 #: src/features/expressions/components/modals/AddGuildStickerModal.tsx
 #: src/features/expressions/components/modals/EditFavoriteMemeModal.tsx
 #: src/features/expressions/components/modals/EditGuildStickerModal.tsx
+#: src/features/expressions/components/modals/GuildSoundboardSoundModal.tsx
 #: src/features/guild/components/modals/TransferOwnershipModal.tsx
 #: src/features/i18n/utils/CommonMessageDescriptors.ts
 #: src/features/input/state/input_keybind/shared.ts
@@ -7848,7 +7866,6 @@ msgstr "Aquí no pots pujar fitxers"
 #: src/features/user/components/modals/PasswordChangeModal.tsx
 #: src/features/user/components/modals/tabs/AuthorizedAppsTab.tsx
 #: src/features/voice/components/modals/CameraPreviewModal.tsx
-#: src/features/expressions/components/modals/GuildSoundboardSoundModal.tsx
 msgid "Cancel"
 msgstr "Cancel·la"
 
@@ -8468,6 +8485,7 @@ msgid "Changed the message history threshold from {oldDate} to {newDate}"
 msgstr "Ha canviat el límit de l'historial de missatges de {oldDate} a {newDate}"
 
 #. Activity log detail line under an edited role that got a new name along with other changes. It continues the entry summary, so it has no subject. It is a past tense record of a change the actor in the summary already made, never an instruction to the reader. Do not write it as a command, a button label or in first or second person. {oldName} is the role name before the change and {newName} is the role name after it. Do not swap them. The app shows both in bold, so do not add ** or <b> around them.
+#. Activity log detail line under an edited soundboard sound, for a sound that got a new name. It continues the entry summary, so it has no subject. It is a past tense record of a change the actor in the summary already made, never an instruction to the reader. Do not write it as a command, a button label or in first or second person. Keep the word name so the line says what changed. {oldName} is the previous sound name and {newName} is the new one, both shown in bold. The app adds the bold, so do not add ** or <b>.
 #. Activity log detail line under an edited sticker, for a sticker that got a new name. It continues the entry summary, so it has no subject. It is a past tense record of a change the actor in the summary already made, never an instruction to the reader. Do not write it as a command, a button label or in first or second person. Keep the word name so the line says what changed. {oldName} is the previous sticker name and {newName} is the new one, both shown in bold. The app adds the bold, so do not add ** or <b>.
 #. Activity log detail row under an updated channel whose name changed along with other settings. It continues the entry summary, so it has no subject. It is a past tense record of a change the actor in the summary already made, never an instruction to the reader. Do not write it as a command, a button label or in first or second person. {oldName} is the name before the change and {newName} the name after, both shown in bold. The app adds the bold, so do not add ** or <b>.
 #. Activity log detail row under an updated thread whose name changed. It is a past tense record, never an instruction. {oldName} and {newName} are shown in bold by the app.
@@ -8477,7 +8495,6 @@ msgstr "Ha canviat el límit de l'historial de missatges de {oldDate} a {newDate
 #: src/features/guild/utils/guild_tabs/audit_log/AuditLogInviteWebhookMessages.ts
 #: src/features/guild/utils/guild_tabs/audit_log/AuditLogRoleMessages.ts
 #: src/features/guild/utils/guild_tabs/audit_log/AuditLogThreadPresentation.ts
-#. Activity log detail line under an edited soundboard sound, for a sound that got a new name. It continues the entry summary, so it has no subject. It is a past tense record of a change the actor in the summary already made, never an instruction to the reader. Do not write it as a command, a button label or in first or second person. Keep the word name so the line says what changed. {oldName} is the previous sound name and {newName} is the new one, both shown in bold. The app adds the bold, so do not add ** or <b>.
 msgid "Changed the name from {oldName} to {newName}"
 msgstr "Ha canviat el nom de {oldName} a {newName}"
 
@@ -9109,9 +9126,9 @@ msgid "Choose either guild_id or channel_id, not both."
 msgstr "Tria guild_id o channel_id, però no tots dos."
 
 #. Button in the role icon field that opens the emoji picker. Keep it short.
-#: src/features/guild/components/modals/guild_tabs/guild_roles_tab/RoleIconField.tsx
 #. Button that opens the emoji picker to pick the emoji of a soundboard sound.
 #: src/features/expressions/components/modals/GuildSoundboardSoundModal.tsx
+#: src/features/guild/components/modals/guild_tabs/guild_roles_tab/RoleIconField.tsx
 msgid "Choose emoji"
 msgstr "Tria un emoji"
 
@@ -11151,6 +11168,7 @@ msgstr "S'ha copiat l'URL al porta-retalls"
 #. Button that copies the account recovery key to the clipboard.
 #. Menu item on a CSS variable in the "Reference" tab of the quick CSS editor. Copies its name.
 #. Native Edit menu item that copies the selection to the clipboard. Imperative verb, not the noun.
+#. Short label in the desktop settings tab. Keep it concise.
 #. Short label in the settings dialog copy link section.
 #. Textarea right-click context menu item that copies the selected text.
 #: src/features/app/components/dialogs/shared/CopyLinkSection.tsx
@@ -11164,7 +11182,6 @@ msgstr "S'ha copiat l'URL al porta-retalls"
 #: src/features/theme_settings/components/QuickCssReference.tsx
 #: src/features/ui/action_menu/MessageContextMenu.tsx
 #: src/features/user/components/modals/tabs/applications_tab/application_detail/OAuthBuilderSection.tsx
-#. Short label in the desktop settings tab. Keep it concise.
 #: src/features/user/components/modals/tabs/DesktopStatusApiSection.tsx
 msgid "Copy"
 msgstr "Copia"
@@ -13526,6 +13543,7 @@ msgstr "Al mòbil, per defecte està desactivat per estalviar bateria i dades."
 #. Danger button label that confirms deleting a custom emoji.
 #. Destructive action label. Surface varies, see surrounding code for the specific object being deleted.
 #. Native Edit menu item that deletes the current selection. Imperative verb.
+#. Primary button of the confirmation modal that deletes a soundboard sound.
 #. Settings search synonym. Used to match this term when the user types it in the settings search bar.
 #. Tooltip for the custom emoji delete button.
 #: src/features/channel/components/embeds/media/EmbedAudio.tsx
@@ -13533,14 +13551,13 @@ msgstr "Al mòbil, per defecte està desactivat per estalviar bateria i dades."
 #: src/features/channel/components/pickers/memes/DeleteMemeConfirmation.tsx
 #: src/features/emoji/components/emojis/EmojiListItem.tsx
 #: src/features/emoji/components/stickers/StickerGridItem.tsx
+#: src/features/guild/components/modals/guild_tabs/GuildSoundboardTab.tsx
 #: src/features/messaging/commands/MessageCommands.tsx
 #: src/features/platform/utils/DesktopLocaleBridge.ts
 #: src/features/user/components/modals/tabs/account_security_tab/SecurityTab.tsx
 #: src/features/user/components/modals/tabs/component_gallery_tab/ComponentGalleryTabButtonsTab.tsx
 #: src/features/user/components/modals/tabs/component_gallery_tab/index.tsx
 #: src/features/user/components/settings_utils/section_registry/SharedDescriptors.ts
-#. Primary button of the confirmation modal that deletes a soundboard sound.
-#: src/features/guild/components/modals/guild_tabs/GuildSoundboardTab.tsx
 msgid "Delete"
 msgstr "Suprimeix"
 
@@ -13693,6 +13710,13 @@ msgstr "Suprimeix l'historial de missatges"
 #: src/features/user/utils/UserMessageDescriptors.ts
 msgid "Delete messages"
 msgstr "Suprimeix missatges"
+
+#. Label of the message retention dropdown in channel settings. Keep it concise.
+#. Label of the message retention dropdown in community settings. Keep it concise.
+#: src/features/channel/components/modals/channel_tabs/channel_overview_tab/MessageRetentionControl.tsx
+#: src/features/guild/components/modals/guild_tabs/guild_overview_tab/sections/MessageRetentionSection.tsx
+msgid "Delete messages older than"
+msgstr ""
 
 #. Danger action or switch label. Deletes messages the caller sent in the current conversation or community scope.
 #. Privacy > Data deletion: modal title for the redesigned message-deletion dialog with scope and date filters.
@@ -24092,6 +24116,15 @@ msgstr "S'ha publicat el missatge"
 msgid "Message record"
 msgstr "Registre del missatge"
 
+#: src/features/guild/components/modals/guild_tabs/guild_overview_tab/sections/MessageRetentionSection.tsx
+msgid "Message retention"
+msgstr ""
+
+#. Activity log summary for old messages deleted automatically by the message retention setting of the community or its channels. {count} is an ICU plural with the number of deleted messages; {channelCount} an ICU plural with the number of channels; # shows the number.
+#: src/features/guild/utils/guild_tabs/audit_log/AuditLogExpressionMessageMessages.ts
+msgid "Message retention deleted {count, plural, one {# message} other {# messages}} in {channelCount, plural, one {# channel} other {# channels}}"
+msgstr ""
+
 #. Short label in the buttons tab. Keep it concise.
 #: src/features/user/components/modals/tabs/component_gallery_tab/ComponentGalleryTabButtonsTab.tsx
 msgid "Message sent."
@@ -24155,6 +24188,11 @@ msgstr "Missatges i multimèdia"
 msgid "Messages deleted"
 msgstr "Missatges suprimits"
 
+#. Audit log filter label. Old messages were deleted automatically by the message retention setting.
+#: src/features/app/config/AuditLogConstants.ts
+msgid "Messages deleted by retention"
+msgstr ""
+
 #. Error message in the channel and chat messages.
 #: src/features/channel/components/ChannelMessages.tsx
 msgid "Messages failed to load"
@@ -24174,6 +24212,15 @@ msgstr ""
 #: src/features/user/components/modals/tabs/privacy_safety_tab/SensitiveContentTab.tsx
 msgid "Messages in community channels"
 msgstr "Missatges als canals de les comunitats"
+
+#. Description under the message retention dropdown in channel settings.
+#: src/features/channel/components/modals/channel_tabs/channel_overview_tab/MessageRetentionControl.tsx
+msgid "Messages in this channel and its threads are deleted automatically once they are older than this. Pinned messages are kept."
+msgstr ""
+
+#: src/features/guild/components/modals/guild_tabs/guild_overview_tab/sections/MessageRetentionSection.tsx
+msgid "Messages older than this are deleted automatically in every channel that does not set its own value, a few minutes after they reach that age. Pinned messages are kept. Threads and forum posts follow their channel."
+msgstr ""
 
 #. Body of the dialog shown after the user follows an announcement channel. sourceName is the followed announcement channel and targetName the channel that receives its updates, both without the leading #.
 #: src/features/channel/components/modals/ChannelFollowSuccessModal.tsx
@@ -25179,9 +25226,10 @@ msgstr "Nom"
 
 #. Form validation error shown when the name field is empty.
 #. Form validation error shown when the name field is empty.
+#. Form validation error shown when the name field is empty.
+#: src/features/expressions/components/modals/GuildSoundboardSoundModal.tsx
 #: src/features/expressions/components/modals/meme_form/MemeFormFields.tsx
 #: src/features/expressions/components/modals/sticker_form/StickerFormFields.tsx
-#: src/features/expressions/components/modals/GuildSoundboardSoundModal.tsx
 msgid "Name is required"
 msgstr "Cal un nom"
 
@@ -26742,6 +26790,7 @@ msgstr "Objectes"
 #. Activity log value meaning the explicit content filter of a community is turned off.
 #. Channel overview settings tab label, control, or validation message (name, topic, slowmode, voice region, mature content gate).
 #. Explicit content filter option in the community moderation settings tab. Short standalone label meaning disabled.
+#. Message retention dropdown in community and channel settings: messages are never deleted automatically.
 #. Off state suffix appended to the reply bar mention toggle label.
 #. Review value when a feature is turned off.
 #: src/features/app/components/setup/SetupWizardSteps.tsx
@@ -26749,6 +26798,7 @@ msgstr "Objectes"
 #: src/features/channel/components/modals/channel_tabs/channel_overview_tab/SlowmodeControl.tsx
 #: src/features/guild/components/modals/guild_tabs/GuildModerationTab.tsx
 #: src/features/guild/utils/guild_tabs/audit_log/AuditLogSharedMessages.ts
+#: src/features/guild/utils/MessageRetention.ts
 msgid "Off"
 msgstr "Desactivat"
 
@@ -29496,14 +29546,14 @@ msgid "Prevent members from sending messages, reacting, and joining voice for a 
 msgstr "Impedeix que els membres enviïn missatges, reaccionin i s'uneixin a canals de veu durant un temps."
 
 #. Accessible label for the tabs that switch between branding previews in the setup wizard.
+#. Button that plays the soundboard sound only for the current user.
 #. Tooltip and label of the toggle that previews a new forum post.
 #: src/features/app/components/setup/SetupBrandingPreview.tsx
+#: src/features/expressions/components/modals/GuildSoundboardSoundModal.tsx
 #: src/features/expressions/components/modals/sticker_form/StickerPreview.tsx
 #: src/features/forum/utils/ForumMessageDescriptors.ts
 #: src/features/guild/components/modals/guild_tabs/guild_overview_tab/fields/GuildInviteSplashSettingsField.tsx
 #: src/features/user/components/modals/tabs/EmbedDebuggerTab.tsx
-#. Button that plays the soundboard sound only for the current user.
-#: src/features/expressions/components/modals/GuildSoundboardSoundModal.tsx
 msgid "Preview"
 msgstr "Previsualització"
 
@@ -30488,7 +30538,7 @@ msgid "Recently active"
 msgstr "Activitat recent"
 
 #. placeholder {0}: renderChannelIcon(channel)
-#. placeholder {1}: channel.name
+#. placeholder {1}: channelNamePlainText(channel.name ?? '')
 #: src/features/invite/components/modals/InviteModal.tsx
 msgid "Recipients will be taken to {0} <0>{1}</0>"
 msgstr "Els destinataris aniran a {0} <0>{1}</0>"
@@ -30722,10 +30772,10 @@ msgstr "Reemborsaments"
 
 #. Destructive action that invalidates existing backup codes and creates new ones.
 #. Settings search synonym. Used to match this term when the user types it in the settings search bar.
-#: src/features/auth/components/modals/BackupCodesModal.tsx
-#: src/features/user/utils/UserMessageDescriptors.ts
 #. Short label in the desktop settings tab. Keep it concise.
+#: src/features/auth/components/modals/BackupCodesModal.tsx
 #: src/features/user/components/modals/tabs/DesktopStatusApiSection.tsx
+#: src/features/user/utils/UserMessageDescriptors.ts
 msgid "Regenerate"
 msgstr "Torna a generar"
 
@@ -32685,6 +32735,7 @@ msgstr "Saturació"
 #: src/features/expressions/components/modals/AddFavoriteMemeModal.tsx
 #: src/features/expressions/components/modals/EditFavoriteMemeModal.tsx
 #: src/features/expressions/components/modals/EditGuildStickerModal.tsx
+#: src/features/expressions/components/modals/GuildSoundboardSoundModal.tsx
 #: src/features/guild/components/modals/guild_tabs/GuildDiscoveryTab.tsx
 #: src/features/guild/components/modals/guild_tabs/GuildVanityURLTab.tsx
 #: src/features/guild/components/modals/GuildFolderSettingsModal.tsx
@@ -32700,7 +32751,6 @@ msgstr "Saturació"
 #: src/features/user/components/modals/tabs/chat_settings_tab/AddCustomSearchEngineModal.tsx
 #: src/features/user/components/modals/tabs/operator_pass_tab/OperatorPassWallSettings.tsx
 #: src/features/voice/utils/StageMessageDescriptors.ts
-#: src/features/expressions/components/modals/GuildSoundboardSoundModal.tsx
 msgid "Save"
 msgstr "Desa"
 
@@ -33784,9 +33834,8 @@ msgid "Selection: {0}"
 msgstr "Selecció: {0}"
 
 #. placeholder {0}: formatSeconds(selectionDuration)
-#. placeholder {1}: formatSeconds(MAX_DURATION_SECONDS)
-#: src/features/voice/components/EntranceSoundTrimmerModal.tsx
 #. placeholder {1}: formatSeconds(maxDurationSeconds)
+#: src/features/voice/components/EntranceSoundTrimmerModal.tsx
 msgid "Selection: {0} (max {1})"
 msgstr "Selecció: {0} (màx. {1})"
 
@@ -38849,11 +38898,6 @@ msgstr "La imatge petita de la pestanya del navegador. Fes servir un PNG quadrat
 msgid "The sound was uploaded by {user}"
 msgstr ""
 
-#. Warning in desktop settings. Preserve {port}; it is a network port number inserted by code.
-#: src/features/user/components/modals/tabs/DesktopStatusApiSection.tsx
-msgid "The status API can't start because another program is using port {port}."
-msgstr ""
-
 #. Plain text of the system message posted when a stage ends on its own. {topic} is the stage topic.
 #: src/features/messaging/utils/SystemMessageUtils.tsx
 #: src/features/voice/components/stage/StageSystemMessage.tsx
@@ -38869,6 +38913,11 @@ msgstr ""
 #. Toast shown when inviting or promoting a stage speaker would go over the speaker limit.
 #: src/features/voice/commands/StageCommands.ts
 msgid "The stage is full."
+msgstr ""
+
+#. Warning in desktop settings. Preserve {port}; it is a network port number inserted by code.
+#: src/features/user/components/modals/tabs/DesktopStatusApiSection.tsx
+msgid "The status API can't start because another program is using port {port}."
 msgstr ""
 
 #. Describes a CSS attribute in the "Reference" tab of the quick CSS editor.
@@ -39388,12 +39437,12 @@ msgstr "Aquest canal està marcat com a contingut per a adults i pot contenir ma
 msgid "This channel is not marked for mature content. Mature content can only be sent in channels marked for mature content. Ask a moderator to update this channel if appropriate."
 msgstr "Aquest canal no està marcat com a contingut per a adults. El contingut per a adults només es pot enviar en canals marcats com a tals. Si escau, demana a un moderador que actualitzi aquest canal."
 
-#. placeholder {0}: parentChannel?.name
+#. placeholder {0}: channelNamePlainText(parentChannel?.name ?? '')
 #: src/features/channel/components/modals/channel_tabs/channel_permissions_tab/SyncWithParentBanner.tsx
 msgid "This channel is not synced with the parent category <0>{0}</0>."
 msgstr "Aquest canal no està sincronitzat amb la categoria pare <0>{0}</0>."
 
-#. placeholder {0}: parentChannel?.name
+#. placeholder {0}: channelNamePlainText(parentChannel?.name ?? '')
 #: src/features/channel/components/modals/channel_tabs/channel_permissions_tab/SyncWithParentBanner.tsx
 msgid "This channel is synced with the parent category <0>{0}</0>."
 msgstr "Aquest canal està sincronitzat amb la categoria pare <0>{0}</0>."
@@ -42340,9 +42389,9 @@ msgid "Unsaved changes"
 msgstr "Canvis sense desar"
 
 #. Error modal body shown when an entrance sound upload has an unsupported audio format.
-#: src/features/user/components/modals/tabs/hooks/useEntranceSound.ts
 #. Error modal body when the picked soundboard file has an unsupported audio format.
 #: src/features/guild/components/modals/guild_tabs/GuildSoundboardTab.tsx
+#: src/features/user/components/modals/tabs/hooks/useEntranceSound.ts
 msgid "Unsupported audio file."
 msgstr "Fitxer d'àudio no compatible."
 
@@ -42674,10 +42723,10 @@ msgstr "Puja una icona de rol"
 msgid "Upload short clips that members can play for everyone in voice channels."
 msgstr ""
 
-#. Settings search synonym. Used to match this term when the user types it in the settings search bar.
-#: src/features/user/components/settings_utils/section_registry/NotificationsSections.ts
 #. Button in the community soundboard settings that picks an audio file to add as a sound.
+#. Settings search synonym. Used to match this term when the user types it in the settings search bar.
 #: src/features/guild/components/modals/guild_tabs/GuildSoundboardTab.tsx
+#: src/features/user/components/settings_utils/section_registry/NotificationsSections.ts
 msgid "Upload sound"
 msgstr "Puja un so"
 
@@ -42929,6 +42978,16 @@ msgstr "Fes servir el tema carbó (superfícies completament negres)"
 #: src/features/user/components/modals/tabs/DesktopSettingsTab.tsx
 msgid "Use colored tray icon"
 msgstr "Fes servir una icona de color a la safata"
+
+#. Message retention dropdown in channel settings: the channel follows the community-wide message retention setting.
+#: src/features/guild/utils/MessageRetention.ts
+msgid "Use community setting"
+msgstr ""
+
+#. Message retention dropdown in channel settings, showing the community-wide value in parentheses, e.g. "Use community setting (1 week)".
+#: src/features/guild/utils/MessageRetention.ts
+msgid "Use community setting ({value})"
+msgstr ""
 
 #. Plutonium page list item and illustration caption for global emojis and stickers.
 #: src/features/premium/components/plutonium_page/PlutoniumPageMessages.ts
