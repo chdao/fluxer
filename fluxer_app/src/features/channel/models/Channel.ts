@@ -148,6 +148,8 @@ export class Channel {
 	readonly contentWarningLevel: number;
 	readonly contentWarningText: string | null;
 	readonly rateLimitPerUser: number;
+	/** Message retention: null uses the community's, 0 is off here, else seconds (servers with features.message_retention). */
+	readonly messageRetentionSeconds: number | null;
 	readonly nicks: Readonly<Record<string, string>>;
 	readonly threadFields: ThreadChannelFields | null;
 
@@ -177,6 +179,7 @@ export class Channel {
 		this.contentWarningLevel = channel.content_warning_level ?? 0;
 		this.contentWarningText = channel.content_warning_text ?? null;
 		this.rateLimitPerUser = channel.rate_limit_per_user ?? 0;
+		this.messageRetentionSeconds = channel.message_retention_seconds ?? null;
 		this.nicks = channel.nicks ?? {};
 		this.threadFields = pickThreadFields(channel);
 		if ((this.type === ChannelTypes.DM || this.type === ChannelTypes.GROUP_DM) && channel.recipients) {
@@ -357,6 +360,10 @@ export class Channel {
 				content_warning_text:
 					updates.content_warning_text !== undefined ? updates.content_warning_text : this.contentWarningText,
 				rate_limit_per_user: updates.rate_limit_per_user ?? this.rateLimitPerUser,
+				message_retention_seconds:
+					updates.message_retention_seconds !== undefined
+						? updates.message_retention_seconds
+						: this.messageRetentionSeconds,
 				nicks: updates.nicks ?? this.nicks,
 				...pickThreadFields(updates, this.threadFields),
 			},
@@ -389,6 +396,7 @@ export class Channel {
 		if (this.contentWarningLevel !== other.contentWarningLevel) return false;
 		if (this.contentWarningText !== other.contentWarningText) return false;
 		if (this.rateLimitPerUser !== other.rateLimitPerUser) return false;
+		if (this.messageRetentionSeconds !== other.messageRetentionSeconds) return false;
 		if (!threadFieldsEqual(this.threadFields, other.threadFields)) return false;
 		if (this.recipientIds.length !== other.recipientIds.length) return false;
 		for (let i = 0; i < this.recipientIds.length; i++) {
@@ -435,6 +443,7 @@ export class Channel {
 			content_warning_level: this.contentWarningLevel,
 			content_warning_text: this.contentWarningText,
 			rate_limit_per_user: this.rateLimitPerUser,
+			message_retention_seconds: this.messageRetentionSeconds,
 			nicks: this.nicks,
 			...this.threadFields,
 		};

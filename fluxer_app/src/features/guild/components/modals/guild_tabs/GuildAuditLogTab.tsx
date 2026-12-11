@@ -173,6 +173,7 @@ const actionIconMap: Partial<Record<AuditLogActionType, IconComponent>> = {
 	[AuditLogActionType.SOUNDBOARD_SOUND_DELETE]: SpeakerHighIcon,
 	[AuditLogActionType.MESSAGE_DELETE]: TrashIcon,
 	[AuditLogActionType.MESSAGE_BULK_DELETE]: TrashIcon,
+	[AuditLogActionType.MESSAGE_RETENTION_DELETE]: TrashIcon,
 	[AuditLogActionType.MESSAGE_PIN]: PencilSimpleIcon,
 	[AuditLogActionType.MESSAGE_UNPIN]: PencilSimpleIcon,
 	[AuditLogActionType.STAGE_INSTANCE_CREATE]: StageTypeGlyph,

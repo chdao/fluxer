@@ -15,6 +15,7 @@ import {
 	presentMessageBulkDelete,
 	presentMessageDelete,
 	presentMessagePin,
+	presentMessageRetentionDelete,
 	presentMessageUnpin,
 	presentSoundboardSoundCreate,
 	presentSoundboardSoundDelete,
@@ -118,6 +119,7 @@ const PRESENTERS = {
 	[AuditLogActionType.NAMEPLATE_CREATE]: presentUnknownAction,
 	[AuditLogActionType.NAMEPLATE_UPDATE]: presentUnknownAction,
 	[AuditLogActionType.NAMEPLATE_DELETE]: presentUnknownAction,
+	[AuditLogActionType.MESSAGE_RETENTION_DELETE]: presentMessageRetentionDelete,
 } satisfies Record<AuditLogActionType, AuditLogPresenter>;
 
 function presentUnknownAction(entry: GuildAuditLogEntryResponse): AuditLogDomainResult {

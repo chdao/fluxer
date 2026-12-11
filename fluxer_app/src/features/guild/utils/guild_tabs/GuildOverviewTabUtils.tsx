@@ -50,6 +50,7 @@ export interface FormInputs {
 	suppress_join_notifications: boolean;
 	default_message_notifications: number;
 	message_history_cutoff: string | null;
+	message_retention_seconds: number | null;
 	text_channel_flexible_names: boolean;
 	detached_banner: boolean;
 	hide_owner_crown: boolean;
@@ -68,6 +69,7 @@ function getEmptyGuildOverviewFormValues(): FormInputs {
 		suppress_join_notifications: false,
 		default_message_notifications: MessageNotifications.ALL_MESSAGES,
 		message_history_cutoff: null,
+		message_retention_seconds: null,
 		text_channel_flexible_names: false,
 		detached_banner: false,
 		hide_owner_crown: false,
@@ -144,6 +146,7 @@ export function useGuildOverviewData(guildId: string) {
 				suppress_join_notifications: !!(guild.systemChannelFlags & SystemChannelFlags.SUPPRESS_JOIN_NOTIFICATIONS),
 				default_message_notifications: guild.defaultMessageNotifications || MessageNotifications.ALL_MESSAGES,
 				message_history_cutoff: guild.messageHistoryCutoff ?? null,
+				message_retention_seconds: guild.messageRetentionSeconds ?? null,
 				text_channel_flexible_names: guild.features.has(GuildFeatures.TEXT_CHANNEL_FLEXIBLE_NAMES) ?? false,
 				detached_banner: guild.features.has(GuildFeatures.DETACHED_BANNER) ?? false,
 				hide_owner_crown: guild.features.has(GuildFeatures.HIDE_OWNER_CROWN) ?? false,
@@ -193,6 +196,7 @@ export function useGuildOverviewData(guildId: string) {
 			if (dirtyFields.default_message_notifications)
 				update.default_message_notifications = data.default_message_notifications;
 			if (dirtyFields.message_history_cutoff) update.message_history_cutoff = data.message_history_cutoff;
+			if (dirtyFields.message_retention_seconds) update.message_retention_seconds = data.message_retention_seconds;
 			const nextFeatures = new Set(guild.features);
 			let featuresChanged = false;
 			const applyToggle = (feature: string, desired: boolean) => {

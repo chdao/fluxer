@@ -142,6 +142,10 @@ const MESSAGES_DELETED_DESCRIPTOR = msg({
 	message: 'Messages deleted',
 	comment: 'Audit log entry label. Multiple messages were bulk-deleted by a moderator.',
 });
+const MESSAGES_DELETED_BY_RETENTION_DESCRIPTOR = msg({
+	message: 'Messages deleted by retention',
+	comment: 'Audit log filter label. Old messages were deleted automatically by the message retention setting.',
+});
 const MESSAGE_PINNED_DESCRIPTOR = msg({
 	message: 'Message pinned',
 	comment: 'Audit log entry label. A message was pinned in a channel.',
@@ -354,6 +358,11 @@ export const AUDIT_LOG_ACTIONS: ReadonlyArray<AuditLogActionDefinition> = [
 	{
 		value: AuditLogActionType.MESSAGE_BULK_DELETE,
 		label: MESSAGES_DELETED_DESCRIPTOR,
+		targetType: AUDIT_LOG_TARGET_TYPES.MESSAGE,
+	},
+	{
+		value: AuditLogActionType.MESSAGE_RETENTION_DELETE,
+		label: MESSAGES_DELETED_BY_RETENTION_DESCRIPTOR,
 		targetType: AUDIT_LOG_TARGET_TYPES.MESSAGE,
 	},
 	{

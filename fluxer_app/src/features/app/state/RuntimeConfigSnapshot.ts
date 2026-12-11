@@ -287,6 +287,7 @@ function readFeatures(value: unknown): InstanceFeatures {
 		'date_of_birth_step',
 		'discovery_enabled',
 		'proxy_attachments_through_api',
+		'message_retention',
 	] as const) {
 		const value = readOptionalBoolean(source, key, `features.${key}`);
 		if (value !== undefined) {

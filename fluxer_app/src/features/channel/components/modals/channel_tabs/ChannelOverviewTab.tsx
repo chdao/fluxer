@@ -17,6 +17,7 @@ import {
 	type ChannelOverviewTopicEditorHandle,
 } from '@app/features/channel/components/modals/channel_tabs/channel_overview_tab/ChannelOverviewTopicEditor';
 import {ContentWarningSection} from '@app/features/channel/components/modals/channel_tabs/channel_overview_tab/ContentWarningSection';
+import {MessageRetentionControl} from '@app/features/channel/components/modals/channel_tabs/channel_overview_tab/MessageRetentionControl';
 import {RtcRegionSelect} from '@app/features/channel/components/modals/channel_tabs/channel_overview_tab/RtcRegionSelect';
 import {SlowmodeControl} from '@app/features/channel/components/modals/channel_tabs/channel_overview_tab/SlowmodeControl';
 import {
@@ -31,6 +32,7 @@ import {
 } from '@app/features/channel/components/modals/channel_tabs/channel_overview_tab/VoiceSettings';
 import Channels from '@app/features/channel/state/Channels';
 import Guilds from '@app/features/guild/state/Guilds';
+import {isMessageRetentionAvailable} from '@app/features/guild/utils/MessageRetention';
 import {
 	ANNOUNCEMENT_CHANNEL_DESCRIPTOR,
 	TRY_AGAIN_IN_A_MOMENT_DESCRIPTOR,
@@ -62,6 +64,7 @@ import {
 } from '@fluxer/constants/src/ChannelConstants';
 import {ContentWarningLevel} from '@fluxer/constants/src/GuildConstants';
 import {VOICE_CHANNEL_CONNECTION_LIMIT_DEFAULT} from '@fluxer/constants/src/LimitConstants';
+import {MESSAGE_RETENTION_CHANNEL_TYPES} from '@fluxer/constants/src/MessageRetentionConstants';
 import {STAGE_LIMITS} from '@fluxer/constants/src/StageConstants';
 import {
 	DEFAULT_THREAD_AUTO_ARCHIVE_DURATION,
@@ -165,6 +168,7 @@ const ChannelOverviewTab: React.FC<{channelId: string}> = observer(({channelId})
 			voice_connection_limit: VOICE_CHANNEL_CONNECTION_LIMIT_DEFAULT,
 			rtc_region: null,
 			rtc_p2p: false,
+			message_retention_seconds: null,
 		},
 	});
 	const threadDefaultsActive =
@@ -193,6 +197,7 @@ const ChannelOverviewTab: React.FC<{channelId: string}> = observer(({channelId})
 				voice_connection_limit: channel.voiceConnectionLimit ?? VOICE_CHANNEL_CONNECTION_LIMIT_DEFAULT,
 				rtc_region: channel.rtcRegion ?? null,
 				rtc_p2p: channel.rtcP2p,
+				message_retention_seconds: channel.messageRetentionSeconds ?? null,
 			}
 		: null;
 	useEffect(() => {
@@ -284,6 +289,9 @@ const ChannelOverviewTab: React.FC<{channelId: string}> = observer(({channelId})
 					updateData.type = data.announcement ? ChannelTypes.GUILD_ANNOUNCEMENT : ChannelTypes.GUILD_TEXT;
 				}
 				if (channel.guildId) {
+					if (dirty.message_retention_seconds && MESSAGE_RETENTION_CHANNEL_TYPES.has(channel.type)) {
+						updateData.message_retention_seconds = data.message_retention_seconds ?? null;
+					}
 					if (dirty.nsfw_override) updateData.nsfw_override = data.nsfw_override;
 					if (dirty.content_warning_level) updateData.content_warning_level = data.content_warning_level;
 					if (dirty.content_warning_text) {
@@ -339,6 +347,10 @@ const ChannelOverviewTab: React.FC<{channelId: string}> = observer(({channelId})
 						currentValues.voice_connection_limit ??
 						VOICE_CHANNEL_CONNECTION_LIMIT_DEFAULT,
 					rtc_region: data.rtc_region ?? currentValues.rtc_region ?? null,
+					message_retention_seconds:
+						data.message_retention_seconds !== undefined
+							? data.message_retention_seconds
+							: (currentValues.message_retention_seconds ?? null),
 					...(threadDefaultsActive
 						? {
 								default_auto_archive_duration: data.default_auto_archive_duration,
@@ -437,6 +449,11 @@ const ChannelOverviewTab: React.FC<{channelId: string}> = observer(({channelId})
 		Boolean(channel.guildId) &&
 		(isTextChannel || isGuildVoiceChannel || isLinkChannel || isCategory);
 	const showAdvancedSection = canManageChannel && channel.type === ChannelTypes.GUILD_VOICE;
+	const showMessageRetention =
+		canManageChannel &&
+		channel.guildId != null &&
+		MESSAGE_RETENTION_CHANNEL_TYPES.has(channel.type) &&
+		isMessageRetentionAvailable();
 	return (
 		<div className={styles.sectionWrapper} data-flx="channel.channel-tabs.channel-overview-tab.section-wrapper">
 			<Form form={form} onSubmit={handleSave} data-flx="channel.channel-tabs.channel-overview-tab.form.save">
@@ -497,6 +514,18 @@ const ChannelOverviewTab: React.FC<{channelId: string}> = observer(({channelId})
 								data-flx="channel.channel-tabs.channel-overview-tab.announcement-controller"
 							/>
 						)}
+					</div>
+				)}
+				{showMessageRetention && (
+					<div
+						className={styles.settingsGroup}
+						data-flx="channel.channel-tabs.channel-overview-tab.settings-group--retention"
+					>
+						<MessageRetentionControl
+							form={form}
+							guildRetentionSeconds={guild?.messageRetentionSeconds ?? null}
+							data-flx="channel.channel-tabs.channel-overview-tab.message-retention-control"
+						/>
 					</div>
 				)}
 				{threadDefaultsActive && (

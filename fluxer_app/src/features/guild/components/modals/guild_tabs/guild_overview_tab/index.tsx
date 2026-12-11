@@ -11,12 +11,14 @@ import {BrandingSection} from '@app/features/guild/components/modals/guild_tabs/
 import {DefaultNotificationsSection} from '@app/features/guild/components/modals/guild_tabs/guild_overview_tab/sections/DefaultNotificationsSection';
 import {GuildVisitsSection} from '@app/features/guild/components/modals/guild_tabs/guild_overview_tab/sections/GuildVisitsSection';
 import {IdleSettingsSection} from '@app/features/guild/components/modals/guild_tabs/guild_overview_tab/sections/IdleSettingsSection';
+import {MessageRetentionSection} from '@app/features/guild/components/modals/guild_tabs/guild_overview_tab/sections/MessageRetentionSection';
 import {OwnerCrownSection} from '@app/features/guild/components/modals/guild_tabs/guild_overview_tab/sections/OwnerCrownSection';
 import {OwnerTransferSection} from '@app/features/guild/components/modals/guild_tabs/guild_overview_tab/sections/OwnerTransferSection';
 import {SystemWelcomeSection} from '@app/features/guild/components/modals/guild_tabs/guild_overview_tab/sections/SystemWelcomeSection';
 import {TextChannelNamesSection} from '@app/features/guild/components/modals/guild_tabs/guild_overview_tab/sections/TextChannelNamesSection';
 import type {FormInputs} from '@app/features/guild/utils/guild_tabs/GuildOverviewTabUtils';
 import {GUILD_OVERVIEW_TAB_ID, useGuildOverviewData} from '@app/features/guild/utils/guild_tabs/GuildOverviewTabUtils';
+import {isMessageRetentionAvailable} from '@app/features/guild/utils/MessageRetention';
 import * as UnsavedChangesCommands from '@app/features/ui/commands/UnsavedChangesCommands';
 import {Form} from '@app/features/ui/components/form/Form';
 import {useRemoteFormReset} from '@app/lib/forms/RemoteFormReset';
@@ -161,6 +163,13 @@ const GuildOverviewTab: React.FC<{guildId: string}> = observer(({guildId}) => {
 					guildId={guildId}
 					data-flx="guild.guild-tabs.guild-overview-tab.default-notifications-section"
 				/>
+				{isMessageRetentionAvailable() && (
+					<MessageRetentionSection
+						form={form}
+						canManageGuild={canManageGuild}
+						data-flx="guild.guild-tabs.guild-overview-tab.message-retention-section"
+					/>
+				)}
 				<SettingsSection
 					id="guild-overview-advanced"
 					title={i18n._(ADVANCED_DESCRIPTOR)}

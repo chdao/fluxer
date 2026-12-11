@@ -69,6 +69,8 @@ export class Guild {
 	readonly unavailable: boolean;
 	readonly visiting: boolean;
 	readonly messageHistoryCutoff: string | null;
+	/** Message retention in seconds, or null when off (servers with features.message_retention). */
+	readonly messageRetentionSeconds: number | null;
 	readonly memberCount: number;
 
 	constructor(guild: GuildConstructorInput, options?: GuildRecordOptions) {
@@ -109,6 +111,7 @@ export class Guild {
 		this._disabledOperations = this.normalizeDisabledOperations(guild);
 		this.joinedAt = this.normalizeJoinedAt(guild);
 		this.messageHistoryCutoff = this.normalizeMessageHistoryCutoff(guild);
+		this.messageRetentionSeconds = this.normalizeField(guild, 'message_retention_seconds', 'messageRetentionSeconds');
 		this.unavailable = guild.unavailable ?? false;
 		this.visiting = guild.visiting === true;
 		this.memberCount = this.normalizeMemberCount(guild);
@@ -344,6 +347,7 @@ export class Guild {
 			default_message_notifications: this.defaultMessageNotifications,
 			disabled_operations: this._disabledOperations,
 			message_history_cutoff: this.messageHistoryCutoff,
+			message_retention_seconds: this.messageRetentionSeconds,
 			joined_at: this.joinedAt ?? undefined,
 			unavailable: this.unavailable,
 			visiting: this.visiting ? true : undefined,

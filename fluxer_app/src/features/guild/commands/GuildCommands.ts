@@ -184,6 +184,7 @@ export interface GuildUpdatePayload {
 	features?: Array<string>;
 	default_message_notifications?: Guild['default_message_notifications'];
 	message_history_cutoff?: Guild['message_history_cutoff'];
+	message_retention_seconds?: number | null;
 	verification_level?: Guild['verification_level'];
 	mfa_level?: Guild['mfa_level'];
 	nsfw_level?: Guild['nsfw_level'];

@@ -17,6 +17,8 @@ import {
 	MESSAGE_DELETE_SUMMARY,
 	MESSAGE_PIN_IN_CHANNEL_SUMMARY,
 	MESSAGE_PIN_SUMMARY,
+	MESSAGE_RETENTION_DELETE_SUMMARY,
+	MESSAGE_RETENTION_DELETE_THREADS_ROW,
 	MESSAGE_UNPIN_IN_CHANNEL_SUMMARY,
 	MESSAGE_UNPIN_SUMMARY,
 	SOUNDBOARD_SOUND_CREATE_SUMMARY,
@@ -400,6 +402,27 @@ export function presentMessageBulkDelete(entry: GuildAuditLogEntryResponse): Aud
 			? {descriptor: MESSAGE_BULK_DELETE_SUMMARY, values: {actor, count}}
 			: {descriptor: MESSAGE_BULK_DELETE_IN_CHANNEL_SUMMARY, values: {actor, count, channel}},
 	);
+}
+
+/** MESSAGE_RETENTION_DELETE (fork, charles/fluxer-native#1589): one entry per community per retention run. */
+export function presentMessageRetentionDelete(entry: GuildAuditLogEntryResponse): AuditLogDomainResult {
+	const count = readNumber(readOption(entry, 'count')) ?? 0;
+	const channelCount = readNumber(readOption(entry, 'channel_count')) ?? 0;
+	const threadCount = readNumber(readOption(entry, 'thread_count')) ?? 0;
+	return {
+		summary: {descriptor: MESSAGE_RETENTION_DELETE_SUMMARY, values: {count, channelCount}},
+		rows:
+			threadCount > 0
+				? [
+						{
+							id: 'threads',
+							tone: 'remove',
+							sentence: {descriptor: MESSAGE_RETENTION_DELETE_THREADS_ROW, values: {count: threadCount}},
+						},
+					]
+				: [],
+		blocks: [],
+	};
 }
 
 export function presentMessagePin(entry: GuildAuditLogEntryResponse): AuditLogDomainResult {

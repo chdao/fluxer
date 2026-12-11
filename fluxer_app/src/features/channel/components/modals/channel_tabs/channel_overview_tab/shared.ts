@@ -21,6 +21,8 @@ export interface FormInputs {
 	default_auto_archive_duration?: number;
 	default_thread_rate_limit_per_user?: number;
 	rtc_p2p: boolean;
+	/** null uses the community's, 0 is off here (message retention). */
+	message_retention_seconds?: number | null;
 }
 
 export const CHANNEL_OVERVIEW_TAB_ID = 'overview';

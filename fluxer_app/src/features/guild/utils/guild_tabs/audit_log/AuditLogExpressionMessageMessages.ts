@@ -187,6 +187,18 @@ export const MESSAGE_BULK_DELETE_SUMMARY = msg({
 	comment:
 		'Activity log summary for several messages that were deleted together when the channel was not recorded. {actor} is the member who deleted them, shown as a clickable user chip, or the word System. {count} is an ICU plural with the number of deleted messages, and # shows that number.',
 });
+export const MESSAGE_RETENTION_DELETE_SUMMARY = msg({
+	message:
+		'Message retention deleted {count, plural, one {# message} other {# messages}} in {channelCount, plural, one {# channel} other {# channels}}',
+	comment:
+		'Activity log summary for old messages deleted automatically by the message retention setting of the community or its channels. {count} is an ICU plural with the number of deleted messages; {channelCount} an ICU plural with the number of channels; # shows the number.',
+});
+export const MESSAGE_RETENTION_DELETE_THREADS_ROW = msg({
+	message:
+		'{count, plural, one {# whole thread or forum post was deleted} other {# whole threads or forum posts were deleted}}',
+	comment:
+		'Detail row under a message retention activity log entry. {count} is an ICU plural with the number of threads or forum posts deleted whole because all their messages were older than the retention setting.',
+});
 export const MESSAGE_BULK_DELETE_UNCOUNTED_IN_CHANNEL_SUMMARY = msg({
 	message: '{actor} deleted some messages in {channel}',
 	comment:

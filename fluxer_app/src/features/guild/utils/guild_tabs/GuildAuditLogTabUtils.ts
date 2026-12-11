@@ -43,6 +43,7 @@ const targetTypeMap: Partial<Record<AuditLogActionType, AuditLogTargetType>> = {
 	[AuditLogActionType.SOUNDBOARD_SOUND_DELETE]: AuditLogTargetType.SOUNDBOARD_SOUND,
 	[AuditLogActionType.MESSAGE_DELETE]: AuditLogTargetType.MESSAGE,
 	[AuditLogActionType.MESSAGE_BULK_DELETE]: AuditLogTargetType.MESSAGE,
+	[AuditLogActionType.MESSAGE_RETENTION_DELETE]: AuditLogTargetType.MESSAGE,
 	[AuditLogActionType.MESSAGE_PIN]: AuditLogTargetType.MESSAGE,
 	[AuditLogActionType.MESSAGE_UNPIN]: AuditLogTargetType.MESSAGE,
 	[AuditLogActionType.STAGE_INSTANCE_CREATE]: AuditLogTargetType.CHANNEL,
