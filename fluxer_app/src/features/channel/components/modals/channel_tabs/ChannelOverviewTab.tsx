@@ -31,6 +31,10 @@ import {
 	VoiceSettings,
 } from '@app/features/channel/components/modals/channel_tabs/channel_overview_tab/VoiceSettings';
 import Channels from '@app/features/channel/state/Channels';
+import {
+	confirmMessageRetention,
+	retentionTightens,
+} from '@app/features/guild/components/modals/MessageRetentionConfirm';
 import Guilds from '@app/features/guild/state/Guilds';
 import {isMessageRetentionAvailable} from '@app/features/guild/utils/MessageRetention';
 import {
@@ -64,7 +68,10 @@ import {
 } from '@fluxer/constants/src/ChannelConstants';
 import {ContentWarningLevel} from '@fluxer/constants/src/GuildConstants';
 import {VOICE_CHANNEL_CONNECTION_LIMIT_DEFAULT} from '@fluxer/constants/src/LimitConstants';
-import {MESSAGE_RETENTION_CHANNEL_TYPES} from '@fluxer/constants/src/MessageRetentionConstants';
+import {
+	effectiveMessageRetentionSeconds,
+	MESSAGE_RETENTION_CHANNEL_TYPES,
+} from '@fluxer/constants/src/MessageRetentionConstants';
 import {STAGE_LIMITS} from '@fluxer/constants/src/StageConstants';
 import {
 	DEFAULT_THREAD_AUTO_ARCHIVE_DURATION,
@@ -361,42 +368,58 @@ const ChannelOverviewTab: React.FC<{channelId: string}> = observer(({channelId})
 				});
 				ToastCommands.createToast({type: 'success', children: <Trans>Channel updated</Trans>});
 			};
-			if (channel.type === ChannelTypes.GUILD_ANNOUNCEMENT && updateData.type === ChannelTypes.GUILD_TEXT) {
-				const followerCount = await ChannelCommands.fetchFollowerStats(channel.id).then(
-					(stats) => stats.channel_count,
-					() => null,
-				);
-				if (followerCount !== 0) {
-					ModalCommands.push(
-						modal(() => (
-							<ConfirmModal
-								title={i18n._(STOP_BEING_AN_ANNOUNCEMENT_CHANNEL_DESCRIPTOR)}
-								description={
-									followerCount === null
-										? i18n._(CONVERT_TO_TEXT_CHANNEL_UNKNOWN_FOLLOWERS_DESCRIPTOR)
-										: i18n._(CONVERT_TO_TEXT_CHANNEL_FOLLOWERS_DESCRIPTOR, {count: followerCount})
-								}
-								primaryText={i18n._(CONVERT_DESCRIPTOR)}
-								primaryVariant="danger"
-								onPrimary={async () => {
-									try {
-										await persist();
-									} catch (error) {
-										showGenericErrorModal({
-											title: i18n._(COULD_NOT_SAVE_CHANNEL_DESCRIPTOR),
-											message: failureMessage(error) ?? i18n._(TRY_AGAIN_IN_A_MOMENT_DESCRIPTOR),
-											dataFlx: 'channel.channel-tabs.channel-overview-tab.convert-to-text.generic-error-modal',
-										});
-									}
-								}}
-								data-flx="channel.channel-tabs.channel-overview-tab.convert-to-text.confirm-modal"
-							/>
-						)),
+			/** The announcement conversion's own confirmation, then the save. */
+			const continueSave = async () => {
+				if (channel.type === ChannelTypes.GUILD_ANNOUNCEMENT && updateData.type === ChannelTypes.GUILD_TEXT) {
+					const followerCount = await ChannelCommands.fetchFollowerStats(channel.id).then(
+						(stats) => stats.channel_count,
+						() => null,
 					);
+					if (followerCount !== 0) {
+						ModalCommands.push(
+							modal(() => (
+								<ConfirmModal
+									title={i18n._(STOP_BEING_AN_ANNOUNCEMENT_CHANNEL_DESCRIPTOR)}
+									description={
+										followerCount === null
+											? i18n._(CONVERT_TO_TEXT_CHANNEL_UNKNOWN_FOLLOWERS_DESCRIPTOR)
+											: i18n._(CONVERT_TO_TEXT_CHANNEL_FOLLOWERS_DESCRIPTOR, {count: followerCount})
+									}
+									primaryText={i18n._(CONVERT_DESCRIPTOR)}
+									primaryVariant="danger"
+									onPrimary={async () => {
+										try {
+											await persist();
+										} catch (error) {
+											showGenericErrorModal({
+												title: i18n._(COULD_NOT_SAVE_CHANNEL_DESCRIPTOR),
+												message: failureMessage(error) ?? i18n._(TRY_AGAIN_IN_A_MOMENT_DESCRIPTOR),
+												dataFlx: 'channel.channel-tabs.channel-overview-tab.convert-to-text.generic-error-modal',
+											});
+										}
+									}}
+									data-flx="channel.channel-tabs.channel-overview-tab.convert-to-text.confirm-modal"
+								/>
+							)),
+						);
+						return;
+					}
+				}
+				await persist();
+			};
+			if (updateData.message_retention_seconds !== undefined) {
+				const guildSeconds = guild?.messageRetentionSeconds ?? null;
+				const before = effectiveMessageRetentionSeconds(channel.messageRetentionSeconds, guildSeconds);
+				const after = effectiveMessageRetentionSeconds(
+					updateData.message_retention_seconds as number | null,
+					guildSeconds,
+				);
+				if (after !== null && retentionTightens(before, after)) {
+					confirmMessageRetention(i18n, after, continueSave);
 					return;
 				}
 			}
-			await persist();
+			await continueSave();
 		},
 		[
 			canManageChannel,
@@ -407,6 +430,7 @@ const ChannelOverviewTab: React.FC<{channelId: string}> = observer(({channelId})
 			maxBitrateKbps,
 			i18n,
 			threadDefaultsActive,
+			guild,
 		],
 	);
 	const {handleSubmit: handleSave} = useFormSubmit({

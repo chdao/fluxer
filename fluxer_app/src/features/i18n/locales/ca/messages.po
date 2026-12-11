@@ -12104,6 +12104,11 @@ msgstr "No s'ha pogut desar la configuració del canal"
 msgid "Couldn't save entrance sound"
 msgstr "No s'ha pogut desar el so d'entrada"
 
+#. Title of the error dialog when saving the message retention setting failed after confirming.
+#: src/features/guild/components/modals/MessageRetentionConfirm.tsx
+msgid "Couldn't save message retention"
+msgstr ""
+
 #. Toast shown when saving a forum tag fails. detail is the server error.
 #: src/features/forum/utils/ForumMessageDescriptors.ts
 msgid "Couldn't save the tag: {detail}"
@@ -13730,6 +13735,16 @@ msgstr "Suprimeix els meus missatges"
 #: src/features/app/components/setup/SetupWizardSteps.tsx
 msgid "Delete old attachments"
 msgstr "Suprimeix els fitxers adjunts antics"
+
+#. Confirm button of the message retention confirmation.
+#: src/features/guild/components/modals/MessageRetentionConfirm.tsx
+msgid "Delete old messages"
+msgstr ""
+
+#. Title of the confirmation shown when message retention is turned on or shortened in community or channel settings.
+#: src/features/guild/components/modals/MessageRetentionConfirm.tsx
+msgid "Delete old messages?"
+msgstr ""
 
 #. Permission description in the channel-scoped permissions editor for the Manage Messages permission. Notes that pinning has its own permission.
 #: src/features/permissions/utils/PermissionLabelDescriptors.ts
@@ -24216,6 +24231,11 @@ msgstr "Missatges als canals de les comunitats"
 #. Description under the message retention dropdown in channel settings.
 #: src/features/channel/components/modals/channel_tabs/channel_overview_tab/MessageRetentionControl.tsx
 msgid "Messages in this channel and its threads are deleted automatically once they are older than this. Pinned messages are kept."
+msgstr ""
+
+#. Body of the message retention confirmation. {duration} is a retention length such as "1 week" or "3 months".
+#: src/features/guild/components/modals/MessageRetentionConfirm.tsx
+msgid "Messages older than {duration} will start being deleted within a few minutes. This cannot be undone. Pinned messages are kept."
 msgstr ""
 
 #: src/features/guild/components/modals/guild_tabs/guild_overview_tab/sections/MessageRetentionSection.tsx
@@ -41203,7 +41223,9 @@ msgctxt "voice-connection-status"
 msgid "Try again"
 msgstr "Torna-ho a provar"
 
+#. Fallback body of the error dialog when saving the message retention setting failed.
 #. Generic short retry body used in error modals and toasts.
+#: src/features/guild/components/modals/MessageRetentionConfirm.tsx
 #: src/features/i18n/utils/CommonMessageDescriptors.ts
 msgid "Try again in a moment."
 msgstr "Torna-ho a provar d'aquí a un moment."

@@ -2,6 +2,10 @@
 
 import Channels from '@app/features/channel/state/Channels';
 import * as GuildCommands from '@app/features/guild/commands/GuildCommands';
+import {
+	confirmMessageRetention,
+	retentionTightens,
+} from '@app/features/guild/components/modals/MessageRetentionConfirm';
 import Guilds from '@app/features/guild/state/Guilds';
 import {
 	FIVE_MINUTES_DURATION_DESCRIPTOR,
@@ -222,12 +226,24 @@ export function useGuildOverviewData(guildId: string) {
 				applyToggle(GuildFeatures.HIDE_OWNER_CROWN, data.hide_owner_crown);
 			}
 			if (featuresChanged) update.features = Array.from(nextFeatures);
-			if (Object.keys(update).length > 0) {
-				await GuildCommands.update(guild.id, update);
+			const persist = async () => {
+				if (Object.keys(update).length > 0) {
+					await GuildCommands.update(guild.id, update);
+				}
+				formInstance.reset(omitTransientUploadFields(data, GUILD_OVERVIEW_TRANSIENT_UPLOAD_FIELDS));
+				clearLocalAssetState();
+				ToastCommands.createToast({type: 'success', children: i18n._(COMMUNITY_UPDATED_DESCRIPTOR)});
+			};
+			const nextRetention = update.message_retention_seconds;
+			if (
+				nextRetention !== undefined &&
+				nextRetention !== null &&
+				retentionTightens(guild.messageRetentionSeconds, nextRetention)
+			) {
+				confirmMessageRetention(i18n, nextRetention, persist);
+				return;
 			}
-			formInstance.reset(omitTransientUploadFields(data, GUILD_OVERVIEW_TRANSIENT_UPLOAD_FIELDS));
-			clearLocalAssetState();
-			ToastCommands.createToast({type: 'success', children: i18n._(COMMUNITY_UPDATED_DESCRIPTOR)});
+			await persist();
 		},
 		[guild, clearLocalAssetState, i18n],
 	);
