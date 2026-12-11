@@ -1533,7 +1533,7 @@ msgstr "{count, plural, other {#件の警告}}"
 #. Detail row under a message retention activity log entry. {count} is an ICU plural with the number of threads or forum posts deleted whole because all their messages were older than the retention setting.
 #: src/features/guild/utils/guild_tabs/audit_log/AuditLogExpressionMessageMessages.ts
 msgid "{count, plural, one {# whole thread or forum post was deleted} other {# whole threads or forum posts were deleted}}"
-msgstr ""
+msgstr "{count, plural, other {#件のスレッドまたはフォーラム投稿が丸ごと削除されました}}"
 
 #. Compact age label shown beside a list row (DM list, invite list). count is a number of days; the "d" is an abbreviation of "days". Keep it as short as possible; it sits in a narrow column.
 #: src/features/ui/utils/ShortRelativeTimeLabels.ts
@@ -12113,7 +12113,7 @@ msgstr "入室サウンドを保存できませんでした"
 #. Title of the error dialog when saving the message retention setting failed after confirming.
 #: src/features/guild/components/modals/MessageRetentionConfirm.tsx
 msgid "Couldn't save message retention"
-msgstr ""
+msgstr "メッセージの保持期間を保存できませんでした"
 
 #. Toast shown when saving a forum tag fails. detail is the server error.
 #: src/features/forum/utils/ForumMessageDescriptors.ts
@@ -13727,7 +13727,7 @@ msgstr "メッセージを削除"
 #: src/features/channel/components/modals/channel_tabs/channel_overview_tab/MessageRetentionControl.tsx
 #: src/features/guild/components/modals/guild_tabs/guild_overview_tab/sections/MessageRetentionSection.tsx
 msgid "Delete messages older than"
-msgstr ""
+msgstr "次の期間より古いメッセージを削除"
 
 #. Danger action or switch label. Deletes messages the caller sent in the current conversation or community scope.
 #. Privacy > Data deletion: modal title for the redesigned message-deletion dialog with scope and date filters.
@@ -13745,12 +13745,12 @@ msgstr "古い添付ファイルを削除する"
 #. Confirm button of the message retention confirmation.
 #: src/features/guild/components/modals/MessageRetentionConfirm.tsx
 msgid "Delete old messages"
-msgstr ""
+msgstr "古いメッセージを削除"
 
 #. Title of the confirmation shown when message retention is turned on or shortened in community or channel settings.
 #: src/features/guild/components/modals/MessageRetentionConfirm.tsx
 msgid "Delete old messages?"
-msgstr ""
+msgstr "古いメッセージを削除しますか？"
 
 #. Permission description in the channel-scoped permissions editor for the Manage Messages permission. Notes that pinning has its own permission.
 #: src/features/permissions/utils/PermissionLabelDescriptors.ts
@@ -24139,12 +24139,12 @@ msgstr "メッセージ記録"
 
 #: src/features/guild/components/modals/guild_tabs/guild_overview_tab/sections/MessageRetentionSection.tsx
 msgid "Message retention"
-msgstr ""
+msgstr "メッセージの保持期間"
 
 #. Activity log summary for old messages deleted automatically by the message retention setting of the community or its channels. {count} is an ICU plural with the number of deleted messages; {channelCount} an ICU plural with the number of channels; # shows the number.
 #: src/features/guild/utils/guild_tabs/audit_log/AuditLogExpressionMessageMessages.ts
 msgid "Message retention deleted {count, plural, one {# message} other {# messages}} in {channelCount, plural, one {# channel} other {# channels}}"
-msgstr ""
+msgstr "メッセージの保持期間により{channelCount, plural, other {#個のチャンネル}}で{count, plural, other {#件のメッセージ}}が削除されました"
 
 #. Short label in the buttons tab. Keep it concise.
 #: src/features/user/components/modals/tabs/component_gallery_tab/ComponentGalleryTabButtonsTab.tsx
@@ -24212,7 +24212,7 @@ msgstr "メッセージを削除しました"
 #. Audit log filter label. Old messages were deleted automatically by the message retention setting.
 #: src/features/app/config/AuditLogConstants.ts
 msgid "Messages deleted by retention"
-msgstr ""
+msgstr "保持期間により削除されたメッセージ"
 
 #. Error message in the channel and chat messages.
 #: src/features/channel/components/ChannelMessages.tsx
@@ -24237,16 +24237,16 @@ msgstr "コミュニティチャンネルのメッセージ"
 #. Description under the message retention dropdown in channel settings.
 #: src/features/channel/components/modals/channel_tabs/channel_overview_tab/MessageRetentionControl.tsx
 msgid "Messages in this channel and its threads are deleted automatically once they are older than this. Pinned messages are kept."
-msgstr ""
+msgstr "このチャンネルとそのスレッドのメッセージは、この期間より古くなると自動的に削除されます。ピン留めされたメッセージは保持されます。"
 
 #. Body of the message retention confirmation. {duration} is a retention length such as "1 week" or "3 months".
 #: src/features/guild/components/modals/MessageRetentionConfirm.tsx
 msgid "Messages older than {duration} will start being deleted within a few minutes. This cannot be undone. Pinned messages are kept."
-msgstr ""
+msgstr "{duration}より古いメッセージの削除が数分以内に始まります。この操作は元に戻せません。ピン留めされたメッセージは保持されます。"
 
 #: src/features/guild/components/modals/guild_tabs/guild_overview_tab/sections/MessageRetentionSection.tsx
 msgid "Messages older than this are deleted automatically in every channel that does not set its own value, a few minutes after they reach that age. Pinned messages are kept. Threads and forum posts follow their channel."
-msgstr ""
+msgstr "この期間より古いメッセージは、独自の値を設定していないすべてのチャンネルで、その期間に達してから数分後に自動的に削除されます。ピン留めされたメッセージは保持されます。スレッドとフォーラムの投稿は、所属するチャンネルの設定に従います。"
 
 #. Body of the dialog shown after the user follows an announcement channel. sourceName is the followed announcement channel and targetName the channel that receives its updates, both without the leading #.
 #: src/features/channel/components/modals/ChannelFollowSuccessModal.tsx
@@ -43010,12 +43010,12 @@ msgstr "カラーのトレイアイコンを使用"
 #. Message retention dropdown in channel settings: the channel follows the community-wide message retention setting.
 #: src/features/guild/utils/MessageRetention.ts
 msgid "Use community setting"
-msgstr ""
+msgstr "コミュニティの設定を使用"
 
 #. Message retention dropdown in channel settings, showing the community-wide value in parentheses, e.g. "Use community setting (1 week)".
 #: src/features/guild/utils/MessageRetention.ts
 msgid "Use community setting ({value})"
-msgstr ""
+msgstr "コミュニティの設定を使用（{value}）"
 
 #. Plutonium page list item and illustration caption for global emojis and stickers.
 #: src/features/premium/components/plutonium_page/PlutoniumPageMessages.ts

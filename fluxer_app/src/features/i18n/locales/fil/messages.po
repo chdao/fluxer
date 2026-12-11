@@ -1527,7 +1527,7 @@ msgstr "{count, plural, one {# babala} other {# babala}}"
 #. Detail row under a message retention activity log entry. {count} is an ICU plural with the number of threads or forum posts deleted whole because all their messages were older than the retention setting.
 #: src/features/guild/utils/guild_tabs/audit_log/AuditLogExpressionMessageMessages.ts
 msgid "{count, plural, one {# whole thread or forum post was deleted} other {# whole threads or forum posts were deleted}}"
-msgstr ""
+msgstr "{count, plural, one {# buong thread o forum post ang na-delete} other {# buong thread o forum post ang na-delete}}"
 
 #. Compact age label shown beside a list row (DM list, invite list). count is a number of days; the "d" is an abbreviation of "days". Keep it as short as possible; it sits in a narrow column.
 #: src/features/ui/utils/ShortRelativeTimeLabels.ts
@@ -12107,7 +12107,7 @@ msgstr "Hindi ma-save ang entrance sound"
 #. Title of the error dialog when saving the message retention setting failed after confirming.
 #: src/features/guild/components/modals/MessageRetentionConfirm.tsx
 msgid "Couldn't save message retention"
-msgstr ""
+msgstr "Hindi ma-save ang pagpapanatili ng mga mensahe"
 
 #. Toast shown when saving a forum tag fails. detail is the server error.
 #: src/features/forum/utils/ForumMessageDescriptors.ts
@@ -13721,7 +13721,7 @@ msgstr "I-delete ang mga mensahe"
 #: src/features/channel/components/modals/channel_tabs/channel_overview_tab/MessageRetentionControl.tsx
 #: src/features/guild/components/modals/guild_tabs/guild_overview_tab/sections/MessageRetentionSection.tsx
 msgid "Delete messages older than"
-msgstr ""
+msgstr "I-delete ang mga mensaheng mas luma sa"
 
 #. Danger action or switch label. Deletes messages the caller sent in the current conversation or community scope.
 #. Privacy > Data deletion: modal title for the redesigned message-deletion dialog with scope and date filters.
@@ -13739,12 +13739,12 @@ msgstr "I-delete ang mga lumang attachment"
 #. Confirm button of the message retention confirmation.
 #: src/features/guild/components/modals/MessageRetentionConfirm.tsx
 msgid "Delete old messages"
-msgstr ""
+msgstr "I-delete ang mga lumang mensahe"
 
 #. Title of the confirmation shown when message retention is turned on or shortened in community or channel settings.
 #: src/features/guild/components/modals/MessageRetentionConfirm.tsx
 msgid "Delete old messages?"
-msgstr ""
+msgstr "I-delete ang mga lumang mensahe?"
 
 #. Permission description in the channel-scoped permissions editor for the Manage Messages permission. Notes that pinning has its own permission.
 #: src/features/permissions/utils/PermissionLabelDescriptors.ts
@@ -24133,12 +24133,12 @@ msgstr "Record ng mensahe"
 
 #: src/features/guild/components/modals/guild_tabs/guild_overview_tab/sections/MessageRetentionSection.tsx
 msgid "Message retention"
-msgstr ""
+msgstr "Pagpapanatili ng mga mensahe"
 
 #. Activity log summary for old messages deleted automatically by the message retention setting of the community or its channels. {count} is an ICU plural with the number of deleted messages; {channelCount} an ICU plural with the number of channels; # shows the number.
 #: src/features/guild/utils/guild_tabs/audit_log/AuditLogExpressionMessageMessages.ts
 msgid "Message retention deleted {count, plural, one {# message} other {# messages}} in {channelCount, plural, one {# channel} other {# channels}}"
-msgstr ""
+msgstr "Nag-delete ang pagpapanatili ng mga mensahe ng {count, plural, one {# mensahe} other {# mensahe}} sa {channelCount, plural, one {# channel} other {# channel}}"
 
 #. Short label in the buttons tab. Keep it concise.
 #: src/features/user/components/modals/tabs/component_gallery_tab/ComponentGalleryTabButtonsTab.tsx
@@ -24206,7 +24206,7 @@ msgstr "Na-delete ang mga mensahe"
 #. Audit log filter label. Old messages were deleted automatically by the message retention setting.
 #: src/features/app/config/AuditLogConstants.ts
 msgid "Messages deleted by retention"
-msgstr ""
+msgstr "Mga mensaheng na-delete dahil sa pagpapanatili"
 
 #. Error message in the channel and chat messages.
 #: src/features/channel/components/ChannelMessages.tsx
@@ -24231,16 +24231,16 @@ msgstr "Mga mensahe sa mga channel ng komunidad"
 #. Description under the message retention dropdown in channel settings.
 #: src/features/channel/components/modals/channel_tabs/channel_overview_tab/MessageRetentionControl.tsx
 msgid "Messages in this channel and its threads are deleted automatically once they are older than this. Pinned messages are kept."
-msgstr ""
+msgstr "Awtomatikong ide-delete ang mga mensahe sa channel na ito at sa mga thread nito kapag mas luma na ang mga ito rito. Hindi dine-delete ang mga naka-pin na mensahe."
 
 #. Body of the message retention confirmation. {duration} is a retention length such as "1 week" or "3 months".
 #: src/features/guild/components/modals/MessageRetentionConfirm.tsx
 msgid "Messages older than {duration} will start being deleted within a few minutes. This cannot be undone. Pinned messages are kept."
-msgstr ""
+msgstr "Sisimulang i-delete sa loob ng ilang minuto ang mga mensaheng mas luma sa {duration}. Hindi na ito mababawi. Hindi ide-delete ang mga naka-pin na mensahe."
 
 #: src/features/guild/components/modals/guild_tabs/guild_overview_tab/sections/MessageRetentionSection.tsx
 msgid "Messages older than this are deleted automatically in every channel that does not set its own value, a few minutes after they reach that age. Pinned messages are kept. Threads and forum posts follow their channel."
-msgstr ""
+msgstr "Awtomatikong ide-delete ang mga mensaheng mas luma rito sa bawat channel na walang sariling value, ilang minuto matapos nilang umabot sa edad na iyon. Hindi dine-delete ang mga naka-pin na mensahe. Sinusunod ng mga thread at forum post ang kanilang channel."
 
 #. Body of the dialog shown after the user follows an announcement channel. sourceName is the followed announcement channel and targetName the channel that receives its updates, both without the leading #.
 #: src/features/channel/components/modals/ChannelFollowSuccessModal.tsx
@@ -43004,12 +43004,12 @@ msgstr "Gumamit ng may kulay na tray icon"
 #. Message retention dropdown in channel settings: the channel follows the community-wide message retention setting.
 #: src/features/guild/utils/MessageRetention.ts
 msgid "Use community setting"
-msgstr ""
+msgstr "Gamitin ang setting ng komunidad"
 
 #. Message retention dropdown in channel settings, showing the community-wide value in parentheses, e.g. "Use community setting (1 week)".
 #: src/features/guild/utils/MessageRetention.ts
 msgid "Use community setting ({value})"
-msgstr ""
+msgstr "Gamitin ang setting ng komunidad ({value})"
 
 #. Plutonium page list item and illustration caption for global emojis and stickers.
 #: src/features/premium/components/plutonium_page/PlutoniumPageMessages.ts

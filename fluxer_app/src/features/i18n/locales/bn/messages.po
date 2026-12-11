@@ -1527,7 +1527,7 @@ msgstr "{count, plural, one {#টি সতর্কতা} other {#টি স�
 #. Detail row under a message retention activity log entry. {count} is an ICU plural with the number of threads or forum posts deleted whole because all their messages were older than the retention setting.
 #: src/features/guild/utils/guild_tabs/audit_log/AuditLogExpressionMessageMessages.ts
 msgid "{count, plural, one {# whole thread or forum post was deleted} other {# whole threads or forum posts were deleted}}"
-msgstr ""
+msgstr "{count, plural, one {#টি থ্রেড বা ফোরাম পোস্ট পুরোপুরি মুছে ফেলা হয়েছে} other {#টি থ্রেড বা ফোরাম পোস্ট পুরোপুরি মুছে ফেলা হয়েছে}}"
 
 #. Compact age label shown beside a list row (DM list, invite list). count is a number of days; the "d" is an abbreviation of "days". Keep it as short as possible; it sits in a narrow column.
 #: src/features/ui/utils/ShortRelativeTimeLabels.ts
@@ -12107,7 +12107,7 @@ msgstr "প্রবেশের সাউন্ড সেভ করা যা�
 #. Title of the error dialog when saving the message retention setting failed after confirming.
 #: src/features/guild/components/modals/MessageRetentionConfirm.tsx
 msgid "Couldn't save message retention"
-msgstr ""
+msgstr "মেসেজ সংরক্ষণের সময়সীমা সেভ করা যায়নি"
 
 #. Toast shown when saving a forum tag fails. detail is the server error.
 #: src/features/forum/utils/ForumMessageDescriptors.ts
@@ -13721,7 +13721,7 @@ msgstr "মেসেজ মুছুন"
 #: src/features/channel/components/modals/channel_tabs/channel_overview_tab/MessageRetentionControl.tsx
 #: src/features/guild/components/modals/guild_tabs/guild_overview_tab/sections/MessageRetentionSection.tsx
 msgid "Delete messages older than"
-msgstr ""
+msgstr "যত পুরোনো হলে মেসেজ মুছে যাবে"
 
 #. Danger action or switch label. Deletes messages the caller sent in the current conversation or community scope.
 #. Privacy > Data deletion: modal title for the redesigned message-deletion dialog with scope and date filters.
@@ -13739,12 +13739,12 @@ msgstr "পুরোনো অ্যাটাচমেন্ট মুছে ফ
 #. Confirm button of the message retention confirmation.
 #: src/features/guild/components/modals/MessageRetentionConfirm.tsx
 msgid "Delete old messages"
-msgstr ""
+msgstr "পুরোনো মেসেজ মুছুন"
 
 #. Title of the confirmation shown when message retention is turned on or shortened in community or channel settings.
 #: src/features/guild/components/modals/MessageRetentionConfirm.tsx
 msgid "Delete old messages?"
-msgstr ""
+msgstr "পুরোনো মেসেজ মুছবেন?"
 
 #. Permission description in the channel-scoped permissions editor for the Manage Messages permission. Notes that pinning has its own permission.
 #: src/features/permissions/utils/PermissionLabelDescriptors.ts
@@ -24133,12 +24133,12 @@ msgstr "মেসেজ রেকর্ড"
 
 #: src/features/guild/components/modals/guild_tabs/guild_overview_tab/sections/MessageRetentionSection.tsx
 msgid "Message retention"
-msgstr ""
+msgstr "মেসেজ সংরক্ষণের সময়সীমা"
 
 #. Activity log summary for old messages deleted automatically by the message retention setting of the community or its channels. {count} is an ICU plural with the number of deleted messages; {channelCount} an ICU plural with the number of channels; # shows the number.
 #: src/features/guild/utils/guild_tabs/audit_log/AuditLogExpressionMessageMessages.ts
 msgid "Message retention deleted {count, plural, one {# message} other {# messages}} in {channelCount, plural, one {# channel} other {# channels}}"
-msgstr ""
+msgstr "মেসেজ সংরক্ষণের সময়সীমা অনুযায়ী {channelCount, plural, one {#টি চ্যানেলে} other {#টি চ্যানেলে}} {count, plural, one {#টি মেসেজ} other {#টি মেসেজ}} মুছে ফেলা হয়েছে"
 
 #. Short label in the buttons tab. Keep it concise.
 #: src/features/user/components/modals/tabs/component_gallery_tab/ComponentGalleryTabButtonsTab.tsx
@@ -24206,7 +24206,7 @@ msgstr "মেসেজগুলো মুছে ফেলা হয়েছে
 #. Audit log filter label. Old messages were deleted automatically by the message retention setting.
 #: src/features/app/config/AuditLogConstants.ts
 msgid "Messages deleted by retention"
-msgstr ""
+msgstr "সংরক্ষণের সময়সীমা পেরিয়ে মোছা মেসেজ"
 
 #. Error message in the channel and chat messages.
 #: src/features/channel/components/ChannelMessages.tsx
@@ -24231,16 +24231,16 @@ msgstr "কমিউনিটি চ্যানেলের মেসেজ"
 #. Description under the message retention dropdown in channel settings.
 #: src/features/channel/components/modals/channel_tabs/channel_overview_tab/MessageRetentionControl.tsx
 msgid "Messages in this channel and its threads are deleted automatically once they are older than this. Pinned messages are kept."
-msgstr ""
+msgstr "এই চ্যানেল ও এর থ্রেডগুলোর মেসেজ এর চেয়ে পুরোনো হলেই স্বয়ংক্রিয়ভাবে মুছে ফেলা হয়। পিন করা মেসেজ রেখে দেওয়া হয়।"
 
 #. Body of the message retention confirmation. {duration} is a retention length such as "1 week" or "3 months".
 #: src/features/guild/components/modals/MessageRetentionConfirm.tsx
 msgid "Messages older than {duration} will start being deleted within a few minutes. This cannot be undone. Pinned messages are kept."
-msgstr ""
+msgstr "{duration}-এর চেয়ে পুরোনো মেসেজ কয়েক মিনিটের মধ্যে মুছে ফেলা শুরু হবে। এটি আর ফেরানো যাবে না। পিন করা মেসেজ রেখে দেওয়া হবে।"
 
 #: src/features/guild/components/modals/guild_tabs/guild_overview_tab/sections/MessageRetentionSection.tsx
 msgid "Messages older than this are deleted automatically in every channel that does not set its own value, a few minutes after they reach that age. Pinned messages are kept. Threads and forum posts follow their channel."
-msgstr ""
+msgstr "যেসব চ্যানেলে নিজস্ব মান সেট করা নেই, সেখানে এর চেয়ে পুরোনো মেসেজ সেই বয়সে পৌঁছানোর কয়েক মিনিট পরে স্বয়ংক্রিয়ভাবে মুছে ফেলা হয়। পিন করা মেসেজ রেখে দেওয়া হয়। থ্রেড ও ফোরাম পোস্ট তাদের চ্যানেলের সেটিং মেনে চলে।"
 
 #. Body of the dialog shown after the user follows an announcement channel. sourceName is the followed announcement channel and targetName the channel that receives its updates, both without the leading #.
 #: src/features/channel/components/modals/ChannelFollowSuccessModal.tsx
@@ -43004,12 +43004,12 @@ msgstr "রঙিন ট্রে আইকন ব্যবহার করু�
 #. Message retention dropdown in channel settings: the channel follows the community-wide message retention setting.
 #: src/features/guild/utils/MessageRetention.ts
 msgid "Use community setting"
-msgstr ""
+msgstr "কমিউনিটির সেটিং ব্যবহার করুন"
 
 #. Message retention dropdown in channel settings, showing the community-wide value in parentheses, e.g. "Use community setting (1 week)".
 #: src/features/guild/utils/MessageRetention.ts
 msgid "Use community setting ({value})"
-msgstr ""
+msgstr "কমিউনিটির সেটিং ব্যবহার করুন ({value})"
 
 #. Plutonium page list item and illustration caption for global emojis and stickers.
 #: src/features/premium/components/plutonium_page/PlutoniumPageMessages.ts

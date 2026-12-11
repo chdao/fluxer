@@ -1533,7 +1533,7 @@ msgstr "{count, plural, other {# 个警告}}"
 #. Detail row under a message retention activity log entry. {count} is an ICU plural with the number of threads or forum posts deleted whole because all their messages were older than the retention setting.
 #: src/features/guild/utils/guild_tabs/audit_log/AuditLogExpressionMessageMessages.ts
 msgid "{count, plural, one {# whole thread or forum post was deleted} other {# whole threads or forum posts were deleted}}"
-msgstr ""
+msgstr "{count, plural, other {# 个子区或论坛帖子被整个删除}}"
 
 #. Compact age label shown beside a list row (DM list, invite list). count is a number of days; the "d" is an abbreviation of "days". Keep it as short as possible; it sits in a narrow column.
 #: src/features/ui/utils/ShortRelativeTimeLabels.ts
@@ -12113,7 +12113,7 @@ msgstr "无法保存入场音效"
 #. Title of the error dialog when saving the message retention setting failed after confirming.
 #: src/features/guild/components/modals/MessageRetentionConfirm.tsx
 msgid "Couldn't save message retention"
-msgstr ""
+msgstr "无法保存消息保留设置"
 
 #. Toast shown when saving a forum tag fails. detail is the server error.
 #: src/features/forum/utils/ForumMessageDescriptors.ts
@@ -13727,7 +13727,7 @@ msgstr "删除消息"
 #: src/features/channel/components/modals/channel_tabs/channel_overview_tab/MessageRetentionControl.tsx
 #: src/features/guild/components/modals/guild_tabs/guild_overview_tab/sections/MessageRetentionSection.tsx
 msgid "Delete messages older than"
-msgstr ""
+msgstr "删除超过以下时长的消息"
 
 #. Danger action or switch label. Deletes messages the caller sent in the current conversation or community scope.
 #. Privacy > Data deletion: modal title for the redesigned message-deletion dialog with scope and date filters.
@@ -13745,12 +13745,12 @@ msgstr "删除旧附件"
 #. Confirm button of the message retention confirmation.
 #: src/features/guild/components/modals/MessageRetentionConfirm.tsx
 msgid "Delete old messages"
-msgstr ""
+msgstr "删除旧消息"
 
 #. Title of the confirmation shown when message retention is turned on or shortened in community or channel settings.
 #: src/features/guild/components/modals/MessageRetentionConfirm.tsx
 msgid "Delete old messages?"
-msgstr ""
+msgstr "删除旧消息？"
 
 #. Permission description in the channel-scoped permissions editor for the Manage Messages permission. Notes that pinning has its own permission.
 #: src/features/permissions/utils/PermissionLabelDescriptors.ts
@@ -24139,12 +24139,12 @@ msgstr "消息记录"
 
 #: src/features/guild/components/modals/guild_tabs/guild_overview_tab/sections/MessageRetentionSection.tsx
 msgid "Message retention"
-msgstr ""
+msgstr "消息保留"
 
 #. Activity log summary for old messages deleted automatically by the message retention setting of the community or its channels. {count} is an ICU plural with the number of deleted messages; {channelCount} an ICU plural with the number of channels; # shows the number.
 #: src/features/guild/utils/guild_tabs/audit_log/AuditLogExpressionMessageMessages.ts
 msgid "Message retention deleted {count, plural, one {# message} other {# messages}} in {channelCount, plural, one {# channel} other {# channels}}"
-msgstr ""
+msgstr "消息保留在 {channelCount, plural, other {# 个频道}}中删除了 {count, plural, other {# 条消息}}"
 
 #. Short label in the buttons tab. Keep it concise.
 #: src/features/user/components/modals/tabs/component_gallery_tab/ComponentGalleryTabButtonsTab.tsx
@@ -24212,7 +24212,7 @@ msgstr "消息已删除"
 #. Audit log filter label. Old messages were deleted automatically by the message retention setting.
 #: src/features/app/config/AuditLogConstants.ts
 msgid "Messages deleted by retention"
-msgstr ""
+msgstr "因消息保留而删除的消息"
 
 #. Error message in the channel and chat messages.
 #: src/features/channel/components/ChannelMessages.tsx
@@ -24237,16 +24237,16 @@ msgstr "社区频道中的消息"
 #. Description under the message retention dropdown in channel settings.
 #: src/features/channel/components/modals/channel_tabs/channel_overview_tab/MessageRetentionControl.tsx
 msgid "Messages in this channel and its threads are deleted automatically once they are older than this. Pinned messages are kept."
-msgstr ""
+msgstr "此频道及其子区中的消息超过此时长后会被自动删除。已置顶的消息会保留。"
 
 #. Body of the message retention confirmation. {duration} is a retention length such as "1 week" or "3 months".
 #: src/features/guild/components/modals/MessageRetentionConfirm.tsx
 msgid "Messages older than {duration} will start being deleted within a few minutes. This cannot be undone. Pinned messages are kept."
-msgstr ""
+msgstr "超过 {duration} 的消息将在几分钟内开始被删除。此操作无法撤销。已置顶的消息会保留。"
 
 #: src/features/guild/components/modals/guild_tabs/guild_overview_tab/sections/MessageRetentionSection.tsx
 msgid "Messages older than this are deleted automatically in every channel that does not set its own value, a few minutes after they reach that age. Pinned messages are kept. Threads and forum posts follow their channel."
-msgstr ""
+msgstr "在未单独设置的每个频道中，超过此时长的消息会在达到该时长几分钟后被自动删除。已置顶的消息会保留。子区和论坛帖子遵循其所在频道的设置。"
 
 #. Body of the dialog shown after the user follows an announcement channel. sourceName is the followed announcement channel and targetName the channel that receives its updates, both without the leading #.
 #: src/features/channel/components/modals/ChannelFollowSuccessModal.tsx
@@ -43010,12 +43010,12 @@ msgstr "使用彩色托盘图标"
 #. Message retention dropdown in channel settings: the channel follows the community-wide message retention setting.
 #: src/features/guild/utils/MessageRetention.ts
 msgid "Use community setting"
-msgstr ""
+msgstr "使用社区设置"
 
 #. Message retention dropdown in channel settings, showing the community-wide value in parentheses, e.g. "Use community setting (1 week)".
 #: src/features/guild/utils/MessageRetention.ts
 msgid "Use community setting ({value})"
-msgstr ""
+msgstr "使用社区设置（{value}）"
 
 #. Plutonium page list item and illustration caption for global emojis and stickers.
 #: src/features/premium/components/plutonium_page/PlutoniumPageMessages.ts
