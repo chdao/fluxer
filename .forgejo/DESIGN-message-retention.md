@@ -68,34 +68,71 @@ Allowed non-zero values: 86400 (1 day), 604800 (1 week), 2592000 (30 days), 7776
 
 A worker cron every 5 minutes (at second 50, `50 */5 * * * *`, batch lane). One run:
 
-1. Takes a Valkey lock `message_retention:run` (10 minutes, released at the end) so two runs never overlap.
-2. Reads the index `message_retention_guilds` (one partition, one row per community that has set a value;
-   written by the guild and channel PATCH when they set a non-null value) and shuffles it, so no community
-   starves when the run's budget runs out.
-3. For each community: loads it and its channels, computes each channel's effective value. A community with
-   no effective value anywhere (and a deleted community) is dropped from the index, then read again: if a
-   PATCH set a value in between, the row is written back (the PATCH writes the channel before the index).
-4. For each channel with a value (shuffled): **cutoff = now − value**. Pages the channel oldest first (100
-   per page, at most 5 pages per channel per run) and deletes the messages older than the cutoff, except
+1. Takes a Valkey lock `message_retention:run` (10 minutes), **extends it to 10 minutes after each community**
+   and releases it at the end; if the extension fails (the lock was lost) the run stops. A run also stops
+   starting new work after **240 s**, well under the lock and the 5-minute interval.
+2. Reads the index `message_retention_guilds` (one partition, one row per community that has set a value) and
+   shuffles it, so no community starves when the run's budget runs out. The guild PATCH writes the index
+   whenever it sets a non-null value; the channel PATCH whenever it sends the field and leaves the channel
+   with an effective value (not only when the value changed), always after writing its row.
+3. For each community: loads it and its channels. **A stored value that is not an allowed duration** (no
+   PATCH accepts one, but a row could hold it) **counts as off**, with a warning log. A community with no
+   effective value anywhere (and a deleted community) is dropped from the index, then read again: if a PATCH
+   set a value in between, the row is written back.
+4. For each channel with a value (shuffled): **cutoff = now − value**. Pages the channel oldest first
+   (`listOldestBefore`: 100 per page, at most 5 pages per channel per run), **reading only through the bucket
+   index between the cursor and the cutoff's bucket, at most 40 buckets (400 days) per page**. Unlike
+   `listMessages` it never falls back to probing every bucket since the channel's creation and writes nothing
+   (no bucket or channel-state bookkeeping, no repair; a corrupt or misplaced row is skipped). It keeps the
+   messages older than the cutoff, except
    - **pinned messages** (never deleted, whatever their age);
    - **thread sources** in a text or announcement channel (messages flagged `HAS_THREAD`): they go once
-     their thread is gone (see below), on a later run;
-5. For each thread and forum post under a channel with a value (shuffled, at most 50 per community per run):
-   - **the whole thread is deleted** when its newest message (`last_message_id`, else its creation) is older
-     than the cutoff, it holds no pinned message, and it is not a pinned forum post;
+     their thread is gone (see below), on a later run.
+   **Right before deleting, the candidates' rows are read again** (`getMessagesFresh`, one `IN` read per
+   bucket) and the rules applied again, so a message pinned or given a thread since the page was read is
+   kept. (The window left is the one between that read and the delete itself, a few milliseconds.)
+5. Threads and forum posts under a channel with a value: **a page per parent from a cursor** kept in Valkey
+   (`message_retention:threads:<parent id>`, one day TTL, restarting when the walk ends), at most 50 threads
+   per community per run, so a run never reads every thread row and every thread is reached over successive
+   runs. For each:
+   - its **last activity** is the later of its newest message and its **creation (`ThreadState.createdAt`)**,
+     not its id: a thread started from a message has that message's id, which can be far older than the
+     thread (a fresh empty thread started from an old message is kept);
+   - **the whole thread is deleted** when its last activity is older than the cutoff, it holds no pinned
+     message and it is not a pinned forum post. **Immediately before**, the thread row and state, its pins
+     and **its actual newest message** (read from the messages at or after the cutoff, not the denormalised
+     `last_message_id`) are read again; anything within the limit aborts it (the thread is pruned instead);
+   - a whole-thread delete **counts the thread's `message_count` against the run's message budget**; a thread
+     larger than what is left is pruned instead, so it shrinks over several runs until it fits;
    - **otherwise only its old messages go**, under the same rules, and never its starter message (the
      message whose id is the thread's id) while the thread lives.
 6. Deletes in batches of 100 through the same steps as every other delete path (above), with budgets:
-   **at most 1000 messages and 20 whole threads per run, at most 300 messages per channel per run**. A large
-   backlog (a 1-day value set on a channel with years of history) drains over successive runs (about
-   12,000 messages an hour at most), never in one burst.
+   **at most 1000 messages (whole threads' messages included) and 20 whole threads per run, at most 300
+   messages per channel per run, at most 3000 database reads per run** (index and message pages, re-checks,
+   thread pages, pins, stats), and the 240 s time budget. A large backlog (a 1-day value set on a channel
+   with years of history) drains over successive runs (about 12,000 messages an hour at most), never in one
+   burst. The worker logs `stoppedEarly: budget|lock` when a run ends before the end of the index.
 7. Writes **one audit entry per community per run** in which it deleted something: action
-   `MESSAGE_RETENTION_DELETE` (136), actor the system user (id 0), no target, metadata `count` (messages),
-   `channel_count`, `thread_count` (whole threads deleted). Nothing is written for a run that deleted
-   nothing.
+   `MESSAGE_RETENTION_DELETE` (136), actor the system user (id 0), no target, metadata `count` (messages
+   deleted one by one), `channel_count`, `thread_count` (whole threads deleted). Nothing is written for a run
+   that deleted nothing. (Up to about 288 entries a day for a community whose busy channel keeps 1 day: the
+   frequency is waiting on Charles.)
 
 Errors in one channel or community are logged (ids and counts only) and the run moves on; the next run
 tries again. No message content is logged.
+
+### Other writers of channel rows
+
+A whole-row channel write built from a row read earlier must pass that row as `oldData`, or it writes back
+every column that changed since (a retention value set meanwhile, for one). `sanitizeTextChannelNames` and the
+category permission sync now do, as `editChannel` already did (`rebaseChangedColumns`).
+
+### Web app
+
+Community settings → Overview and Channel settings → Overview have the dropdown. **Turning retention on, or
+shortening it** (judged on the effective value: in a channel, `null` counts the community's and `0` is off)
+asks first: "Messages older than X will start being deleted within a few minutes. This cannot be undone.
+Pinned messages are kept." The change is saved only on confirm.
 
 ### Why this reading of the thread rule
 
@@ -109,12 +146,15 @@ is never deleted whole (that would delete the pin); its other old messages still
 
 - Flaxative (fluxer-native) client: separate work, against the contract above.
 - The admin panel shows nothing new (no admin field).
-- The job keeps no cursor: a channel whose oldest 500 messages are all pinned or thread sources re-reads
-  them each run and deletes nothing older (only pins and thread sources can block it; pins are capped).
+- The message pages keep no cursor across runs: a channel whose oldest 500 messages are all pinned or thread
+  sources re-reads them each run and deletes nothing older (only pins and thread sources can block it; pins
+  are capped). Thread sampling does keep one.
+- Buckets missing from the bucket index are not read by the job (the index is kept by every write path).
 
 ## Deploy
 
-- **Images:** api (also runs the worker) and app-proxy-self-hosted (the web app). No gateway change, no
+- **Images:** api (also runs the worker) and app-proxy-self-hosted (the web app; it asks for confirmation
+  before turning retention on or shortening it). No gateway change, no
   admin change needed (its regenerated `openapi-admin.json` only gains the new enum value and fields). The
   upstream messages service is untouched.
 - **Database:** Postgres KV: nothing to run. New columns `guilds.message_retention_seconds` and
@@ -123,7 +163,9 @@ is never deleted whole (that would delete the pin); its other old messages still
   schema (`tools/dev/cassandra_target_schema.json`) has the two `int` columns and the table.
 - **Config:** no new variable, secret, port or host. The cron is built in (`applyMessageRetention`,
   `50 */5 * * * *`, batch lane); the budgets are constants (`MESSAGE_RETENTION_LIMITS`).
-- **Valkey:** one lock key `message_retention:run` (10 minutes TTL) while a run is going.
+- **Valkey:** the lock key `message_retention:run` (10 minutes TTL, extended per community) while a run is
+  going, and one cursor key per thread parent with retention, `message_retention:threads:<parent id>` (1 day
+  TTL).
 - **Order:** roll the worker and the api together. An old worker does not know `applyMessageRetention`: a new
   api's cron is in the worker, so nothing is queued until the new worker runs. An old api pod refuses the new
   field (`INVALID_FORM_BODY`, unknown key) or ignores it: no client offers the setting before discovery says
