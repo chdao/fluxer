@@ -59,6 +59,14 @@ export async function readLinesFromS3(storage: IStorageService, key: string): Pr
 	}
 }
 
-export async function deleteBlocklistS3Object(storage: IStorageService, key: string): Promise<void> {
-	await storage.deleteObject(Config.blocklistFeeds.bucket, key);
+// With no bucket configured nothing was ever written (feeds stay disabled without one), so there
+// is nothing to delete. The startup purge of a disabled install used to send S3 an empty bucket
+// name here and log "No value provided for input HTTP label: Bucket" on every worker start.
+export async function deleteBlocklistS3Object(
+	storage: Pick<IStorageService, 'deleteObject'>,
+	key: string,
+	bucket: string = Config.blocklistFeeds.bucket,
+): Promise<void> {
+	if (!bucket) return;
+	await storage.deleteObject(bucket, key);
 }
