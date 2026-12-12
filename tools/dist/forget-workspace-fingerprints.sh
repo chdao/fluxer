@@ -37,8 +37,11 @@ done
 forgotten=0
 if [ -d "$target" ]; then
     for name in $names; do
-        # <target>/<profile>/.fingerprint/<package>-<hash>, and <target>/<triple>/<profile>/... when cross-building.
-        for dir in "$target"/*/.fingerprint/"$name"-* "$target"/*/*/.fingerprint/"$name"-*; do
+        # Old layout: <target>/<profile>/.fingerprint/<package>-<hash>. Newer cargo (the build-dir
+        # layout of the pinned toolchain) keeps it in <target>/<profile>/build/<package>/<hash>/fingerprint.
+        # Both again under <target>/<triple>/ when cross-building.
+        for dir in "$target"/*/.fingerprint/"$name"-* "$target"/*/*/.fingerprint/"$name"-* \
+            "$target"/*/build/"$name"/*/fingerprint "$target"/*/*/build/"$name"/*/fingerprint; do
             [ -d "$dir" ] || continue
             rm -rf "$dir"
             forgotten=$((forgotten + 1))
