@@ -10,6 +10,7 @@ import {
 import {resolveAudioContextConstructor} from '@app/features/voice/engine/VoiceSharedAudioContext';
 import {selectVoiceEngineV2AppParticipants} from '@app/features/voice/engine/v2/VoiceEngineV2AppSelectors';
 import VoiceSettings from '@app/features/voice/state/VoiceSettings';
+import {decodeAudioDataWithOpusFallback} from '@app/features/voice/utils/OggOpusDecode';
 
 const logger = new Logger('VoiceSoundEffectPlayback');
 
@@ -73,7 +74,9 @@ class VoiceSoundEffectPlayback {
 				return null;
 			}
 			const bytes = await response.arrayBuffer();
-			const buffer = await ctx.decodeAudioData(bytes);
+			const buffer = await decodeAudioDataWithOpusFallback(ctx, bytes, (error) => {
+				logger.info('Native Ogg decode failed; decoding with the wasm Opus decoder', {url, error});
+			});
 			this.bufferCache.set(cacheKey, buffer);
 			while (this.bufferCache.size > BUFFER_CACHE_LIMIT) {
 				const firstKey = this.bufferCache.keys().next().value;

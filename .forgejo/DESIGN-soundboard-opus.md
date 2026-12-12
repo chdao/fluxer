@@ -64,16 +64,30 @@ stored.
 - **Web app and desktop (Electron/Chromium).** All soundboard playback (play, preview, received effects)
   goes through `VoiceSoundEffectPlayback.fetchBuffer`: `fetch(url)` then `AudioContext.decodeAudioData`.
   Chromium decodes Ogg Opus. No client change.
-- **Safari / WebKit: a risk.** I could not confirm that Safari's `decodeAudioData` decodes **Ogg** Opus in
-  any version. WebKit has a long history of Opus gaps: WebM Opus only in `<audio>` in Safari 15,
-  `decodeAudioData` failures, and mapping-family bugs as late as Safari 27. If it fails, the sound simply
-  does not play. `fetchBuffer` logs "Sound effect decode failed" and returns null; nothing crashes. This
-  has not been tested on a real Safari. Before relying on Safari, test a converted sound in Safari (macOS
-  and iOS). If it fails, the proposed fallback is in the web app: when `decodeAudioData` rejects bytes
-  that start with `OggS`, decode them with a wasm Ogg Opus decoder (for example `ogg-opus-decoder` from
-  the `@wasm-audio-decoders` family, loaded lazily) and build the `AudioBuffer` from its PCM. The server
-  keeps the WAV originals of converted sounds, but new uploads have no WAV, so a server-side fallback
-  would mean keeping a second encoding; I did not do that.
+- **Safari / WebKit: wasm fallback.** I could not confirm that Safari's `decodeAudioData` decodes **Ogg**
+  Opus in any version; WebKit has a long history of Opus gaps (WebM Opus only in `<audio>` in Safari 15,
+  `decodeAudioData` failures, mapping-family bugs as late as Safari 27). So the web app now falls back to
+  its own decoder (`fluxer_app/src/features/voice/utils/OggOpusDecode.ts`):
+  - `decodeAudioDataWithOpusFallback(ctx, bytes)` calls the native `decodeAudioData` first. Only if that
+    rejects **and** the bytes start with `OggS` does it demux the Ogg file itself (first logical stream,
+    OpusHead channel mapping families 0 and 1) and decode the packets with libopus compiled to wasm.
+  - The decoder is `opus-decoder` 0.7.12 (MIT). Its dependencies are `@wasm-audio-decoders/common` and
+    `simple-yenc` (MIT) and `@eshaz/web-worker` (Apache-2.0, the worker shim of the Web Worker variant,
+    which the app does not use). It is loaded with a dynamic `import()` on that failure path only, as its
+    own chunk: about 88 KB minified, 67 KB gzipped (the wasm is embedded). Chromium and Firefox never
+    download it. `ogg-opus-decoder` was not used: it pulls in an 8 MB `opus-ml` package and the
+    LGPL `codec-parser`, and the Ogg demuxing needed here is about 80 lines.
+  - Pre-skip is trimmed by the decoder and end padding by the last page's granule position, so the
+    `AudioBuffer` (48 kHz, the file's channel count) has the exact duration, and it plays as usual.
+  - Used by every fetch-and-decode path for these sounds: `VoiceSoundEffectPlayback.fetchBuffer`
+    (soundboard play, preview, received effects, entrance sounds) and the upload trimmer
+    (`EntranceSoundTrimmerModal`, shared by soundboard and entrance uploads), so a Safari user can also
+    pick a local `.opus`/`.ogg` file to upload.
+  - Not covered: Ogg **Vorbis** (the fallback rejects non-Opus Ogg with the native error, as before),
+    and other `decodeAudioData` callers (voice messages, stage waiting music, TTS).
+  - **Not verified in a real WebKit**: no WebKit browser (Playwright WebKit or Safari) is available on
+    the machine it was written on. The unit test mocks a `decodeAudioData` that detaches the buffer and
+    rejects, as WebKit would. Test a soundboard sound on macOS and iOS Safari before relying on it.
 - **Flaxative.**
   - Nightlies with the Opus decoder (sniffed by magic bytes) play `.ogg` sounds.
   - Older builds decode with symphonia, which demuxes Ogg but has no Opus decoder. `clip::decode`
@@ -181,3 +195,9 @@ kubectl -n <ns> exec deploy/<api> -- node dist/MigrateEntrypoint.js soundboard-o
   - `SoundboardRoutes.test.ts`, through the API test harness: a WAV upload comes back with an `.ogg` URL;
     a seeded legacy WAV row is converted (the repository's full-table scan, paged), listed with its `.ogg`
     URL with the WAV kept, then rolled back.
+- `fluxer_app` (`pnpm --filter fluxer_app test`, its first unit tests, using the shared
+  `tsconfigs/vitest.base.mts`): `OggOpusDecode.test.ts` with a committed 2.4 KB fixture
+  (`__fixtures__/stereo-500ms.opus.ogg`, 0.5 s stereo 440/660 Hz, libopus 32 kb/s): demuxing; a mocked
+  `decodeAudioData` that rejects makes the wasm fallback produce a 2-channel, 48 kHz, 0.500 s buffer with
+  audio on both channels; a working native decode is used as is; non-Ogg errors are rethrown; non-Opus
+  Ogg is rejected.

@@ -22,6 +22,7 @@
 		"dev": "TOKIO_WORKER_THREADS=4 RAYON_NUM_THREADS=4 ../tools/ci/run.sh app-dev-server",
 		"typecheck": "pnpm wasm:codegen && pnpm generate:colors && pnpm generate:message-layout && pnpm generate:theme-variables && pnpm generate:masks && pnpm generate:css-types && pnpm lingui:compile && tsc --noEmit",
 		"typecheck:only": "tsc --noEmit",
+		"test": "vitest run",
 		"generate:colors": "pnpm tsx scripts/GenerateColorSystem.ts",
 		"generate:css-types": "pnpm tsx scripts/GenerateCssTypes.ts",
 		"generate:css-types:watch": "pnpm tsx scripts/GenerateCssTypes.ts --watch",
@@ -216,6 +217,7 @@
 		"mobx-persist-store": "catalog:",
 		"mobx-react-lite": "catalog:",
 		"onnxruntime-web": "catalog:",
+		"opus-decoder": "0.7.12",
 		"pdf-lib": "catalog:",
 		"phonemizer": "1.2.1",
 		"prettier": "^3.10.2",
@@ -268,7 +270,8 @@
 		"sharp": "catalog:",
 		"tsx": "catalog:",
 		"typed-css-modules": "catalog:",
-		"typescript": "catalog:ts7"
+		"typescript": "catalog:ts7",
+		"vitest": "catalog:"
 	},
 	"packageManager": "pnpm@11.27.0"
 }

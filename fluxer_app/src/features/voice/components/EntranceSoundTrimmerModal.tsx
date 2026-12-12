@@ -16,6 +16,7 @@ import {AudioWaveform, computePeaks} from '@app/features/voice/components/AudioW
 import styles from '@app/features/voice/components/EntranceSoundTrimmerModal.module.css';
 import {resolveAudioContextConstructor} from '@app/features/voice/engine/VoiceSharedAudioContext';
 import {encodeAudioBufferSliceToWav} from '@app/features/voice/utils/AudioWavEncode';
+import {decodeAudioDataWithOpusFallback} from '@app/features/voice/utils/OggOpusDecode';
 import {
 	ENTRANCE_SOUND_MAX_BYTES,
 	ENTRANCE_SOUND_MAX_DURATION_MS,
@@ -122,7 +123,7 @@ const EntranceSoundTrimmerModal: React.FC<EntranceSoundTrimmerModalProps> = obse
 					decodeContext = ctx;
 					audioContextRef.current = ctx;
 					const buf = await sourceFile.arrayBuffer();
-					const decoded = await ctx.decodeAudioData(buf.slice(0));
+					const decoded = await decodeAudioDataWithOpusFallback(ctx, buf.slice(0));
 					if (cancelled) return;
 					setAudioBuffer(decoded);
 					const initialEnd = Math.min(decoded.duration, maxDurationSeconds);
