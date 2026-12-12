@@ -147,6 +147,10 @@ fn build_router(state: Arc<AppState>, drain: HttpRequestDrain) -> Router {
             post(routes::internal::audio_duration_handler),
         )
         .route(
+            "/_transcode_audio",
+            post(routes::internal::transcode_audio_handler),
+        )
+        .route(
             "/v1/relay/{*key}",
             put(routes::relay::relay_put).options(routes::relay::relay_options),
         )

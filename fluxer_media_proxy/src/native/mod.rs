@@ -62,6 +62,25 @@ pub struct FluxerAVAudioDurationOut {
 }
 
 #[repr(C)]
+pub struct FluxerAVOpusOut {
+    pub data: *mut c_void,
+    pub size: size_t,
+    pub channels: c_int,
+    pub duration_seconds: c_double,
+}
+
+impl Default for FluxerAVOpusOut {
+    fn default() -> Self {
+        Self {
+            data: std::ptr::null_mut(),
+            size: 0,
+            channels: 0,
+            duration_seconds: 0.0,
+        }
+    }
+}
+
+#[repr(C)]
 pub struct FluxerAVMetadataOut {
     pub has_video: c_int,
     pub has_audio: c_int,
@@ -344,6 +363,16 @@ unsafe extern "C" {
         media_len: size_t,
         deadline_monotonic_ms: c_longlong,
         out: *mut FluxerAVAudioDurationOut,
+    ) -> c_int;
+    pub fn fluxer_av_transcode_audio_to_opus(
+        media_data: *const c_void,
+        media_len: size_t,
+        stereo_bitrate: c_int,
+        mono_bitrate: c_int,
+        max_duration_seconds: c_double,
+        max_output_size: size_t,
+        deadline_monotonic_ms: c_longlong,
+        out: *mut FluxerAVOpusOut,
     ) -> c_int;
     pub fn fluxer_ffmpeg_extract_apng_frames_for_nsfw(
         apng_data: *const c_void,

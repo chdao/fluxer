@@ -10,12 +10,13 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     apt-get update \
     && apt-get install -y --no-install-recommends \
         ca-certificates curl xz-utils build-essential pkg-config cmake nasm yasm git \
-        zlib1g-dev libde265-dev libdav1d-dev libaom-dev \
+        zlib1g-dev libde265-dev libdav1d-dev libaom-dev libopus-dev \
         libvips-dev libwebp-dev liblcms2-dev libyuv-dev \
     && rm -rf /var/lib/apt/lists/*
 
 COPY fluxer_media_proxy/tools/install-native-deps.sh /tmp/install-native-deps.sh
-RUN /tmp/install-native-deps.sh /usr/local
+# libopus encodes soundboard sounds (/_transcode_audio); fail the build rather than fall back.
+RUN FLUXER_REQUIRE_LIBOPUS=1 /tmp/install-native-deps.sh /usr/local
 
 RUN mkdir -p /native/lib \
     && cp -a /usr/local/lib/*.so.* /native/lib/
@@ -32,7 +33,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     && apt-get install -y --no-install-recommends \
         ca-certificates pkg-config build-essential \
         libcurl4-openssl-dev libvips-dev libwebp-dev \
-        liblcms2-dev libyuv-dev libde265-dev libdav1d-dev libaom-dev \
+        liblcms2-dev libyuv-dev libde265-dev libdav1d-dev libaom-dev libopus-dev \
     && rm -rf /var/lib/apt/lists/* \
     && rm -f /usr/lib/*/libheif.so.1* \
     && ldconfig \
@@ -83,7 +84,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
         ca-certificates tini \
         libcurl4t64 libvips42t64 \
         libwebp7 libwebpmux3 libwebpdemux2 \
-        liblcms2-2 libyuv0 libde265-0 libdav1d7 libaom3 \
+        liblcms2-2 libyuv0 libde265-0 libdav1d7 libaom3 libopus0 \
         libjemalloc2 \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/* \

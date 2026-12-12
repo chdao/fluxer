@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import crypto from 'node:crypto';
 import {
 	createSoundboardSoundID,
 	type EmojiID,
@@ -12,6 +11,7 @@ import {Config} from '@app/api/Config';
 import type {ContentHelpers} from '@app/api/guild/services/content/ContentHelpers';
 import type {ExpressionAssetPurger} from '@app/api/guild/services/content/ExpressionAssetPurger';
 import {resolveGuildLimit} from '@app/api/guild/services/content/ExpressionHelpers';
+import {encodeSoundboardAudioAsOpus, soundboardUploadHash} from '@app/api/guild/soundboard/SoundboardAudioEncoding';
 import {
 	mapDefaultSoundboardSoundToResponse,
 	mapGuildSoundboardSoundToResponse,
@@ -322,12 +322,23 @@ export class SoundboardService {
 				max_ms: SOUNDBOARD_SOUND_MAX_DURATION_MS,
 			});
 		}
+		const hash = soundboardUploadHash(bytes);
+		const opus = await encodeSoundboardAudioAsOpus(this.mediaService, bytes);
+		if (opus) {
+			return {bytes: opus.bytes, extension: opus.extension, contentType: opus.contentType, durationMs, hash};
+		}
+		// The upload already decoded above, so this is the media proxy failing (or predating
+		// /_transcode_audio). Store the upload as it came rather than refuse it, as before Opus.
+		Logger.warn(
+			{extension, size: bytes.length},
+			'Could not encode soundboard sound as Ogg Opus; storing it as uploaded',
+		);
 		return {
 			bytes,
 			extension,
 			contentType: SOUNDBOARD_SOUND_EXT_TO_MIME[extension],
 			durationMs,
-			hash: crypto.createHash('md5').update(bytes).digest('hex').slice(0, 16),
+			hash,
 		};
 	}
 }

@@ -12,6 +12,7 @@ import {
 	type MediaProxySniffResponse,
 	type MediaProxyStorageObject,
 	type MediaProxyStrippedObject,
+	type MediaProxyTranscodedAudio,
 } from '@app/api/infrastructure/IMediaService';
 import type {IStorageService} from '@app/api/infrastructure/IStorageService';
 import {ExplicitContentCannotBeSentError} from '@fluxer/errors/src/domains/moderation/ExplicitContentCannotBeSentError';
@@ -144,6 +145,20 @@ export class TestMediaService extends IMediaService {
 		}
 		const byteRate = buffer.readUInt32LE(28);
 		return byteRate > 0 ? buffer.readUInt32LE(40) / byteRate : null;
+	}
+
+	// Stand-in for the media proxy's Ogg Opus transcode: WAV in, a small deterministic "OggS" blob out.
+	async transcodeAudioToOpus(base64: string): Promise<MediaProxyTranscodedAudio | null> {
+		const buffer = Buffer.from(base64, 'base64');
+		if (!this.isWav(buffer) || buffer.length < 44) {
+			return null;
+		}
+		const digest = crypto.createHash('sha256').update(buffer).digest();
+		return {
+			bytes: new Uint8Array(Buffer.concat([Buffer.from('OggS', 'latin1'), Buffer.from('OpusHead', 'latin1'), digest])),
+			channels: buffer.readUInt16LE(22) === 1 ? 1 : 2,
+			durationSeconds: await this.getAudioDurationSeconds(base64),
+		};
 	}
 
 	private analyzeBase64Image(base64: string): MediaProxyMetadataResponse | null {

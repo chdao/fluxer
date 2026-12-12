@@ -196,6 +196,24 @@ int fluxer_av_audio_duration(
     struct fluxer_av_audio_duration_out *out
 );
 
+struct fluxer_av_opus_out {
+    void *data;
+    size_t size;
+    int channels;
+    double duration_seconds;
+};
+
+int fluxer_av_transcode_audio_to_opus(
+    const void *media_data,
+    size_t media_len,
+    int stereo_bitrate,
+    int mono_bitrate,
+    double max_duration_seconds,
+    size_t max_output_size,
+    long long deadline_monotonic_ms,
+    struct fluxer_av_opus_out *out
+);
+
 int fluxer_ffmpeg_decode_apng(
     const void *apng_data,
     size_t apng_len,

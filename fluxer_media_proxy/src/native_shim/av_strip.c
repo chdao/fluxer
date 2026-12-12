@@ -5,14 +5,7 @@
 #define FLUXER_AV_STRIP_AVIO_BUFFER_SIZE (64u * 1024u)
 #define FLUXER_AV_STRIP_MAX_MUX_DELAY (7 * AV_TIME_BASE / 10)
 
-typedef struct {
-    struct ff_mem_reader reader;
-    AVIOContext *avio;
-    AVFormatContext *format;
-    long long deadline_monotonic_ms;
-} fluxer_av_strip_input;
-
-static void fluxer_av_strip_input_close(fluxer_av_strip_input *input) {
+void fluxer_av_strip_input_close(fluxer_av_strip_input *input) {
     if (input->format != NULL) avformat_close_input(&input->format);
     if (input->avio != NULL) {
         if (input->avio->buffer != NULL) av_freep(&input->avio->buffer);
@@ -20,7 +13,7 @@ static void fluxer_av_strip_input_close(fluxer_av_strip_input *input) {
     }
 }
 
-static int fluxer_av_strip_input_open(
+int fluxer_av_strip_input_open(
     fluxer_av_strip_input *input,
     const void *media_data,
     size_t media_len,
@@ -492,7 +485,7 @@ int fluxer_av_strip_metadata(
         : FLUXER_NATIVE_STATUS_OK;
 }
 
-static int fluxer_av_audio_decoder_allowed(const AVCodec *decoder) {
+int fluxer_av_audio_decoder_allowed(const AVCodec *decoder) {
     return decoder != NULL &&
            av_match_list(decoder->name, FLUXER_ALLOWED_AUDIO_DECODERS, ',') > 0;
 }

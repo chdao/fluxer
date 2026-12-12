@@ -13,6 +13,7 @@ use crate::{
             IngestedMedia, MediaFailure, MediaInput, MediaInputLimit, MetadataOutput,
             STORED_SNIFF_PREFIX_BYTES, StrippedMedia, ingest_media, load_media_input,
             probe_audio_duration, read_sniff_prefix, resolve_metadata, strip_media,
+            transcode_audio_opus,
         },
         response::{
             GeneratedMediaResponse,
@@ -42,6 +43,8 @@ const MEDIA_WIDTH_HEADER: &str = "x-fluxer-media-width";
 const MEDIA_HEIGHT_HEADER: &str = "x-fluxer-media-height";
 const INGEST_METADATA_HEADER: &str = "x-fluxer-ingest-metadata";
 const INGEST_STRIPPED_HEADER: &str = "x-fluxer-ingest-stripped";
+const AUDIO_CHANNELS_HEADER: &str = "x-fluxer-audio-channels";
+const AUDIO_DURATION_HEADER: &str = "x-fluxer-audio-duration-seconds";
 
 #[derive(Debug, Deserialize)]
 struct MetadataRequest {
@@ -495,6 +498,35 @@ pub(in crate::server) async fn audio_duration_handler(
     }
 }
 
+/// Re-encode the first audio stream of the source as Ogg Opus (48 kHz, mono or stereo as the
+/// source). The body is the Ogg file; the channel count and encoded duration ride in headers.
+pub(in crate::server) async fn transcode_audio_handler(
+    State(app): State<Arc<AppState>>,
+    headers: HeaderMap,
+    request: Request<Body>,
+) -> Response {
+    let (input, _) = match read_media_source(&app, &headers, request).await {
+        Ok(source) => source,
+        Err(response) => return *response,
+    };
+    let audio = match transcode_audio_opus(&app, input).await {
+        Ok(audio) => audio,
+        Err(failure) => return failure.into_response(),
+    };
+    let data = audio.bytes.into_bytes();
+    Response::builder()
+        .status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, media_process::OPUS_CONTENT_TYPE)
+        .header(header::CONTENT_LENGTH, data.len())
+        .header(AUDIO_CHANNELS_HEADER, audio.channels)
+        .header(
+            AUDIO_DURATION_HEADER,
+            format!("{:.3}", audio.duration_seconds),
+        )
+        .body(Body::from(data))
+        .unwrap_or_else(|_| text(StatusCode::INTERNAL_SERVER_ERROR, "Internal Server Error"))
+}
+
 fn check_internal_auth(headers: &HeaderMap, secret: &str) -> bool {
     let Some(auth) = headers
         .get(header::AUTHORIZATION)
@@ -782,5 +814,82 @@ mod tests {
         );
         let response = sniff_handler(State(app), wrong_secret, json_request(body.to_owned())).await;
         assert_eq!(StatusCode::UNAUTHORIZED, response.status());
+    }
+
+    /// One second of 16-bit mono 48 kHz PCM (a square wave), as a WAV file.
+    fn square_wave_wav() -> Vec<u8> {
+        let samples: u32 = 48_000;
+        let mut wav = Vec::new();
+        wav.extend_from_slice(b"RIFF");
+        wav.extend_from_slice(&(36 + samples * 2).to_le_bytes());
+        wav.extend_from_slice(b"WAVEfmt ");
+        wav.extend_from_slice(&16u32.to_le_bytes());
+        wav.extend_from_slice(&1u16.to_le_bytes());
+        wav.extend_from_slice(&1u16.to_le_bytes());
+        wav.extend_from_slice(&48_000u32.to_le_bytes());
+        wav.extend_from_slice(&96_000u32.to_le_bytes());
+        wav.extend_from_slice(&2u16.to_le_bytes());
+        wav.extend_from_slice(&16u16.to_le_bytes());
+        wav.extend_from_slice(b"data");
+        wav.extend_from_slice(&(samples * 2).to_le_bytes());
+        for index in 0..samples {
+            let value: i16 = if (index / 50) % 2 == 0 { 8_000 } else { -8_000 };
+            wav.extend_from_slice(&value.to_le_bytes());
+        }
+        wav
+    }
+
+    #[tokio::test]
+    async fn transcode_audio_returns_ogg_opus_with_channel_and_duration_headers() {
+        let (_tmp, app) = local_storage_app();
+        let body = serde_json::json!({
+            "type": "base64",
+            "base64": general_purpose::STANDARD.encode(square_wave_wav()),
+        })
+        .to_string();
+
+        let response = transcode_audio_handler(
+            State(Arc::clone(&app)),
+            HeaderMap::new(),
+            json_request(body.clone()),
+        )
+        .await;
+        assert_eq!(StatusCode::UNAUTHORIZED, response.status());
+
+        let response = transcode_audio_handler(
+            State(Arc::clone(&app)),
+            authorized_headers(),
+            json_request(body),
+        )
+        .await;
+        assert_eq!(StatusCode::OK, response.status());
+        assert_eq!("audio/ogg", response.headers()[header::CONTENT_TYPE]);
+        assert_eq!("1", response.headers()[AUDIO_CHANNELS_HEADER]);
+        let duration: f64 = response.headers()[AUDIO_DURATION_HEADER]
+            .to_str()
+            .expect("duration header")
+            .parse()
+            .expect("duration");
+        assert!((duration - 1.0).abs() < 0.05, "{duration}");
+        let bytes = response
+            .into_body()
+            .collect()
+            .await
+            .expect("collected body")
+            .to_bytes();
+        assert_eq!(b"OggS", &bytes[..4]);
+    }
+
+    #[tokio::test]
+    async fn transcode_audio_rejects_input_that_is_not_audio() {
+        let (_tmp, app) = local_storage_app();
+        let body = serde_json::json!({
+            "type": "base64",
+            "base64": ONE_PIXEL_PNG,
+        })
+        .to_string();
+        let response =
+            transcode_audio_handler(State(app), authorized_headers(), json_request(body)).await;
+        assert_eq!(StatusCode::BAD_REQUEST, response.status());
     }
 }

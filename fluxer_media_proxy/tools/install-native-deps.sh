@@ -45,7 +45,12 @@ FFMPEG_BUILD_MODULES="zlib dav1d aom"
 VIPS_BUILD_MODULES="glib-2.0 expat libjpeg libpng libwebp libtiff-4 libexif librsvg-2.0 lcms2 imagequant"
 LIBHEIF_BUILD_MODULES="libde265 dav1d aom"
 REQUIRED_DECODERS="apng gif h264 hevc vp8 vp9 libdav1d libaom-av1 mjpeg png webp bmp aac mp3float vorbis opus flac alac pcm_s16le"
-REQUIRED_ENCODERS="gif"
+# opus: FFmpeg's native Opus encoder, the fallback for /_transcode_audio when libopus is absent.
+REQUIRED_ENCODERS="gif opus"
+# libopus is linked into FFmpeg when its pkg-config module is present, and is then required as an
+# encoder (/_transcode_audio prefers it). FLUXER_REQUIRE_LIBOPUS=1 (the media proxy image) makes a
+# missing libopus fatal instead of falling back to the native encoder.
+REQUIRE_LIBOPUS="${FLUXER_REQUIRE_LIBOPUS:-0}"
 REQUIRED_DEMUXERS="apng bmp_pipe gif mov,mp4,m4a,3gp,3g2,mj2 matroska,webm avi flv mpegts mpeg asf mp3 wav flac aac aiff ogg"
 REQUIRED_MUXERS="3gp mp4 mov webm matroska avi flv mpegts mpeg asf mp3 wav flac adts aiff ogg"
 
@@ -233,6 +238,12 @@ build_ffmpeg() {
     need_command tar
     need_command make
     require_build_modules "$FFMPEG_BUILD_MODULES"
+    local opus_flags=()
+    if pc --exists opus; then
+        opus_flags=(--enable-libopus)
+    elif [ "$REQUIRE_LIBOPUS" = 1 ]; then
+        die "FLUXER_REQUIRE_LIBOPUS=1 but the opus pkg-config module is missing: install libopus-dev"
+    fi
     fetch_source "$FFMPEG_URL" "$FFMPEG_SHA256" "${WORKDIR}/ffmpeg.tar.xz" "${WORKDIR}/ffmpeg"
     (
         cd "${WORKDIR}/ffmpeg"
@@ -240,7 +251,7 @@ build_ffmpeg() {
             --prefix="$PREFIX" \
             --disable-debug --disable-doc --disable-static --enable-shared --enable-pic \
             --disable-programs --enable-ffmpeg \
-            --enable-libaom --enable-libdav1d \
+            --enable-libaom --enable-libdav1d "${opus_flags[@]}" \
             --disable-avdevice --disable-xlib --disable-libxcb
         make -j"$JOBS"
         make install
@@ -324,6 +335,9 @@ verify_ffmpeg_codecs() {
     require_listed "$listing" decoder "$REQUIRED_DECODERS"
     listing="$(ffmpeg_listing "$binary" -encoders)"
     require_listed "$listing" encoder "$REQUIRED_ENCODERS"
+    if [ "$REQUIRE_LIBOPUS" = 1 ] || pc --exists opus; then
+        require_listed "$listing" encoder libopus
+    fi
     listing="$(ffmpeg_listing "$binary" -demuxers)"
     require_listed "$listing" demuxer "$REQUIRED_DEMUXERS"
     listing="$(ffmpeg_listing "$binary" -muxers)"

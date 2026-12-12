@@ -155,6 +155,7 @@ jobs:
             cmake \
             curl \
             libaom-dev \
+            libopus-dev \
             libavfilter-dev \
             libclang-dev \
             libcurl4-openssl-dev \

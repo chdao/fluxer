@@ -9,7 +9,9 @@ pub(in crate::server) use input::{
     MediaInput, MediaInputLimit, STORED_SNIFF_PREFIX_BYTES, load_media_input, read_sniff_prefix,
     spool_stored_media,
 };
-pub(in crate::server) use strip::{StrippedMedia, probe_audio_duration, strip_media};
+pub(in crate::server) use strip::{
+    StrippedMedia, probe_audio_duration, strip_media, transcode_audio_opus,
+};
 use strip::{normalize_content_type, strip_loaded_media};
 
 use crate::{

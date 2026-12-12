@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import crypto from 'node:crypto';
 import {createGuildID, createSoundboardSoundID, createUserID, type GuildID, type UserID} from '@app/api/BrandedTypes';
 import {Config} from '@app/api/Config';
 import type {GuildAuditLogService} from '@app/api/guild/GuildAuditLogService';
@@ -32,7 +33,10 @@ const GUILD_ID = createGuildID(1420000000000000001n);
 const CREATOR_ID = createUserID(1420000000000000100n);
 const OTHER_USER_ID = createUserID(1420000000000000101n);
 const NEW_SOUND_ID = 1420000000000000900n;
-const AUDIO_BASE64 = Buffer.from('fake audio bytes').toString('base64');
+const AUDIO_BYTES = Buffer.from('fake audio bytes');
+const AUDIO_BASE64 = AUDIO_BYTES.toString('base64');
+const OPUS_BYTES = new Uint8Array(Buffer.from('OggS fake opus'));
+const AUDIO_HASH = crypto.createHash('md5').update(AUDIO_BYTES).digest('hex').slice(0, 16);
 
 let nextSoundId = 1420000000000000500n;
 
@@ -62,6 +66,7 @@ interface HarnessOptions {
 	grantedPermissions?: bigint;
 	format?: string | null;
 	durationSeconds?: number | null;
+	opus?: Uint8Array | null;
 }
 
 function createHarness(options: HarnessOptions = {}) {
@@ -96,6 +101,10 @@ function createHarness(options: HarnessOptions = {}) {
 					},
 		),
 		getAudioDurationSeconds: vi.fn(async () => (options.durationSeconds === undefined ? 1.5 : options.durationSeconds)),
+		transcodeAudioToOpus: vi.fn(async () => {
+			const bytes = options.opus === undefined ? OPUS_BYTES : options.opus;
+			return bytes ? {bytes, channels: 2, durationSeconds: 1.5} : null;
+		}),
 	};
 	const auditLog = {
 		record: vi.fn(async () => {}),
@@ -152,11 +161,17 @@ describe('SoundboardService', () => {
 			user_id: CREATOR_ID.toString(),
 			available: true,
 			duration_ms: 1500,
-			content_type: 'audio/mpeg',
+			content_type: 'audio/ogg',
 		});
-		const [[upload]] = storage.uploadObject.mock.calls as unknown as Array<[{bucket: string; key: string}]>;
+		const [[upload]] = storage.uploadObject.mock.calls as unknown as Array<
+			[{bucket: string; key: string; body: Uint8Array; contentType: string}]
+		>;
 		expect(upload.bucket).toBe(Config.s3.buckets.cdn);
-		expect(upload.key).toMatch(new RegExp(`^soundboard-sounds/${GUILD_ID}/[0-9a-f]{16}\\.mp3$`));
+		expect(upload.key).toBe(`soundboard-sounds/${GUILD_ID}/${AUDIO_HASH}.ogg`);
+		expect(Buffer.from(upload.body)).toEqual(Buffer.from(OPUS_BYTES));
+		expect(upload.contentType).toBe('audio/ogg');
+		const [[row]] = repository.upsertSound.mock.calls as unknown as Array<[GuildSoundboardSound]>;
+		expect(row).toMatchObject({extension: 'ogg', contentType: 'audio/ogg', sizeBytes: OPUS_BYTES.length});
 		expect(created.url).toBe(`${Config.endpoints.media}/${upload.key}`);
 		expect(repository.upsertSound).toHaveBeenCalledOnce();
 		expect(gateway.dispatchGuild).toHaveBeenCalledWith({
@@ -167,6 +182,38 @@ describe('SoundboardService', () => {
 		expect(auditLog.record).toHaveBeenCalledWith(
 			expect.objectContaining({action: AuditLogActionType.SOUNDBOARD_SOUND_CREATE, targetId: NEW_SOUND_ID}),
 		);
+	});
+
+	test('encodes the validated upload as Ogg Opus through the media proxy', async () => {
+		const {service, media} = createHarness();
+		await service.createSound({userId: CREATOR_ID, guildId: GUILD_ID, name: 'boop', sound: AUDIO_BASE64});
+		expect(media.transcodeAudioToOpus).toHaveBeenCalledWith(AUDIO_BASE64);
+		expect(media.getAudioDurationSeconds.mock.invocationCallOrder[0]).toBeLessThan(
+			media.transcodeAudioToOpus.mock.invocationCallOrder[0]!,
+		);
+	});
+
+	test('stores the upload as it came when the media proxy cannot encode Opus', async () => {
+		const {service, storage} = createHarness({opus: null});
+		const created = await service.createSound({
+			userId: CREATOR_ID,
+			guildId: GUILD_ID,
+			name: 'boop',
+			sound: AUDIO_BASE64,
+		});
+		const [[upload]] = storage.uploadObject.mock.calls as unknown as Array<[{key: string; body: Uint8Array}]>;
+		expect(upload.key).toBe(`soundboard-sounds/${GUILD_ID}/${AUDIO_HASH}.mp3`);
+		expect(Buffer.from(upload.body)).toEqual(AUDIO_BYTES);
+		expect(created.content_type).toBe('audio/mpeg');
+	});
+
+	test('does not encode audio that fails validation', async () => {
+		const {service, media} = createHarness({durationSeconds: SOUNDBOARD_SOUND_MAX_DURATION_MS / 1000 + 1});
+		await expectValidationCode(
+			service.createSound({userId: CREATOR_ID, guildId: GUILD_ID, name: 'boop', sound: AUDIO_BASE64}),
+			ValidationErrorCodes.SOUNDBOARD_SOUND_DURATION_OUT_OF_RANGE,
+		);
+		expect(media.transcodeAudioToOpus).not.toHaveBeenCalled();
 	});
 
 	test('requires CREATE_EXPRESSIONS to create a sound', async () => {

@@ -88,6 +88,13 @@ export interface MediaProxyIngestedObject {
 	stripped: MediaProxyStrippedObject | null;
 }
 
+/** Audio re-encoded by the media proxy as Ogg Opus (48 kHz, mono or stereo as the source). */
+export interface MediaProxyTranscodedAudio {
+	bytes: Uint8Array;
+	channels: number;
+	durationSeconds: number | null;
+}
+
 export abstract class IMediaService {
 	abstract getMetadata(
 		request: MediaProxyMetadataRequest,
@@ -113,4 +120,7 @@ export abstract class IMediaService {
 	abstract stripImageMetadata(image: Uint8Array): Promise<Uint8Array | null>;
 
 	abstract getAudioDurationSeconds(base64: string): Promise<number | null>;
+
+	/** Re-encode base64 audio as Ogg Opus; null when the media proxy cannot (or does not yet) do it. */
+	abstract transcodeAudioToOpus(base64: string): Promise<MediaProxyTranscodedAudio | null>;
 }

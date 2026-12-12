@@ -12,6 +12,10 @@ use memmap2::Mmap;
 
 const AV_STRIP_TIMEOUT_MS: i64 = 10 * 60 * 1000;
 const AUDIO_DURATION_TIMEOUT_MS: i64 = 5_000;
+const AUDIO_OPUS_TIMEOUT_MS: i64 = 30_000;
+/// Upper bound on what `/_transcode_audio` will encode; callers enforce their own (shorter) limits.
+const AUDIO_OPUS_MAX_DURATION_SECONDS: f64 = 600.0;
+const AUDIO_OPUS_MAX_OUTPUT_BYTES: usize = 32 * 1024 * 1024;
 
 pub(in crate::server) struct StrippedMedia {
     pub(in crate::server) data: Bytes,
@@ -182,6 +186,33 @@ pub(in crate::server) async fn probe_audio_duration(
             move || {
                 Ok(media_process::audio_duration_seconds(
                     &data,
+                    Some(deadline_ms),
+                )?)
+            },
+        )
+        .await
+        .map_err(|error| strip_failure(&error))
+}
+
+pub(in crate::server) async fn transcode_audio_opus(
+    app: &AppState,
+    input: MediaInput,
+) -> Result<media_process::OpusAudio, MediaFailure> {
+    let input = load_media_input(app, input, MediaInputLimit::INTERNAL_REQUEST).await?;
+    let deadline_ms = metrics::now_ms() + AUDIO_OPUS_TIMEOUT_MS;
+    let cost = media_process::av_native_cost(input.data.len());
+    let data = input.data;
+    app.media
+        .transforms()
+        .tasks()
+        .run_native(
+            deadline_instant(Some(deadline_ms)),
+            move || Ok(cost),
+            move || {
+                Ok(media_process::transcode_audio_to_opus(
+                    &data,
+                    AUDIO_OPUS_MAX_DURATION_SECONDS,
+                    AUDIO_OPUS_MAX_OUTPUT_BYTES,
                     Some(deadline_ms),
                 )?)
             },

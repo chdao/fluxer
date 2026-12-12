@@ -9,6 +9,7 @@ use crate::{
 pub use crate::{image_transform::ImageOptions, media_limits::MediaLimits};
 mod animated_transform;
 mod apng;
+mod audio_opus;
 mod av_metadata;
 mod encoding;
 mod image_probe;
@@ -24,6 +25,9 @@ mod transform;
 mod transform_plan;
 mod video_thumbnail;
 
+pub use audio_opus::{
+    OPUS_CONTENT_TYPE, OPUS_MONO_BITRATE, OPUS_STEREO_BITRATE, OpusAudio, transcode_audio_to_opus,
+};
 pub use metadata::{MetadataOptions, finish_metadata, prepare_metadata};
 pub use native_cost::{NativeCost, av_native_cost, image_transform_cost, metadata_cost};
 pub use strip::{

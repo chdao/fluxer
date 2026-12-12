@@ -101,6 +101,22 @@ typedef struct {
     long long deadline_monotonic_ms;
 } ff_thumbnail_context;
 
+/* Untrusted in-memory demuxer input, shared by the strip, audio-duration and
+ * audio-transcode paths (av_strip.c, av_audio_opus.c). */
+typedef struct {
+    struct ff_mem_reader reader;
+    AVIOContext *avio;
+    AVFormatContext *format;
+    long long deadline_monotonic_ms;
+} fluxer_av_strip_input;
+
+void fluxer_av_strip_input_close(fluxer_av_strip_input *input);
+int fluxer_av_strip_input_open(fluxer_av_strip_input *input,
+                               const void *media_data, size_t media_len,
+                               const char *allowed_formats,
+                               long long deadline_monotonic_ms);
+int fluxer_av_audio_decoder_allowed(const AVCodec *decoder);
+
 int fluxer_ffmpeg_decoder_threads_valid(int decoder_threads);
 int fluxer_native_deadline_status(long long deadline_monotonic_ms);
 int fluxer_ffmpeg_interrupt_deadline(void *opaque);

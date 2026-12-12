@@ -18,6 +18,7 @@ import {
 	type MediaProxySniffResponse,
 	type MediaProxyStorageObject,
 	type MediaProxyStrippedObject,
+	type MediaProxyTranscodedAudio,
 } from '@app/api/infrastructure/IMediaService';
 import {Logger} from '@app/api/Logger';
 import * as FetchUtils from '@app/api/utils/FetchUtils';
@@ -54,6 +55,12 @@ const MEDIA_PROXY_STRIP_TIMEOUT_MS = ms('10 minutes') + ms('30 seconds');
 const MEDIA_PROXY_STRIPPED_IMAGE_MAX_BYTES = 64 * 1024 * 1024;
 const MEDIA_PROXY_AUDIO_DURATION_TIMEOUT_MS = ms('5 seconds');
 const MEDIA_PROXY_AUDIO_DURATION_MAX_BYTES = 1024;
+// The media proxy gives a transcode 30 seconds; allow for the request and response on top.
+const MEDIA_PROXY_AUDIO_TRANSCODE_TIMEOUT_MS = ms('40 seconds');
+const MEDIA_PROXY_AUDIO_TRANSCODE_MAX_BYTES = 32 * 1024 * 1024;
+const MEDIA_PROXY_AUDIO_CHANNELS_HEADER = 'x-fluxer-audio-channels';
+const MEDIA_PROXY_AUDIO_DURATION_HEADER = 'x-fluxer-audio-duration-seconds';
+const OGG_CAPTURE_PATTERN = Buffer.from('OggS', 'latin1');
 const MEDIA_PROXY_WIDTH_HEADER = 'x-fluxer-media-width';
 const MEDIA_PROXY_HEIGHT_HEADER = 'x-fluxer-media-height';
 const MEDIA_PROXY_INGEST_METADATA_HEADER = 'x-fluxer-ingest-metadata';
@@ -338,6 +345,36 @@ export class MediaService extends IMediaService {
 			return parseJsonWithGuard(responseText, isMediaProxyAudioDurationResponse)?.duration_seconds ?? null;
 		} catch (error) {
 			Logger.error({error}, 'Failed to read media proxy audio duration response');
+			return null;
+		}
+	}
+
+	async transcodeAudioToOpus(base64: string): Promise<MediaProxyTranscodedAudio | null> {
+		const response = await this.makeRequest(
+			'/_transcode_audio',
+			{type: 'base64', base64},
+			MEDIA_PROXY_AUDIO_TRANSCODE_TIMEOUT_MS,
+		);
+		if (!response) return null;
+		try {
+			const bytes = await FetchUtils.streamToBufferWithLimit(response.body, {
+				maxBytes: MEDIA_PROXY_AUDIO_TRANSCODE_MAX_BYTES,
+				headers: response.headers,
+				description: 'Media proxy audio transcode response',
+			});
+			if (!Buffer.from(bytes.subarray(0, OGG_CAPTURE_PATTERN.length)).equals(OGG_CAPTURE_PATTERN)) {
+				Logger.error({size: bytes.length}, 'Media proxy audio transcode response is not an Ogg stream');
+				return null;
+			}
+			const channels = Number.parseInt(response.headers.get(MEDIA_PROXY_AUDIO_CHANNELS_HEADER) ?? '', 10);
+			const duration = Number.parseFloat(response.headers.get(MEDIA_PROXY_AUDIO_DURATION_HEADER) ?? '');
+			return {
+				bytes,
+				channels: channels === 1 || channels === 2 ? channels : 2,
+				durationSeconds: Number.isFinite(duration) && duration > 0 ? duration : null,
+			};
+		} catch (error) {
+			Logger.error({error}, 'Failed to read media proxy audio transcode response');
 			return null;
 		}
 	}
